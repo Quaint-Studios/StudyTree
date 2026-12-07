@@ -1,7 +1,7 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	import Button from '$lib/components/atoms/Button.svelte';
-	import PhilosophyCarousel from '$lib/components/molecules/PhilosophyCarousel.svelte';
+	import Button from '#lib/components/atoms/Button.svelte';
+	import PhilosophyCarousel from '#lib/components/molecules/PhilosophyCarousel.svelte';
 	import { ArrowRight } from '@lucide/svelte';
 
 	type Props = {

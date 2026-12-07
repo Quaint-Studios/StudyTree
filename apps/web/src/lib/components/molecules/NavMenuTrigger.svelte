@@ -1,5 +1,5 @@
 <script lang="ts">
-	import Button from '$lib/components/atoms/Button.svelte';
+	import Button from '#lib/components/atoms/Button.svelte';
 	import { Menu } from '@lucide/svelte';
 
 	type Props = {

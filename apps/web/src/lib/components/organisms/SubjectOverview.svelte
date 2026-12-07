@@ -1,5 +1,5 @@
 <script lang="ts">
-	import SubjectCard from '$lib/components/molecules/SubjectCard.svelte';
+	import SubjectCard from '#lib/components/molecules/SubjectCard.svelte';
 	import { Pi, FlaskConical, BookOpen, Compass, Brush, Music } from '@lucide/svelte';
 
 	type Props = {

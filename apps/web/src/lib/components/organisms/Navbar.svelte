@@ -1,7 +1,7 @@
 <script lang="ts">
-	import NavMenuTrigger from '$lib/components/molecules/NavMenuTrigger.svelte';
-	import BrandMark from '$lib/components/atoms/BrandMark.svelte';
-	import NavAuthAction from '$lib/components/molecules/NavAuthAction.svelte';
+	import NavMenuTrigger from '#lib/components/molecules/NavMenuTrigger.svelte';
+	import BrandMark from '#lib/components/atoms/BrandMark.svelte';
+	import NavAuthAction from '#lib/components/molecules/NavAuthAction.svelte';
 
 	type Props = {
 		onMenuClick?: (event: MouseEvent) => void;

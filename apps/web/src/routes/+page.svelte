@@ -1,6 +1,6 @@
 <script lang="ts">
-	import HeroSection from '$lib/components/organisms/HeroSection.svelte';
-	import SubjectOverview from '$lib/components/organisms/SubjectOverview.svelte';
+	import HeroSection from '#lib/components/organisms/HeroSection.svelte';
+	import SubjectOverview from '#lib/components/organisms/SubjectOverview.svelte';
 </script>
 
 <svelte:head>

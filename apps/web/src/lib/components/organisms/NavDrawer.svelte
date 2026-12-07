@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { X, Pi, FlaskConical, BookOpen, NotebookPen, Compass, Brush, Music, Code } from '@lucide/svelte';
-	import Button from '$lib/components/atoms/Button.svelte';
-	import BrandMark from '$lib/components/atoms/BrandMark.svelte';
+	import Button from '#lib/components/atoms/Button.svelte';
+	import BrandMark from '#lib/components/atoms/BrandMark.svelte';
 
 	type Props = {
 		isOpen?: boolean;

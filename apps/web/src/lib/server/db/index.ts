@@ -1,15 +1,13 @@
 import { drizzle } from 'drizzle-orm/libsql';
 import { createClient } from '@libsql/client';
-import * as schema from './schema';
-import { env } from '$env/dynamic/private';
+import { DATABASE_AUTH_TOKEN, DATABASE_URL } from '$app/env/private';
+import * as schema from './schema.ts';
 
-const rawUrl = env.DATABASE_URL;
-if (!rawUrl) throw new Error('DATABASE_URL is not set');
+const rawUrl = DATABASE_URL ?? '';
 const databaseUrl = rawUrl.startsWith('turso://')
 	? rawUrl.replace('turso://', 'libsql://')
-	: rawUrl;
-const databaseAuthToken = env.DATABASE_AUTH_TOKEN;
-if (!databaseAuthToken) throw new Error('DATABASE_AUTH_TOKEN is not set');
+	: rawUrl || 'file:local.db';
+const databaseAuthToken = DATABASE_AUTH_TOKEN || undefined;
 
 const client = createClient({ url: databaseUrl, authToken: databaseAuthToken });
 

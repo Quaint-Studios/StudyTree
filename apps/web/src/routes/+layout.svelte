@@ -1,12 +1,12 @@
 <script lang="ts">
-	import type { Pathname } from '$app/types';
+	import type { Path } from '$app/types';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
-	import { locales, localizeHref } from '$lib/paraglide/runtime';
-	import favicon from '$lib/assets/favicon.svg';
+	import { locales, localizeHref } from '#lib/paraglide/runtime.js';
+	import favicon from '#lib/assets/favicon.svg';
 	import '../app.css';
-	import Navbar from '$lib/components/organisms/Navbar.svelte';
-	import NavDrawer from '$lib/components/organisms/NavDrawer.svelte';
+	import Navbar from '#lib/components/organisms/Navbar.svelte';
+	import NavDrawer from '#lib/components/organisms/NavDrawer.svelte';
 
 	let { children } = $props();
 	let isDrawerOpen = $state(false);
@@ -48,7 +48,7 @@
 <div style="display:none">
 	{#each locales as locale (locale)}
 		<a
-			href={resolve(localizeHref(page.url.pathname, { locale }) as Pathname)}
+			href={resolve(localizeHref(page.url.pathname, { locale }).replace(/^\/+/, '') as Path)}
 		>{locale}</a>
 	{/each}
 </div>

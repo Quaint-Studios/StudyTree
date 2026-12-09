@@ -1,10 +1,11 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
-  import type { HTMLButtonAttributes, HTMLAnchorAttributes } from 'svelte/elements';
+  import type { HTMLAnchorAttributes, HTMLButtonAttributes } from 'svelte/elements';
 
   type BaseProps = {
-    variant?: 'primary' | 'ghost' | 'outline';
-    size?: 'sm' | 'md' | 'lg' | 'icon';
+    variant?: 'primary' | 'outline' | 'ghost' | 'danger-outline';
+    size?: 'xs' | 'sm' | 'md' | 'lg' | 'icon';
+    fullWidth?: boolean;
     children?: Snippet;
     class?: string;
   };
@@ -24,6 +25,7 @@
   let {
     variant = 'primary',
     size = 'md',
+    fullWidth = false,
     children,
     class: className = '',
     ...rest
@@ -34,14 +36,17 @@
 
 {#if isAnchor}
   {@const anchorProps = rest as HTMLAnchorAttributes}
-  <a class="btn btn--{variant} btn--{size} {className}" {...anchorProps}>
+  <a
+    class="btn btn--{variant} btn--{size} {fullWidth ? 'btn--full' : ''} {className}"
+    {...anchorProps}
+  >
     {@render children?.()}
   </a>
 {:else}
   {@const buttonProps = rest as HTMLButtonAttributes}
   <button
     type={buttonProps.type ?? 'button'}
-    class="btn btn--{variant} btn--{size} {className}"
+    class="btn btn--{variant} btn--{size} {fullWidth ? 'btn--full' : ''} {className}"
     {...buttonProps}
   >
     {@render children?.()}
@@ -55,18 +60,24 @@
     justify-content: center;
     gap: var(--space-xs);
     font-family: var(--font-sans);
-    font-weight: 500;
+    font-weight: 600;
     line-height: 1;
-    border-radius: var(--radius-md, 16px);
-    border: 1.5px solid transparent;
+    white-space: nowrap;
+    border: 1px solid transparent;
     cursor: pointer;
     user-select: none;
     text-decoration: none;
     transition:
+      transform 90ms ease,
+      box-shadow 90ms ease,
       background-color var(--transition-fast),
       border-color var(--transition-fast),
       color var(--transition-fast),
-      box-shadow var(--transition-fast);
+      opacity 120ms ease;
+  }
+
+  .btn--full {
+    width: 100%;
   }
 
   .btn:focus-visible {
@@ -75,53 +86,107 @@
   }
 
   .btn:disabled {
-    opacity: 0.55;
+    opacity: 0.45;
     cursor: not-allowed;
     pointer-events: none;
   }
 
   /* Sizes */
+  .btn--xs {
+    height: 32px;
+    padding: 0 10px;
+    font-size: 12px;
+    border-radius: 8px;
+    gap: 5px;
+  }
+
   .btn--sm {
-    padding: 0.45rem 0.85rem;
-    font-size: var(--font-size-sm);
-    border-radius: var(--radius-sm, 10px);
+    height: 36px;
+    padding: 0 14px;
+    font-size: 13px;
+    border-radius: var(--radius-sm);
   }
 
   .btn--md {
-    padding: 0.65rem 1.25rem;
-    font-size: var(--font-size-base);
-    border-radius: var(--radius-md, 16px);
+    height: 44px;
+    padding: 0 18px;
+    font-size: 14px;
+    border-radius: var(--radius-sm);
   }
 
   .btn--lg {
-    padding: 0.85rem 1.65rem;
-    font-size: var(--font-size-lg);
-    border-radius: var(--radius-lg, 22px);
+    height: 48px;
+    padding: 0 22px;
+    font-size: 15px;
+    border-radius: var(--radius-md);
   }
 
   .btn--icon {
-    width: 2.625rem; /* 42px */
-    height: 2.625rem;
+    width: 42px;
+    height: 42px;
     padding: 0;
-    border-radius: var(--radius-md, 16px);
+    border-radius: var(--radius-sm);
   }
 
-  /* Variants */
+  /* Dual-Lip Matte Keycap Variants */
   .btn--primary {
     background-color: var(--color-brand);
     color: var(--color-brand-fg);
-    border-color: transparent;
-    font-weight: 600;
+    border-color: var(--color-brand-border);
+    box-shadow:
+      0 2px 0 0 var(--color-brand-lip),
+      inset 0 1px 0 0 var(--color-btn-primary-sheen);
   }
 
-  .btn--primary:hover {
+  .btn--primary:hover:not(:disabled) {
     background-color: var(--color-brand-hover);
-    box-shadow: 0 2px 8px rgba(126, 207, 88, 0.25);
   }
 
-  .btn--primary:active {
-    background-color: var(--color-brand-active);
-    box-shadow: none;
+  .btn--primary:active:not(:disabled) {
+    transform: translateY(2px);
+    box-shadow:
+      0 0 0 0 var(--color-brand-lip),
+      inset 0 1px 0 0 var(--color-btn-primary-sheen);
+  }
+
+  .btn--outline {
+    background-color: var(--color-btn-outline-bg);
+    color: var(--color-text);
+    border-color: var(--color-btn-outline-border);
+    box-shadow:
+      0 2px 0 0 var(--color-btn-outline-lip),
+      inset 0 1px 0 0 var(--color-btn-sheen);
+  }
+
+  .btn--outline:hover:not(:disabled) {
+    background-color: var(--color-btn-outline-hover);
+  }
+
+  .btn--outline:active:not(:disabled) {
+    transform: translateY(2px);
+    box-shadow:
+      0 0 0 0 var(--color-btn-outline-lip),
+      inset 0 1px 0 0 var(--color-btn-sheen);
+  }
+
+  .btn--danger-outline {
+    background-color: var(--color-error-subtle);
+    color: var(--color-error-fg);
+    border-color: var(--color-error-border);
+    box-shadow:
+      0 2px 0 0 var(--color-error-lip),
+      inset 0 1px 0 0 var(--color-btn-sheen);
+  }
+
+  .btn--danger-outline:hover:not(:disabled) {
+    filter: brightness(0.97);
+  }
+
+  .btn--danger-outline:active:not(:disabled) {
+    transform: translateY(2px);
+    box-shadow:
+      0 0 0 0 var(--color-error-lip),
+      inset 0 1px 0 0 var(--color-btn-sheen);
   }
 
   .btn--ghost {
@@ -130,28 +195,21 @@
     border-color: transparent;
   }
 
-  .btn--ghost:hover {
+  .btn--ghost:hover:not(:disabled) {
     background-color: var(--color-surface-hover);
-    color: var(--color-text);
   }
 
-  .btn--ghost:active {
-    background-color: var(--color-border);
+  .btn--ghost:active:not(:disabled) {
+    background-color: var(--color-border-subtle);
   }
 
-  .btn--outline {
-    background-color: transparent;
-    color: var(--color-text);
-    border-color: var(--color-border);
-  }
+  @media (prefers-reduced-motion: reduce) {
+    .btn {
+      transition: none;
+    }
 
-  .btn--outline:hover {
-    border-color: var(--color-brand);
-    background-color: var(--color-brand-subtle);
-    color: var(--color-text);
-  }
-
-  .btn--outline:active {
-    border-color: var(--color-brand-active);
+    .btn:active:not(:disabled) {
+      transform: none;
+    }
   }
 </style>

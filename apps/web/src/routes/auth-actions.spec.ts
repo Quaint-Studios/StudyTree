@@ -1,0 +1,381 @@
+import { createClient } from '@libsql/client/node';
+import { describe, expect, it } from 'vitest';
+import type { Cookies } from '@sveltejs/kit';
+import type { Session, User } from 'better-auth';
+import { createEntityId } from '#lib/domain/ids/index.ts';
+import type { Role } from '#lib/domain/auth/index.ts';
+import { getLearnerProfile } from '#lib/server/auth/profile.ts';
+import { getUserRoles, grantRole } from '#lib/server/auth/roles.ts';
+import { createControlDb } from '#lib/server/db/control/client.ts';
+import { ensureControlSchema } from '#lib/server/db/control/ddl.ts';
+import { user } from '#lib/server/db/control/schema.ts';
+import { createLocalTenantDriver, createTenantDbRouter } from '#lib/server/db/tenant/router.ts';
+import { _createSignupAction as createSignupAction } from './signup/+page.server.ts';
+import { _createLoginAction as createLoginAction } from './login/+page.server.ts';
+import {
+  _createLogoutAction as createLogoutAction,
+  load as logoutLoad,
+} from './logout/+page.server.ts';
+import {
+  _createAccountLoad as createAccountLoad,
+  _createAccountUpdateLayoutAction as createAccountUpdateLayoutAction,
+  _createAccountUpdateRolesAction as createAccountUpdateRolesAction,
+} from './account/+page.server.ts';
+import {
+  _createAdminLoad as createAdminLoad,
+  _createAdminMutateRoleAction as createAdminMutateRoleAction,
+} from './admin/+page.server.ts';
+
+async function setupEnv() {
+  const client = createClient({ url: ':memory:' });
+  await client.execute('PRAGMA foreign_keys = ON');
+  await ensureControlSchema(client);
+  const db = createControlDb(client);
+  const driver = createLocalTenantDriver({ mode: 'memory' });
+  const tenantRouter = createTenantDbRouter({ controlDb: db, driver });
+  return { client, db, tenantRouter };
+}
+
+function makeFormRequest(entries: readonly [string, string][]): Request {
+  const fd = new FormData();
+  for (const [k, v] of entries) fd.append(k, v);
+  return new Request('https://studytree.example/action', { method: 'POST', body: fd });
+}
+
+function makeCookies(): { cookies: Cookies; store: Map<string, string> } {
+  const store = new Map<string, string>();
+  const cookies = {
+    get: (name: string) => store.get(name),
+    set: (name: string, value: string) => {
+      store.set(name, value);
+    },
+    delete: (name: string) => {
+      store.delete(name);
+    },
+    getAll: () => Array.from(store.entries()).map(([name, value]) => ({ name, value })),
+    serialize: (name: string, value: string) => `${name}=${value}`,
+  } as unknown as Cookies;
+  return { cookies, store };
+}
+
+function makeAuthLocals(
+  id: string,
+  name: string,
+  email: string,
+  roles: readonly Role[],
+): App.Locals {
+  const now = new Date();
+  const u: User = {
+    id,
+    name,
+    email,
+    emailVerified: false,
+    image: null,
+    createdAt: now,
+    updatedAt: now,
+  };
+  const s: Session = {
+    id: createEntityId('session'),
+    userId: id,
+    token: 'opaque-token',
+    expiresAt: new Date(now.getTime() + 60_000),
+    createdAt: now,
+    updatedAt: now,
+    ipAddress: null,
+    userAgent: null,
+  };
+  return { user: u, session: s, roles };
+}
+
+async function catchRedirectOrError(fn: () => Promise<unknown> | unknown): Promise<{
+  status?: number;
+  location?: string;
+  body?: { message?: string };
+}> {
+  try {
+    await fn();
+    return {};
+  } catch (thrown) {
+    return thrown as { status?: number; location?: string; body?: { message?: string } };
+  }
+}
+
+describe('route server actions & loaders integration', () => {
+  it('signup rejects forged elevated roles with 400 and never creates a user', async () => {
+    const { client, db, tenantRouter } = await setupEnv();
+    try {
+      let signUpCalled = false;
+      const action = createSignupAction({
+        controlDb: db,
+        tenantRouter,
+        signUpEmail: async () => {
+          signUpCalled = true;
+          return { user: { id: createEntityId('user') } };
+        },
+      });
+
+      const result = await action({
+        request: makeFormRequest([
+          ['displayName', 'Escalator'],
+          ['email', 'esc@studytree.example'],
+          ['password', 'strong-pass-123'],
+          ['ageBand', '18_plus'],
+          ['admin', 'on'],
+        ]),
+      });
+
+      expect(signUpCalled).toBe(false);
+      expect(result.status).toBe(400);
+    } finally {
+      client.close();
+    }
+  });
+
+  it('signup grants learner + opt-in roles, provisions isolated Tenant DB, and redirects safely', async () => {
+    const { client, db, tenantRouter } = await setupEnv();
+    try {
+      let createdUserId = '';
+      const action = createSignupAction({
+        controlDb: db,
+        tenantRouter,
+        signUpEmail: async ({ name, email }) => {
+          createdUserId = createEntityId('user');
+          await db.insert(user).values({ id: createdUserId, name, email });
+          return { user: { id: createdUserId } };
+        },
+      });
+
+      const thrown = await catchRedirectOrError(() =>
+        action({
+          request: makeFormRequest([
+            ['displayName', 'Maya Chen'],
+            ['email', 'maya@studytree.example'],
+            ['password', 'strong-pass-123'],
+            ['ageBand', 'under_13'],
+            ['guardianConfirmed', 'on'],
+            ['parent', 'on'],
+            ['redirectTo', 'https://untrusted.example/evil'],
+          ]),
+        }),
+      );
+
+      expect(thrown.status).toBe(303);
+      expect(thrown.location).toBe('/learn');
+      expect(await getUserRoles(db, createdUserId)).toEqual(['learner', 'parent']);
+
+      const tenantDb = await tenantRouter.getTenantDb(createdUserId);
+      const profile = await getLearnerProfile(tenantDb, createdUserId);
+      expect(profile?.ageBand).toBe('under_13');
+      expect(profile?.guardianConfirmed).toBe(true);
+      expect(profile?.learnLayout).toBe('default');
+    } finally {
+      client.close();
+    }
+  });
+
+  it('login returns generic error on auth failure and redirects safely on success', async () => {
+    const failingLogin = createLoginAction({
+      signInEmail: async () => {
+        throw new Error('User not found');
+      },
+    });
+    const failRes = await failingLogin({
+      request: makeFormRequest([
+        ['email', 'missing@studytree.example'],
+        ['password', 'wrong-pass'],
+      ]),
+    });
+    expect(failRes.status).toBe(400);
+    expect(failRes.data.formError).toBe('Invalid email or password. Please try again.');
+
+    const okLogin = createLoginAction({
+      signInEmail: async () => ({ ok: true }),
+    });
+    const okThrown = await catchRedirectOrError(() =>
+      okLogin({
+        request: makeFormRequest([
+          ['email', 'maya@studytree.example'],
+          ['password', 'valid-pass'],
+          ['redirectTo', '/account'],
+        ]),
+      }),
+    );
+    expect(okThrown.status).toBe(303);
+    expect(okThrown.location).toBe('/account');
+  });
+
+  it('logout is strictly POST-only (GET redirects without calling signOut)', async () => {
+    const getThrown = await catchRedirectOrError(() => logoutLoad({} as never));
+    expect(getThrown.status).toBe(303);
+    expect(getThrown.location).toBe('/');
+
+    let signedOut = false;
+    const postAction = createLogoutAction({
+      signOut: async () => {
+        signedOut = true;
+      },
+    });
+    const postThrown = await catchRedirectOrError(() =>
+      postAction({ request: new Request('https://studytree.example/logout', { method: 'POST' }) }),
+    );
+    expect(signedOut).toBe(true);
+    expect(postThrown.status).toBe(303);
+    expect(postThrown.location).toBe('/');
+  });
+
+  it('/account toggles opt-in roles, syncs learnLayout to cookie + Tenant DB, and hides admin flag from non-admins', async () => {
+    const { client, db, tenantRouter } = await setupEnv();
+    try {
+      const uid = createEntityId('user');
+      await db.insert(user).values({ id: uid, name: 'Sam Lee', email: 'sam@studytree.example' });
+      await grantRole(db, {
+        targetUserId: uid,
+        role: 'learner',
+        actorUserId: null,
+        actorLabel: 'Account signup',
+      });
+
+      const locals = makeAuthLocals(uid, 'Sam Lee', 'sam@studytree.example', ['learner']);
+      const { cookies, store } = makeCookies();
+
+      const loadFn = createAccountLoad({ controlDb: db, tenantRouter });
+      const loaded = await loadFn({
+        locals,
+        url: new URL('https://studytree.example/account'),
+        cookies,
+      });
+      expect(loaded.isAdmin).toBe(false);
+      expect(loaded.learnLayout).toBe('default');
+
+      const updateRoles = createAccountUpdateRolesAction({ controlDb: db, tenantRouter });
+      const forgedRes = await updateRoles({
+        locals,
+        url: new URL('https://studytree.example/account'),
+        request: makeFormRequest([['admin', 'on']]),
+      });
+      expect('status' in forgedRes && forgedRes.status).toBe(403);
+
+      const okRolesRes = await updateRoles({
+        locals,
+        url: new URL('https://studytree.example/account'),
+        request: makeFormRequest([['instructor', 'on']]),
+      });
+      expect('rolesSaved' in okRolesRes && okRolesRes.rolesSaved).toBe(true);
+      expect(await getUserRoles(db, uid)).toEqual(['learner', 'instructor']);
+
+      const updateLayout = createAccountUpdateLayoutAction({ controlDb: db, tenantRouter });
+      const layoutRes = await updateLayout({
+        locals,
+        url: new URL('https://studytree.example/account'),
+        request: makeFormRequest([['learnLayout', 'browse']]),
+        cookies,
+      });
+      expect('layoutSaved' in layoutRes && layoutRes.layoutSaved).toBe(true);
+      expect(store.get('st_learn_layout')).toBe('browse');
+
+      const tenantDb = await tenantRouter.getTenantDb(uid);
+      expect((await getLearnerProfile(tenantDb, uid))?.learnLayout).toBe('browse');
+    } finally {
+      client.close();
+    }
+  });
+
+  it('/admin enforces 403 for non-admins, 303 for guests, and blocks last-admin self-demotion', async () => {
+    const { client, db } = await setupEnv();
+    try {
+      const adminId = createEntityId('user');
+      const learnerId = createEntityId('user');
+      await db.insert(user).values([
+        { id: adminId, name: 'Alex Rivera', email: 'alex@studytree.example' },
+        { id: learnerId, name: 'Jordan Patel', email: 'jordan@school.example' },
+      ]);
+      await grantRole(db, {
+        targetUserId: adminId,
+        role: 'learner',
+        actorUserId: null,
+        actorLabel: 'System seed',
+      });
+      await grantRole(db, {
+        targetUserId: adminId,
+        role: 'admin',
+        actorUserId: null,
+        actorLabel: 'System seed',
+      });
+      await grantRole(db, {
+        targetUserId: learnerId,
+        role: 'learner',
+        actorUserId: null,
+        actorLabel: 'Account signup',
+      });
+
+      const adminLoad = createAdminLoad({ controlDb: db });
+      const mutateRole = createAdminMutateRoleAction({ controlDb: db });
+
+      const guestThrown = await catchRedirectOrError(() =>
+        adminLoad({
+          locals: { roles: [] },
+          url: new URL('https://studytree.example/admin'),
+        }),
+      );
+      expect(guestThrown.status).toBe(303);
+      expect(guestThrown.location).toBe('/login?redirectTo=%2Fadmin');
+
+      const nonAdminLocals = makeAuthLocals(learnerId, 'Jordan Patel', 'jordan@school.example', [
+        'learner',
+      ]);
+      const forbiddenLoad = await catchRedirectOrError(() =>
+        adminLoad({
+          locals: nonAdminLocals,
+          url: new URL('https://studytree.example/admin'),
+        }),
+      );
+      expect(forbiddenLoad.status).toBe(403);
+
+      const forbiddenMutate = await catchRedirectOrError(() =>
+        mutateRole({
+          locals: nonAdminLocals,
+          url: new URL('https://studytree.example/admin'),
+          request: makeFormRequest([
+            ['targetUserId', learnerId],
+            ['role', 'admin'],
+            ['action', 'grant'],
+          ]),
+        }),
+      );
+      expect(forbiddenMutate.status).toBe(403);
+
+      const adminLocals = makeAuthLocals(adminId, 'Alex Rivera', 'alex@studytree.example', [
+        'learner',
+        'admin',
+      ]);
+      const lastAdminRes = await mutateRole({
+        locals: adminLocals,
+        url: new URL('https://studytree.example/admin'),
+        request: makeFormRequest([
+          ['targetUserId', adminId],
+          ['role', 'admin'],
+          ['action', 'revoke'],
+        ]),
+      });
+      expect('status' in lastAdminRes && lastAdminRes.status).toBe(400);
+      expect('data' in lastAdminRes && lastAdminRes.data.message).toBe(
+        'Cannot remove the last active Admin account.',
+      );
+
+      const grantReviewerRes = await mutateRole({
+        locals: adminLocals,
+        url: new URL('https://studytree.example/admin'),
+        request: makeFormRequest([
+          ['targetUserId', learnerId],
+          ['role', 'reviewer'],
+          ['action', 'grant'],
+          ['reason', 'Stage 1 math review'],
+        ]),
+      });
+      expect('tone' in grantReviewerRes && grantReviewerRes.tone).toBe('success');
+      expect(await getUserRoles(db, learnerId)).toEqual(['learner', 'reviewer']);
+    } finally {
+      client.close();
+    }
+  });
+});

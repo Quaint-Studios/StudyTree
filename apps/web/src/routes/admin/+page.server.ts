@@ -1,0 +1,123 @@
+import { fail } from '@sveltejs/kit';
+import { eq } from 'drizzle-orm';
+import { ROLE_LABELS } from '#lib/components/atoms/badge.ts';
+import {
+  parseAdminListParams,
+  queryAdminAccounts,
+  queryAdminAuditLog,
+} from '#lib/server/auth/admin-queries.ts';
+import { parseAdminMutationForm } from '#lib/server/auth/form-validation.ts';
+import { requireCapability, type GuardEvent } from '#lib/server/auth/guards.ts';
+import { grantRole, revokeRole } from '#lib/server/auth/roles.ts';
+import { controlDb, type ControlDb } from '#lib/server/db/control/client.ts';
+import { user } from '#lib/server/db/control/schema.ts';
+import type { Actions, PageServerLoad } from './$types';
+
+export interface AdminDeps {
+  readonly controlDb: ControlDb;
+}
+
+const defaultAdminDeps: AdminDeps = {
+  controlDb,
+};
+
+export function _createAdminLoad(deps: AdminDeps = defaultAdminDeps) {
+  return async (event: GuardEvent) => {
+    requireCapability(event, 'admin:roles');
+    const params = parseAdminListParams(event.url.searchParams);
+
+    const [accountsPage, auditPage] = await Promise.all([
+      queryAdminAccounts(deps.controlDb, {
+        q: params.tab === 'accounts' ? params.q : '',
+        role: params.tab === 'accounts' ? params.role : 'all',
+        page: params.tab === 'accounts' ? params.page : 1,
+        pageSize: params.pageSize,
+      }),
+      queryAdminAuditLog(deps.controlDb, {
+        q: params.tab === 'audit' ? params.q : '',
+        auditRole: params.tab === 'audit' ? params.auditRole : 'all',
+        action: params.tab === 'audit' ? params.action : 'all',
+        page: params.tab === 'audit' ? params.page : 1,
+        pageSize: params.pageSize,
+      }),
+    ]);
+
+    return {
+      params,
+      accounts: accountsPage,
+      audit: auditPage,
+    };
+  };
+}
+
+export function _createAdminMutateRoleAction(deps: AdminDeps = defaultAdminDeps) {
+  return async (event: GuardEvent & { request: Request }) => {
+    const { user: actor } = requireCapability(event, 'admin:roles');
+    const formData = await event.request.formData();
+    const parsed = parseAdminMutationForm(formData);
+
+    if (!parsed.ok) {
+      return fail(parsed.status, {
+        tone: 'error' as const,
+        message: parsed.message,
+      });
+    }
+
+    const { targetUserId, role, action, reason } = parsed.data;
+    const [target] = await deps.controlDb
+      .select({ id: user.id, email: user.email })
+      .from(user)
+      .where(eq(user.id, targetUserId))
+      .limit(1);
+
+    if (!target) {
+      return fail(404, {
+        tone: 'error' as const,
+        message: 'Target account was not found.',
+      });
+    }
+
+    const mutationResult =
+      action === 'grant'
+        ? await grantRole(deps.controlDb, {
+            targetUserId: target.id,
+            role,
+            actorUserId: actor.id,
+            actorLabel: actor.email,
+            reason,
+          })
+        : await revokeRole(deps.controlDb, {
+            targetUserId: target.id,
+            role,
+            actorUserId: actor.id,
+            actorLabel: actor.email,
+            reason,
+          });
+
+    if (!mutationResult.ok) {
+      const errorMessage =
+        mutationResult.code === 'LAST_ADMIN_PROTECTED'
+          ? 'Cannot remove the last active Admin account.'
+          : mutationResult.code === 'FORBIDDEN_ROLE_MUTATION'
+            ? 'You do not have permission to update roles.'
+            : mutationResult.message;
+
+      return fail(mutationResult.code === 'FORBIDDEN_ROLE_MUTATION' ? 403 : 400, {
+        tone: 'error' as const,
+        message: errorMessage,
+      });
+    }
+
+    const verb = action === 'grant' ? 'Granted' : 'Revoked';
+    return {
+      tone: 'success' as const,
+      message: `${verb} ${ROLE_LABELS[role]} for ${target.email} and logged to Audit History.`,
+    };
+  };
+}
+
+export const load: PageServerLoad = _createAdminLoad();
+
+export const actions: Actions = {
+  mutateRole: _createAdminMutateRoleAction(),
+};

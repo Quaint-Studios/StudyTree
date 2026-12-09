@@ -5,6 +5,13 @@ yarn.lock
 bun.lock
 bun.lockb
 
-# Miscellaneous
+# Generated & Local Runtime Artifacts
 /static/
 /drizzle/
+/.svelte-kit/
+/.wrangler/
+/build/
+/.local-tenants/
+/src/lib/paraglide/
+/project.inlang/
+worker-configuration.d.ts

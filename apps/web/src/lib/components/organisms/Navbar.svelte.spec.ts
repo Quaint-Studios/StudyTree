@@ -1,0 +1,34 @@
+import { page } from 'vitest/browser';
+import { describe, expect, it, vi } from 'vitest';
+import { render } from 'vitest-browser-svelte';
+import Navbar from '#lib/components/organisms/Navbar.svelte';
+
+describe('Navbar organism', () => {
+  it('renders the navigation landmark, brand link, and direct Sign In link to /login', async () => {
+    render(Navbar);
+
+    const nav = page.getByRole('navigation', { name: 'Main Navigation' });
+    await expect.element(nav).toBeVisible();
+
+    const brandLink = page.getByRole('link', { name: 'StudyTree Home' });
+    await expect.element(brandLink).toBeVisible();
+    await expect.element(brandLink).toHaveAttribute('href', '/');
+
+    const signInLink = page.getByRole('link', { name: 'Sign In' });
+    await expect.element(signInLink).toBeVisible();
+    await expect.element(signInLink).toHaveAttribute('href', '/login');
+    await expect.element(signInLink).toHaveClass('btn--ghost');
+    await expect.element(signInLink).toHaveClass('btn--md');
+  });
+
+  it('wires the navigation menu trigger button to onMenuClick', async () => {
+    const onMenuClick = vi.fn();
+    render(Navbar, { onMenuClick });
+
+    const menuButton = page.getByRole('button', { name: 'Open navigation menu' });
+    await expect.element(menuButton).toBeVisible();
+    await menuButton.click();
+
+    expect(onMenuClick).toHaveBeenCalledTimes(1);
+  });
+});

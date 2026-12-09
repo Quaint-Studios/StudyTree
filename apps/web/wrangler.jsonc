@@ -1,17 +1,15 @@
 {
-	"$schema": "./node_modules/wrangler/config-schema.json",
-	"name": "web",
-	"compatibility_date": "2026-09-25",
-	"compatibility_flags": [
-		"nodejs_als"
-	],
-	"assets": {
-		"binding": "ASSETS",
-		"directory": ".svelte-kit/cloudflare"
-	},
-	"workers_dev": true,
-	"preview_urls": true,
-	"observability": {
-		"enabled": true
-	}
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "web",
+  "compatibility_date": "2026-09-25",
+  "compatibility_flags": ["nodejs_als"],
+  "assets": {
+    "binding": "ASSETS",
+    "directory": ".svelte-kit/cloudflare",
+  },
+  "workers_dev": true,
+  "preview_urls": true,
+  "observability": {
+    "enabled": true,
+  },
 }

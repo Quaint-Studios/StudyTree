@@ -1,0 +1,554 @@
+import { createClient, type Client } from '@libsql/client';
+import { eq } from 'drizzle-orm';
+import { drizzle, type LibSQLDatabase } from 'drizzle-orm/libsql';
+import {
+  TENANT_DB_DRIVER,
+  TURSO_API_TOKEN,
+  TURSO_GROUP,
+  TURSO_ORG,
+  TURSO_TENANT_AUTH_TOKEN,
+} from '$app/env/private';
+import {
+  createEntityId,
+  isEntityId,
+  isSafeTenantDbName,
+  toTenantDbName,
+  type TenantId,
+} from '#lib/domain/ids/index.ts';
+import { controlDb, type ControlDb } from '#lib/server/db/control/client.ts';
+import { userTenant } from '#lib/server/db/control/schema.ts';
+import { ensureTenantSchema } from './ddl.ts';
+import * as tenantSchema from './schema.ts';
+
+export type TenantDb = LibSQLDatabase<typeof tenantSchema>;
+
+export interface ProvisionedTenant {
+  readonly dbName: string;
+  readonly dbUrl: string;
+  readonly region: string | null;
+}
+
+export interface TenantDbDriver {
+  provision(dbName: string): Promise<ProvisionedTenant>;
+  connect(dbName: string, dbUrl?: string | null): Promise<Client>;
+  drop(dbName: string): Promise<void>;
+  close?(dbName?: string): void;
+}
+
+export interface LocalTenantDriverOptions {
+  readonly mode?: 'file' | 'memory';
+  readonly baseDir?: string;
+}
+
+export interface TursoTenantDriverConfig {
+  readonly org: string;
+  readonly group: string;
+  readonly apiToken: string;
+  readonly tenantAuthToken: string;
+  readonly apiBaseUrl?: string;
+  readonly fetchImpl?: typeof fetch;
+}
+
+export interface ProvisionTenantResult {
+  readonly tenantId: TenantId;
+  readonly dbName: string;
+  readonly dbUrl: string;
+  readonly db: TenantDb;
+  readonly client: Client;
+}
+
+export interface TenantDbRouter {
+  provisionTenantForUser(userId: string): Promise<ProvisionTenantResult>;
+  getTenantDb(userId: string): Promise<TenantDb>;
+  dropTenantForUser(userId: string): Promise<boolean>;
+}
+
+const DEFAULT_TURSO_API_BASE_URL = 'https://api.turso.tech';
+const DEFAULT_LOCAL_TENANTS_DIR = '.local-tenants';
+const TURSO_SLUG_PATTERN = /^[a-z0-9][a-z0-9-]{0,62}$/i;
+const TENANT_PURGE_SQL = [
+  'DROP TABLE IF EXISTS learner_profile;',
+  'PRAGMA wal_checkpoint(TRUNCATE);',
+  'PRAGMA journal_mode = DELETE;',
+].join(' ');
+
+function assertSafeTenantDbName(dbName: unknown): asserts dbName is string {
+  if (!isSafeTenantDbName(dbName)) {
+    throw new Error('Invalid tenant database name.');
+  }
+}
+
+export function createTenantDb(client: Client): TenantDb {
+  return drizzle(client, { schema: tenantSchema });
+}
+
+type CreateClientFn = typeof createClient;
+
+interface NodeLibsqlModule {
+  readonly createClient: CreateClientFn;
+}
+
+interface NodeFileHelpers {
+  readonly mkdir: typeof import('node:fs/promises').mkdir;
+  readonly rm: typeof import('node:fs/promises').rm;
+  readonly resolve: typeof import('node:path').resolve;
+  readonly sep: typeof import('node:path').sep;
+  readonly pathToFileURL: typeof import('node:url').pathToFileURL;
+}
+
+interface LocalTenantPaths {
+  readonly rootDir: string;
+  readonly filePath: string;
+  readonly fileUrl: string;
+  readonly helpers: NodeFileHelpers;
+}
+
+async function loadNodeLibsqlCreateClient(): Promise<CreateClientFn> {
+  const libsqlNodeSpec = '@libsql/client/node';
+  const mod = (await import(/* @vite-ignore */ libsqlNodeSpec)) as NodeLibsqlModule;
+  return mod.createClient;
+}
+
+async function loadNodeFileHelpers(): Promise<NodeFileHelpers> {
+  const fsSpec = 'node:fs/promises';
+  const pathSpec = 'node:path';
+  const urlSpec = 'node:url';
+  const [fsMod, pathMod, urlMod] = await Promise.all([
+    import(/* @vite-ignore */ fsSpec) as Promise<typeof import('node:fs/promises')>,
+    import(/* @vite-ignore */ pathSpec) as Promise<typeof import('node:path')>,
+    import(/* @vite-ignore */ urlSpec) as Promise<typeof import('node:url')>,
+  ]);
+  return {
+    mkdir: fsMod.mkdir,
+    rm: fsMod.rm,
+    resolve: pathMod.resolve,
+    sep: pathMod.sep,
+    pathToFileURL: urlMod.pathToFileURL,
+  };
+}
+
+async function unlinkArtifact(helpers: NodeFileHelpers, target: string): Promise<boolean> {
+  try {
+    await helpers.rm(target, { force: true, maxRetries: 5, retryDelay: 25 });
+    return true;
+  } catch (error) {
+    const code =
+      typeof error === 'object' && error !== null && 'code' in error
+        ? String((error as { code?: unknown }).code)
+        : '';
+    const isWindowsLock =
+      typeof process !== 'undefined' &&
+      process.platform === 'win32' &&
+      (code === 'EBUSY' || code === 'EPERM');
+    if (!isWindowsLock) {
+      throw error;
+    }
+    return false;
+  }
+}
+
+/**
+ * Local SQLite / in-memory libSQL driver for offline development and automated tests.
+ */
+export function createLocalTenantDriver(options: LocalTenantDriverOptions = {}): TenantDbDriver {
+  const mode = options.mode ?? 'file';
+  const baseDir = options.baseDir ?? DEFAULT_LOCAL_TENANTS_DIR;
+  const clients = new Map<string, Client>();
+
+  async function resolveSafeLocalPath(dbName: string): Promise<LocalTenantPaths> {
+    assertSafeTenantDbName(dbName);
+    const helpers = await loadNodeFileHelpers();
+    const rootDir = helpers.resolve(baseDir);
+    const filePath = helpers.resolve(rootDir, `${dbName}.db`);
+    const rootPrefix = rootDir.endsWith(helpers.sep) ? rootDir : `${rootDir}${helpers.sep}`;
+    if (!filePath.startsWith(rootPrefix)) {
+      throw new Error('Unsafe tenant database path.');
+    }
+    return {
+      rootDir,
+      filePath,
+      fileUrl: helpers.pathToFileURL(filePath).href,
+      helpers,
+    };
+  }
+
+  function closeClient(dbName?: string): void {
+    if (dbName !== undefined) {
+      const existing = clients.get(dbName);
+      if (existing) {
+        existing.close();
+        clients.delete(dbName);
+      }
+      return;
+    }
+    for (const client of clients.values()) {
+      client.close();
+    }
+    clients.clear();
+  }
+
+  return {
+    async provision(dbName: string): Promise<ProvisionedTenant> {
+      assertSafeTenantDbName(dbName);
+      const createNodeClient = await loadNodeLibsqlCreateClient();
+      if (mode === 'memory') {
+        if (!clients.has(dbName)) {
+          clients.set(dbName, createNodeClient({ url: ':memory:' }));
+        }
+        return {
+          dbName,
+          dbUrl: `memory://${dbName}`,
+          region: 'local',
+        };
+      }
+
+      const { rootDir, fileUrl, helpers } = await resolveSafeLocalPath(dbName);
+      await helpers.mkdir(rootDir, { recursive: true });
+      let client = clients.get(dbName);
+      if (!client) {
+        client = createNodeClient({ url: fileUrl });
+        clients.set(dbName, client);
+      }
+      await client.execute('PRAGMA journal_mode = WAL');
+      return {
+        dbName,
+        dbUrl: fileUrl,
+        region: 'local',
+      };
+    },
+
+    async connect(dbName: string): Promise<Client> {
+      assertSafeTenantDbName(dbName);
+      const cached = clients.get(dbName);
+      if (cached) {
+        return cached;
+      }
+      const createNodeClient = await loadNodeLibsqlCreateClient();
+      if (mode === 'memory') {
+        const client = createNodeClient({ url: ':memory:' });
+        clients.set(dbName, client);
+        return client;
+      }
+      const { rootDir, fileUrl, helpers } = await resolveSafeLocalPath(dbName);
+      await helpers.mkdir(rootDir, { recursive: true });
+      const client = createNodeClient({ url: fileUrl });
+      clients.set(dbName, client);
+      return client;
+    },
+
+    async drop(dbName: string): Promise<void> {
+      assertSafeTenantDbName(dbName);
+      if (mode === 'memory') {
+        closeClient(dbName);
+        return;
+      }
+      const existing = clients.get(dbName);
+      let purged = false;
+      if (existing) {
+        await existing.executeMultiple(TENANT_PURGE_SQL).catch(() => undefined);
+        purged = true;
+      }
+      closeClient(dbName);
+      const { filePath, fileUrl, helpers } = await resolveSafeLocalPath(dbName);
+      const files = [filePath, `${filePath}-wal`, `${filePath}-shm`, `${filePath}-journal`];
+      const tasks = files.map((target) => unlinkArtifact(helpers, target));
+      const [mainUnlinked] = await Promise.all(tasks);
+      if (!mainUnlinked && !purged) {
+        const createNodeClient = await loadNodeLibsqlCreateClient();
+        const tempClient = createNodeClient({ url: fileUrl });
+        try {
+          await tempClient.executeMultiple(TENANT_PURGE_SQL).catch(() => undefined);
+        } finally {
+          tempClient.close();
+        }
+        await unlinkArtifact(helpers, filePath);
+      }
+    },
+
+    close(dbName?: string): void {
+      closeClient(dbName);
+    },
+  };
+}
+
+/**
+ * Production Turso Platform API driver for isolated per-user libSQL databases.
+ * Error messages intentionally omit bearer tokens and untrusted upstream response bodies.
+ */
+export function createTursoTenantDriver(config: TursoTenantDriverConfig): TenantDbDriver {
+  const org = config.org.trim();
+  const group = config.group.trim();
+  const apiToken = config.apiToken.trim();
+  const tenantAuthToken = config.tenantAuthToken.trim();
+  const apiBaseUrl = (config.apiBaseUrl ?? DEFAULT_TURSO_API_BASE_URL).replace(/\/+$/, '');
+  const fetchImpl = config.fetchImpl ?? globalThis.fetch;
+
+  if (!org || !TURSO_SLUG_PATTERN.test(org)) {
+    throw new Error('Invalid Turso organization slug.');
+  }
+  if (!group || !TURSO_SLUG_PATTERN.test(group)) {
+    throw new Error('Invalid Turso group name.');
+  }
+  if (!apiToken) {
+    throw new Error('Missing Turso Platform API token.');
+  }
+  if (!tenantAuthToken) {
+    throw new Error('Missing Turso tenant auth token.');
+  }
+
+  const encodedOrg = encodeURIComponent(org);
+
+  return {
+    async provision(dbName: string): Promise<ProvisionedTenant> {
+      assertSafeTenantDbName(dbName);
+      const url = `${apiBaseUrl}/v1/organizations/${encodedOrg}/databases`;
+      const response = await fetchImpl(url, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${apiToken}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ name: dbName, group }),
+      });
+
+      if (!response.ok) {
+        throw new Error(`Turso database provision failed with status ${response.status}.`);
+      }
+
+      let hostname = `${dbName}-${org}.turso.io`;
+      try {
+        const payload = (await response.json()) as {
+          database?: { Hostname?: string; hostname?: string };
+        };
+        const resolved = payload?.database?.Hostname ?? payload?.database?.hostname;
+        if (typeof resolved === 'string' && resolved.trim().length > 0) {
+          hostname = resolved.trim();
+        }
+      } catch {
+        // Use deterministic Turso hostname when response omits JSON payload.
+      }
+
+      return {
+        dbName,
+        dbUrl: `libsql://${hostname}`,
+        region: group,
+      };
+    },
+
+    async connect(dbName: string, dbUrl?: string | null): Promise<Client> {
+      assertSafeTenantDbName(dbName);
+      const trimmedUrl = (dbUrl ?? '').trim();
+      const targetUrl =
+        trimmedUrl.startsWith('libsql://') || trimmedUrl.startsWith('https://')
+          ? trimmedUrl
+          : `libsql://${dbName}-${org}.turso.io`;
+      return createClient({
+        url: targetUrl,
+        authToken: tenantAuthToken,
+      });
+    },
+
+    async drop(dbName: string): Promise<void> {
+      assertSafeTenantDbName(dbName);
+      const encodedDbName = encodeURIComponent(dbName);
+      const url = `${apiBaseUrl}/v1/organizations/${encodedOrg}/databases/${encodedDbName}`;
+      const response = await fetchImpl(url, {
+        method: 'DELETE',
+        headers: {
+          Authorization: `Bearer ${apiToken}`,
+        },
+      });
+
+      if (response.status === 404 || response.ok) {
+        return;
+      }
+      throw new Error(`Turso database drop failed with status ${response.status}.`);
+    },
+  };
+}
+
+export interface TenantDbRouterOptions {
+  readonly controlDb: ControlDb;
+  readonly driver: TenantDbDriver;
+}
+
+interface ConnectedTenant {
+  readonly client: Client;
+  readonly db: TenantDb;
+}
+
+export function createTenantDbRouter(options: TenantDbRouterOptions): TenantDbRouter {
+  const { controlDb: db, driver } = options;
+  const initializedDbs = new Set<string>();
+
+  async function openTenant(dbName: string, dbUrl: string | null): Promise<ConnectedTenant> {
+    const client = await driver.connect(dbName, dbUrl);
+    if (!initializedDbs.has(dbName)) {
+      await ensureTenantSchema(client);
+      initializedDbs.add(dbName);
+    }
+    return {
+      client,
+      db: createTenantDb(client),
+    };
+  }
+
+  async function provisionTenantForUser(userId: string): Promise<ProvisionTenantResult> {
+    const [existing] = await db
+      .select()
+      .from(userTenant)
+      .where(eq(userTenant.userId, userId))
+      .limit(1);
+
+    if (existing) {
+      if (existing.status !== 'active') {
+        throw new Error('Tenant database is not active for this user.');
+      }
+      assertSafeTenantDbName(existing.dbName);
+      if (!isEntityId('tenant', existing.tenantId)) {
+        throw new Error('Stored tenant identifier is invalid.');
+      }
+      const { client, db: tenantDb } = await openTenant(existing.dbName, existing.dbUrl);
+      return {
+        tenantId: existing.tenantId,
+        dbName: existing.dbName,
+        dbUrl: existing.dbUrl ?? '',
+        db: tenantDb,
+        client,
+      };
+    }
+
+    const tenantId = createEntityId('tenant');
+    const dbName = toTenantDbName(tenantId);
+    const provisioned = await driver.provision(dbName);
+
+    try {
+      await db
+        .insert(userTenant)
+        .values({
+          userId,
+          tenantId,
+          dbName: provisioned.dbName,
+          dbUrl: provisioned.dbUrl,
+          region: provisioned.region,
+          status: 'active',
+        })
+        .onConflictDoNothing({ target: userTenant.userId });
+    } catch (error) {
+      await driver.drop(provisioned.dbName).catch(() => undefined);
+      throw error;
+    }
+
+    const [stored] = await db
+      .select()
+      .from(userTenant)
+      .where(eq(userTenant.userId, userId))
+      .limit(1);
+
+    if (!stored || stored.status !== 'active') {
+      await driver.drop(provisioned.dbName).catch(() => undefined);
+      throw new Error('Failed to register tenant database for user.');
+    }
+
+    if (stored.dbName !== provisioned.dbName) {
+      await driver.drop(provisioned.dbName).catch(() => undefined);
+    }
+
+    assertSafeTenantDbName(stored.dbName);
+    if (!isEntityId('tenant', stored.tenantId)) {
+      throw new Error('Stored tenant identifier is invalid.');
+    }
+
+    const { client, db: tenantDb } = await openTenant(stored.dbName, stored.dbUrl);
+    return {
+      tenantId: stored.tenantId,
+      dbName: stored.dbName,
+      dbUrl: stored.dbUrl ?? '',
+      db: tenantDb,
+      client,
+    };
+  }
+
+  async function getTenantDb(userId: string): Promise<TenantDb> {
+    const [existing] = await db
+      .select()
+      .from(userTenant)
+      .where(eq(userTenant.userId, userId))
+      .limit(1);
+
+    if (!existing) {
+      const provisioned = await provisionTenantForUser(userId);
+      return provisioned.db;
+    }
+
+    if (existing.status !== 'active') {
+      throw new Error('Tenant database is not active for this user.');
+    }
+
+    assertSafeTenantDbName(existing.dbName);
+    const { db: tenantDb } = await openTenant(existing.dbName, existing.dbUrl);
+    return tenantDb;
+  }
+
+  async function dropTenantForUser(userId: string): Promise<boolean> {
+    const [existing] = await db
+      .select()
+      .from(userTenant)
+      .where(eq(userTenant.userId, userId))
+      .limit(1);
+
+    if (!existing) {
+      return false;
+    }
+
+    assertSafeTenantDbName(existing.dbName);
+
+    if (existing.status === 'active') {
+      const deletingState = { status: 'deleting' as const };
+      await db.update(userTenant).set(deletingState).where(eq(userTenant.userId, userId));
+    }
+
+    initializedDbs.delete(existing.dbName);
+    await driver.drop(existing.dbName);
+
+    await db
+      .update(userTenant)
+      .set({ status: 'deleted', deletedAt: new Date() })
+      .where(eq(userTenant.userId, userId));
+
+    return true;
+  }
+
+  return {
+    provisionTenantForUser,
+    getTenantDb,
+    dropTenantForUser,
+  };
+}
+
+let cachedDefaultRouter: TenantDbRouter | null = null;
+
+function getDefaultTenantDbRouter(): TenantDbRouter {
+  if (!cachedDefaultRouter) {
+    const driver =
+      TENANT_DB_DRIVER === 'turso'
+        ? createTursoTenantDriver({
+            org: TURSO_ORG,
+            group: TURSO_GROUP,
+            apiToken: TURSO_API_TOKEN,
+            tenantAuthToken: TURSO_TENANT_AUTH_TOKEN,
+          })
+        : createLocalTenantDriver({
+            mode: 'file',
+            baseDir: DEFAULT_LOCAL_TENANTS_DIR,
+          });
+    cachedDefaultRouter = createTenantDbRouter({ controlDb, driver });
+  }
+  return cachedDefaultRouter;
+}
+
+export const tenantDbRouter: TenantDbRouter = {
+  provisionTenantForUser: (userId) => getDefaultTenantDbRouter().provisionTenantForUser(userId),
+  getTenantDb: (userId) => getDefaultTenantDbRouter().getTenantDb(userId),
+  dropTenantForUser: (userId) => getDefaultTenantDbRouter().dropTenantForUser(userId),
+};

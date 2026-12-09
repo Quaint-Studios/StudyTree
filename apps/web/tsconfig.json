@@ -1,10 +1,10 @@
 {
-	"extends": "$app/tsconfig",
-	"include": ["src", "test", "*"],
-	"exclude": ["src/service-worker", "src/lib/paraglide"],
-	"compilerOptions": {
-		"strict": true,
-		"sourceMap": true,
-		"types": ["$app/types", "./worker-configuration.d.ts"]
-	}
+  "extends": "$app/tsconfig",
+  "include": ["src", "test", "*"],
+  "exclude": ["src/service-worker", "src/lib/paraglide"],
+  "compilerOptions": {
+    "strict": true,
+    "sourceMap": true,
+    "types": ["$app/types", "./worker-configuration.d.ts"]
+  }
 }

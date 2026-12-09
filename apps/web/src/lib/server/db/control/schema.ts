@@ -1,0 +1,108 @@
+import { relations, sql } from 'drizzle-orm';
+import { index, integer, primaryKey, sqliteTable, text } from 'drizzle-orm/sqlite-core';
+import { ROLES, type Role } from '#lib/domain/auth/index.ts';
+import { createEntityId } from '#lib/domain/ids/index.ts';
+import { user } from './auth.schema.ts';
+
+export * from './auth.schema.ts';
+
+export const ROLE_AUDIT_ACTIONS = ['granted', 'revoked'] as const;
+export type RoleAuditAction = (typeof ROLE_AUDIT_ACTIONS)[number];
+
+export const TENANT_STATUSES = ['active', 'deleting', 'deleted'] as const;
+export type TenantStatus = (typeof TENANT_STATUSES)[number];
+
+export const userRole = sqliteTable(
+  'user_role',
+  {
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    role: text('role', { enum: ROLES }).$type<Role>().notNull(),
+    grantedAt: integer('granted_at', { mode: 'timestamp_ms' })
+      .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)
+      .notNull(),
+    grantedBy: text('granted_by').references(() => user.id, { onDelete: 'set null' }),
+  },
+  (table) => [
+    primaryKey({ columns: [table.userId, table.role] }),
+    index('user_role_role_idx').on(table.role),
+    index('user_role_user_id_idx').on(table.userId),
+  ],
+);
+
+export const roleAuditLog = sqliteTable(
+  'role_audit_log',
+  {
+    id: text('id')
+      .primaryKey()
+      .$defaultFn(() => createEntityId('roleAudit')),
+    targetUserId: text('target_user_id').references(() => user.id, { onDelete: 'set null' }),
+    targetEmail: text('target_email').notNull(),
+    targetName: text('target_name').notNull(),
+    action: text('action', { enum: ROLE_AUDIT_ACTIONS }).$type<RoleAuditAction>().notNull(),
+    role: text('role', { enum: ROLES }).$type<Role>().notNull(),
+    actorUserId: text('actor_user_id').references(() => user.id, { onDelete: 'set null' }),
+    actorLabel: text('actor_label').notNull(),
+    reason: text('reason'),
+    piiScrubbed: integer('pii_scrubbed', { mode: 'boolean' }).default(false).notNull(),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' })
+      .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)
+      .notNull(),
+  },
+  (table) => [
+    index('role_audit_log_created_at_idx').on(table.createdAt),
+    index('role_audit_log_action_idx').on(table.action),
+    index('role_audit_log_role_idx').on(table.role),
+    index('role_audit_log_target_user_id_idx').on(table.targetUserId),
+    index('role_audit_log_target_email_idx').on(table.targetEmail),
+    index('role_audit_log_actor_user_id_idx').on(table.actorUserId),
+  ],
+);
+
+export const userTenant = sqliteTable(
+  'user_tenant',
+  {
+    userId: text('user_id')
+      .primaryKey()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    tenantId: text('tenant_id')
+      .notNull()
+      .unique()
+      .$defaultFn(() => createEntityId('tenant')),
+    dbName: text('db_name').notNull().unique(),
+    dbUrl: text('db_url'),
+    region: text('region'),
+    status: text('status', { enum: TENANT_STATUSES })
+      .$type<TenantStatus>()
+      .default('active')
+      .notNull(),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' })
+      .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)
+      .notNull(),
+    deletedAt: integer('deleted_at', { mode: 'timestamp_ms' }),
+  },
+  (table) => [index('user_tenant_status_idx').on(table.status)],
+);
+
+export const userRoleRelations = relations(userRole, ({ one }) => ({
+  user: one(user, {
+    fields: [userRole.userId],
+    references: [user.id],
+  }),
+  granter: one(user, {
+    fields: [userRole.grantedBy],
+    references: [user.id],
+  }),
+}));
+
+export const userTenantRelations = relations(userTenant, ({ one }) => ({
+  user: one(user, {
+    fields: [userTenant.userId],
+    references: [user.id],
+  }),
+}));
+
+export type UserRoleRow = typeof userRole.$inferSelect;
+export type RoleAuditLogRow = typeof roleAuditLog.$inferSelect;
+export type UserTenantRow = typeof userTenant.$inferSelect;

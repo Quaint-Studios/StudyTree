@@ -12,6 +12,7 @@ bun.lockb
 /.wrangler/
 /build/
 /.local-tenants/
+/.screenshots/
 /src/lib/paraglide/
 /project.inlang/
 worker-configuration.d.ts

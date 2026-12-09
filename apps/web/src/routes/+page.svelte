@@ -17,6 +17,12 @@
     name="description"
     content="StudyTree gives structured and interactive learning across all academic fields: from foundational early childhood to graduate depth. Open-source and research-grounded."
   />
+  <meta property="og:title" content="StudyTree - Master STEM, Languages, Music, and Art" />
+  <meta
+    property="og:description"
+    content="Free, interactive lessons from early childhood to graduate level, built to help you fill knowledge gaps."
+  />
+  <meta property="og:url" content="https://studytree.org/" />
 </svelte:head>
 
 <div class="landing-page">

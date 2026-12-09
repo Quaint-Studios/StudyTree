@@ -1,0 +1,132 @@
+export interface SitemapRoute {
+  readonly path: string;
+  readonly changefreq?: 'always' | 'hourly' | 'daily' | 'weekly' | 'monthly' | 'yearly' | 'never';
+  readonly priority?: string;
+}
+
+/**
+ * Canonical public content routes advertised to search engines via /sitemap.xml.
+ * Private routes (/admin, /account, /logout) and auth forms (/login, /signup) are
+ * intentionally excluded (fail-closed opt-in allowlist).
+ */
+export const PUBLIC_SITEMAP_ROUTES: readonly SitemapRoute[] = [
+  { path: '/', changefreq: 'weekly', priority: '1.0' },
+  { path: '/learn', changefreq: 'weekly', priority: '0.9' },
+];
+
+/**
+ * Public unauthenticated auth routes included by the screenshot CLI alongside
+ * sitemap routes, without polluting search engine indexing.
+ */
+export const PUBLIC_AUTH_SCREENSHOT_ROUTES: readonly string[] = ['/login', '/signup'];
+
+export const DEFAULT_PUBLIC_ORIGIN = 'https://studytree.org';
+
+function escapeXml(value: string): string {
+  return value
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&apos;');
+}
+
+export function normalizeOrigin(
+  rawOrigin: string | undefined,
+  fallback: string = DEFAULT_PUBLIC_ORIGIN,
+): string {
+  const candidate = (rawOrigin ?? '').trim();
+  for (const input of [candidate, fallback.trim(), DEFAULT_PUBLIC_ORIGIN]) {
+    if (!input) continue;
+    try {
+      const parsed = new URL(input);
+      if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+        return parsed.origin;
+      }
+    } catch {
+      // Fall through to next candidate.
+    }
+  }
+  return DEFAULT_PUBLIC_ORIGIN;
+}
+
+export function normalizeRoutePath(rawPath: string): string {
+  const trimmed = rawPath.trim();
+  if (!trimmed || trimmed === '/') return '/';
+  const withLeadingSlash = trimmed.startsWith('/') ? trimmed : `/${trimmed}`;
+  const collapsed = withLeadingSlash.replace(/\/{2,}/g, '/');
+  return collapsed.length > 1 && collapsed.endsWith('/') ? collapsed.slice(0, -1) : collapsed;
+}
+
+export function buildSitemapXml(
+  rawOrigin: string | undefined,
+  routes: readonly SitemapRoute[] = PUBLIC_SITEMAP_ROUTES,
+): string {
+  const origin = normalizeOrigin(rawOrigin);
+  const seen = new Set<string>();
+  const urlBlocks: string[] = [];
+
+  for (const route of routes) {
+    const normalizedPath = normalizeRoutePath(route.path);
+    if (seen.has(normalizedPath)) continue;
+    seen.add(normalizedPath);
+
+    const loc = normalizedPath === '/' ? `${origin}/` : `${origin}${normalizedPath}`;
+    const lines = ['  <url>', `    <loc>${escapeXml(loc)}</loc>`];
+    if (route.changefreq) {
+      lines.push(`    <changefreq>${escapeXml(route.changefreq)}</changefreq>`);
+    }
+    if (route.priority) {
+      lines.push(`    <priority>${escapeXml(route.priority)}</priority>`);
+    }
+    lines.push('  </url>');
+    urlBlocks.push(lines.join('\n'));
+  }
+
+  return [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
+    ...urlBlocks,
+    '</urlset>',
+    '',
+  ].join('\n');
+}
+
+function unescapeXml(value: string): string {
+  return value
+    .replaceAll('&apos;', "'")
+    .replaceAll('&quot;', '"')
+    .replaceAll('&gt;', '>')
+    .replaceAll('&lt;', '<')
+    .replaceAll('&amp;', '&');
+}
+
+/**
+ * Extracts unique normalized route pathnames from a sitemap.xml payload.
+ * When expectedOrigin is provided, URLs from other origins are ignored.
+ */
+export function parseSitemapPaths(xml: string, expectedOrigin?: string): string[] {
+  const normalizedExpected = expectedOrigin ? normalizeOrigin(expectedOrigin) : undefined;
+  const locPattern = /<loc>\s*([^<]+?)\s*<\/loc>/gi;
+  const paths: string[] = [];
+  const seen = new Set<string>();
+
+  for (const match of xml.matchAll(locPattern)) {
+    const rawLoc = unescapeXml(match[1] ?? '').trim();
+    if (!rawLoc) continue;
+    try {
+      const parsed = new URL(rawLoc);
+      if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') continue;
+      if (normalizedExpected && parsed.origin !== normalizedExpected) continue;
+      const pathname = normalizeRoutePath(parsed.pathname);
+      if (!seen.has(pathname)) {
+        seen.add(pathname);
+        paths.push(pathname);
+      }
+    } catch {
+      // Ignore malformed <loc> entries cleanly.
+    }
+  }
+
+  return paths;
+}

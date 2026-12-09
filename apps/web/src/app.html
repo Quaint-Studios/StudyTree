@@ -8,6 +8,28 @@
 
     <meta name="text-scale" content="scale" />
 
+    <script>
+      (function () {
+        try {
+          var cookieMatch = document.cookie.match(/(?:^|;\s*)st_theme=(system|light|dark)(?:;|$)/);
+          var stored = cookieMatch ? cookieMatch[1] : null;
+          if (!stored) {
+            var ls = localStorage.getItem('st_theme');
+            if (ls === 'system' || ls === 'light' || ls === 'dark') stored = ls;
+          }
+          var resolved =
+            stored === 'light' || stored === 'dark'
+              ? stored
+              : window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
+                ? 'dark'
+                : 'light';
+          document.documentElement.dataset.theme = resolved;
+        } catch {
+          // Ignore storage or matchMedia access errors in restricted contexts.
+        }
+      })();
+    </script>
+
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link

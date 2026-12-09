@@ -4,23 +4,64 @@
   import { page } from '$app/state';
   import { locales, localizeHref } from '#lib/paraglide/runtime.js';
   import favicon from '#lib/assets/favicon.svg';
+  import { initTheme } from '#lib/client/theme.svelte.ts';
   import '../app.css';
+  import Footer from '#lib/components/organisms/Footer.svelte';
   import Navbar from '#lib/components/organisms/Navbar.svelte';
   import NavDrawer from '#lib/components/organisms/NavDrawer.svelte';
+  import type { LayoutProps } from './$types';
 
-  let { children } = $props();
+  let { data, children }: LayoutProps = $props();
+
   let isDrawerOpen = $state(false);
+  let isAccountMenuOpen = $state(false);
+  let menuButtonEl: HTMLButtonElement | undefined = $state();
+
+  const isStudySurface = $derived(
+    page.url.pathname === '/learn' || page.url.pathname.startsWith('/learn/'),
+  );
+
+  $effect(() => initTheme(data.initialTheme));
+
+  function toggleDrawer() {
+    const next = !isDrawerOpen;
+    if (next) {
+      isAccountMenuOpen = false;
+    }
+    isDrawerOpen = next;
+  }
+
+  function handleAccountMenuChange(open: boolean) {
+    if (open) {
+      isDrawerOpen = false;
+    }
+  }
 </script>
 
 <svelte:head><link rel="icon" href={favicon} /></svelte:head>
 
-<div class="app-shell">
-  <Navbar onMenuClick={() => (isDrawerOpen = !isDrawerOpen)} />
-  <NavDrawer isOpen={isDrawerOpen} onClose={() => (isDrawerOpen = false)} />
+<div class="app-shell" data-surface={isStudySurface ? 'study' : undefined}>
+  <Navbar
+    user={data.user}
+    roles={data.roles}
+    isAdmin={data.isAdmin}
+    {isDrawerOpen}
+    bind:accountMenuOpen={isAccountMenuOpen}
+    bind:menuButtonEl
+    onMenuClick={toggleDrawer}
+    onAccountMenuChange={handleAccountMenuChange}
+  />
+  <NavDrawer
+    isOpen={isDrawerOpen}
+    onClose={() => (isDrawerOpen = false)}
+    returnFocusTo={menuButtonEl ?? null}
+  />
 
   <main class="main-content">
     {@render children()}
   </main>
+
+  <Footer />
 </div>
 
 <div style="display:none">
@@ -36,10 +77,12 @@
     min-height: 100vh;
     display: flex;
     flex-direction: column;
+    background-color: var(--color-bg);
+    color: var(--color-text);
   }
 
   .main-content {
-    flex: 1;
+    flex: 1 0 auto;
     width: 100%;
     max-width: 1360px;
     margin: 0 auto;

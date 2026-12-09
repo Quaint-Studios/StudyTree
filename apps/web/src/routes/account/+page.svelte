@@ -1,12 +1,15 @@
 <script lang="ts">
   import { enhance } from '$app/forms';
   import type { LearnLayout } from '#lib/domain/auth/index.ts';
+  import { LEARN_LAYOUT_OPTIONS } from '#lib/domain/curriculum/catalog.ts';
+  import { setThemePreference, themeState } from '#lib/client/theme.svelte.ts';
   import AlertBanner from '#lib/components/atoms/AlertBanner.svelte';
   import Avatar from '#lib/components/atoms/Avatar.svelte';
   import Badge from '#lib/components/atoms/Badge.svelte';
   import { ROLE_BADGE_TONES, ROLE_LABELS } from '#lib/components/atoms/badge.ts';
   import Button from '#lib/components/atoms/Button.svelte';
-  import ThemeSelector, { type ThemePreference } from '#lib/components/atoms/ThemeSelector.svelte';
+  import SegmentedControl from '#lib/components/atoms/SegmentedControl.svelte';
+  import ThemeSelector from '#lib/components/atoms/ThemeSelector.svelte';
   import RoleOptionCard from '#lib/components/molecules/RoleOptionCard.svelte';
   import type { ActionData, PageData } from './$types';
 
@@ -17,61 +20,21 @@
 
   let { data, form }: Props = $props();
 
-  let theme = $state<ThemePreference>('system');
-  let learnLayout = $state<LearnLayout>('default');
+  let learnLayout = $derived<LearnLayout>(
+    (form?.learnLayout as LearnLayout | undefined) ?? data.learnLayout,
+  );
   let parentChecked = $state(false);
   let instructorChecked = $state(false);
   let savingRoles = $state(false);
 
   $effect(() => {
-    learnLayout = (form?.learnLayout as LearnLayout | undefined) ?? data.learnLayout;
     parentChecked = data.roles.includes('parent');
     instructorChecked = data.roles.includes('instructor');
   });
 
-  const layoutOptions: readonly { value: LearnLayout; label: string; desc: string }[] = [
-    {
-      value: 'default',
-      label: 'Default',
-      desc: 'Keeps your current lesson and track at the top, with upcoming subjects tucked below.',
-    },
-    {
-      value: 'compact',
-      label: 'Compact',
-      desc: 'Switches between subjects from a single compact tab bar with one track in view.',
-    },
-    {
-      value: 'browse',
-      label: 'Browse',
-      desc: 'Shows all subjects together in a browsable hub above your active lesson track.',
-    },
-  ];
-
   const activeLayoutOption = $derived(
-    layoutOptions.find((opt) => opt.value === learnLayout) ?? layoutOptions[0],
+    LEARN_LAYOUT_OPTIONS.find((opt) => opt.value === learnLayout) ?? LEARN_LAYOUT_OPTIONS[0],
   );
-
-  function applyTheme(next: ThemePreference) {
-    theme = next;
-    if (typeof document === 'undefined') return;
-    if (next === 'system') {
-      document.documentElement.removeAttribute('data-theme');
-      try {
-        localStorage.removeItem('st_theme');
-      } catch {
-        // Ignore storage errors in restricted browsing contexts.
-      }
-      document.cookie = 'st_theme=; path=/; max-age=0; samesite=lax';
-    } else {
-      document.documentElement.setAttribute('data-theme', next);
-      try {
-        localStorage.setItem('st_theme', next);
-      } catch {
-        // Ignore storage errors in restricted browsing contexts.
-      }
-      document.cookie = `st_theme=${next}; path=/; max-age=31536000; samesite=lax`;
-    }
-  }
 </script>
 
 <svelte:head>
@@ -107,7 +70,7 @@
       </p>
     </div>
     <div class="ts-wrap">
-      <ThemeSelector value={theme} size="standard" onchange={applyTheme} />
+      <ThemeSelector value={themeState.preference} size="standard" onchange={setThemePreference} />
     </div>
   </section>
 
@@ -130,28 +93,18 @@
       }}
     >
       <div class="ts-wrap">
-        <div class="layout-track" role="radiogroup" aria-label="Learning layout preference">
-          {#each layoutOptions as opt (opt.value)}
-            {@const active = learnLayout === opt.value}
-            <button
-              type="submit"
-              name="learnLayout"
-              value={opt.value}
-              role="radio"
-              aria-checked={active}
-              class="layout-opt {active ? 'layout-opt--active' : ''}"
-              onclick={() => {
-                learnLayout = opt.value;
-              }}
-            >
-              {opt.label}
-            </button>
-          {/each}
-        </div>
+        <SegmentedControl
+          options={LEARN_LAYOUT_OPTIONS}
+          bind:value={learnLayout}
+          ariaLabel="Learning layout preference"
+          size="standard"
+          name="learnLayout"
+          submitOnSelect
+        />
       </div>
       <div class="layout-callout">
         <strong>{activeLayoutOption.label}:</strong>
-        {activeLayoutOption.desc}
+        {activeLayoutOption.description}
       </div>
     </form>
   </section>
@@ -324,45 +277,6 @@
     display: flex;
     flex-direction: column;
     gap: 18px;
-  }
-
-  .layout-track {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 3px;
-    padding: 3px;
-    height: 42px;
-    width: 100%;
-    border-radius: var(--radius-sm);
-    background-color: var(--color-surface-subtle);
-    border: 1px solid var(--color-border);
-    box-shadow: var(--color-track-shadow);
-  }
-
-  .layout-opt {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    padding: 0 12px;
-    border-radius: 7px;
-    border: 1px solid transparent;
-    font-size: 13px;
-    font-weight: 500;
-    color: var(--color-text-secondary);
-  }
-
-  .layout-opt:hover {
-    color: var(--color-text);
-  }
-
-  .layout-opt--active {
-    background-color: var(--color-btn-outline-bg);
-    color: var(--color-text);
-    font-weight: 600;
-    border-color: var(--color-btn-outline-border);
-    box-shadow:
-      0 1.5px 0 0 var(--color-btn-outline-lip),
-      inset 0 1px 0 0 var(--color-btn-sheen);
   }
 
   .layout-callout {

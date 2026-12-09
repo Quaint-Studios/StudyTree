@@ -5,11 +5,19 @@ import LoginPage from './login/+page.svelte';
 import AccountPage from './account/+page.svelte';
 import AdminPage from './admin/+page.svelte';
 
+const guestLayoutData = {
+  user: null,
+  roles: [],
+  isAdmin: false,
+  initialTheme: 'system' as const,
+  learnLayout: 'default' as const,
+};
+
 describe('auth and workspace route SSR privacy and UI contracts', () => {
   it('/signup renders zero mention of Admin, Reviewer, or Moderator', () => {
     const { body } = render(SignupPage, {
       props: {
-        data: { redirectTo: '/learn' },
+        data: { ...guestLayoutData, redirectTo: '/learn' },
         form: null,
       },
     });
@@ -25,7 +33,7 @@ describe('auth and workspace route SSR privacy and UI contracts', () => {
   it('/login renders clean sign-in form with no account enumeration hints', () => {
     const { body } = render(LoginPage, {
       props: {
-        data: { redirectTo: '/learn' },
+        data: { ...guestLayoutData, redirectTo: '/learn' },
         form: {
           formError: 'Invalid email or password. Please try again.',
           values: { email: 'maya@studytree.example', redirectTo: '/learn' },
@@ -41,6 +49,8 @@ describe('auth and workspace route SSR privacy and UI contracts', () => {
     const learnerRender = render(AccountPage, {
       props: {
         data: {
+          user: { id: 'usr_maya', name: 'Maya Chen', email: 'maya@studytree.example' },
+          initialTheme: 'system',
           account: { name: 'Maya Chen', email: 'maya@studytree.example' },
           roles: ['learner', 'parent'],
           isAdmin: false,
@@ -60,6 +70,8 @@ describe('auth and workspace route SSR privacy and UI contracts', () => {
     const adminRender = render(AccountPage, {
       props: {
         data: {
+          user: { id: 'usr_alex', name: 'Alex Rivera', email: 'alex@studytree.example' },
+          initialTheme: 'system',
           account: { name: 'Alex Rivera', email: 'alex@studytree.example' },
           roles: ['learner', 'admin'],
           isAdmin: true,
@@ -78,6 +90,11 @@ describe('auth and workspace route SSR privacy and UI contracts', () => {
     const { body } = render(AdminPage, {
       props: {
         data: {
+          user: { id: 'usr_alex', name: 'Alex Rivera', email: 'alex@studytree.example' },
+          roles: ['learner', 'admin'],
+          isAdmin: true,
+          initialTheme: 'system',
+          learnLayout: 'default',
           params: {
             tab: 'accounts',
             q: '',

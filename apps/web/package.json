@@ -4,7 +4,7 @@
   "version": "0.0.1",
   "type": "module",
   "engines": {
-    "node": ">=22.17.0"
+    "node": ">=26.0.0"
   },
   "imports": {
     "#lib": "./src/lib/index.ts",
@@ -24,6 +24,7 @@
     "test": "npm run test:unit -- --run && npm run test:e2e",
     "test:e2e": "playwright test",
     "test:e2e:install": "playwright install chromium",
+    "verify": "npm run check && npm run lint && vitest run --project server && npm run build",
     "gen": "wrangler types",
     "db:push": "drizzle-kit push",
     "db:generate": "drizzle-kit generate",

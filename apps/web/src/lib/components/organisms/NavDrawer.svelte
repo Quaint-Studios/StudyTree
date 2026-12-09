@@ -1,56 +1,74 @@
 <script lang="ts">
-  import {
-    X,
-    Pi,
-    FlaskConical,
-    BookOpen,
-    NotebookPen,
-    Compass,
-    Brush,
-    Music,
-    Code,
-  } from '@lucide/svelte';
-  import Button from '#lib/components/atoms/Button.svelte';
+  import { afterNavigate } from '$app/navigation';
+  import { resolve } from '$app/paths';
+  import { BookOpen, Brush, Code, Compass, FlaskConical, NotebookPen, Pi, X } from '@lucide/svelte';
+  import { DRAWER_CURRICULUM_ITEMS, OPEN_SOURCE_REPO_URL } from '#lib/domain/curriculum/catalog.ts';
+  import Badge from '#lib/components/atoms/Badge.svelte';
   import BrandMark from '#lib/components/atoms/BrandMark.svelte';
+  import ThemeSelector from '#lib/components/atoms/ThemeSelector.svelte';
 
   type Props = {
     isOpen?: boolean;
     onClose?: () => void;
+    returnFocusTo?: HTMLElement | null;
     class?: string;
   };
 
-  let { isOpen = false, onClose, class: className = '' }: Props = $props();
+  let { isOpen = false, onClose, returnFocusTo = null, class: className = '' }: Props = $props();
 
-  // Escape key dismiss listener
-  const handleKeydown = (event: KeyboardEvent) => {
+  let closeButtonEl: HTMLButtonElement | undefined = $state();
+
+  const homeHref = resolve('/');
+  const learnHref = resolve('/learn');
+  const subjectsHref = `${homeHref}#subjects`;
+  const howItWorksHref = `${homeHref}#how-it-works`;
+  const faqHref = `${homeHref}#faq`;
+
+  function dismiss(restoreFocus: boolean) {
+    if (!isOpen) return;
+    onClose?.();
+    if (restoreFocus) {
+      returnFocusTo?.focus();
+    }
+  }
+
+  function handleKeydown(event: KeyboardEvent) {
     if (event.key === 'Escape' && isOpen) {
-      onClose?.();
+      event.preventDefault();
+      dismiss(true);
     }
-  };
+  }
 
-  // Shift-free scroll locking on the body
-  $effect(() => {
-    if (isOpen) {
-      const scrollbarWidth = window.innerWidth - document.documentElement.clientWidth;
-      const originalOverflow = document.body.style.overflow;
-      const originalPaddingRight = document.body.style.paddingRight;
+  function handleNavClick() {
+    dismiss(false);
+  }
 
-      if (scrollbarWidth > 0) {
-        document.body.style.paddingRight = `${scrollbarWidth}px`;
-      }
-      document.body.style.overflow = 'hidden';
-
-      return () => {
-        document.body.style.overflow = originalOverflow;
-        document.body.style.paddingRight = originalPaddingRight;
-      };
-    }
+  afterNavigate(() => {
+    dismiss(false);
   });
 
-  // Helper to close on link navigation
-  const handleNavClick = () => {
-    onClose?.();
-  };
+  // Shift-free body scroll lock and initial keyboard focus when drawer opens.
+  $effect(() => {
+    if (!isOpen) return;
+
+    const scrollbarWidth = window.innerWidth - document.documentElement.clientWidth;
+    const originalOverflow = document.body.style.overflow;
+    const originalPaddingRight = document.body.style.paddingRight;
+
+    if (scrollbarWidth > 0) {
+      document.body.style.paddingRight = `${scrollbarWidth}px`;
+    }
+    document.body.style.overflow = 'hidden';
+
+    queueMicrotask(() => {
+      closeButtonEl?.focus();
+    });
+
+    return () => {
+      document.body.style.overflow = originalOverflow;
+      document.body.style.paddingRight = originalPaddingRight;
+    };
+  });
 </script>
 
 <svelte:window onkeydown={handleKeydown} />
@@ -58,114 +76,121 @@
 <div
   class="drawer-backdrop"
   class:drawer-backdrop--open={isOpen}
-  onclick={onClose}
+  onclick={() => dismiss(true)}
   aria-hidden="true"
 ></div>
 
-<!-- Drawer panel -->
 <div
-  class="drawer-panel {className}"
-  class:drawer-panel--open={isOpen}
+  id="main-navigation-menu"
+  class="drawer {className}"
+  class:drawer--open={isOpen}
   role="dialog"
   aria-modal="true"
   aria-label="Navigation Menu"
   inert={!isOpen}
 >
-  <!-- Header with Brand & Close Button -->
-  <div class="drawer-header">
+  <div class="drawer__head">
     <BrandMark size="sm" onclick={handleNavClick} />
-    <Button variant="ghost" size="icon" aria-label="Close navigation menu" onclick={onClose}>
-      <X size={20} strokeWidth={2.2} />
-    </Button>
+    <button
+      bind:this={closeButtonEl}
+      type="button"
+      class="drawer__close"
+      aria-label="Close navigation menu"
+      onclick={() => dismiss(true)}
+    >
+      <X size={20} strokeWidth={1.9} aria-hidden="true" />
+    </button>
   </div>
 
-  <!-- Navigation Sections -->
-  <nav class="drawer-nav">
-    <div class="drawer-section">
-      <span class="drawer-section__title">Curriculum</span>
-      <ul class="drawer-list">
-        <li>
-          <a href="#mathematics" class="drawer-link active" onclick={handleNavClick}>
-            <Pi size={18} class="drawer-icon" />
-            <span>Mathematics</span>
-            <span class="badge">Focus</span>
-          </a>
-        </li>
-        <li>
-          <a href="#science" class="drawer-link drawer-link--disabled" onclick={handleNavClick}>
-            <FlaskConical size={18} class="drawer-icon" />
-            <span>Science</span>
-            <span class="badge-soon">Soon</span>
-          </a>
-        </li>
-        <li>
-          <a href="#reading" class="drawer-link drawer-link--disabled" onclick={handleNavClick}>
-            <BookOpen size={18} class="drawer-icon" />
-            <span>Reading</span>
-            <span class="badge-soon">Soon</span>
-          </a>
-        </li>
-        <li>
-          <a href="#writing" class="drawer-link drawer-link--disabled" onclick={handleNavClick}>
-            <NotebookPen size={18} class="drawer-icon" />
-            <span>Writing</span>
-            <span class="badge-soon">Soon</span>
-          </a>
-        </li>
-        <li>
-          <a href="#languages" class="drawer-link drawer-link--disabled" onclick={handleNavClick}>
-            <Compass size={18} class="drawer-icon" />
-            <span>Languages</span>
-            <span class="badge-soon">Soon</span>
-          </a>
-        </li>
-        <li>
-          <a href="#arts" class="drawer-link drawer-link--disabled" onclick={handleNavClick}>
-            <Brush size={18} class="drawer-icon" />
-            <span>The Arts</span>
-            <span class="badge-soon">Soon</span>
-          </a>
-        </li>
-        <li>
-          <a href="#music" class="drawer-link drawer-link--disabled" onclick={handleNavClick}>
-            <Music size={18} class="drawer-icon" />
-            <span>Music</span>
-            <span class="badge-soon">Soon</span>
-          </a>
-        </li>
-      </ul>
-    </div>
-
-    <div class="drawer-section">
-      <span class="drawer-section__title">About & Community</span>
-      <ul class="drawer-list">
-        <li>
+  <nav class="drawer__body" aria-label="Drawer navigation">
+    <div class="drawer__section">
+      <div class="drawer__sec-title">Curriculum</div>
+      <div class="drawer__list">
+        {#each DRAWER_CURRICULUM_ITEMS as item (item.id)}
+          {@const itemHref = item.status === 'active' ? learnHref : subjectsHref}
+          <!-- eslint-disable svelte/no-navigation-without-resolve -->
           <a
-            href="https://github.com/Quaint-Studios/StudyTree"
-            target="_blank"
-            rel="noopener noreferrer"
-            class="drawer-link"
+            href={itemHref}
+            class="drawer__link"
+            class:drawer__link--muted={item.status !== 'active'}
             onclick={handleNavClick}
           >
-            <Code size={18} class="drawer-icon" />
-            <span>Open Source</span>
+            <!-- eslint-enable svelte/no-navigation-without-resolve -->
+            <span class="drawer__link-left">
+              <span
+                class="drawer__link-icon"
+                class:drawer__link-icon--active={item.status === 'active'}
+                aria-hidden="true"
+              >
+                {#if item.icon === 'pi'}
+                  <Pi size={17} strokeWidth={1.75} />
+                {:else if item.icon === 'flask'}
+                  <FlaskConical size={17} strokeWidth={1.75} />
+                {:else if item.icon === 'book-open'}
+                  <BookOpen size={17} strokeWidth={1.75} />
+                {:else if item.icon === 'notebook-pen'}
+                  <NotebookPen size={17} strokeWidth={1.75} />
+                {:else if item.icon === 'compass'}
+                  <Compass size={17} strokeWidth={1.75} />
+                {:else}
+                  <Brush size={17} strokeWidth={1.75} />
+                {/if}
+              </span>
+              <span>{item.label}</span>
+            </span>
+            <Badge
+              tone={item.status === 'active' ? 'brand-solid' : 'neutral'}
+              size="sm"
+              label={item.statusLabel}
+            />
           </a>
-        </li>
-      </ul>
+        {/each}
+      </div>
+    </div>
+
+    <div class="drawer__section">
+      <div class="drawer__sec-title">About &amp; Community</div>
+      <div class="drawer__list">
+        <!-- eslint-disable svelte/no-navigation-without-resolve -->
+        <a href={howItWorksHref} class="drawer__link" onclick={handleNavClick}>
+          <span class="drawer__link-left"><span>How It Works</span></span>
+        </a>
+        <a href={faqHref} class="drawer__link" onclick={handleNavClick}>
+          <span class="drawer__link-left"><span>FAQ</span></span>
+        </a>
+        <a
+          href={OPEN_SOURCE_REPO_URL}
+          target="_blank"
+          rel="noopener noreferrer"
+          class="drawer__link"
+          onclick={handleNavClick}
+        >
+          <!-- eslint-enable svelte/no-navigation-without-resolve -->
+          <span class="drawer__link-left">
+            <span class="drawer__link-icon" aria-hidden="true">
+              <Code size={17} strokeWidth={1.75} />
+            </span>
+            <span>Open Source</span>
+          </span>
+        </a>
+      </div>
     </div>
   </nav>
+
+  <div class="drawer__foot">
+    <div class="drawer__foot-lbl">
+      <span>Theme</span>
+    </div>
+    <ThemeSelector size="compact" />
+  </div>
 </div>
 
 <style>
-  /* Pure dimming backdrop with 150ms opacity transition */
   .drawer-backdrop {
     position: fixed;
-    top: 0;
-    left: 0;
-    width: 100vw;
-    height: 100vh;
-    background: rgba(0, 0, 0, 0.38);
-    z-index: 90;
+    inset: 0;
+    z-index: var(--z-drawer);
+    background-color: rgba(0, 0, 0, 0.45);
     opacity: 0;
     visibility: hidden;
     pointer-events: none;
@@ -180,135 +205,169 @@
     pointer-events: auto;
   }
 
-  /* Drawer panel with 150ms transform slide */
-  .drawer-panel {
+  .drawer {
     position: fixed;
     top: 0;
     left: 0;
     bottom: 0;
-    width: min(320px, 85vw);
-    background-color: var(--color-navbar, #ffffff);
-    border-right: 1px solid var(--color-border-subtle);
-    box-shadow: var(--shadow-lg);
-    z-index: 100;
-    padding: var(--space-md) var(--space-lg);
+    z-index: var(--z-drawer);
+    width: min(312px, 86vw);
+    background-color: var(--color-surface);
+    border-right: 1px solid var(--color-border);
+    box-shadow: var(--shadow-md);
     display: flex;
     flex-direction: column;
-    gap: var(--space-lg);
+    overflow: hidden;
     transform: translateX(-100%);
     visibility: hidden;
     pointer-events: none;
     transition:
-      transform 150ms cubic-bezier(0.16, 1, 0.3, 1),
-      visibility 150ms cubic-bezier(0.16, 1, 0.3, 1),
+      transform 160ms cubic-bezier(0.16, 1, 0.3, 1),
+      visibility 160ms cubic-bezier(0.16, 1, 0.3, 1),
       background-color var(--transition-normal);
   }
 
-  .drawer-panel--open {
+  .drawer--open {
     transform: translateX(0);
     visibility: visible;
     pointer-events: auto;
   }
 
-  .drawer-header {
+  .drawer__head {
+    min-height: 60px;
+    padding: 0 12px 0 16px;
+    border-bottom: 1px solid var(--color-border-subtle);
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding-bottom: var(--space-sm);
-    border-bottom: 1px solid var(--color-border-subtle);
+    gap: 8px;
+    flex-shrink: 0;
   }
 
-  .drawer-nav {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-xl);
+  .drawer__close {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 42px;
+    height: 42px;
+    border-radius: var(--radius-sm);
+    color: var(--color-text);
+    transition: background-color var(--transition-fast);
+  }
+
+  .drawer__close:hover {
+    background-color: var(--color-surface-hover);
+  }
+
+  .drawer__close:active {
+    background-color: var(--color-border-subtle);
+  }
+
+  .drawer__close:focus-visible {
+    outline: 2px solid var(--color-brand);
+    outline-offset: 2px;
+  }
+
+  .drawer__body {
+    flex: 1 1 auto;
     overflow-y: auto;
-  }
-
-  .drawer-section {
+    padding: 14px 12px;
     display: flex;
     flex-direction: column;
-    gap: var(--space-xs);
+    gap: 18px;
   }
 
-  .drawer-section__title {
-    font-size: var(--font-size-xs);
-    font-weight: 600;
+  .drawer__section {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .drawer__sec-title {
+    font-size: 11px;
+    font-weight: 700;
     text-transform: uppercase;
-    letter-spacing: 0.05em;
+    letter-spacing: 0.06em;
     color: var(--color-text-muted);
-    padding: 0 var(--space-xs);
+    padding: 0 10px 6px;
   }
 
-  .drawer-list {
-    list-style: none;
+  .drawer__list {
     display: flex;
     flex-direction: column;
-    gap: var(--space-2xs);
+    gap: 2px;
   }
 
-  .drawer-link {
+  .drawer__link {
     display: flex;
     align-items: center;
-    gap: var(--space-sm);
-    padding: 0.65rem var(--space-sm);
-    border-radius: var(--radius-md, 16px);
-    border: 1px solid transparent;
-    color: var(--color-text);
-    font-weight: 500;
-    text-decoration: none;
-    transition:
-      background-color var(--transition-fast),
-      border-color var(--transition-fast),
-      color var(--transition-fast);
-  }
-
-  .drawer-link:hover {
-    background-color: var(--color-surface-hover);
-    color: var(--color-brand);
-  }
-
-  .drawer-link.active {
-    background-color: var(--color-brand-subtle);
-    color: var(--color-brand-subtle-fg, var(--color-brand));
-    border: 1px solid rgba(126, 207, 88, 0.25);
-    font-weight: 600;
-  }
-
-  .drawer-link--disabled {
-    opacity: 0.6;
-    cursor: not-allowed;
-  }
-
-  .drawer-link--disabled:hover {
-    background-color: transparent;
-    color: var(--color-text);
-  }
-
-  :global(.drawer-icon) {
-    flex-shrink: 0;
-    color: inherit;
-  }
-
-  .badge {
-    margin-left: auto;
-    font-size: var(--font-size-xs);
-    font-weight: 700;
-    padding: 0.15rem 0.55rem;
+    justify-content: space-between;
+    gap: 10px;
+    height: 40px;
+    padding: 0 10px;
     border-radius: var(--radius-sm);
-    background-color: var(--color-brand);
-    color: var(--color-brand-fg);
-    letter-spacing: 0.02em;
+    font-size: 14px;
+    font-weight: 500;
+    color: var(--color-text);
+    transition: background-color 120ms ease;
   }
 
-  .badge-soon {
-    margin-left: auto;
-    font-size: var(--font-size-xs);
-    font-weight: 500;
-    padding: 0.15rem 0.55rem;
-    border-radius: var(--radius-sm);
+  .drawer__link:hover {
     background-color: var(--color-surface-hover);
+  }
+
+  .drawer__link:focus-visible {
+    outline: 2px solid var(--color-brand);
+    outline-offset: -2px;
+  }
+
+  .drawer__link--muted {
     color: var(--color-text-secondary);
-    border: 1px solid var(--color-border);
+  }
+
+  .drawer__link-left {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+  }
+
+  .drawer__link-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--color-text-muted);
+    flex-shrink: 0;
+  }
+
+  .drawer__link-icon--active {
+    color: var(--color-brand-subtle-fg);
+  }
+
+  .drawer__foot {
+    padding: 12px 14px 14px;
+    border-top: 1px solid var(--color-border-subtle);
+    background-color: var(--color-bg);
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    flex-shrink: 0;
+  }
+
+  .drawer__foot-lbl {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--color-text-secondary);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .drawer-backdrop,
+    .drawer,
+    .drawer__close,
+    .drawer__link {
+      transition: none;
+    }
   }
 </style>

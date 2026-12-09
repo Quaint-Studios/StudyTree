@@ -1,0 +1,206 @@
+import { createClient } from '@libsql/client/node';
+import { isActionFailure, type Cookies } from '@sveltejs/kit';
+import { describe, expect, it } from 'vitest';
+import { getLearnerProfile, upsertLearnerProfile } from '#lib/server/auth/profile.ts';
+import { ensureTenantSchema } from '#lib/server/db/tenant/ddl.ts';
+import { createTenantDb, type TenantDbRouter } from '#lib/server/db/tenant/router.ts';
+import { _createLearnLoad, _createSetLayoutAction, _LEARN_LAYOUT_COOKIE } from './+page.server.ts';
+
+type CookieSetOptions = Parameters<Cookies['set']>[2];
+
+function makeCookies(initial: Record<string, string | undefined> = {}) {
+  const store = new Map<string, { value: string; options: CookieSetOptions }>();
+  return {
+    get: (name: string) => store.get(name)?.value ?? initial[name],
+    set: (name: string, value: string, options: CookieSetOptions) => {
+      store.set(name, { value, options });
+    },
+    getSetCall: (name: string) => store.get(name),
+  };
+}
+
+function makeLayoutRequest(value: string): Request {
+  const formData = new FormData();
+  formData.set('learnLayout', value);
+  return new Request('http://localhost/learn?/setLayout', {
+    method: 'POST',
+    body: formData,
+  });
+}
+
+async function createInMemoryTenantRouter() {
+  const client = createClient({ url: ':memory:' });
+  await ensureTenantSchema(client);
+  const db = createTenantDb(client);
+
+  const router: TenantDbRouter = {
+    provisionTenantForUser: async () => {
+      throw new Error('Not needed in test');
+    },
+    getTenantDb: async () => db,
+    dropTenantForUser: async () => false,
+  };
+
+  return { client, db, router };
+}
+
+const sampleUser = {
+  id: 'usr_01j9x7k0000000000000000001',
+  name: 'Maya Chen',
+  email: 'maya@studytree.example',
+  emailVerified: true,
+  createdAt: new Date(),
+  updatedAt: new Date(),
+};
+
+describe('/learn server load and setLayout action', () => {
+  it('allows guests with canonical default layout and respects valid cookie values', async () => {
+    const { client, router } = await createInMemoryTenantRouter();
+    const load = _createLearnLoad({ tenantRouter: router });
+
+    try {
+      const firstVisit = await load({
+        locals: { user: undefined, roles: [] },
+        cookies: makeCookies({}),
+      });
+      expect(firstVisit.user).toBeNull();
+      expect(firstVisit.initialLayout).toBe('default');
+      expect(firstVisit.learnLayout).toBe('default');
+
+      const withCookie = await load({
+        locals: { user: undefined, roles: [] },
+        cookies: makeCookies({ [_LEARN_LAYOUT_COOKIE]: 'compact' }),
+      });
+      expect(withCookie.initialLayout).toBe('compact');
+
+      const tampered = await load({
+        locals: { user: undefined, roles: [] },
+        cookies: makeCookies({ [_LEARN_LAYOUT_COOKIE]: 'invalid-layout' }),
+      });
+      expect(tampered.initialLayout).toBe('default');
+    } finally {
+      client.close();
+    }
+  });
+
+  it('resolves signed-in learner_profile.learnLayout from tenant DB and falls back safely on errors', async () => {
+    const { client, db, router } = await createInMemoryTenantRouter();
+    try {
+      await upsertLearnerProfile(db, {
+        userId: sampleUser.id,
+        ageBand: '18_plus',
+        guardianConfirmed: false,
+        learnLayout: 'browse',
+      });
+
+      const load = _createLearnLoad({ tenantRouter: router });
+      const loaded = await load({
+        locals: { user: sampleUser, roles: ['parent', 'learner'] },
+        cookies: makeCookies({}),
+      });
+
+      expect(loaded.user).toEqual({
+        id: sampleUser.id,
+        name: 'Maya Chen',
+        email: 'maya@studytree.example',
+      });
+      expect(loaded.roles).toEqual(['learner', 'parent']);
+      expect(loaded.initialLayout).toBe('browse');
+
+      const failingLoad = _createLearnLoad({
+        tenantRouter: {
+          provisionTenantForUser: async () => {
+            throw new Error('offline');
+          },
+          getTenantDb: async () => {
+            throw new Error('tenant offline');
+          },
+          dropTenantForUser: async () => false,
+        },
+      });
+      const fallback = await failingLoad({
+        locals: { user: sampleUser, roles: ['learner'] },
+        cookies: makeCookies({ [_LEARN_LAYOUT_COOKIE]: 'compact' }),
+      });
+      expect(fallback.initialLayout).toBe('compact');
+    } finally {
+      client.close();
+    }
+  });
+
+  it('persists layout cookie for guests and syncs tenant DB for signed-in users', async () => {
+    const { client, db, router } = await createInMemoryTenantRouter();
+    const setLayout = _createSetLayoutAction({ tenantRouter: router });
+
+    try {
+      const guestCookies = makeCookies();
+      const guestResult = await setLayout({
+        locals: { user: undefined },
+        request: makeLayoutRequest('compact'),
+        cookies: guestCookies,
+      });
+
+      expect(guestResult).toEqual({ layoutSaved: true, learnLayout: 'compact' });
+      expect(guestCookies.getSetCall(_LEARN_LAYOUT_COOKIE)).toEqual({
+        value: 'compact',
+        options: {
+          path: '/',
+          sameSite: 'lax',
+          httpOnly: false,
+          maxAge: 60 * 60 * 24 * 365,
+        },
+      });
+
+      await upsertLearnerProfile(db, {
+        userId: sampleUser.id,
+        ageBand: 'under_13',
+        guardianConfirmed: true,
+        learnLayout: 'default',
+      });
+
+      const userCookies = makeCookies();
+      const userResult = await setLayout({
+        locals: { user: sampleUser },
+        request: makeLayoutRequest('browse'),
+        cookies: userCookies,
+      });
+
+      expect(userResult).toEqual({ layoutSaved: true, learnLayout: 'browse' });
+      expect(userCookies.getSetCall(_LEARN_LAYOUT_COOKIE)?.value).toBe('browse');
+
+      const synced = await getLearnerProfile(db, sampleUser.id);
+      expect(synced?.learnLayout).toBe('browse');
+      expect(synced?.ageBand).toBe('under_13');
+      expect(synced?.guardianConfirmed).toBe(true);
+    } finally {
+      client.close();
+    }
+  });
+
+  it('rejects invalid and adversarial layout payloads without writing cookies', async () => {
+    const { client, router } = await createInMemoryTenantRouter();
+    const setLayout = _createSetLayoutAction({ tenantRouter: router });
+
+    try {
+      const badPayloads = ['', 'grid', 'default\0', '../browse', 'x'.repeat(256)];
+      for (const payload of badPayloads) {
+        const cookies = makeCookies();
+        const result = await setLayout({
+          locals: { user: undefined },
+          request: makeLayoutRequest(payload),
+          cookies,
+        });
+
+        expect(isActionFailure(result)).toBe(true);
+        if (isActionFailure(result)) {
+          expect(result.status).toBe(400);
+          const data = result.data as unknown as { learnLayout?: string };
+          expect(data.learnLayout).toBe('default');
+        }
+        expect(cookies.getSetCall(_LEARN_LAYOUT_COOKIE)).toBeUndefined();
+      }
+    } finally {
+      client.close();
+    }
+  });
+});

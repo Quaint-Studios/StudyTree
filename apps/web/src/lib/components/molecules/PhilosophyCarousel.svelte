@@ -1,12 +1,13 @@
 <script lang="ts">
   import {
+    BookCheck,
     ChevronLeft,
     ChevronRight,
+    GraduationCap,
     Layers,
     Wrench,
-    GraduationCap,
-    BookCheck,
   } from '@lucide/svelte';
+  import { LANDING_PILLARS } from '#lib/domain/curriculum/catalog.ts';
 
   type Props = {
     class?: string;
@@ -14,64 +15,24 @@
 
   let { class: className = '' }: Props = $props();
 
-  const slides = [
-    {
-      id: 'mastery',
-      tag: 'Course Structure',
-      title: 'Learn concepts in order, not by cramming',
-      description:
-        'Every topic builds directly on the one before it. Instead of memorizing answers for a test, you move forward only when the core ideas actually click.',
-      highlight: 'Clear prerequisites + No guessing where to start',
-      icon: Layers,
-    },
-    {
-      id: 'gaps',
-      tag: 'Troubleshooting',
-      title: 'Stuck on a hard topic? Find what you missed.',
-      description:
-        'When advanced material feels impossible, an earlier concept usually fell through the cracks. StudyTree backtracks to spot the exact gap holding you up so you can fix it and keep moving.',
-      highlight: 'Pinpoint the missing step instantly',
-      icon: Wrench,
-    },
-    {
-      id: 'stages',
-      tag: 'One Roadmap',
-      title: 'From basic counting to graduate research',
-      description:
-        "You shouldn't have to jump between five different platforms as you grow. Everything lives on a single connected path: from elementary basics all the way to university-level lessons.",
-      highlight: 'Pre-K to advanced research',
-      icon: GraduationCap,
-    },
-    {
-      id: 'open',
-      tag: 'Open Source',
-      title: 'Free forever, built on how people actually learn',
-      description:
-        'No paywalls, subscriptions, or ads. StudyTree is open-source (MIT) and designed around cognitive research, not algorithms trying to keep you glued to a screen.',
-      highlight: 'MIT Licensed + Zero ads or paywalls',
-      icon: BookCheck,
-    },
-  ];
-
   let currentIndex = $state(0);
   let isPaused = $state(false);
 
-  const currentSlide = $derived(slides[currentIndex]);
-  const ActiveIcon = $derived(currentSlide.icon);
+  const currentSlide = $derived(LANDING_PILLARS[currentIndex]);
 
   const next = () => {
-    currentIndex = (currentIndex + 1) % slides.length;
+    currentIndex = (currentIndex + 1) % LANDING_PILLARS.length;
   };
 
   const prev = () => {
-    currentIndex = (currentIndex - 1 + slides.length) % slides.length;
+    currentIndex = (currentIndex - 1 + LANDING_PILLARS.length) % LANDING_PILLARS.length;
   };
 
   const goTo = (index: number) => {
     currentIndex = index;
   };
 
-  // Auto-advance every 6.5s when not hovered
+  // Auto-advance every 6.5s when not hovered.
   $effect(() => {
     if (isPaused) return;
 
@@ -91,26 +52,32 @@
   aria-roledescription="carousel"
   aria-label="StudyTree Learning Philosophy"
 >
-  <!-- Top Bar: Icon & Controls -->
   <div class="carousel__header">
-    <div class="carousel__icon-box">
-      <ActiveIcon size={24} strokeWidth={2.2} />
+    <div class="carousel__icon-box" aria-hidden="true">
+      {#if currentSlide?.icon === 'layers'}
+        <Layers size={24} strokeWidth={1.75} />
+      {:else if currentSlide?.icon === 'wrench'}
+        <Wrench size={24} strokeWidth={1.75} />
+      {:else if currentSlide?.icon === 'graduation-cap'}
+        <GraduationCap size={24} strokeWidth={1.75} />
+      {:else}
+        <BookCheck size={24} strokeWidth={1.75} />
+      {/if}
     </div>
 
     <div class="carousel__controls">
       <button type="button" class="carousel__nav-btn" onclick={prev} aria-label="Previous slide">
-        <ChevronLeft size={20} strokeWidth={2.2} />
+        <ChevronLeft size={20} strokeWidth={1.75} aria-hidden="true" />
       </button>
 
       <button type="button" class="carousel__nav-btn" onclick={next} aria-label="Next slide">
-        <ChevronRight size={20} strokeWidth={2.2} />
+        <ChevronRight size={20} strokeWidth={1.75} aria-hidden="true" />
       </button>
     </div>
   </div>
 
-  <!-- Content -->
   <div class="carousel__stage">
-    {#each slides as slide, i}
+    {#each LANDING_PILLARS as slide, i (slide.id)}
       <div
         class="carousel__slide"
         class:carousel__slide--active={i === currentIndex}
@@ -120,16 +87,15 @@
         <p class="carousel__description">{slide.description}</p>
 
         <div class="carousel__highlight-box">
-          <span class="carousel__highlight-dot"></span>
+          <span class="carousel__highlight-dot" aria-hidden="true"></span>
           <span class="carousel__highlight-text">{slide.highlight}</span>
         </div>
       </div>
     {/each}
   </div>
 
-  <!-- Tab Progress -->
   <div class="carousel__indicators" role="tablist" aria-label="Slide Selector">
-    {#each slides as slide, i}
+    {#each LANDING_PILLARS as slide, i (slide.id)}
       <button
         type="button"
         role="tab"
@@ -157,8 +123,8 @@
     min-height: 400px;
     max-height: 400px;
     background-color: var(--color-surface);
-    border: 1.5px solid var(--color-border);
-    border-radius: var(--radius-lg, 22px);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
     padding: var(--space-xl);
     box-shadow: var(--shadow-sm);
     box-sizing: border-box;
@@ -167,7 +133,7 @@
   }
 
   .philosophy-carousel:hover {
-    border-color: rgba(126, 207, 88, 0.45);
+    border-color: var(--color-brand-focus-border);
   }
 
   .carousel__header {
@@ -185,13 +151,11 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    border-radius: var(--radius-md, 16px);
+    border-radius: var(--radius-md);
     background-color: var(--color-brand-subtle);
-    color: var(--color-brand);
+    border: 1px solid var(--color-brand-subtle-border);
+    color: var(--color-brand-subtle-fg);
     flex-shrink: 0;
-    transition:
-      background-color var(--transition-fast),
-      color var(--transition-fast);
   }
 
   .carousel__controls {
@@ -206,8 +170,8 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    border-radius: var(--radius-full, 9999px);
-    border: 1.5px solid var(--color-border);
+    border-radius: var(--radius-full);
+    border: 1px solid var(--color-border);
     background-color: var(--color-surface);
     color: var(--color-text-secondary);
     cursor: pointer;
@@ -220,7 +184,13 @@
   .carousel__nav-btn:hover {
     background-color: var(--color-surface-hover);
     border-color: var(--color-brand);
-    color: var(--color-brand);
+    color: var(--color-brand-subtle-fg);
+  }
+
+  .carousel__nav-btn:focus-visible,
+  .carousel__indicator-tab:focus-visible {
+    outline: 2px solid var(--color-brand);
+    outline-offset: 2px;
   }
 
   .carousel__stage {
@@ -257,7 +227,7 @@
 
   .carousel__title {
     margin: 0;
-    font-family: var(--font-sans);
+    font-family: var(--font-display);
     font-size: clamp(1.25rem, 1.6vw, 1.45rem);
     font-weight: 700;
     line-height: 1.25;
@@ -280,9 +250,9 @@
     display: inline-flex;
     align-items: center;
     gap: var(--space-xs);
-    background-color: var(--color-surface-hover);
+    background-color: var(--color-surface-subtle);
     border: 1px solid var(--color-border-subtle);
-    border-radius: var(--radius-md, 16px);
+    border-radius: var(--radius-md);
     padding: 0.55rem 0.95rem;
     margin-top: var(--space-2xs);
     width: fit-content;
@@ -290,16 +260,16 @@
   }
 
   .carousel__highlight-dot {
-    width: 7px;
-    height: 7px;
+    width: 6px;
+    height: 6px;
     border-radius: var(--radius-full);
-    background-color: var(--color-brand);
+    background-color: var(--color-brand-dot);
     flex-shrink: 0;
   }
 
   .carousel__highlight-text {
     font-family: var(--font-sans);
-    font-size: var(--font-size-xs, 0.75rem);
+    font-size: var(--font-size-xs);
     font-weight: 600;
     color: var(--color-text);
     letter-spacing: 0.01em;
@@ -361,6 +331,15 @@
 
     .carousel__highlight-box {
       width: 100%;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .philosophy-carousel,
+    .carousel__nav-btn,
+    .carousel__slide,
+    .carousel__indicator-bar {
+      transition: none;
     }
   }
 </style>

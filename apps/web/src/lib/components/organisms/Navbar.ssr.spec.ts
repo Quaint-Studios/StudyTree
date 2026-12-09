@@ -10,9 +10,11 @@ describe('Navbar organism (Node SSR)', () => {
     expect(body).toContain('aria-label="StudyTree Home"');
     expect(body).toContain('aria-label="Open navigation menu"');
     expect(body).toContain('href="/login"');
+    expect(body).toContain('href="/signup"');
     expect(body).toContain('Sign In');
-    expect(body).toContain('btn--ghost');
-    expect(body).toContain('btn--md');
+    expect(body).toContain('Get Started');
+    expect(body).toContain('btn-ghost');
+    expect(body).not.toContain('Theme preference');
     expect(body).not.toContain('/demo/better-auth');
     expect(body).not.toContain('NavAuthAction');
   });
@@ -22,6 +24,6 @@ describe('Navbar organism (Node SSR)', () => {
       props: { class: 'custom-shell-nav' },
     });
 
-    expect(body).toContain('navbar-wrapper custom-shell-nav');
+    expect(body).toContain('st-nav custom-shell-nav');
   });
 });

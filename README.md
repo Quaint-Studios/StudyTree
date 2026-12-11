@@ -61,7 +61,7 @@ studytree/
 |-- apps/
 |   |-- web/           # SvelteKit 3.5, Svelte 5, TS6, Drizzle/Turso, Better Auth, Cloudflare Workers
 |   `-- mobile/        # (planned) Flutter client
-|-- curriculum/        # (planned) CC BY-SA 4.0 course modules, lesson markdown, and schemas
+|-- curriculum/        # CC BY-SA 4.0 curriculum notes & lesson modules (Stage 1 Math in review)
 |-- assets/            # (planned) Official branding assets (UI screenshots hosted on assets.studytree.org)
 `-- LICENSES/          # License texts (AGPL-3.0-only, CC-BY-SA-4.0)
 ```

@@ -55,6 +55,7 @@ describe('SubitizingLesson organism', () => {
 
     await expect.element(page.getByText('Ready to see how many?')).toBeVisible();
     await expect.element(page.getByText('1 of 2')).toBeVisible();
+    await expect.element(page.getByText('In Review')).not.toBeInTheDocument();
 
     const keyTwo = page.getByRole('button', { name: 'Choose 2' });
     await expect.element(keyTwo).toBeDisabled();

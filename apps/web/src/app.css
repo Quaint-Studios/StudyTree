@@ -114,6 +114,10 @@
   --manip-b-lip: #0e78b8;
   --manip-b-rim: #148acf;
   --manip-b-glow: rgba(27, 163, 236, 0.28);
+  --manip-c-top: #ffd24c;
+  --manip-c-bot: #f5b31a;
+  --manip-c-lip: #c7880a;
+  --manip-c-rim: #cc8b0c;
   --manip-shadow: rgba(18, 24, 36, 0.16);
   --manip-gloss: rgba(255, 255, 255, 0.5);
   --tray-bg: #f3ede0;
@@ -125,6 +129,17 @@
   --well-border: #d4c9b2;
   --well-socket: #bbb096;
   --well-recess: rgba(84, 65, 32, 0.12);
+  --prism-face: rgba(255, 255, 255, 0.85);
+  --prism-edge: #86afd9;
+  --prism-lip: #c2d7ec;
+  --prism-glare: rgba(255, 255, 255, 0.64);
+  --prism-beam-in: #52555e;
+  --prism-dial-ring: #cfd8e6;
+  --prism-ripple-stroke: #38c2ff;
+  --sheen-live: rgba(126, 207, 88, 0.055);
+  --sheen-soon: rgba(23, 24, 28, 0.022);
+  --art-glint-peak: rgba(255, 255, 255, 0.34);
+  --art-glint-tail: rgba(255, 255, 255, 0.08);
 
   /* Concentric Radii */
   --radius-xs: 6px;
@@ -210,6 +225,17 @@
   --color-success-icon: #3c8f22;
 
   --veil-bg: rgba(245, 246, 248, 0.84);
+  --prism-face: rgba(255, 255, 255, 0.85);
+  --prism-edge: #86afd9;
+  --prism-lip: #c2d7ec;
+  --prism-glare: rgba(255, 255, 255, 0.64);
+  --prism-beam-in: #52555e;
+  --prism-dial-ring: #cfd8e6;
+  --prism-ripple-stroke: #38c2ff;
+  --sheen-live: rgba(126, 207, 88, 0.055);
+  --sheen-soon: rgba(23, 24, 28, 0.022);
+  --art-glint-peak: rgba(255, 255, 255, 0.34);
+  --art-glint-tail: rgba(255, 255, 255, 0.08);
 }
 
 /* Editorial Dark Surface (Warm Charcoal) */
@@ -324,6 +350,10 @@
   --manip-b-lip: #1572a8;
   --manip-b-rim: #2494d4;
   --manip-b-glow: rgba(56, 194, 255, 0.34);
+  --manip-c-top: #ffd24c;
+  --manip-c-bot: #f5b31a;
+  --manip-c-lip: #c7880a;
+  --manip-c-rim: #cc8b0c;
   --manip-shadow: rgba(0, 0, 0, 0.48);
   --manip-gloss: rgba(255, 255, 255, 0.34);
   --tray-bg: #222733;
@@ -335,6 +365,17 @@
   --well-border: #2f3749;
   --well-socket: #46516a;
   --well-recess: rgba(0, 0, 0, 0.52);
+  --prism-face: rgba(56, 194, 255, 0.16);
+  --prism-edge: #68b8ea;
+  --prism-lip: #1a334a;
+  --prism-glare: rgba(164, 222, 255, 0.16);
+  --prism-beam-in: #dfe5f2;
+  --prism-dial-ring: #333c52;
+  --prism-ripple-stroke: #38c2ff;
+  --sheen-live: rgba(126, 207, 88, 0.055);
+  --sheen-soon: rgba(255, 255, 255, 0.024);
+  --art-glint-peak: rgba(255, 255, 255, 0.045);
+  --art-glint-tail: rgba(255, 255, 255, 0.012);
 
   --shadow-sm: 0 6px 20px rgba(0, 0, 0, 0.35);
   --shadow-md: 0 18px 44px rgba(0, 0, 0, 0.56), 0 2px 8px rgba(0, 0, 0, 0.35);
@@ -375,6 +416,17 @@
   --color-success-icon: #7ecf58;
 
   --veil-bg: rgba(21, 24, 32, 0.94);
+  --prism-face: rgba(56, 194, 255, 0.16);
+  --prism-edge: #68b8ea;
+  --prism-lip: #1a334a;
+  --prism-glare: rgba(164, 222, 255, 0.16);
+  --prism-beam-in: #dfe5f2;
+  --prism-dial-ring: #333c52;
+  --prism-ripple-stroke: #38c2ff;
+  --sheen-live: rgba(126, 207, 88, 0.055);
+  --sheen-soon: rgba(255, 255, 255, 0.024);
+  --art-glint-peak: rgba(255, 255, 255, 0.045);
+  --art-glint-tail: rgba(255, 255, 255, 0.012);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -487,6 +539,10 @@
     --manip-b-lip: #1572a8;
     --manip-b-rim: #2494d4;
     --manip-b-glow: rgba(56, 194, 255, 0.34);
+    --manip-c-top: #ffd24c;
+    --manip-c-bot: #f5b31a;
+    --manip-c-lip: #c7880a;
+    --manip-c-rim: #cc8b0c;
     --manip-shadow: rgba(0, 0, 0, 0.48);
     --manip-gloss: rgba(255, 255, 255, 0.34);
     --tray-bg: #222733;
@@ -498,6 +554,17 @@
     --well-border: #2f3749;
     --well-socket: #46516a;
     --well-recess: rgba(0, 0, 0, 0.52);
+    --prism-face: rgba(56, 194, 255, 0.16);
+    --prism-edge: #68b8ea;
+    --prism-lip: #1a334a;
+    --prism-glare: rgba(164, 222, 255, 0.16);
+    --prism-beam-in: #dfe5f2;
+    --prism-dial-ring: #333c52;
+    --prism-ripple-stroke: #38c2ff;
+    --sheen-live: rgba(126, 207, 88, 0.055);
+    --sheen-soon: rgba(255, 255, 255, 0.024);
+    --art-glint-peak: rgba(255, 255, 255, 0.045);
+    --art-glint-tail: rgba(255, 255, 255, 0.012);
 
     --shadow-sm: 0 6px 20px rgba(0, 0, 0, 0.35);
     --shadow-md: 0 18px 44px rgba(0, 0, 0, 0.56), 0 2px 8px rgba(0, 0, 0, 0.35);
@@ -537,6 +604,17 @@
     --color-success-icon: #7ecf58;
 
     --veil-bg: rgba(21, 24, 32, 0.94);
+    --prism-face: rgba(56, 194, 255, 0.16);
+    --prism-edge: #68b8ea;
+    --prism-lip: #1a334a;
+    --prism-glare: rgba(164, 222, 255, 0.16);
+    --prism-beam-in: #dfe5f2;
+    --prism-dial-ring: #333c52;
+    --prism-ripple-stroke: #38c2ff;
+    --sheen-live: rgba(126, 207, 88, 0.055);
+    --sheen-soon: rgba(255, 255, 255, 0.024);
+    --art-glint-peak: rgba(255, 255, 255, 0.045);
+    --art-glint-tail: rgba(255, 255, 255, 0.012);
   }
 }
 

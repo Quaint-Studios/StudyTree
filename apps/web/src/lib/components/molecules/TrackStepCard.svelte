@@ -1,7 +1,7 @@
 <script lang="ts">
   import { resolve } from '$app/paths';
   import { Lock, Play } from '@lucide/svelte';
-  import type { CurriculumLesson } from '#lib/domain/curriculum/catalog.ts';
+  import { getSafeReviewUrl, type CurriculumLesson } from '#lib/domain/curriculum/catalog.ts';
   import Badge from '#lib/components/atoms/Badge.svelte';
   import Button from '#lib/components/atoms/Button.svelte';
 
@@ -27,6 +27,7 @@
   <ol class="track-ol">
     {#each steps as step (step.id)}
       {@const isReady = step.status === 'ready'}
+      {@const safeReviewUrl = getSafeReviewUrl(step)}
       <li id="lesson-{step.id}" class="track-item" class:track-item--ready={isReady}>
         <div class="track-node-wrap">
           <span class="track-node" aria-hidden="true">{step.num}</span>
@@ -37,8 +38,21 @@
             <span class="track-name">{step.title}</span>
           </div>
           <div class="track-right">
+            {#if safeReviewUrl}
+              <!-- eslint-disable svelte/no-navigation-without-resolve -->
+              <a
+                href={safeReviewUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                class="review-pill"
+                aria-label="Lesson curriculum note is in review on GitHub"
+              >
+                <!-- eslint-enable svelte/no-navigation-without-resolve -->
+                <span class="review-pill__dot" aria-hidden="true"></span>
+                <span>In Review</span>
+              </a>
+            {/if}
             {#if isReady}
-              <Badge tone="brand-soft" size="sm" label={step.statusLabel} />
               {#if onStart}
                 <Button variant="primary" size="sm" onclick={() => onStart(step)}>
                   <Play size={14} strokeWidth={1.75} aria-hidden="true" />
@@ -203,6 +217,42 @@
     flex-shrink: 0;
   }
 
+  .review-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 24px;
+    padding: 0 9px;
+    border-radius: var(--radius-full);
+    font-family: var(--font-sans);
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1;
+    white-space: nowrap;
+    text-decoration: none;
+    background-color: var(--color-warning-subtle);
+    border: 1px solid var(--color-warning-border);
+    color: var(--color-warning-fg);
+    transition: filter 140ms ease;
+  }
+
+  .review-pill:hover {
+    filter: brightness(0.95);
+  }
+
+  .review-pill:focus-visible {
+    outline: 2px solid var(--color-brand);
+    outline-offset: 2px;
+  }
+
+  .review-pill__dot {
+    width: 6px;
+    height: 6px;
+    border-radius: var(--radius-full);
+    background-color: var(--color-warning-dot);
+    flex-shrink: 0;
+  }
+
   .track-lock {
     color: var(--color-text-muted);
     display: inline-flex;
@@ -231,6 +281,14 @@
 
     .track-right {
       justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px 10px;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .review-pill {
+      transition: none;
     }
   }
 </style>

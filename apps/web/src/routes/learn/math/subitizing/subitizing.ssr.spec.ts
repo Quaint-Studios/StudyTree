@@ -17,7 +17,7 @@ const guestPageData = {
 };
 
 describe('/learn/math/subitizing SSR contracts', () => {
-  it('renders guest markup with review pill, controls, keypad, and no raw scores', () => {
+  it('renders guest markup with controls, keypad, no review pill, and no raw scores', () => {
     const { body, head } = render(SubitizingPage, {
       props: { data: guestPageData },
     });
@@ -31,11 +31,9 @@ describe('/learn/math/subitizing SSR contracts', () => {
     expect(body).toContain('aria-label="Back to Learn"');
     expect(body).toContain('Learn');
 
-    expect(body).toContain('In Review');
-    expect(body).toContain(`href="${SUBITIZING_DEFAULT_SPEC.reviewUrl}"`);
-    expect(body).toContain('target="_blank"');
-    expect(body).toContain('rel="noopener noreferrer"');
-    expect(body).toContain('aria-label="Lesson curriculum note is in review on GitHub"');
+    expect(body).not.toContain('In Review');
+    expect(body).not.toContain(`href="${SUBITIZING_DEFAULT_SPEC.reviewUrl}"`);
+    expect(body).not.toContain('aria-label="Lesson curriculum note is in review on GitHub"');
 
     expect(body).toContain('role="radiogroup"');
     expect(body).toContain('Flash');
@@ -75,7 +73,7 @@ describe('/learn/math/subitizing SSR contracts', () => {
 
     expect(body).toContain('Subitizing');
     expect(body).toContain('Stage 1 | Lesson 1');
-    expect(body).toContain('In Review');
+    expect(body).not.toContain('In Review');
     expect(body).toContain('Ready to see how many?');
     expect(body).toContain('Show Dots');
     expect(body).toContain(`1 of ${SUBITIZING_DEFAULT_SPEC.rounds.length}`);
@@ -83,7 +81,7 @@ describe('/learn/math/subitizing SSR contracts', () => {
     expect(body).toContain('aria-label="Choose 5"');
   });
 
-  it('omits In Review for released specs and renders frame SVGs accessibly', () => {
+  it('omits In Review on active lessons and renders frame SVGs accessibly', () => {
     const releasedFrameSpec: SubitizingLessonSpec = {
       ...SUBITIZING_DEFAULT_SPEC,
       reviewStatus: 'released',

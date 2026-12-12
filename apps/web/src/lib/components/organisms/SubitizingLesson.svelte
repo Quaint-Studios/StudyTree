@@ -418,8 +418,6 @@
     current={progressCurrent}
     total={progressTotal}
     steadyMode={lessonState.steadyMode}
-    reviewUrl={lessonState.spec.reviewUrl}
-    showInReview={lessonState.spec.reviewStatus === 'in-review'}
     {exitHref}
     animateSheen={progressAnimateSheen}
     {highlightControlKey}

@@ -76,6 +76,18 @@ test.describe('/learn/math/subitizing E2E & responsive layout contracts', () => 
     await expect(page.getByRole('navigation', { name: 'Main Navigation' })).toBeVisible();
     await expect(page.getByRole('contentinfo', { name: 'Site footer' })).toBeVisible();
 
+    const learnReviewLinks = page.getByRole('link', {
+      name: 'Lesson curriculum note is in review on GitHub',
+    });
+    await expect(learnReviewLinks.first()).toBeVisible();
+    await expect(learnReviewLinks.first()).toHaveAttribute(
+      'href',
+      'https://github.com/Quaint-Studios/StudyTree/issues/1',
+    );
+    await expect(learnReviewLinks.first()).toHaveAttribute('target', '_blank');
+    await expect(learnReviewLinks.first()).toHaveAttribute('rel', 'noopener noreferrer');
+    await expect(page.getByText('Ready', { exact: true })).toHaveCount(0);
+
     await page.getByRole('link', { name: 'Start Lesson' }).first().click();
     await page.waitForURL('**/learn/math/subitizing');
     await waitForStableRender(page);
@@ -84,11 +96,10 @@ test.describe('/learn/math/subitizing E2E & responsive layout contracts', () => 
     await expect(page.getByRole('contentinfo', { name: 'Site footer' })).toHaveCount(0);
     await expect(page.locator('.app-shell')).toHaveAttribute('data-surface', 'study');
 
-    const reviewLink = page.getByRole('link', {
-      name: 'Lesson curriculum note is in review on GitHub',
-    });
-    await expect(reviewLink).toBeVisible();
-    await expect(reviewLink).toHaveAttribute('rel', 'noopener noreferrer');
+    await expect(
+      page.getByRole('link', { name: 'Lesson curriculum note is in review on GitHub' }),
+    ).toHaveCount(0);
+    await expect(page.getByText('In Review', { exact: true })).toHaveCount(0);
 
     await expect(page.getByText('Subitizing', { exact: true }).first()).toBeVisible();
     await expect(page.getByText('Stage 1 | Lesson 1')).toBeVisible();

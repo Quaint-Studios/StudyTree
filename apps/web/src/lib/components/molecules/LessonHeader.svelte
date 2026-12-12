@@ -15,8 +15,6 @@
     current: number;
     total: number;
     steadyMode: boolean;
-    reviewUrl?: string;
-    showInReview?: boolean;
     exitHref?: ExitRoute;
     animateSheen?: boolean;
     highlightControlKey?: number;
@@ -35,8 +33,6 @@
     current,
     total,
     steadyMode,
-    reviewUrl,
-    showInReview = true,
     exitHref = '/learn',
     animateSheen = true,
     highlightControlKey = 0,
@@ -70,20 +66,6 @@
     <div class="lesson-header__center">
       <span class="lesson-header__title">{title}</span>
       <span class="lesson-header__meta">{meta}</span>
-      {#if showInReview && reviewUrl}
-        <!-- eslint-disable svelte/no-navigation-without-resolve -->
-        <a
-          href={reviewUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          class="review-pill"
-          aria-label="Lesson curriculum note is in review on GitHub"
-        >
-          <!-- eslint-enable svelte/no-navigation-without-resolve -->
-          <span class="review-pill__dot" aria-hidden="true"></span>
-          <span>In Review</span>
-        </a>
-      {/if}
     </div>
 
     <div class="lesson-header__right">
@@ -235,41 +217,6 @@
   .exit-link:focus-visible {
     outline: 2px solid var(--color-brand);
     outline-offset: 2px;
-  }
-
-  .review-pill {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    height: 24px;
-    padding: 0 9px;
-    border-radius: var(--radius-full);
-    font-size: 11px;
-    font-weight: 600;
-    line-height: 1;
-    white-space: nowrap;
-    text-decoration: none;
-    background-color: var(--color-warning-subtle);
-    border: 1px solid var(--color-warning-border);
-    color: var(--color-warning-fg);
-    transition: filter 140ms ease;
-  }
-
-  .review-pill:hover {
-    filter: brightness(0.95);
-  }
-
-  .review-pill:focus-visible {
-    outline: 2px solid var(--color-brand);
-    outline-offset: 2px;
-  }
-
-  .review-pill__dot {
-    width: 6px;
-    height: 6px;
-    border-radius: var(--radius-full);
-    background-color: var(--color-warning-dot);
-    flex-shrink: 0;
   }
 
   .mode-control-wrap {
@@ -439,7 +386,6 @@
   @media (prefers-reduced-motion: reduce) {
     .exit-link,
     .exit-link__arrow,
-    .review-pill,
     .mobile-mode-btn {
       transition: none;
     }

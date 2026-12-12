@@ -9,12 +9,13 @@ import {
   SUBJECTS,
   getActiveSubjects,
   getFeaturedLesson,
+  getSafeReviewUrl,
   getSubjectById,
   getUpcomingSubjects,
 } from './catalog.ts';
 
 describe('curriculum catalog', () => {
-  it('exposes canonical M01 subjects with Mathematics In Progress and 4 upcoming subjects', () => {
+  it('exposes canonical subjects with Mathematics In Progress and 4 upcoming subjects', () => {
     expect(SUBJECTS).toHaveLength(5);
     const active = getActiveSubjects();
     const upcoming = getUpcomingSubjects();
@@ -61,7 +62,57 @@ describe('curriculum catalog', () => {
     expect(featured?.title).toBe('Subitizing');
     expect(featured?.status).toBe('ready');
     expect(featured?.href).toBe('/learn/math/subitizing');
+    expect(featured?.reviewStatus).toBe('in-review');
+    expect(featured?.reviewUrl).toBe('https://github.com/Quaint-Studios/StudyTree/issues/1');
     expect(STAGE_1_MATH_LESSONS[1].title).toBe('Counting & One-to-One Correspondence');
     expect(STAGE_1_MATH_LESSONS[2].title).toBe('Comparing Quantities');
+  });
+
+  it('validates https review URLs strictly and rejects unsafe schemes or control chars', () => {
+    expect(getSafeReviewUrl(STAGE_1_MATH_LESSONS[0])).toBe(
+      'https://github.com/Quaint-Studios/StudyTree/issues/1',
+    );
+    expect(
+      getSafeReviewUrl({
+        reviewStatus: 'in-review',
+        reviewUrl: '  https://github.com/Quaint-Studios/StudyTree/issues/42?tab=comments#top  ',
+      }),
+    ).toBe('https://github.com/Quaint-Studios/StudyTree/issues/42?tab=comments#top');
+
+    expect(
+      getSafeReviewUrl({
+        reviewStatus: 'reviewed',
+        reviewUrl: 'https://github.com/Quaint-Studios/StudyTree/issues/1',
+      }),
+    ).toBeNull();
+    expect(
+      getSafeReviewUrl({
+        reviewUrl: 'https://github.com/Quaint-Studios/StudyTree/issues/1',
+      }),
+    ).toBeNull();
+    expect(getSafeReviewUrl({ reviewStatus: 'in-review' })).toBeNull();
+
+    const unsafeUrls = [
+      '',
+      '   ',
+      'javascript:alert(1)',
+      'data:text/html,<script>alert(1)</script>',
+      'vbscript:msgbox(1)',
+      'http://github.com/Quaint-Studios/StudyTree/issues/1',
+      '//github.com/Quaint-Studios/StudyTree/issues/1',
+      'HTTPS://github.com/Quaint-Studios/StudyTree/issues/1',
+      'https://',
+      'https://github.com/Quaint-Studios/StudyTree/issues/1\nLocation: evil',
+      'https://github.com/Quaint-Studios/StudyTree/issues/1\r\nX-Header: evil',
+      'https://github.com/Quaint-Studios/StudyTree/issues/1\u0000',
+      'https://github.com/Quaint-Studios/StudyTree/issues/1\tfoo',
+      'https://github.com/Quaint-Studios/StudyTree/issues/1\u001f',
+      'https://github.com/Quaint-Studios/StudyTree/issues/1\u007f',
+      'https://github.com/Quaint-Studios/StudyTree/issues/1\u0085',
+    ];
+
+    for (const reviewUrl of unsafeUrls) {
+      expect(getSafeReviewUrl({ reviewStatus: 'in-review', reviewUrl })).toBeNull();
+    }
   });
 });

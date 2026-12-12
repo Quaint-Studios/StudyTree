@@ -1,10 +1,11 @@
 <script lang="ts">
   import { resolve } from '$app/paths';
   import { BookOpen, Brush, Compass, FlaskConical, Lock, Pi, Play } from '@lucide/svelte';
-  import type {
-    CurriculumLesson,
-    SubjectIconKey,
-    SubjectId,
+  import {
+    getSafeReviewUrl,
+    type CurriculumLesson,
+    type SubjectIconKey,
+    type SubjectId,
   } from '#lib/domain/curriculum/catalog.ts';
   import Badge from '#lib/components/atoms/Badge.svelte';
   import Button from '#lib/components/atoms/Button.svelte';
@@ -29,6 +30,7 @@
   };
 
   const isReady = $derived(lesson.status === 'ready');
+  const safeReviewUrl = $derived(getSafeReviewUrl(lesson));
   const resolvedIcon = $derived<SubjectIconKey>(icon ?? SUBJECT_ICONS[lesson.subjectId] ?? 'pi');
   const learnPath = resolve('/learn');
   const actionHref = $derived(
@@ -75,6 +77,23 @@
   {/if}
 {/snippet}
 
+{#snippet reviewPill()}
+  {#if safeReviewUrl}
+    <!-- eslint-disable svelte/no-navigation-without-resolve -->
+    <a
+      href={safeReviewUrl}
+      target="_blank"
+      rel="noopener noreferrer"
+      class="review-pill"
+      aria-label="Lesson curriculum note is in review on GitHub"
+    >
+      <!-- eslint-enable svelte/no-navigation-without-resolve -->
+      <span class="review-pill__dot" aria-hidden="true"></span>
+      <span>In Review</span>
+    </a>
+  {/if}
+{/snippet}
+
 {#if variant === 'split'}
   <article
     class="launch-split {className}"
@@ -89,7 +108,16 @@
       >
         {@render subjectGlyph()}
       </span>
-      <Badge tone={isReady ? 'brand-soft' : 'neutral'} size="sm" label={lesson.statusLabel} />
+      {#if !isReady || safeReviewUrl}
+        <div class="launch-split__badges">
+          {#if safeReviewUrl}
+            {@render reviewPill()}
+          {/if}
+          {#if !isReady}
+            <Badge tone="neutral" size="sm" label={lesson.statusLabel} />
+          {/if}
+        </div>
+      {/if}
     </div>
 
     <div class="launch-split__body">
@@ -116,7 +144,12 @@
     <div class="launch-meta">{lesson.meta}</div>
     <div class="launch-head launch-head--centered">
       <h3 class="launch-title">{lesson.title}</h3>
-      <Badge tone={isReady ? 'brand-soft' : 'neutral'} size="sm" label={lesson.statusLabel} />
+      {#if !isReady}
+        <Badge tone="neutral" size="sm" label={lesson.statusLabel} />
+      {/if}
+      {#if safeReviewUrl}
+        {@render reviewPill()}
+      {/if}
     </div>
     <p class="launch-desc launch-desc--centered">{lesson.description}</p>
     <div class="launch-centered__cta">
@@ -137,7 +170,12 @@
         <div class="launch-meta">{lesson.meta}</div>
         <div class="launch-head">
           <h3 class="launch-title">{lesson.title}</h3>
-          <Badge tone={isReady ? 'brand-soft' : 'neutral'} size="sm" label={lesson.statusLabel} />
+          {#if !isReady}
+            <Badge tone="neutral" size="sm" label={lesson.statusLabel} />
+          {/if}
+          {#if safeReviewUrl}
+            {@render reviewPill()}
+          {/if}
         </div>
         <p class="launch-desc">{lesson.description}</p>
       </div>
@@ -258,6 +296,42 @@
     white-space: nowrap;
   }
 
+  .review-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 24px;
+    padding: 0 9px;
+    border-radius: var(--radius-full);
+    font-family: var(--font-sans);
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1;
+    white-space: nowrap;
+    text-decoration: none;
+    background-color: var(--color-warning-subtle);
+    border: 1px solid var(--color-warning-border);
+    color: var(--color-warning-fg);
+    transition: filter 140ms ease;
+  }
+
+  .review-pill:hover {
+    filter: brightness(0.95);
+  }
+
+  .review-pill:focus-visible {
+    outline: 2px solid var(--color-brand);
+    outline-offset: 2px;
+  }
+
+  .review-pill__dot {
+    width: 6px;
+    height: 6px;
+    border-radius: var(--radius-full);
+    background-color: var(--color-warning-dot);
+    flex-shrink: 0;
+  }
+
   /* Split catalog card variant with CSS subgrid alignment across rows */
   .launch-split {
     background-color: var(--color-surface);
@@ -286,6 +360,14 @@
     align-items: flex-start;
     justify-content: space-between;
     gap: 12px;
+  }
+
+  .launch-split__badges {
+    display: inline-flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 6px;
+    flex-wrap: wrap;
   }
 
   .launch-split__body {
@@ -399,6 +481,12 @@
 
     .launch-centered__cta :global(.btn) {
       width: 100%;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .review-pill {
+      transition: none;
     }
   }
 </style>

@@ -3,21 +3,26 @@ import { describe, expect, it } from 'vitest';
 import LandingPage from './+page.svelte';
 
 describe('landing page SSR contracts', () => {
-  it('renders Hero, Study-surface M1 launch card, pillars, subjects, stages, and FAQ in canonical order', () => {
+  it('renders Hero, Study-surface 3-card showcase, pillars, subjects, stages, and FAQ in canonical order', () => {
     const { body, head } = render(LandingPage);
 
     expect(head).toContain('StudyTree');
     expect(head).toContain('Master STEM, Languages, Music, and Art');
 
-    // Hero and bounded Study-surface showcase
+    // Hero and bounded Study-surface 3-card showcase
     expect(body).toContain('Master STEM, languages, and art from beginner to graduate level.');
     expect(body).toContain('Start Learning');
     expect(body).toContain('Browse Subjects');
     expect(body).toContain('href="/learn"');
     expect(body).toContain('href="/#subjects"');
     expect(body).toContain('data-surface="study"');
-    expect(body).toContain('Interactive lessons are on the way');
-    expect(body).toContain('Learn Mathematics');
+    expect(body).toContain('Try an interactive lesson');
+    expect(body).toContain('Start with Mathematics or preview what is coming next.');
+    expect(body).toContain('Subitizing');
+    expect(body).toContain('Try Preview');
+    expect(body).toContain('In development');
+    expect(body).not.toContain('Interactive lessons are on the way');
+    expect(body).not.toMatch(/>\s*Ready\s*</);
 
     // How StudyTree works (4 pillars, AGPLv3 + CC BY-SA 4.0)
     expect(body).toContain('id="how-it-works"');
@@ -33,6 +38,7 @@ describe('landing page SSR contracts', () => {
     expect(body).toContain('id="subjects"');
     expect(body).toContain('Curriculum Subjects');
     expect(body).toContain('Mathematics');
+    expect(body).toContain('Learn Mathematics');
     expect(body).toContain('In Progress');
     expect(body).toContain('Science');
     expect(body).toContain('Reading &amp; Literacy');

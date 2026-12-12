@@ -7,6 +7,8 @@ import QuickPreferencesPopover from '#lib/components/molecules/QuickPreferencesP
 import TrackStepCard from '#lib/components/molecules/TrackStepCard.svelte';
 import LearnPage from './+page.svelte';
 
+const SUBITIZING_REVIEW_URL = 'https://github.com/Quaint-Studios/StudyTree/issues/1';
+
 const baseGuestData = {
   user: null,
   roles: [] as Role[],
@@ -26,9 +28,24 @@ describe('/learn molecules and 3-layout SSR contracts', () => {
     });
     expect(banner.body).toContain('Foundations of Mathematics | Stage 1 | Lesson 1');
     expect(banner.body).toContain('Subitizing');
-    expect(banner.body).toContain('Ready');
+    expect(banner.body).not.toMatch(/>\s*Ready\s*</);
+    expect(banner.body).toContain('In Review');
+    expect(banner.body).toContain(`href="${SUBITIZING_REVIEW_URL}"`);
+    expect(banner.body).toContain('target="_blank"');
+    expect(banner.body).toContain('rel="noopener noreferrer"');
+    expect(banner.body).toContain('aria-label="Lesson curriculum note is in review on GitHub"');
     expect(banner.body).toContain('Start Lesson');
     expect(banner.body).toContain('href="/learn/math/subitizing"');
+
+    const splitReady = render(LessonLaunchCard, {
+      props: { lesson: readyLesson, variant: 'split' },
+    });
+    expect(splitReady.body).toContain('launch-split');
+    expect(splitReady.body).not.toMatch(/>\s*Ready\s*</);
+    expect(splitReady.body).toContain('In Review');
+    expect(splitReady.body).toContain(`href="${SUBITIZING_REVIEW_URL}"`);
+    expect(splitReady.body).toContain('target="_blank"');
+    expect(splitReady.body).toContain('rel="noopener noreferrer"');
 
     const splitUpcoming = render(LessonLaunchCard, {
       props: { lesson: upcomingLesson, variant: 'split' },
@@ -37,6 +54,8 @@ describe('/learn molecules and 3-layout SSR contracts', () => {
     expect(splitUpcoming.body).toContain('Stage 1 | Lesson 2');
     expect(splitUpcoming.body).toContain('Counting &amp; One-to-One Correspondence');
     expect(splitUpcoming.body).toContain('Soon');
+    expect(splitUpcoming.body).not.toMatch(/>\s*Ready\s*</);
+    expect(splitUpcoming.body).not.toContain('In Review');
     expect(splitUpcoming.body).not.toContain('Start Lesson');
 
     const centered = render(LessonLaunchCard, {
@@ -44,6 +63,9 @@ describe('/learn molecules and 3-layout SSR contracts', () => {
     });
     expect(centered.body).toContain('launch-centered');
     expect(centered.body).toContain('Subitizing');
+    expect(centered.body).not.toMatch(/>\s*Ready\s*</);
+    expect(centered.body).toContain('In Review');
+    expect(centered.body).toContain(`href="${SUBITIZING_REVIEW_URL}"`);
     expect(centered.body).toContain('Start Lesson');
   });
 
@@ -61,7 +83,12 @@ describe('/learn molecules and 3-layout SSR contracts', () => {
     expect(body).toContain('Comparing Quantities');
     expect(body).toContain('Start Lesson');
     expect(body).toContain('href="/learn/math/subitizing"');
-    expect(body).toContain('Ready');
+    expect(body).not.toMatch(/>\s*Ready\s*</);
+    expect(body).toContain('In Review');
+    expect(body).toContain(`href="${SUBITIZING_REVIEW_URL}"`);
+    expect(body).toContain('target="_blank"');
+    expect(body).toContain('rel="noopener noreferrer"');
+    expect(body).toContain('aria-label="Lesson curriculum note is in review on GitHub"');
     expect(body).toContain('Soon');
     expect(body).toContain('aria-label="Locked"');
   });
@@ -118,6 +145,11 @@ describe('/learn molecules and 3-layout SSR contracts', () => {
     expect(guestDefault.body).toContain('More subjects coming soon');
     expect(guestDefault.body).toContain('Expanding as curriculum grows');
     expect(guestDefault.body).toContain('data-layout="default"');
+    expect(guestDefault.body).not.toMatch(/>\s*Ready\s*</);
+    expect(guestDefault.body).toContain('In Review');
+    expect(guestDefault.body).toContain(`href="${SUBITIZING_REVIEW_URL}"`);
+    expect(guestDefault.body).toContain('target="_blank"');
+    expect(guestDefault.body).toContain('rel="noopener noreferrer"');
 
     const signedInCompact = render(LearnPage, {
       props: {
@@ -140,6 +172,9 @@ describe('/learn molecules and 3-layout SSR contracts', () => {
     expect(signedInCompact.body).toContain('Reading &amp; Literacy');
     expect(signedInCompact.body).toContain('Languages');
     expect(signedInCompact.body).toContain('The Arts &amp; Music');
+    expect(signedInCompact.body).not.toMatch(/>\s*Ready\s*</);
+    expect(signedInCompact.body).toContain('In Review');
+    expect(signedInCompact.body).toContain(`href="${SUBITIZING_REVIEW_URL}"`);
 
     const guestBrowse = render(LearnPage, {
       props: {
@@ -157,5 +192,8 @@ describe('/learn molecules and 3-layout SSR contracts', () => {
     expect(guestBrowse.body).toContain('4 coming soon');
     expect(guestBrowse.body).toContain('Viewing track below');
     expect(guestBrowse.body).toContain('Foundations of Mathematics');
+    expect(guestBrowse.body).not.toMatch(/>\s*Ready\s*</);
+    expect(guestBrowse.body).toContain('In Review');
+    expect(guestBrowse.body).toContain(`href="${SUBITIZING_REVIEW_URL}"`);
   });
 });

@@ -6,6 +6,7 @@ export type SubjectIconKey = 'pi' | 'flask' | 'book-open' | 'compass' | 'brush';
 export type DrawerIconKey = SubjectIconKey | 'notebook-pen';
 export type PillarIconKey = 'layers' | 'wrench' | 'graduation-cap' | 'book-check';
 export type LessonStatus = 'ready' | 'upcoming';
+export type LessonReviewStatus = 'in-review' | 'reviewed';
 
 export interface CurriculumSubject {
   readonly id: SubjectId;
@@ -70,6 +71,8 @@ export interface CurriculumLesson {
   readonly status: LessonStatus;
   readonly statusLabel: 'Ready' | 'Soon';
   readonly href: string | null;
+  readonly reviewStatus?: LessonReviewStatus;
+  readonly reviewUrl?: string;
 }
 
 export interface LearnLayoutOption {
@@ -349,6 +352,8 @@ export const STAGE_1_MATH_LESSONS: readonly CurriculumLesson[] = [
     status: 'ready',
     statusLabel: 'Ready',
     href: '/learn/math/subitizing',
+    reviewStatus: 'in-review',
+    reviewUrl: 'https://github.com/Quaint-Studios/StudyTree/issues/1',
   },
   {
     id: 'counting-one-to-one',
@@ -423,4 +428,38 @@ export function getFeaturedLesson(subjectId: SubjectId = 'math'): CurriculumLess
       (lesson) => lesson.subjectId === subjectId && lesson.status === 'ready',
     ) ?? STAGE_1_MATH_LESSONS.find((lesson) => lesson.subjectId === subjectId)
   );
+}
+
+function hasControlChars(value: string): boolean {
+  for (let i = 0; i < value.length; i += 1) {
+    const code = value.charCodeAt(i);
+    if (code <= 0x1f || (code >= 0x7f && code <= 0x9f)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Returns a validated https review URL only when a lesson is actively in review.
+ */
+export function getSafeReviewUrl(
+  lesson: Pick<CurriculumLesson, 'reviewStatus' | 'reviewUrl'>,
+): string | null {
+  if (lesson.reviewStatus !== 'in-review' || typeof lesson.reviewUrl !== 'string') {
+    return null;
+  }
+  const trimmed = lesson.reviewUrl.trim();
+  if (trimmed.length === 0 || hasControlChars(trimmed) || !trimmed.startsWith('https://')) {
+    return null;
+  }
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'https:' || parsed.hostname.length === 0) {
+      return null;
+    }
+    return parsed.href;
+  } catch {
+    return null;
+  }
 }

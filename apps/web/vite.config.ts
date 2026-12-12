@@ -6,6 +6,8 @@ import { playwright } from '@vitest/browser-playwright';
 import adapter from '@sveltejs/adapter-cloudflare';
 import { sveltekit } from '@sveltejs/kit/vite';
 
+const curriculumDir = path.resolve(import.meta.dirname, '../../curriculum');
+
 export default defineConfig({
   plugins: [
     mdsvex({ extensions: ['.svx', '.md'] }),
@@ -27,12 +29,13 @@ export default defineConfig({
   ],
   resolve: {
     alias: {
-      '@curriculum': path.resolve(import.meta.dirname, '../../curriculum'),
+      '@curriculum': curriculumDir,
     },
   },
   server: {
     fs: {
-      allow: ['../..'],
+      strict: true,
+      allow: [import.meta.dirname, curriculumDir],
     },
   },
   test: {

@@ -1,0 +1,880 @@
+<script lang="ts">
+  import { untrack } from 'svelte';
+  import { resolve } from '$app/paths';
+  import { Check, RotateCcw, X } from '@lucide/svelte';
+  import {
+    getCurrentRound,
+    initSubitizing,
+    updateSubitizing,
+    type FeedbackSummary,
+    type SubitizingLessonSpec,
+    type SubitizingMsg,
+    type SubitizingState,
+  } from '#lib/domain/exercises/subitizing/index.ts';
+  import AlertBanner from '#lib/components/atoms/AlertBanner.svelte';
+  import Button from '#lib/components/atoms/Button.svelte';
+  import CelebrationVfx from '#lib/components/atoms/CelebrationVfx.svelte';
+  import DotFlashCanvas from '#lib/components/molecules/DotFlashCanvas.svelte';
+  import LessonFeedbackCard from '#lib/components/molecules/LessonFeedbackCard.svelte';
+  import LessonHeader from '#lib/components/molecules/LessonHeader.svelte';
+  import NumberKeyPad from '#lib/components/molecules/NumberKeyPad.svelte';
+
+  type ExitRoute = '/learn' | '/';
+
+  type Props = {
+    isGuest?: boolean;
+    initialSeed?: number;
+    spec?: SubitizingLessonSpec;
+    exitHref?: ExitRoute;
+  };
+
+  let { isGuest = true, initialSeed, spec, exitHref = '/learn' }: Props = $props();
+
+  let lessonState = $state<SubitizingState>(
+    untrack(() => initSubitizing({ spec, seed: initialSeed }).state),
+  );
+  let burstTriggerKey = $state(0);
+  let completionStarPoolIndex = $state(0);
+  let completionVfxKey = $state(0);
+  let highlightControlKey = $state(0);
+
+  let flashTimerId: ReturnType<typeof setTimeout> | null = null;
+  let awaitingStartedAt: number | null = null;
+  let hasUserToggledMode = false;
+
+  const currentRound = $derived(getCurrentRound(lessonState));
+  const isFeedback = $derived(lessonState.phase === 'feedback' && lessonState.feedback !== null);
+  const isComplete = $derived(lessonState.phase === 'complete');
+
+  const progressCurrent = $derived(
+    isComplete ? lessonState.rounds.length : lessonState.roundIndex + 1,
+  );
+  const progressTotal = $derived(lessonState.rounds.length);
+  const progressAnimateSheen = $derived(
+    (isFeedback && lessonState.feedback?.correct === true) ||
+      (isComplete &&
+        (lessonState.completionTier === 'strong' || lessonState.completionTier === 'graduate')),
+  );
+
+  const showPeekButton = $derived(
+    !lessonState.steadyMode && lessonState.phase === 'awaiting-answer',
+  );
+  const showSteadyNudge = $derived(
+    lessonState.showSteadyNudge && !lessonState.steadyMode && !isFeedback && !isComplete,
+  );
+  const isKeypadDisabled = $derived(lessonState.phase !== 'awaiting-answer');
+  const keypadOutcome = $derived<'idle' | 'correct' | 'miss'>(
+    isFeedback && lessonState.feedback
+      ? lessonState.feedback.correct
+        ? 'correct'
+        : 'miss'
+      : 'idle',
+  );
+
+  const promptText = $derived.by(() => {
+    if (!lessonState.steadyMode && lessonState.phase === 'ready') {
+      return 'Ready to see how many?';
+    }
+    if (!lessonState.steadyMode && lessonState.phase === 'flashing') {
+      return '';
+    }
+    if (lessonState.phase === 'feedback') {
+      if (
+        lessonState.stimulus.kind === 'five-frame' ||
+        lessonState.stimulus.kind === 'ten-frame' ||
+        lessonState.stimulus.parts !== null
+      ) {
+        return 'Take a look at the parts';
+      }
+      return 'Take a quick look';
+    }
+    return 'How many dots did you see?';
+  });
+
+  function buildFeedbackCopy(feedback: FeedbackSummary | null): {
+    tone: 'success' | 'miss';
+    title: string;
+    subtitle: string | undefined;
+  } {
+    if (!feedback) {
+      return { tone: 'success', title: '', subtitle: undefined };
+    }
+
+    const tone = feedback.correct ? 'success' : 'miss';
+    const title = feedback.correct
+      ? `Yes, ${feedback.expectedAnswer}!`
+      : `There were ${feedback.expectedAnswer}.`;
+
+    switch (feedback.hintKind) {
+      case 'small-confirm':
+        return { tone, title, subtitle: undefined };
+      case 'parts-confirm':
+        return {
+          tone,
+          title,
+          subtitle: feedback.parts
+            ? `${feedback.parts[0]} and ${feedback.parts[1]} make ${feedback.expectedAnswer}.`
+            : undefined,
+        };
+      case 'layout-confirm':
+        return {
+          tone,
+          title,
+          subtitle: `Different layout, still ${feedback.expectedAnswer}.`,
+        };
+      case 'miss-reveal':
+        return {
+          tone,
+          title,
+          subtitle: 'Take a quick look.',
+        };
+      case 'miss-parts':
+        return {
+          tone,
+          title,
+          subtitle: feedback.parts
+            ? `See the two parts: ${feedback.parts[0]} and ${feedback.parts[1]} make ${feedback.expectedAnswer}.`
+            : 'Take a quick look.',
+        };
+      case 'step-down':
+        return {
+          tone,
+          title,
+          subtitle: "Let's try a smaller group together.",
+        };
+    }
+  }
+
+  const feedbackCopy = $derived(buildFeedbackCopy(lessonState.feedback));
+
+  const completionView = $derived.by(() => {
+    const tier = lessonState.completionTier ?? 'tricky';
+    if (tier === 'strong') {
+      return {
+        isTricky: false,
+        vfxKind: 'stars' as const,
+        title: 'Nice work!',
+        body: 'You spotted small groups and parts at a glance.',
+        primaryLabel: 'Practice Again',
+        primaryAction: 'restart' as const,
+        secondaryKind: 'exit' as const,
+      };
+    }
+    if (tier === 'graduate') {
+      return {
+        isTricky: false,
+        vfxKind: 'stars' as const,
+        title: 'Nice work!',
+        body: 'You spotted those groups clearly. Ready to try Quick flash?',
+        primaryLabel: 'Try Quick Flash',
+        primaryAction: 'graduate' as const,
+        secondaryKind: 'keep-steady' as const,
+      };
+    }
+    if (tier === 'growing') {
+      return {
+        isTricky: false,
+        vfxKind: 'ring' as const,
+        title: 'Good practice!',
+        body: 'You are getting faster at spotting groups. Try another round to build confidence.',
+        primaryLabel: 'Practice Again',
+        primaryAction: 'restart' as const,
+        secondaryKind: 'exit' as const,
+      };
+    }
+    return {
+      isTricky: true,
+      vfxKind: 'none' as const,
+      title: 'That one was tricky.',
+      body: lessonState.steadyMode
+        ? "You stuck with it to the end. Let's practice smaller groups together."
+        : 'You stuck with it to the end. Steady view lets you look as long as you need.',
+      primaryLabel: lessonState.steadyMode ? 'Try Again' : 'Try Steady View',
+      primaryAction: lessonState.steadyMode ? ('restart' as const) : ('try-steady' as const),
+      secondaryKind: 'exit' as const,
+    };
+  });
+
+  function nowMs(): number {
+    if (typeof performance !== 'undefined' && typeof performance.now === 'function') {
+      return performance.now();
+    }
+    return Date.now();
+  }
+
+  function clearFlashTimer() {
+    if (flashTimerId !== null) {
+      clearTimeout(flashTimerId);
+      flashTimerId = null;
+    }
+  }
+
+  function dispatch(msg: SubitizingMsg) {
+    const prevPhase = lessonState.phase;
+    const prevRoundIndex = lessonState.roundIndex;
+    const prevSessionNumber = lessonState.sessionNumber;
+
+    const transition = updateSubitizing(lessonState, msg);
+    lessonState = transition.state;
+
+    const enteredAwaiting =
+      lessonState.phase === 'awaiting-answer' &&
+      (prevPhase !== 'awaiting-answer' ||
+        lessonState.roundIndex !== prevRoundIndex ||
+        lessonState.sessionNumber !== prevSessionNumber);
+
+    if (enteredAwaiting) {
+      awaitingStartedAt = nowMs();
+    } else if (lessonState.phase !== 'awaiting-answer') {
+      awaitingStartedAt = null;
+    }
+
+    if (lessonState.phase === 'complete' && prevPhase !== 'complete') {
+      completionVfxKey += 1;
+    }
+
+    for (const effect of transition.effects) {
+      switch (effect.type) {
+        case 'ScheduleFlashTimer': {
+          clearFlashTimer();
+          flashTimerId = setTimeout(() => {
+            flashTimerId = null;
+            dispatch({ type: 'FlashElapsed' });
+          }, effect.durationMs);
+          break;
+        }
+        case 'CancelFlashTimer': {
+          clearFlashTimer();
+          break;
+        }
+        case 'TriggerBurstVfx': {
+          burstTriggerKey = effect.triggerCount;
+          break;
+        }
+        case 'TriggerCompletionStars': {
+          completionStarPoolIndex = effect.poolIndex;
+          break;
+        }
+        case 'HighlightSteadyControl': {
+          highlightControlKey += 1;
+          break;
+        }
+      }
+    }
+  }
+
+  function handleStartFlash() {
+    dispatch({ type: 'StartFlash' });
+  }
+
+  function handlePeekAgain() {
+    dispatch({ type: 'PeekAgain' });
+  }
+
+  function handleSelectAnswer(answer: number) {
+    const latencyMs =
+      awaitingStartedAt !== null ? Math.max(0, Math.round(nowMs() - awaitingStartedAt)) : 0;
+    dispatch({ type: 'SubmitAnswer', answer, latencyMs });
+  }
+
+  function handleAdvanceRound() {
+    dispatch({ type: 'AdvanceRound' });
+  }
+
+  function handleToggleSteady(enabled: boolean) {
+    hasUserToggledMode = true;
+    dispatch({ type: 'SetSteadyMode', enabled, origin: 'manual' });
+  }
+
+  function handleAcceptSteadyNudge() {
+    dispatch({ type: 'SetSteadyMode', enabled: true, origin: 'scaffold' });
+  }
+
+  function handleDismissSteadyNudge() {
+    dispatch({ type: 'DismissSteadyNudge' });
+  }
+
+  function handleCompletionPrimary() {
+    if (completionView.primaryAction === 'graduate') {
+      dispatch({ type: 'GraduateToFlashAndRestart' });
+    } else if (completionView.primaryAction === 'try-steady') {
+      dispatch({ type: 'TrySteadyAndRestart' });
+    } else {
+      dispatch({ type: 'Restart' });
+    }
+  }
+
+  function handleCompletionKeepSteady() {
+    dispatch({ type: 'Restart' });
+  }
+
+  function handleWindowKeydown(event: KeyboardEvent) {
+    if (event.ctrlKey || event.metaKey || event.altKey) return;
+    if (lessonState.phase === 'complete') return;
+
+    const target = event.target as HTMLElement | null;
+    if (
+      target &&
+      (target.tagName === 'INPUT' ||
+        target.tagName === 'TEXTAREA' ||
+        target.tagName === 'SELECT' ||
+        target.isContentEditable)
+    ) {
+      return;
+    }
+
+    const activeControl = target?.closest('a[href], button:not(:disabled)') as HTMLElement | null;
+
+    if (event.key === ' ' || event.key === 'r' || event.key === 'R') {
+      if (event.key === ' ' && activeControl) return;
+      if (!lessonState.steadyMode && lessonState.phase === 'ready') {
+        event.preventDefault();
+        handleStartFlash();
+      } else if (!lessonState.steadyMode && lessonState.phase === 'awaiting-answer') {
+        event.preventDefault();
+        handlePeekAgain();
+      }
+      return;
+    }
+
+    if (event.key === 'Enter') {
+      if (activeControl) return;
+      if (lessonState.phase === 'feedback') {
+        event.preventDefault();
+        handleAdvanceRound();
+      }
+      return;
+    }
+
+    if (lessonState.phase === 'awaiting-answer' && /^[0-9]$/.test(event.key)) {
+      const value = event.key === '0' ? 10 : Number(event.key);
+      if (value >= 1 && value <= currentRound.maxKeys) {
+        event.preventDefault();
+        handleSelectAnswer(value);
+      }
+    }
+  }
+
+  // Sync reduced-motion accommodation after mount to avoid SSR hydration mismatches.
+  $effect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+      return () => {
+        clearFlashTimer();
+      };
+    }
+
+    const mediaQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+
+    const syncReducedMotion = (reduced: boolean) => {
+      untrack(() => {
+        if (reduced && !hasUserToggledMode) {
+          if (
+            lessonState.attempts.length === 0 &&
+            lessonState.roundIndex === 0 &&
+            !lessonState.steadyMode
+          ) {
+            clearFlashTimer();
+            lessonState = initSubitizing({
+              spec: lessonState.spec,
+              seed: lessonState.baseSeed,
+              prefersReducedMotion: true,
+              sessionNumber: lessonState.sessionNumber,
+            }).state;
+            awaitingStartedAt = nowMs();
+          } else if (!lessonState.prefersReducedMotion) {
+            lessonState = { ...lessonState, prefersReducedMotion: true };
+            dispatch({ type: 'SetSteadyMode', enabled: true, origin: 'reduced-motion' });
+          }
+        } else if (!reduced && lessonState.prefersReducedMotion) {
+          lessonState = { ...lessonState, prefersReducedMotion: false };
+        } else if (lessonState.phase === 'awaiting-answer' && awaitingStartedAt === null) {
+          awaitingStartedAt = nowMs();
+        }
+      });
+    };
+
+    syncReducedMotion(mediaQuery.matches);
+
+    const handleChange = (event: MediaQueryListEvent) => {
+      syncReducedMotion(event.matches);
+    };
+
+    mediaQuery.addEventListener('change', handleChange);
+    return () => {
+      mediaQuery.removeEventListener('change', handleChange);
+      clearFlashTimer();
+    };
+  });
+</script>
+
+<svelte:window onkeydown={handleWindowKeydown} />
+
+<div class="subitizing-lesson">
+  <h1 class="sr-only">{lessonState.spec.title}</h1>
+
+  <LessonHeader
+    title={lessonState.spec.title}
+    meta={lessonState.spec.meta}
+    current={progressCurrent}
+    total={progressTotal}
+    steadyMode={lessonState.steadyMode}
+    reviewUrl={lessonState.spec.reviewUrl}
+    showInReview={lessonState.spec.reviewStatus === 'in-review'}
+    {exitHref}
+    animateSheen={progressAnimateSheen}
+    {highlightControlKey}
+    onToggleSteady={handleToggleSteady}
+  />
+
+  <div class="lesson-shell">
+    {#if isComplete}
+      <main class="complete-screen" aria-labelledby="complete-heading">
+        <div class="complete-badge" class:complete-badge--tricky={completionView.isTricky}>
+          {#if completionView.isTricky}
+            <svg
+              class="complete-sprout"
+              width="32"
+              height="32"
+              viewBox="0 0 36 36"
+              fill="none"
+              xmlns="http://www.w3.org/2000/svg"
+              aria-hidden="true"
+              focusable="false"
+            >
+              <path
+                d="M18 32V18M18 18C18 11.5 13 6 6 6C6 13 11 18 18 18ZM18 18C18 12.5 22.5 7.5 29.5 7.5C29.5 14.5 25 18 18 18Z"
+                stroke="currentColor"
+                stroke-width="2.6"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              />
+              <circle cx="18" cy="7" r="2.5" fill="currentColor" />
+            </svg>
+          {:else}
+            <span class="complete-check-icon" aria-hidden="true">
+              <Check size={30} strokeWidth={2.6} />
+            </span>
+          {/if}
+
+          {#if completionView.vfxKind === 'stars'}
+            <CelebrationVfx
+              kind="stars"
+              spreadMode="random-precomputed"
+              poolIndex={completionStarPoolIndex}
+              triggerKey={completionVfxKey}
+            />
+          {:else if completionView.vfxKind === 'ring'}
+            <CelebrationVfx kind="ring" triggerKey={completionVfxKey} />
+          {/if}
+        </div>
+
+        <h2 id="complete-heading" class="complete-title">{completionView.title}</h2>
+        <p class="complete-body">{completionView.body}</p>
+
+        <div class="complete-actions">
+          <Button variant="primary" size="md" fullWidth onclick={handleCompletionPrimary}>
+            {completionView.primaryLabel}
+          </Button>
+          {#if completionView.secondaryKind === 'keep-steady'}
+            <Button variant="outline" size="md" fullWidth onclick={handleCompletionKeepSteady}>
+              Practice Again
+            </Button>
+          {:else}
+            <Button variant="outline" size="md" fullWidth href={resolve(exitHref)}>
+              Back to Learn
+            </Button>
+          {/if}
+        </div>
+
+        {#if isGuest}
+          <p class="complete-guest">Create a free account anytime to save your progress.</p>
+        {/if}
+      </main>
+    {:else}
+      <main class="lesson-main" aria-label={lessonState.spec.title}>
+        <div class="prompt-bar">
+          <p class="prompt-text" aria-live="polite">{promptText}</p>
+          <div class="prompt-bar__action">
+            {#if showPeekButton}
+              <Button variant="outline" size="sm" onclick={handlePeekAgain}>
+                <RotateCcw size={14} strokeWidth={2} aria-hidden="true" />
+                <span>Peek Again</span>
+              </Button>
+            {/if}
+          </div>
+        </div>
+
+        <DotFlashCanvas
+          stimulus={lessonState.stimulus}
+          phase={lessonState.phase}
+          steadyMode={lessonState.steadyMode}
+          cheerTokens={isFeedback && lessonState.feedback?.correct === true}
+          showRevealBars={isFeedback}
+          onStartFlash={handleStartFlash}
+          class="lesson-canvas"
+        />
+
+        <div class="answer-slot" class:answer-slot--feedback={isFeedback}>
+          <div class="keypad-slot">
+            <NumberKeyPad
+              max={currentRound.maxKeys}
+              disabled={isKeypadDisabled}
+              pickedAnswer={lessonState.feedback?.pickedAnswer ?? null}
+              expectedAnswer={lessonState.feedback?.expectedAnswer ?? null}
+              outcome={keypadOutcome}
+              {burstTriggerKey}
+              onSelect={handleSelectAnswer}
+            />
+          </div>
+
+          {#if isFeedback}
+            <div class="landscape-feedback">
+              <LessonFeedbackCard
+                variant="inline"
+                visible={true}
+                tone={feedbackCopy.tone}
+                title={feedbackCopy.title}
+                subtitle={feedbackCopy.subtitle}
+                nextLabel="Next"
+                onNext={handleAdvanceRound}
+              />
+            </div>
+          {/if}
+        </div>
+      </main>
+
+      <LessonFeedbackCard
+        variant="sheet"
+        visible={isFeedback}
+        tone={feedbackCopy.tone}
+        title={feedbackCopy.title}
+        subtitle={feedbackCopy.subtitle}
+        nextLabel="Next"
+        onNext={handleAdvanceRound}
+      />
+    {/if}
+  </div>
+
+  {#if showSteadyNudge}
+    <div class="steady-nudge-host">
+      <AlertBanner
+        tone="info"
+        compact
+        title="Want more time to look?"
+        message="Switch to Steady view to keep the dots visible as long as you need."
+        class="steady-nudge-banner"
+      >
+        {#snippet action()}
+          <Button variant="outline" size="sm" onclick={handleAcceptSteadyNudge}>Steady view</Button>
+          <button
+            type="button"
+            class="nudge-dismiss"
+            aria-label="Dismiss tip"
+            onclick={handleDismissSteadyNudge}
+          >
+            <X size={16} strokeWidth={1.9} aria-hidden="true" />
+          </button>
+        {/snippet}
+      </AlertBanner>
+    </div>
+  {/if}
+</div>
+
+<style>
+  .sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+    border: 0;
+  }
+
+  .subitizing-lesson {
+    min-height: 100svh;
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    background-color: var(--color-bg);
+    color: var(--color-text);
+  }
+
+  .lesson-shell {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    position: relative;
+  }
+
+  .lesson-main {
+    flex: 1 1 auto;
+    min-height: 0;
+    width: 100%;
+    max-width: 600px;
+    margin: 0 auto;
+    padding: 18px 20px 14px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+  }
+
+  .prompt-bar {
+    width: 100%;
+    height: 40px;
+    margin-bottom: 12px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-shrink: 0;
+  }
+
+  .prompt-text {
+    font-family: var(--font-display);
+    font-size: 21px;
+    font-weight: 700;
+    line-height: 1.2;
+    letter-spacing: -0.02em;
+    color: var(--color-text);
+  }
+
+  .prompt-bar__action {
+    display: inline-flex;
+    align-items: center;
+    flex-shrink: 0;
+  }
+
+  .lesson-main :global(.lesson-canvas) {
+    margin-bottom: 36px;
+  }
+
+  .answer-slot {
+    width: 100%;
+    flex-shrink: 0;
+  }
+
+  .keypad-slot {
+    width: 100%;
+  }
+
+  .landscape-feedback {
+    display: none;
+  }
+
+  /* Floating moment-of-need steady-view nudge anchored without affecting layout flow. */
+  .steady-nudge-host {
+    position: fixed;
+    left: 16px;
+    right: 16px;
+    bottom: 16px;
+    z-index: var(--z-sticky-bar);
+    display: flex;
+    justify-content: center;
+    pointer-events: none;
+  }
+
+  .steady-nudge-host :global(.steady-nudge-banner) {
+    pointer-events: auto;
+    width: 100%;
+    max-width: 600px;
+    box-shadow: var(--shadow-md);
+  }
+
+  .nudge-dismiss {
+    width: 28px;
+    height: 28px;
+    border-radius: 7px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: inherit;
+    opacity: 0.78;
+    transition: opacity var(--transition-fast);
+  }
+
+  .nudge-dismiss:hover {
+    opacity: 1;
+  }
+
+  .nudge-dismiss:focus-visible {
+    outline: 2px solid var(--color-brand);
+    outline-offset: 2px;
+  }
+
+  /* Completion screen */
+  .complete-screen {
+    flex: 1 1 auto;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: 28px 20px;
+    gap: 16px;
+    max-width: 480px;
+    width: 100%;
+    margin: 0 auto;
+  }
+
+  .complete-badge {
+    width: 64px;
+    height: 64px;
+    border-radius: var(--radius-full);
+    background-color: var(--color-btn-selected-bg);
+    border: 1.5px solid var(--color-btn-selected-border);
+    color: var(--color-success-icon);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+  }
+
+  .complete-badge--tricky {
+    background-color: var(--color-info-subtle);
+    border-color: var(--color-info-border);
+    color: var(--color-info-dot);
+  }
+
+  .complete-check-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .complete-check-icon :global(svg path) {
+    stroke-dasharray: 28;
+    stroke-dashoffset: 28;
+    animation: draw-complete-check 320ms cubic-bezier(0.22, 1, 0.36, 1) 80ms forwards;
+  }
+
+  @keyframes draw-complete-check {
+    to {
+      stroke-dashoffset: 0;
+    }
+  }
+
+  .complete-sprout {
+    display: block;
+  }
+
+  .complete-title {
+    font-family: var(--font-display);
+    font-size: 30px;
+    font-weight: 700;
+    line-height: 1.15;
+    letter-spacing: -0.025em;
+    color: var(--color-text);
+  }
+
+  .complete-body {
+    font-size: 15px;
+    line-height: 1.55;
+    color: var(--color-text-secondary);
+    max-width: 42ch;
+  }
+
+  .complete-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    width: 100%;
+    max-width: 360px;
+    margin-top: 6px;
+  }
+
+  .complete-guest {
+    font-size: 12.5px;
+    line-height: 1.5;
+    color: var(--color-text-muted);
+    margin-top: 4px;
+  }
+
+  @media (max-width: 640px) {
+    .lesson-main {
+      max-width: 100%;
+      padding: 14px 16px 12px;
+    }
+
+    .prompt-bar {
+      height: 38px;
+      margin-bottom: 10px;
+    }
+
+    .prompt-text {
+      font-size: 18px;
+    }
+
+    .lesson-main :global(.lesson-canvas) {
+      margin-bottom: 32px;
+    }
+
+    .complete-title {
+      font-size: 26px;
+    }
+  }
+
+  @media (max-width: 400px) {
+    .complete-actions {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+
+  @media (max-height: 480px) and (min-width: 560px) {
+    .lesson-main {
+      max-width: 790px;
+      padding: 8px 18px 12px;
+      display: grid;
+      grid-template-rows: 36px 240px;
+      grid-template-columns: 1.15fr 0.85fr;
+      align-content: center;
+      align-items: center;
+      column-gap: 22px;
+      row-gap: 10px;
+    }
+
+    .prompt-bar {
+      grid-column: 1 / -1;
+      height: 36px;
+      margin-bottom: 0;
+    }
+
+    .prompt-text {
+      font-size: 16px;
+    }
+
+    .lesson-main :global(.lesson-canvas) {
+      margin-bottom: 0;
+    }
+
+    .answer-slot {
+      height: 100%;
+      display: flex;
+      align-items: center;
+    }
+
+    .answer-slot--feedback .keypad-slot {
+      display: none;
+    }
+
+    .answer-slot--feedback .landscape-feedback {
+      display: block;
+      width: 100%;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .nudge-dismiss {
+      transition: none;
+    }
+
+    .complete-check-icon :global(svg path) {
+      animation: none;
+      stroke-dasharray: none;
+      stroke-dashoffset: 0;
+    }
+  }
+</style>

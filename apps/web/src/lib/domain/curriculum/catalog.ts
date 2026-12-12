@@ -348,7 +348,7 @@ export const STAGE_1_MATH_LESSONS: readonly CurriculumLesson[] = [
     description: 'Recognize small quantities at a glance without counting one by one.',
     status: 'ready',
     statusLabel: 'Ready',
-    href: '/learn',
+    href: '/learn/math/subitizing',
   },
   {
     id: 'counting-one-to-one',

@@ -1,0 +1,204 @@
+import { page, userEvent } from 'vitest/browser';
+import { describe, expect, it } from 'vitest';
+import { render } from 'vitest-browser-svelte';
+import {
+  SUBITIZING_DEFAULT_SPEC,
+  type SubitizingLessonSpec,
+  type SubitizingRoundSpec,
+} from '#lib/domain/exercises/subitizing/index.ts';
+import SubitizingLesson from '#lib/components/organisms/SubitizingLesson.svelte';
+
+function makeFastSpec(
+  rounds: readonly SubitizingRoundSpec[],
+  maxRemediationRounds = 0,
+): SubitizingLessonSpec {
+  return {
+    ...SUBITIZING_DEFAULT_SPEC,
+    maxRemediationRounds,
+    timing: {
+      warmupMs: 250,
+      standardMs: 250,
+      briskMs: 250,
+      minFlashMs: 250,
+      maxFlashMs: 1500,
+    },
+    rounds,
+  };
+}
+
+const TWO_ROUND_SPEC = makeFastSpec([
+  {
+    id: 'r1-scatter-2',
+    layout: 'irregular-scatter',
+    targetCount: 2,
+    maxKeys: 5,
+    shape: 'cushion',
+    flashMs: 250,
+    band: 'perceptual',
+  },
+  {
+    id: 'r2-five-frame-3-2',
+    layout: 'five-frame',
+    targetCount: 5,
+    parts: [3, 2],
+    maxKeys: 5,
+    shape: 'cushion',
+    flashMs: 250,
+    band: 'conceptual',
+  },
+]);
+
+describe('SubitizingLesson organism', () => {
+  it('runs Show Dots flash, grades a correct tap, and advances via Next', async () => {
+    await page.viewport(1280, 800);
+    render(SubitizingLesson, { spec: TWO_ROUND_SPEC, initialSeed: 42, isGuest: true });
+
+    await expect.element(page.getByText('Ready to see how many?')).toBeVisible();
+    await expect.element(page.getByText('1 of 2')).toBeVisible();
+
+    const keyTwo = page.getByRole('button', { name: 'Choose 2' });
+    await expect.element(keyTwo).toBeDisabled();
+
+    await page.getByRole('button', { name: 'Show Dots' }).click();
+
+    await expect.element(page.getByText('How many dots did you see?')).toBeVisible();
+    await expect.element(page.getByRole('button', { name: 'Peek Again' })).toBeVisible();
+    await expect.element(keyTwo).toBeEnabled();
+
+    await keyTwo.click();
+
+    const status = page.getByRole('status');
+    await expect.element(status).toBeVisible();
+    await expect.element(status.getByText('Yes, 2!')).toBeVisible();
+    await expect.element(keyTwo).toBeDisabled();
+
+    await page.getByRole('button', { name: 'Next' }).click();
+
+    await expect.element(page.getByText('2 of 2')).toBeVisible();
+    await expect.element(page.getByText('Ready to see how many?')).toBeVisible();
+  });
+
+  it('toggles Steady view and reveals two-part decomposition on a gentle miss', async () => {
+    await page.viewport(1280, 800);
+    const frameFirstSpec = makeFastSpec([TWO_ROUND_SPEC.rounds[1], TWO_ROUND_SPEC.rounds[0]]);
+    render(SubitizingLesson, { spec: frameFirstSpec, initialSeed: 19, isGuest: true });
+
+    const steadyRadio = page.getByRole('radio', { name: 'Steady' });
+    await steadyRadio.click();
+
+    await expect.element(steadyRadio).toHaveAttribute('aria-checked', 'true');
+    await expect.element(page.getByText('How many dots did you see?')).toBeVisible();
+    await expect.element(page.getByRole('button', { name: 'Show Dots' })).not.toBeInTheDocument();
+    await expect.element(page.getByRole('button', { name: 'Peek Again' })).not.toBeInTheDocument();
+
+    const keyThree = page.getByRole('button', { name: 'Choose 3' });
+    await expect.element(keyThree).toBeEnabled();
+    await keyThree.click();
+
+    const status = page.getByRole('status');
+    await expect.element(status.getByText('There were 5.')).toBeVisible();
+    await expect.element(status.getByText('See the two parts: 3 and 2 make 5.')).toBeVisible();
+  });
+
+  it('offers the moment-of-need Steady view tip after two Peek Again taps', async () => {
+    await page.viewport(1280, 800);
+    render(SubitizingLesson, { spec: TWO_ROUND_SPEC, initialSeed: 9, isGuest: true });
+
+    await page.getByRole('button', { name: 'Show Dots' }).click();
+    const peekBtn = page.getByRole('button', { name: 'Peek Again' });
+    await expect.element(peekBtn).toBeVisible();
+
+    await peekBtn.click();
+    await expect.element(peekBtn).not.toBeInTheDocument();
+    await expect.element(peekBtn).toBeVisible();
+    await expect.element(page.getByText('Want more time to look?')).not.toBeInTheDocument();
+
+    await peekBtn.click();
+    await expect.element(peekBtn).not.toBeInTheDocument();
+    await expect.element(peekBtn).toBeVisible();
+    await expect.element(page.getByText('Want more time to look?')).toBeVisible();
+    await expect
+      .element(
+        page.getByText('Switch to Steady view to keep the dots visible as long as you need.'),
+      )
+      .toBeVisible();
+
+    await page.getByRole('button', { name: 'Steady view' }).click();
+
+    await expect.element(page.getByText('Want more time to look?')).not.toBeInTheDocument();
+    await expect
+      .element(page.getByRole('radio', { name: 'Steady' }))
+      .toHaveAttribute('aria-checked', 'true');
+  });
+
+  it('supports Space, number keys, and Enter through Strong guest completion', async () => {
+    await page.viewport(1280, 800);
+    render(SubitizingLesson, { spec: TWO_ROUND_SPEC, initialSeed: 101, isGuest: true });
+
+    await userEvent.keyboard(' ');
+    await expect.element(page.getByText('How many dots did you see?')).toBeVisible();
+
+    await userEvent.keyboard('2');
+    await expect.element(page.getByRole('status').getByText('Yes, 2!')).toBeVisible();
+
+    await userEvent.keyboard('{Enter}');
+    await expect.element(page.getByText('2 of 2')).toBeVisible();
+
+    await userEvent.keyboard('r');
+    await expect.element(page.getByText('How many dots did you see?')).toBeVisible();
+
+    await userEvent.keyboard('5');
+    const status = page.getByRole('status');
+    await expect.element(status.getByText('Yes, 5!')).toBeVisible();
+    await expect.element(status.getByText('3 and 2 make 5.')).toBeVisible();
+
+    await userEvent.keyboard('{Enter}');
+
+    await expect.element(page.getByRole('heading', { name: 'Nice work!' })).toBeVisible();
+    await expect
+      .element(page.getByText('You spotted small groups and parts at a glance.'))
+      .toBeVisible();
+    await expect
+      .element(page.getByText('Create a free account anytime to save your progress.'))
+      .toBeVisible();
+    await expect.element(page.getByRole('button', { name: 'Practice Again' })).toBeVisible();
+    await expect.element(page.getByRole('link', { name: 'Back to Learn' })).toBeVisible();
+    await expect.element(page.getByText(/100%|2\s*\/\s*2/)).not.toBeInTheDocument();
+  });
+
+  it('renders Tricky completion with Try Steady View and omits guest hint signed in', async () => {
+    await page.viewport(1280, 800);
+    render(SubitizingLesson, { spec: TWO_ROUND_SPEC, initialSeed: 55, isGuest: false });
+
+    await page.getByRole('button', { name: 'Show Dots' }).click();
+    await expect.element(page.getByRole('button', { name: 'Choose 1' })).toBeEnabled();
+    await page.getByRole('button', { name: 'Choose 1' }).click();
+    await page.getByRole('button', { name: 'Next' }).click();
+
+    await page.getByRole('button', { name: 'Show Dots' }).click();
+    await expect.element(page.getByRole('button', { name: 'Choose 1' })).toBeEnabled();
+    await page.getByRole('button', { name: 'Choose 1' }).click();
+    await page.getByRole('button', { name: 'Next' }).click();
+
+    await expect.element(page.getByRole('heading', { name: 'That one was tricky.' })).toBeVisible();
+    await expect
+      .element(
+        page.getByText(
+          'You stuck with it to the end. Steady view lets you look as long as you need.',
+        ),
+      )
+      .toBeVisible();
+    await expect.element(page.getByRole('heading', { name: 'Nice work!' })).not.toBeInTheDocument();
+    await expect
+      .element(page.getByText('Create a free account anytime to save your progress.'))
+      .not.toBeInTheDocument();
+
+    await page.getByRole('button', { name: 'Try Steady View' }).click();
+
+    await expect.element(page.getByText('1 of 2')).toBeVisible();
+    await expect.element(page.getByText('How many dots did you see?')).toBeVisible();
+    await expect
+      .element(page.getByRole('radio', { name: 'Steady' }))
+      .toHaveAttribute('aria-checked', 'true');
+  });
+});

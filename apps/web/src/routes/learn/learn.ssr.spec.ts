@@ -28,6 +28,7 @@ describe('/learn molecules and 3-layout SSR contracts', () => {
     expect(banner.body).toContain('Subitizing');
     expect(banner.body).toContain('Ready');
     expect(banner.body).toContain('Start Lesson');
+    expect(banner.body).toContain('href="/learn/math/subitizing"');
 
     const splitUpcoming = render(LessonLaunchCard, {
       props: { lesson: upcomingLesson, variant: 'split' },
@@ -59,6 +60,7 @@ describe('/learn molecules and 3-layout SSR contracts', () => {
     expect(body).toContain('Counting &amp; One-to-One Correspondence');
     expect(body).toContain('Comparing Quantities');
     expect(body).toContain('Start Lesson');
+    expect(body).toContain('href="/learn/math/subitizing"');
     expect(body).toContain('Ready');
     expect(body).toContain('Soon');
     expect(body).toContain('aria-label="Locked"');

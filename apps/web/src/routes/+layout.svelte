@@ -17,9 +17,8 @@
   let isAccountMenuOpen = $state(false);
   let menuButtonEl: HTMLButtonElement | undefined = $state();
 
-  const isStudySurface = $derived(
-    page.url.pathname === '/learn' || page.url.pathname.startsWith('/learn/'),
-  );
+  const isActiveLesson = $derived(page.url.pathname.startsWith('/learn/'));
+  const isStudySurface = $derived(page.url.pathname === '/learn' || isActiveLesson);
 
   $effect(() => initTheme(data.initialTheme));
 
@@ -40,28 +39,38 @@
 
 <svelte:head><link rel="icon" href={favicon} /></svelte:head>
 
-<div class="app-shell" data-surface={isStudySurface ? 'study' : undefined}>
-  <Navbar
-    user={data.user}
-    roles={data.roles}
-    isAdmin={data.isAdmin}
-    {isDrawerOpen}
-    bind:accountMenuOpen={isAccountMenuOpen}
-    bind:menuButtonEl
-    onMenuClick={toggleDrawer}
-    onAccountMenuChange={handleAccountMenuChange}
-  />
-  <NavDrawer
-    isOpen={isDrawerOpen}
-    onClose={() => (isDrawerOpen = false)}
-    returnFocusTo={menuButtonEl ?? null}
-  />
+<div
+  class="app-shell"
+  class:app-shell--lesson={isActiveLesson}
+  data-surface={isStudySurface ? 'study' : undefined}
+>
+  {#if isActiveLesson}
+    <div class="lesson-viewport">
+      {@render children()}
+    </div>
+  {:else}
+    <Navbar
+      user={data.user}
+      roles={data.roles}
+      isAdmin={data.isAdmin}
+      {isDrawerOpen}
+      bind:accountMenuOpen={isAccountMenuOpen}
+      bind:menuButtonEl
+      onMenuClick={toggleDrawer}
+      onAccountMenuChange={handleAccountMenuChange}
+    />
+    <NavDrawer
+      isOpen={isDrawerOpen}
+      onClose={() => (isDrawerOpen = false)}
+      returnFocusTo={menuButtonEl ?? null}
+    />
 
-  <main class="main-content">
-    {@render children()}
-  </main>
+    <main class="main-content">
+      {@render children()}
+    </main>
 
-  <Footer />
+    <Footer />
+  {/if}
 </div>
 
 <div style="display:none">
@@ -79,6 +88,18 @@
     flex-direction: column;
     background-color: var(--color-bg);
     color: var(--color-text);
+  }
+
+  .app-shell--lesson {
+    min-height: 100svh;
+  }
+
+  .lesson-viewport {
+    flex: 1 0 auto;
+    width: 100%;
+    min-height: 100svh;
+    display: flex;
+    flex-direction: column;
   }
 
   .main-content {

@@ -5,6 +5,9 @@
   "compilerOptions": {
     "strict": true,
     "sourceMap": true,
-    "types": ["$app/types", "./worker-configuration.d.ts"]
+    "types": ["$app/types", "./worker-configuration.d.ts"],
+    "paths": {
+      "@curriculum/*": ["../../curriculum/*"]
+    }
   }
 }

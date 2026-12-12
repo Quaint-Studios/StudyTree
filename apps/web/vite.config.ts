@@ -1,3 +1,4 @@
+import path from 'node:path';
 import { paraglideVitePlugin } from '@inlang/paraglide-js';
 import { mdsvex } from 'mdsvex';
 import { defineConfig } from 'vitest/config';
@@ -24,6 +25,16 @@ export default defineConfig({
       emitTsDeclarations: true,
     }),
   ],
+  resolve: {
+    alias: {
+      '@curriculum': path.resolve(import.meta.dirname, '../../curriculum'),
+    },
+  },
+  server: {
+    fs: {
+      allow: ['../..'],
+    },
+  },
   test: {
     expect: { requireAssertions: true },
     projects: [

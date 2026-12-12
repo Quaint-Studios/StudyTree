@@ -2,7 +2,7 @@
  * Pure runtime schema validator and loader for Stage 1 Subitizing `lesson.json`.
  */
 
-import rawSubitizingLesson from '../../../../../../../curriculum/mathematics/stage-1/01-subitizing/lesson.json';
+import rawSubitizingLesson from '@curriculum/mathematics/stage-1/01-subitizing/lesson.json';
 import type {
   ManipulativeShape,
   RoundBand,

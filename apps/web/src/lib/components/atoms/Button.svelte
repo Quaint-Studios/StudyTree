@@ -3,7 +3,7 @@
   import type { HTMLAnchorAttributes, HTMLButtonAttributes } from 'svelte/elements';
 
   type BaseProps = {
-    variant?: 'primary' | 'outline' | 'ghost' | 'danger-outline';
+    variant?: 'primary' | 'outline' | 'selected' | 'ghost' | 'danger-outline';
     size?: 'xs' | 'sm' | 'md' | 'lg' | 'icon';
     fullWidth?: boolean;
     children?: Snippet;
@@ -68,9 +68,9 @@
     user-select: none;
     text-decoration: none;
     transition:
-      transform 90ms ease,
-      box-shadow 90ms ease,
-      background-color var(--transition-fast),
+      transform 80ms cubic-bezier(0.2, 0, 0, 1),
+      box-shadow 80ms ease,
+      background-color 120ms ease,
       border-color var(--transition-fast),
       color var(--transition-fast),
       opacity 120ms ease;
@@ -128,25 +128,19 @@
     border-radius: var(--radius-sm);
   }
 
-  /* Dual-Lip Matte Keycap Variants */
+  /* Matte Keycap Variants (pure flat faces with inset top sheen and full-corner bottom lip) */
   .btn--primary {
     background-color: var(--color-brand);
     color: var(--color-brand-fg);
-    border-color: var(--color-brand-border);
+    border-color: var(--color-btn-primary-border);
     box-shadow:
-      0 2px 0 0 var(--color-brand-lip),
-      inset 0 1px 0 0 var(--color-btn-primary-sheen);
+      inset 0 1px 0 var(--color-btn-primary-sheen),
+      inset 0 -2.5px 0 var(--color-btn-primary-lip),
+      var(--color-btn-primary-shadow);
   }
 
   .btn--primary:hover:not(:disabled) {
     background-color: var(--color-brand-hover);
-  }
-
-  .btn--primary:active:not(:disabled) {
-    transform: translateY(2px);
-    box-shadow:
-      0 0 0 0 var(--color-brand-lip),
-      inset 0 1px 0 0 var(--color-btn-primary-sheen);
   }
 
   .btn--outline {
@@ -154,39 +148,49 @@
     color: var(--color-text);
     border-color: var(--color-btn-outline-border);
     box-shadow:
-      0 2px 0 0 var(--color-btn-outline-lip),
-      inset 0 1px 0 0 var(--color-btn-sheen);
+      inset 0 1px 0 var(--color-btn-sheen),
+      inset 0 -2.5px 0 var(--color-btn-outline-lip),
+      var(--color-btn-outline-shadow);
   }
 
   .btn--outline:hover:not(:disabled) {
     background-color: var(--color-btn-outline-hover);
   }
 
-  .btn--outline:active:not(:disabled) {
-    transform: translateY(2px);
+  .btn--selected {
+    background-color: var(--color-btn-selected-bg);
+    color: var(--color-btn-selected-fg);
+    border-color: var(--color-btn-selected-border);
     box-shadow:
-      0 0 0 0 var(--color-btn-outline-lip),
-      inset 0 1px 0 0 var(--color-btn-sheen);
+      inset 0 1px 0 var(--color-btn-selected-sheen),
+      inset 0 -2.5px 0 var(--color-btn-selected-lip),
+      var(--color-btn-selected-shadow);
+  }
+
+  .btn--selected:hover:not(:disabled) {
+    background-color: var(--color-btn-selected-hover);
   }
 
   .btn--danger-outline {
-    background-color: var(--color-error-subtle);
-    color: var(--color-error-fg);
-    border-color: var(--color-error-border);
+    background-color: var(--color-btn-danger-bg);
+    color: var(--color-btn-danger-fg);
+    border-color: var(--color-btn-danger-border);
     box-shadow:
-      0 2px 0 0 var(--color-error-lip),
-      inset 0 1px 0 0 var(--color-btn-sheen);
+      inset 0 1px 0 var(--color-btn-danger-sheen),
+      inset 0 -2.5px 0 var(--color-btn-danger-lip),
+      var(--color-btn-danger-shadow);
   }
 
   .btn--danger-outline:hover:not(:disabled) {
-    filter: brightness(0.97);
+    background-color: var(--color-btn-danger-hover);
   }
 
+  .btn--primary:active:not(:disabled),
+  .btn--outline:active:not(:disabled),
+  .btn--selected:active:not(:disabled),
   .btn--danger-outline:active:not(:disabled) {
-    transform: translateY(2px);
-    box-shadow:
-      0 0 0 0 var(--color-error-lip),
-      inset 0 1px 0 0 var(--color-btn-sheen);
+    transform: translateY(1px);
+    box-shadow: inset 0 1.5px 2px rgba(0, 0, 0, 0.22);
   }
 
   .btn--ghost {

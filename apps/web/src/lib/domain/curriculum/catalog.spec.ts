@@ -60,6 +60,7 @@ describe('curriculum catalog', () => {
     const featured = getFeaturedLesson('math');
     expect(featured?.title).toBe('Subitizing');
     expect(featured?.status).toBe('ready');
+    expect(featured?.href).toBe('/learn/math/subitizing');
     expect(STAGE_1_MATH_LESSONS[1].title).toBe('Counting & One-to-One Correspondence');
     expect(STAGE_1_MATH_LESSONS[2].title).toBe('Comparing Quantities');
   });

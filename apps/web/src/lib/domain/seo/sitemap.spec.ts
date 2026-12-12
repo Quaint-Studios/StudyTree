@@ -15,6 +15,7 @@ describe('SEO sitemap domain helpers', () => {
     expect(xml).toContain('<?xml version="1.0" encoding="UTF-8"?>');
     expect(xml).toContain('<loc>https://studytree.org/</loc>');
     expect(xml).toContain('<loc>https://studytree.org/learn</loc>');
+    expect(xml).toContain('<loc>https://studytree.org/learn/math/subitizing</loc>');
     expect(xml).not.toContain('/admin');
     expect(xml).not.toContain('/account');
     expect(xml).not.toContain('/logout');
@@ -45,7 +46,11 @@ describe('SEO sitemap domain helpers', () => {
 
   it('round-trips sitemap XML paths and rejects untrusted origins when filtered', () => {
     const xml = buildSitemapXml('https://studytree.org', PUBLIC_SITEMAP_ROUTES);
-    expect(parseSitemapPaths(xml, 'https://studytree.org')).toEqual(['/', '/learn']);
+    expect(parseSitemapPaths(xml, 'https://studytree.org')).toEqual([
+      '/',
+      '/learn',
+      '/learn/math/subitizing',
+    ]);
 
     const mixedXml = [
       '<urlset>',

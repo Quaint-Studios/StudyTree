@@ -14,13 +14,13 @@
   --color-text-secondary: #57544d;
   --color-text-muted: #757168;
 
-  /* Brand & Matte Keycap Tokens */
+  /* Brand Accent Ramp */
   --color-brand: #7ecf58;
   --color-brand-hover: #71c44b;
   --color-brand-active: #5fa83c;
   --color-brand-border: #5aa637;
   --color-brand-focus-border: #a8de95;
-  --color-brand-lip: #4a8e2c;
+  --color-brand-lip: #55a333;
   --color-brand-soft-lip: #b6dfaa;
   --color-brand-subtle: #f0faed;
   --color-brand-subtle-border: #cbe8c0;
@@ -28,12 +28,34 @@
   --color-brand-subtle-fg: #1d500e;
   --color-brand-dot: #3f8f29;
 
+  /* Unified Matte Keycap Surface Tokens (Editorial Warm Light) */
+  --color-btn-primary-border: #4d962e;
+  --color-btn-primary-lip: #55a333;
   --color-btn-primary-sheen: rgba(255, 255, 255, 0.28);
+  --color-btn-primary-shadow: 0 1px 2px rgba(20, 48, 12, 0.14);
+
   --color-btn-outline-bg: #ffffff;
   --color-btn-outline-hover: #f7f5f0;
-  --color-btn-outline-border: #dbd7ce;
-  --color-btn-outline-lip: #cec9be;
-  --color-btn-sheen: rgba(255, 255, 255, 0.92);
+  --color-btn-outline-border: #d6d1c7;
+  --color-btn-outline-lip: #e7e3da;
+  --color-btn-sheen: rgba(255, 255, 255, 0.96);
+  --color-btn-outline-shadow: 0 1px 2px rgba(31, 30, 27, 0.06);
+
+  --color-btn-selected-bg: #f0faed;
+  --color-btn-selected-hover: #e6f6e1;
+  --color-btn-selected-fg: #1d500e;
+  --color-btn-selected-border: #65b046;
+  --color-btn-selected-lip: #cbe8c0;
+  --color-btn-selected-sheen: rgba(255, 255, 255, 0.9);
+  --color-btn-selected-shadow: 0 1px 2px rgba(29, 80, 14, 0.09);
+
+  --color-btn-danger-bg: #ffffff;
+  --color-btn-danger-hover: #fef2f2;
+  --color-btn-danger-fg: #991b1b;
+  --color-btn-danger-border: #f0b0b0;
+  --color-btn-danger-lip: #f7d6d6;
+  --color-btn-danger-sheen: rgba(255, 255, 255, 0.94);
+  --color-btn-danger-shadow: 0 1px 2px rgba(153, 27, 27, 0.07);
 
   /* Form & Track Recesses */
   --color-input-bg: #ffffff;
@@ -60,6 +82,7 @@
   --color-success-border: #a7f3d0;
   --color-success-fg: #065f46;
   --color-success-dot: #059669;
+  --color-success-icon: #059669;
 
   --color-error-subtle: #fef2f2;
   --color-error-border: #fecaca;
@@ -68,10 +91,40 @@
   --color-error-lip: #efb2b2;
   --color-error-ring: rgba(220, 38, 38, 0.18);
 
+  --color-miss-bg: #fff8eb;
+  --color-miss-border: #f5cf87;
+  --color-miss-lip: #e6b963;
+  --color-miss-fg: #854d0e;
+  --color-miss-icon: #d97706;
+
   --color-neutral-subtle: #f3f1ec;
   --color-neutral-border: #dbd7ce;
   --color-neutral-fg: #57544d;
   --color-neutral-dot: #757168;
+
+  /* Study Veil & Interactive Manipulative Tokens (Warm Birch Light) */
+  --veil-bg: rgba(245, 246, 248, 0.84);
+  --manip-a-top: #76d947;
+  --manip-a-bot: #56b828;
+  --manip-a-lip: #3d8f18;
+  --manip-a-rim: #469e1e;
+  --manip-a-glow: rgba(86, 184, 40, 0.28);
+  --manip-b-top: #38c2ff;
+  --manip-b-bot: #1ba3ec;
+  --manip-b-lip: #0e78b8;
+  --manip-b-rim: #148acf;
+  --manip-b-glow: rgba(27, 163, 236, 0.28);
+  --manip-shadow: rgba(18, 24, 36, 0.16);
+  --manip-gloss: rgba(255, 255, 255, 0.5);
+  --tray-bg: #f3ede0;
+  --tray-border: #dad0bc;
+  --tray-lip: #c6b89e;
+  --tray-inner-top: rgba(255, 253, 246, 0.9);
+  --well-fill: #fffdf9;
+  --well-empty: #e9e1d0;
+  --well-border: #d4c9b2;
+  --well-socket: #bbb096;
+  --well-recess: rgba(84, 65, 32, 0.12);
 
   /* Concentric Radii */
   --radius-xs: 6px;
@@ -129,14 +182,34 @@
 /* Study Light Surface (Study White) */
 [data-surface="study"] {
   --color-bg: #ffffff;
-  --color-navbar: rgba(255, 255, 255, 0.92);
+  --color-navbar: rgba(255, 255, 255, 0.94);
   --color-surface: #ffffff;
   --color-surface-elevated: #ffffff;
   --color-surface-subtle: #f5f6f8;
-  --color-surface-hover: #eef0f4;
-  --color-border: #e5e7eb;
-  --color-border-subtle: #f0f1f4;
+  --color-surface-hover: #eef0f3;
+  --color-border: #e4e6eb;
+  --color-border-subtle: #eff1f4;
+  --color-text: #17181c;
+  --color-text-secondary: #52555e;
+  --color-text-muted: #6f7380;
+
+  --color-btn-outline-bg: #ffffff;
+  --color-btn-outline-hover: #f5f7fa;
+  --color-btn-outline-border: #cfd6e2;
+  --color-btn-outline-lip: #e2e7f0;
+  --color-btn-sheen: rgba(255, 255, 255, 0.96);
+  --color-btn-outline-shadow: 0 1px 2px rgba(23, 24, 28, 0.06);
+
+  --color-track-shadow: inset 0 2px 3px rgba(23, 24, 28, 0.09);
   --color-pager-bg: rgba(245, 246, 248, 0.94);
+
+  --color-success-subtle: #effae9;
+  --color-success-border: #b6e0a6;
+  --color-success-fg: #184a0b;
+  --color-success-dot: #3c8f22;
+  --color-success-icon: #3c8f22;
+
+  --veil-bg: rgba(245, 246, 248, 0.84);
 }
 
 /* Editorial Dark Surface (Warm Charcoal) */
@@ -160,7 +233,7 @@
   --color-brand-active: #6ec047;
   --color-brand-border: #69b844;
   --color-brand-focus-border: #3f6e39;
-  --color-brand-lip: #3e7823;
+  --color-brand-lip: #4a912a;
   --color-brand-soft-lip: #23441f;
   --color-brand-subtle: #182817;
   --color-brand-subtle-border: #2f522b;
@@ -168,12 +241,34 @@
   --color-brand-subtle-fg: #9ce67a;
   --color-brand-dot: #7ecf58;
 
+  /* Unified Matte Keycap Surface Tokens (Editorial Warm Dark) */
+  --color-btn-primary-border: #4a912a;
+  --color-btn-primary-lip: #4a912a;
   --color-btn-primary-sheen: rgba(255, 255, 255, 0.22);
-  --color-btn-outline-bg: #23221e;
+  --color-btn-primary-shadow: 0 2px 6px rgba(0, 0, 0, 0.36);
+
+  --color-btn-outline-bg: #22211d;
   --color-btn-outline-hover: #2b2924;
-  --color-btn-outline-border: #3f3c34;
-  --color-btn-outline-lip: #48443b;
+  --color-btn-outline-border: #4c4840;
+  --color-btn-outline-lip: #454139;
   --color-btn-sheen: rgba(255, 255, 255, 0.08);
+  --color-btn-outline-shadow: 0 2px 5px rgba(0, 0, 0, 0.36);
+
+  --color-btn-selected-bg: #182817;
+  --color-btn-selected-hover: #1f341e;
+  --color-btn-selected-fg: #9ce67a;
+  --color-btn-selected-border: #4c8f3c;
+  --color-btn-selected-lip: #3f7a31;
+  --color-btn-selected-sheen: rgba(156, 230, 122, 0.12);
+  --color-btn-selected-shadow: 0 2px 5px rgba(0, 0, 0, 0.36);
+
+  --color-btn-danger-bg: #22211d;
+  --color-btn-danger-hover: #2a191c;
+  --color-btn-danger-fg: #fca5a5;
+  --color-btn-danger-border: #803840;
+  --color-btn-danger-lip: #6e2f36;
+  --color-btn-danger-sheen: rgba(255, 255, 255, 0.06);
+  --color-btn-danger-shadow: 0 2px 5px rgba(0, 0, 0, 0.36);
 
   --color-input-bg: #141311;
   --color-input-recess: inset 0 1px 2px rgba(0, 0, 0, 0.4);
@@ -197,6 +292,7 @@
   --color-success-border: #1f4d3d;
   --color-success-fg: #6ee7b7;
   --color-success-dot: #34d399;
+  --color-success-icon: #34d399;
 
   --color-error-subtle: #261518;
   --color-error-border: #54262b;
@@ -205,10 +301,40 @@
   --color-error-lip: #451d22;
   --color-error-ring: rgba(248, 113, 113, 0.22);
 
+  --color-miss-bg: #261e11;
+  --color-miss-border: #694e20;
+  --color-miss-lip: #4d3917;
+  --color-miss-fg: #fde68a;
+  --color-miss-icon: #fbbf24;
+
   --color-neutral-subtle: #23221e;
   --color-neutral-border: #3f3c34;
   --color-neutral-fg: #e3e0d8;
   --color-neutral-dot: #918d84;
+
+  /* Study Veil & Interactive Manipulative Tokens (Matte Graphite-Slate Dark) */
+  --veil-bg: rgba(21, 24, 32, 0.94);
+  --manip-a-top: #8fe864;
+  --manip-a-bot: #6bc93f;
+  --manip-a-lip: #3c851c;
+  --manip-a-rim: #55ad2e;
+  --manip-a-glow: rgba(126, 207, 88, 0.34);
+  --manip-b-top: #64d2ff;
+  --manip-b-bot: #34b4f5;
+  --manip-b-lip: #1572a8;
+  --manip-b-rim: #2494d4;
+  --manip-b-glow: rgba(56, 194, 255, 0.34);
+  --manip-shadow: rgba(0, 0, 0, 0.48);
+  --manip-gloss: rgba(255, 255, 255, 0.34);
+  --tray-bg: #222733;
+  --tray-border: #374054;
+  --tray-lip: #11141c;
+  --tray-inner-top: rgba(255, 255, 255, 0.08);
+  --well-fill: #181c26;
+  --well-empty: #13161f;
+  --well-border: #2f3749;
+  --well-socket: #46516a;
+  --well-recess: rgba(0, 0, 0, 0.52);
 
   --shadow-sm: 0 6px 20px rgba(0, 0, 0, 0.35);
   --shadow-md: 0 18px 44px rgba(0, 0, 0, 0.56), 0 2px 8px rgba(0, 0, 0, 0.35);
@@ -219,14 +345,36 @@
 [data-theme="dark"] [data-surface="study"],
 [data-theme="dark"][data-surface="study"] {
   --color-bg: #0f1115;
-  --color-navbar: rgba(15, 17, 21, 0.92);
+  --color-navbar: rgba(15, 17, 21, 0.94);
   --color-surface: #16181d;
   --color-surface-elevated: #1e2128;
-  --color-surface-subtle: #13151a;
+  --color-surface-subtle: #14171d;
   --color-surface-hover: #252831;
   --color-border: #262933;
-  --color-border-subtle: #1c1e26;
+  --color-border-subtle: #1d2028;
+  --color-text: #f4f4f6;
+  --color-text-secondary: #a1a5b2;
+  --color-text-muted: #8b8f9c;
+
+  --color-btn-outline-bg: #1e222b;
+  --color-btn-outline-hover: #262b36;
+  --color-btn-outline-border: #434c61;
+  --color-btn-outline-lip: #3d4659;
+  --color-btn-sheen: rgba(255, 255, 255, 0.08);
+  --color-btn-outline-shadow: 0 2px 5px rgba(0, 0, 0, 0.36);
+
+  --color-btn-danger-bg: #1e222b;
+
+  --color-track-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.55);
   --color-pager-bg: rgba(19, 21, 26, 0.94);
+
+  --color-success-subtle: #152815;
+  --color-success-border: #2f5c2b;
+  --color-success-fg: #a9ed8a;
+  --color-success-dot: #7ecf58;
+  --color-success-icon: #7ecf58;
+
+  --veil-bg: rgba(21, 24, 32, 0.94);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -250,7 +398,7 @@
     --color-brand-active: #6ec047;
     --color-brand-border: #69b844;
     --color-brand-focus-border: #3f6e39;
-    --color-brand-lip: #3e7823;
+    --color-brand-lip: #4a912a;
     --color-brand-soft-lip: #23441f;
     --color-brand-subtle: #182817;
     --color-brand-subtle-border: #2f522b;
@@ -258,12 +406,33 @@
     --color-brand-subtle-fg: #9ce67a;
     --color-brand-dot: #7ecf58;
 
+    --color-btn-primary-border: #4a912a;
+    --color-btn-primary-lip: #4a912a;
     --color-btn-primary-sheen: rgba(255, 255, 255, 0.22);
-    --color-btn-outline-bg: #23221e;
+    --color-btn-primary-shadow: 0 2px 6px rgba(0, 0, 0, 0.36);
+
+    --color-btn-outline-bg: #22211d;
     --color-btn-outline-hover: #2b2924;
-    --color-btn-outline-border: #3f3c34;
-    --color-btn-outline-lip: #48443b;
+    --color-btn-outline-border: #4c4840;
+    --color-btn-outline-lip: #454139;
     --color-btn-sheen: rgba(255, 255, 255, 0.08);
+    --color-btn-outline-shadow: 0 2px 5px rgba(0, 0, 0, 0.36);
+
+    --color-btn-selected-bg: #182817;
+    --color-btn-selected-hover: #1f341e;
+    --color-btn-selected-fg: #9ce67a;
+    --color-btn-selected-border: #4c8f3c;
+    --color-btn-selected-lip: #3f7a31;
+    --color-btn-selected-sheen: rgba(156, 230, 122, 0.12);
+    --color-btn-selected-shadow: 0 2px 5px rgba(0, 0, 0, 0.36);
+
+    --color-btn-danger-bg: #22211d;
+    --color-btn-danger-hover: #2a191c;
+    --color-btn-danger-fg: #fca5a5;
+    --color-btn-danger-border: #803840;
+    --color-btn-danger-lip: #6e2f36;
+    --color-btn-danger-sheen: rgba(255, 255, 255, 0.06);
+    --color-btn-danger-shadow: 0 2px 5px rgba(0, 0, 0, 0.36);
 
     --color-input-bg: #141311;
     --color-input-recess: inset 0 1px 2px rgba(0, 0, 0, 0.4);
@@ -287,6 +456,7 @@
     --color-success-border: #1f4d3d;
     --color-success-fg: #6ee7b7;
     --color-success-dot: #34d399;
+    --color-success-icon: #34d399;
 
     --color-error-subtle: #261518;
     --color-error-border: #54262b;
@@ -295,26 +465,78 @@
     --color-error-lip: #451d22;
     --color-error-ring: rgba(248, 113, 113, 0.22);
 
+    --color-miss-bg: #261e11;
+    --color-miss-border: #694e20;
+    --color-miss-lip: #4d3917;
+    --color-miss-fg: #fde68a;
+    --color-miss-icon: #fbbf24;
+
     --color-neutral-subtle: #23221e;
     --color-neutral-border: #3f3c34;
     --color-neutral-fg: #e3e0d8;
     --color-neutral-dot: #918d84;
+
+    --veil-bg: rgba(21, 24, 32, 0.94);
+    --manip-a-top: #8fe864;
+    --manip-a-bot: #6bc93f;
+    --manip-a-lip: #3c851c;
+    --manip-a-rim: #55ad2e;
+    --manip-a-glow: rgba(126, 207, 88, 0.34);
+    --manip-b-top: #64d2ff;
+    --manip-b-bot: #34b4f5;
+    --manip-b-lip: #1572a8;
+    --manip-b-rim: #2494d4;
+    --manip-b-glow: rgba(56, 194, 255, 0.34);
+    --manip-shadow: rgba(0, 0, 0, 0.48);
+    --manip-gloss: rgba(255, 255, 255, 0.34);
+    --tray-bg: #222733;
+    --tray-border: #374054;
+    --tray-lip: #11141c;
+    --tray-inner-top: rgba(255, 255, 255, 0.08);
+    --well-fill: #181c26;
+    --well-empty: #13161f;
+    --well-border: #2f3749;
+    --well-socket: #46516a;
+    --well-recess: rgba(0, 0, 0, 0.52);
 
     --shadow-sm: 0 6px 20px rgba(0, 0, 0, 0.35);
     --shadow-md: 0 18px 44px rgba(0, 0, 0, 0.56), 0 2px 8px rgba(0, 0, 0, 0.35);
     --shadow-lg: 0 22px 52px rgba(0, 0, 0, 0.62), 0 4px 12px rgba(0, 0, 0, 0.4);
   }
 
-  :root:not([data-theme="light"]) [data-surface="study"] {
+  :root:not([data-theme="light"]) [data-surface="study"],
+  :root:not([data-theme="light"])[data-surface="study"] {
     --color-bg: #0f1115;
-    --color-navbar: rgba(15, 17, 21, 0.92);
+    --color-navbar: rgba(15, 17, 21, 0.94);
     --color-surface: #16181d;
     --color-surface-elevated: #1e2128;
-    --color-surface-subtle: #13151a;
+    --color-surface-subtle: #14171d;
     --color-surface-hover: #252831;
     --color-border: #262933;
-    --color-border-subtle: #1c1e26;
+    --color-border-subtle: #1d2028;
+    --color-text: #f4f4f6;
+    --color-text-secondary: #a1a5b2;
+    --color-text-muted: #8b8f9c;
+
+    --color-btn-outline-bg: #1e222b;
+    --color-btn-outline-hover: #262b36;
+    --color-btn-outline-border: #434c61;
+    --color-btn-outline-lip: #3d4659;
+    --color-btn-sheen: rgba(255, 255, 255, 0.08);
+    --color-btn-outline-shadow: 0 2px 5px rgba(0, 0, 0, 0.36);
+
+    --color-btn-danger-bg: #1e222b;
+
+    --color-track-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.55);
     --color-pager-bg: rgba(19, 21, 26, 0.94);
+
+    --color-success-subtle: #152815;
+    --color-success-border: #2f5c2b;
+    --color-success-fg: #a9ed8a;
+    --color-success-dot: #7ecf58;
+    --color-success-icon: #7ecf58;
+
+    --veil-bg: rgba(21, 24, 32, 0.94);
   }
 }
 

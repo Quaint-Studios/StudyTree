@@ -2,6 +2,14 @@
   import { Check, CircleExclamationPoint } from '@lucide/svelte';
   import type { AgeBand } from '#lib/domain/auth/index.ts';
   import AlertBanner from '#lib/components/atoms/AlertBanner.svelte';
+  import CelebrationVfx from '#lib/components/atoms/CelebrationVfx.svelte';
+  import {
+    createSeniorEasterEggState,
+    resetSeniorStreak,
+    SENIOR_EASTER_EGG_WINDOW_MS,
+    stepSeniorEasterEgg,
+    type EasterEggVfxKind,
+  } from '#lib/components/molecules/age-band-easter-egg.ts';
 
   type Props = {
     value?: AgeBand | '';
@@ -19,11 +27,65 @@
     class: className = '',
   }: Props = $props();
 
-  const bands: readonly { value: AgeBand; label: string }[] = [
+  let eggState = $state(createSeniorEasterEggState());
+  let activeVfx = $state<{
+    kind: EasterEggVfxKind;
+    triggerKey: number;
+    poolIndex: number;
+  } | null>(null);
+  let isPopping = $state(false);
+  let streakTimer: ReturnType<typeof setTimeout> | null = null;
+
+  $effect(() => {
+    return () => {
+      if (streakTimer !== null) {
+        clearTimeout(streakTimer);
+      }
+    };
+  });
+
+  const bands = $derived<readonly { value: AgeBand; label: string }[]>([
     { value: 'under_13', label: 'Under 13' },
     { value: '13_to_17', label: '13 to 17' },
-    { value: '18_plus', label: '18 or older' },
-  ];
+    { value: '18_plus', label: eggState.isSenior ? 'Senior' : '18 or older' },
+  ]);
+
+  function handleSelect(band: AgeBand) {
+    value = band;
+    if (band !== 'under_13') {
+      guardianConfirmed = false;
+    }
+
+    if (streakTimer !== null) {
+      clearTimeout(streakTimer);
+      streakTimer = null;
+    }
+
+    if (band !== '18_plus') {
+      eggState = resetSeniorStreak(eggState);
+      return;
+    }
+
+    const res = stepSeniorEasterEgg(eggState, Date.now());
+    eggState = res.state;
+    if (res.vfx) {
+      activeVfx = {
+        kind: res.vfx,
+        triggerKey: (activeVfx?.triggerKey ?? 0) + 1,
+        poolIndex: res.poolIndex,
+      };
+    }
+    if (res.pop) {
+      isPopping = true;
+    }
+
+    if (eggState.rapidClicks > 0) {
+      streakTimer = setTimeout(() => {
+        eggState = resetSeniorStreak(eggState);
+        streakTimer = null;
+      }, SENIOR_EASTER_EGG_WINDOW_MS);
+    }
+  }
 </script>
 
 <div class="age-band {className}">
@@ -37,11 +99,14 @@
         type="button"
         role="radio"
         aria-checked={selected}
-        class="age-band__card {selected ? 'age-band__card--selected' : ''}"
-        onclick={() => {
-          value = band.value;
-          if (band.value !== 'under_13') {
-            guardianConfirmed = false;
+        class="age-band__card {selected ? 'age-band__card--selected' : ''} {band.value ===
+          '18_plus' && isPopping
+          ? 'age-band__card--pop'
+          : ''}"
+        onclick={() => handleSelect(band.value)}
+        onanimationend={() => {
+          if (band.value === '18_plus') {
+            isPopping = false;
           }
         }}
       >
@@ -49,6 +114,14 @@
           <Check size={14} strokeWidth={2.2} aria-hidden="true" />
         {/if}
         <span>{band.label}</span>
+        {#if band.value === '18_plus' && activeVfx}
+          <CelebrationVfx
+            kind={activeVfx.kind}
+            spreadMode="random-precomputed"
+            poolIndex={activeVfx.poolIndex}
+            triggerKey={activeVfx.triggerKey}
+          />
+        {/if}
       </button>
     {/each}
   </div>
@@ -125,6 +198,8 @@
   }
 
   .age-band__card {
+    position: relative;
+    overflow: visible;
     min-height: 44px;
     padding: 0 12px;
     border-radius: var(--radius-sm);
@@ -153,12 +228,38 @@
   }
 
   .age-band__card--selected {
-    background-color: var(--color-brand-subtle);
-    border-color: var(--color-brand-border);
-    color: var(--color-brand-subtle-fg);
+    background-color: var(--color-btn-selected-bg);
+    border-color: var(--color-btn-selected-border);
+    color: var(--color-btn-selected-fg);
     box-shadow:
-      0 2px 0 0 var(--color-brand-soft-lip),
-      inset 0 1px 0 0 var(--color-btn-sheen);
+      inset 0 1px 0 var(--color-btn-selected-sheen),
+      inset 0 -2.5px 0 var(--color-btn-selected-lip),
+      var(--color-btn-selected-shadow);
+  }
+
+  .age-band__card--pop {
+    animation: age-band-spring-pop 420ms cubic-bezier(0.175, 0.885, 0.32, 1.35) 1;
+  }
+
+  @keyframes age-band-spring-pop {
+    0% {
+      transform: scale(1);
+    }
+    35% {
+      transform: scale(1.09);
+    }
+    68% {
+      transform: scale(0.97);
+    }
+    100% {
+      transform: scale(1);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .age-band__card--pop {
+      animation: none;
+    }
   }
 
   .age-band__minor {

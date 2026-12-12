@@ -1,0 +1,394 @@
+/**
+ * Pure runtime schema validator and loader for Stage 1 Subitizing `lesson.json`.
+ */
+
+import rawSubitizingLesson from '../../../../../../../curriculum/mathematics/stage-1/01-subitizing/lesson.json';
+import type {
+  ManipulativeShape,
+  RoundBand,
+  StimulusLayoutKind,
+  SubitizingLessonSpec,
+  SubitizingReviewStatus,
+  SubitizingRoundSpec,
+  SubitizingTimingConfig,
+} from '#lib/domain/exercises/subitizing/types.ts';
+
+const VALID_LAYOUTS = new Set<StimulusLayoutKind>([
+  'irregular-scatter',
+  'canonical-dice',
+  'grouped-clusters',
+  'five-frame',
+  'ten-frame',
+]);
+
+const VALID_SHAPES = new Set<ManipulativeShape>(['cushion', 'hex']);
+const VALID_STATIC_BANDS = new Set<Exclude<RoundBand, 'remediation'>>([
+  'perceptual',
+  'conceptual',
+  'transfer',
+]);
+const VALID_REVIEW_STATUSES = new Set<SubitizingReviewStatus>([
+  'in-review',
+  'human-reviewed',
+  'released',
+]);
+
+const FORBIDDEN_OBJECT_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
+const ALLOWED_ROOT_KEYS = new Set([
+  'schemaVersion',
+  'id',
+  'slug',
+  'subject',
+  'stage',
+  'lessonNumber',
+  'title',
+  'meta',
+  'license',
+  'reviewStatus',
+  'reviewUrl',
+  'prerequisites',
+  'manipulativePreset',
+  'transferPreset',
+  'maxRemediationRounds',
+  'timing',
+  'rounds',
+  'provenance',
+]);
+
+const ALLOWED_TIMING_KEYS = new Set([
+  'warmupMs',
+  'standardMs',
+  'briskMs',
+  'minFlashMs',
+  'maxFlashMs',
+]);
+
+const ALLOWED_ROUND_KEYS = new Set([
+  'id',
+  'layout',
+  'targetCount',
+  'parts',
+  'maxKeys',
+  'shape',
+  'flashMs',
+  'band',
+]);
+
+const ALLOWED_PROVENANCE_KEYS = new Set(['authoring', 'rationalePath', 'citationCount']);
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    return false;
+  }
+  const proto = Object.getPrototypeOf(value);
+  return proto === Object.prototype || proto === null;
+}
+
+function assertAllowedKeys(
+  obj: Record<string, unknown>,
+  allowed: ReadonlySet<string>,
+  context: string,
+): void {
+  for (const key of Object.getOwnPropertyNames(obj)) {
+    if (FORBIDDEN_OBJECT_KEYS.has(key)) {
+      throw new Error(
+        `Invalid subitizing lesson spec: ${context} contains forbidden key "${key}".`,
+      );
+    }
+    if (!allowed.has(key)) {
+      throw new Error(`Invalid subitizing lesson spec: ${context} contains unknown key "${key}".`);
+    }
+  }
+}
+
+function hasControlChars(value: string): boolean {
+  for (let i = 0; i < value.length; i += 1) {
+    const code = value.charCodeAt(i);
+    if (code <= 0x1f || (code >= 0x7f && code <= 0x9f)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function assertNonEmptyString(value: unknown, field: string): string {
+  if (typeof value !== 'string' || value.trim().length === 0) {
+    throw new Error(`Invalid subitizing lesson spec: "${field}" must be a non-empty string.`);
+  }
+  if (hasControlChars(value)) {
+    throw new Error(
+      `Invalid subitizing lesson spec: "${field}" must not contain control characters.`,
+    );
+  }
+  return value;
+}
+
+function assertCleanIdentifier(value: unknown, field: string): string {
+  const str = assertNonEmptyString(value, field);
+  if (str !== str.trim()) {
+    throw new Error(
+      `Invalid subitizing lesson spec: "${field}" must not have leading or trailing whitespace.`,
+    );
+  }
+  return str;
+}
+
+function assertHttpsUrl(value: unknown, field: string): string {
+  const rawUrl = assertNonEmptyString(value, field);
+  if (rawUrl !== rawUrl.trim()) {
+    throw new Error(
+      `Invalid subitizing lesson spec: "${field}" must not have leading or trailing whitespace.`,
+    );
+  }
+  let parsed: URL;
+  try {
+    parsed = new URL(rawUrl);
+  } catch {
+    throw new Error(`Invalid subitizing lesson spec: "${field}" must be a valid https URL.`);
+  }
+  if (parsed.protocol !== 'https:' || parsed.hostname.length === 0) {
+    throw new Error(`Invalid subitizing lesson spec: "${field}" must use the https protocol.`);
+  }
+  return rawUrl;
+}
+
+function assertSafeRelativePath(value: unknown, field: string): string {
+  const path = assertNonEmptyString(value, field);
+  if (path !== path.trim()) {
+    throw new Error(
+      `Invalid subitizing lesson spec: "${field}" must not have leading or trailing whitespace.`,
+    );
+  }
+  if (
+    path.startsWith('/') ||
+    path.includes('\\') ||
+    path.includes('..') ||
+    /^[a-zA-Z]:/.test(path)
+  ) {
+    throw new Error(
+      `Invalid subitizing lesson spec: "${field}" must be a safe relative path without traversal.`,
+    );
+  }
+  const segments = path.split('/');
+  if (segments.some((seg) => seg.length === 0 || seg === '.' || seg === '..')) {
+    throw new Error(
+      `Invalid subitizing lesson spec: "${field}" must not contain empty or dot path segments.`,
+    );
+  }
+  return path;
+}
+
+function assertIntInRange(value: unknown, min: number, max: number, field: string): number {
+  if (typeof value !== 'number' || !Number.isInteger(value) || value < min || value > max) {
+    throw new Error(
+      `Invalid subitizing lesson spec: "${field}" must be an integer between ${min} and ${max}.`,
+    );
+  }
+  return value;
+}
+
+function parseRoundSpec(
+  raw: unknown,
+  index: number,
+  timing: SubitizingTimingConfig,
+): SubitizingRoundSpec {
+  if (!isPlainObject(raw)) {
+    throw new Error(`Invalid subitizing lesson spec: rounds[${index}] must be an object.`);
+  }
+  assertAllowedKeys(raw, ALLOWED_ROUND_KEYS, `rounds[${index}]`);
+
+  const id = assertCleanIdentifier(raw.id, `rounds[${index}].id`);
+  const layout = raw.layout as StimulusLayoutKind;
+  if (!VALID_LAYOUTS.has(layout)) {
+    throw new Error(`Invalid subitizing lesson spec: rounds[${index}].layout is unsupported.`);
+  }
+
+  const minAllowedCount = layout === 'grouped-clusters' ? 2 : 1;
+  const maxAllowedCount = layout === 'five-frame' ? 5 : 10;
+  const targetCount = assertIntInRange(
+    raw.targetCount,
+    minAllowedCount,
+    maxAllowedCount,
+    `rounds[${index}].targetCount`,
+  );
+
+  const maxKeys = raw.maxKeys;
+  if (maxKeys !== 5 && maxKeys !== 10) {
+    throw new Error(`Invalid subitizing lesson spec: rounds[${index}].maxKeys must be 5 or 10.`);
+  }
+  if (targetCount > maxKeys) {
+    throw new Error(
+      `Invalid subitizing lesson spec: rounds[${index}].targetCount (${targetCount}) exceeds maxKeys (${maxKeys}).`,
+    );
+  }
+
+  const shape = raw.shape as ManipulativeShape;
+  if (!VALID_SHAPES.has(shape)) {
+    throw new Error(`Invalid subitizing lesson spec: rounds[${index}].shape is unsupported.`);
+  }
+
+  const flashMs = assertIntInRange(
+    raw.flashMs,
+    timing.minFlashMs,
+    timing.maxFlashMs,
+    `rounds[${index}].flashMs`,
+  );
+
+  const band = raw.band as Exclude<RoundBand, 'remediation'>;
+  if (!VALID_STATIC_BANDS.has(band)) {
+    throw new Error(`Invalid subitizing lesson spec: rounds[${index}].band is unsupported.`);
+  }
+
+  let parts: readonly [number, number] | undefined;
+  if (raw.parts !== undefined) {
+    if (!Array.isArray(raw.parts) || raw.parts.length !== 2) {
+      throw new Error(
+        `Invalid subitizing lesson spec: rounds[${index}].parts must be a [partA, partB] tuple.`,
+      );
+    }
+    const maxPart = layout === 'grouped-clusters' ? 6 : 9;
+    const partA = assertIntInRange(raw.parts[0], 1, maxPart, `rounds[${index}].parts[0]`);
+    const partB = assertIntInRange(raw.parts[1], 1, maxPart, `rounds[${index}].parts[1]`);
+    if (partA + partB !== targetCount) {
+      throw new Error(
+        `Invalid subitizing lesson spec: rounds[${index}].parts sum (${partA + partB}) must equal targetCount (${targetCount}).`,
+      );
+    }
+    parts = [partA, partB] as const;
+  }
+
+  return parts !== undefined
+    ? { id, layout, targetCount, parts, maxKeys, shape, flashMs, band }
+    : { id, layout, targetCount, maxKeys, shape, flashMs, band };
+}
+
+export function parseSubitizingLessonSpec(raw: unknown): SubitizingLessonSpec {
+  if (!isPlainObject(raw)) {
+    throw new Error('Invalid subitizing lesson spec: root must be an object.');
+  }
+  assertAllowedKeys(raw, ALLOWED_ROOT_KEYS, 'root');
+
+  if (raw.schemaVersion !== 1) {
+    throw new Error('Invalid subitizing lesson spec: schemaVersion must be 1.');
+  }
+  if (raw.license !== 'CC-BY-SA-4.0') {
+    throw new Error('Invalid subitizing lesson spec: license must be "CC-BY-SA-4.0".');
+  }
+  if (raw.manipulativePreset !== 'F3' || raw.transferPreset !== 'F5') {
+    throw new Error(
+      'Invalid subitizing lesson spec: manipulativePreset must be "F3" and transferPreset must be "F5".',
+    );
+  }
+
+  const id = assertCleanIdentifier(raw.id, 'id');
+  const slug = assertCleanIdentifier(raw.slug, 'slug');
+  const subject = assertCleanIdentifier(raw.subject, 'subject');
+
+  const reviewStatus = raw.reviewStatus as SubitizingReviewStatus;
+  if (!VALID_REVIEW_STATUSES.has(reviewStatus)) {
+    throw new Error('Invalid subitizing lesson spec: unsupported reviewStatus.');
+  }
+
+  const reviewUrl = assertHttpsUrl(raw.reviewUrl, 'reviewUrl');
+
+  if (!isPlainObject(raw.timing)) {
+    throw new Error('Invalid subitizing lesson spec: timing must be an object.');
+  }
+  assertAllowedKeys(raw.timing, ALLOWED_TIMING_KEYS, 'timing');
+
+  const minFlashMs = assertIntInRange(raw.timing.minFlashMs, 150, 2000, 'timing.minFlashMs');
+  const maxFlashMs = assertIntInRange(raw.timing.maxFlashMs, 200, 3000, 'timing.maxFlashMs');
+  if (minFlashMs > maxFlashMs) {
+    throw new Error('Invalid subitizing lesson spec: timing.minFlashMs exceeds timing.maxFlashMs.');
+  }
+  const timing: SubitizingTimingConfig = {
+    warmupMs: assertIntInRange(raw.timing.warmupMs, minFlashMs, maxFlashMs, 'timing.warmupMs'),
+    standardMs: assertIntInRange(
+      raw.timing.standardMs,
+      minFlashMs,
+      maxFlashMs,
+      'timing.standardMs',
+    ),
+    briskMs: assertIntInRange(raw.timing.briskMs, minFlashMs, maxFlashMs, 'timing.briskMs'),
+    minFlashMs,
+    maxFlashMs,
+  };
+
+  if (!Array.isArray(raw.rounds) || raw.rounds.length === 0) {
+    throw new Error('Invalid subitizing lesson spec: rounds must be a non-empty array.');
+  }
+  const rounds = raw.rounds.map((r, i) => parseRoundSpec(r, i, timing));
+  const seenRoundIds = new Set<string>();
+  for (const round of rounds) {
+    if (seenRoundIds.has(round.id)) {
+      throw new Error(`Invalid subitizing lesson spec: duplicate round id "${round.id}".`);
+    }
+    seenRoundIds.add(round.id);
+  }
+
+  if (!Array.isArray(raw.prerequisites)) {
+    throw new Error('Invalid subitizing lesson spec: prerequisites must be a string array.');
+  }
+  const seenPrereqs = new Set<string>();
+  const prerequisites: string[] = [];
+  for (let i = 0; i < raw.prerequisites.length; i += 1) {
+    const prereqId = assertCleanIdentifier(raw.prerequisites[i], `prerequisites[${i}]`);
+    if (prereqId === id) {
+      throw new Error(
+        `Invalid subitizing lesson spec: prerequisites must not self-reference "${id}".`,
+      );
+    }
+    if (seenPrereqs.has(prereqId)) {
+      throw new Error(`Invalid subitizing lesson spec: duplicate prerequisite id "${prereqId}".`);
+    }
+    seenPrereqs.add(prereqId);
+    prerequisites.push(prereqId);
+  }
+
+  if (!isPlainObject(raw.provenance)) {
+    throw new Error('Invalid subitizing lesson spec: provenance must be an object.');
+  }
+  assertAllowedKeys(raw.provenance, ALLOWED_PROVENANCE_KEYS, 'provenance');
+  if (raw.provenance.authoring !== 'original-authoring') {
+    throw new Error(
+      'Invalid subitizing lesson spec: provenance.authoring must be original-authoring.',
+    );
+  }
+
+  return {
+    schemaVersion: 1,
+    id,
+    slug,
+    subject,
+    stage: assertIntInRange(raw.stage, 1, 6, 'stage'),
+    lessonNumber: assertIntInRange(raw.lessonNumber, 1, 99, 'lessonNumber'),
+    title: assertNonEmptyString(raw.title, 'title'),
+    meta: assertNonEmptyString(raw.meta, 'meta'),
+    license: 'CC-BY-SA-4.0',
+    reviewStatus,
+    reviewUrl,
+    prerequisites,
+    manipulativePreset: 'F3',
+    transferPreset: 'F5',
+    maxRemediationRounds: assertIntInRange(raw.maxRemediationRounds, 0, 4, 'maxRemediationRounds'),
+    timing,
+    rounds,
+    provenance: {
+      authoring: 'original-authoring',
+      rationalePath: assertSafeRelativePath(
+        raw.provenance.rationalePath,
+        'provenance.rationalePath',
+      ),
+      citationCount: assertIntInRange(
+        raw.provenance.citationCount,
+        1,
+        200,
+        'provenance.citationCount',
+      ),
+    },
+  };
+}
+
+export const SUBITIZING_DEFAULT_SPEC: SubitizingLessonSpec =
+  parseSubitizingLessonSpec(rawSubitizingLesson);

@@ -1,0 +1,197 @@
+/**
+ * Pure TypeScript 6 domain types for Stage 1 Math 01. Subitizing.
+ *
+ * Strictly zero Svelte, DOM, Worker, or network dependencies so the engine
+ * remains deterministic, testable by 1,000-seed Evals, and portable to Flutter.
+ */
+
+export type ManipulativeShape = 'cushion' | 'hex';
+export type TokenGroup = 'A' | 'B';
+
+export type StimulusLayoutKind =
+  'irregular-scatter' | 'canonical-dice' | 'grouped-clusters' | 'five-frame' | 'ten-frame';
+
+export type RoundBand = 'perceptual' | 'conceptual' | 'transfer' | 'remediation';
+
+export type SteadyOrigin = 'none' | 'reduced-motion' | 'manual' | 'scaffold';
+
+export type CompletionTier = 'strong' | 'graduate' | 'growing' | 'tricky';
+
+export type DiagnosticCode =
+  | 'serial-counting-regression'
+  | 'canonical-rigidity'
+  | 'grouping-blindness'
+  | 'off-by-one-boundary-slip';
+
+export type SubitizingReviewStatus = 'in-review' | 'human-reviewed' | 'released';
+
+export interface SubitizingTimingConfig {
+  readonly warmupMs: number;
+  readonly standardMs: number;
+  readonly briskMs: number;
+  readonly minFlashMs: number;
+  readonly maxFlashMs: number;
+}
+
+export interface SubitizingRoundSpec {
+  readonly id: string;
+  readonly layout: StimulusLayoutKind;
+  readonly targetCount: number;
+  readonly parts?: readonly [number, number];
+  readonly maxKeys: 5 | 10;
+  readonly shape: ManipulativeShape;
+  readonly flashMs: number;
+  readonly band: RoundBand;
+  readonly remediationFor?: DiagnosticCode;
+}
+
+export interface SubitizingLessonProvenance {
+  readonly authoring: 'original-authoring';
+  readonly rationalePath: string;
+  readonly citationCount: number;
+}
+
+export interface SubitizingLessonSpec {
+  readonly schemaVersion: 1;
+  readonly id: string;
+  readonly slug: string;
+  readonly subject: string;
+  readonly stage: number;
+  readonly lessonNumber: number;
+  readonly title: string;
+  readonly meta: string;
+  readonly license: 'CC-BY-SA-4.0';
+  readonly reviewStatus: SubitizingReviewStatus;
+  readonly reviewUrl: string;
+  readonly prerequisites: readonly string[];
+  readonly manipulativePreset: 'F3';
+  readonly transferPreset: 'F5';
+  readonly maxRemediationRounds: number;
+  readonly timing: SubitizingTimingConfig;
+  readonly rounds: readonly SubitizingRoundSpec[];
+  readonly provenance: SubitizingLessonProvenance;
+}
+
+export interface DotToken {
+  readonly id: string;
+  readonly x: number;
+  readonly y: number;
+  readonly r: number;
+  readonly group: TokenGroup;
+  readonly shape: ManipulativeShape;
+}
+
+export interface FrameCell {
+  readonly index: number;
+  readonly group: TokenGroup | null;
+}
+
+export interface DotStimulus {
+  readonly kind: 'dots';
+  readonly layout: 'irregular-scatter' | 'canonical-dice' | 'grouped-clusters';
+  readonly viewBox: { readonly width: 320; readonly height: 200 };
+  readonly targetCount: number;
+  readonly parts: readonly [number, number] | null;
+  readonly tokens: readonly DotToken[];
+}
+
+export interface FiveFrameStimulus {
+  readonly kind: 'five-frame';
+  readonly layout: 'five-frame';
+  readonly viewBox: { readonly width: 320; readonly height: 100 };
+  readonly targetCount: number;
+  readonly parts: readonly [number, number] | null;
+  readonly shape: ManipulativeShape;
+  readonly cells: readonly FrameCell[];
+}
+
+export interface TenFrameStimulus {
+  readonly kind: 'ten-frame';
+  readonly layout: 'ten-frame';
+  readonly viewBox: { readonly width: 320; readonly height: 164 };
+  readonly targetCount: number;
+  readonly parts: readonly [number, number] | null;
+  readonly shape: ManipulativeShape;
+  readonly cells: readonly FrameCell[];
+}
+
+export type StimulusSpec = DotStimulus | FiveFrameStimulus | TenFrameStimulus;
+
+export type SubitizingPhase = 'ready' | 'flashing' | 'awaiting-answer' | 'feedback' | 'complete';
+
+export type FeedbackHintKind =
+  'small-confirm' | 'parts-confirm' | 'layout-confirm' | 'miss-reveal' | 'miss-parts' | 'step-down';
+
+export interface FeedbackSummary {
+  readonly correct: boolean;
+  readonly pickedAnswer: number;
+  readonly expectedAnswer: number;
+  readonly parts: readonly [number, number] | null;
+  readonly hintKind: FeedbackHintKind;
+  readonly diagnosticCode: DiagnosticCode | null;
+}
+
+/**
+ * Local session attempt record containing strictly non-PII pedagogical telemetry.
+ */
+export interface AttemptRecord {
+  readonly roundId: string;
+  readonly layout: StimulusLayoutKind;
+  readonly band: RoundBand;
+  readonly targetCount: number;
+  readonly answeredCount: number;
+  readonly correct: boolean;
+  readonly peekCount: number;
+  readonly latencyMs: number;
+  readonly usedSteadyMode: boolean;
+  readonly diagnosticCode: DiagnosticCode | null;
+}
+
+export interface SubitizingState {
+  readonly spec: SubitizingLessonSpec;
+  readonly baseSeed: number;
+  readonly sessionNumber: number;
+  readonly rounds: readonly SubitizingRoundSpec[];
+  readonly roundIndex: number;
+  readonly remediationCount: number;
+  readonly phase: SubitizingPhase;
+  readonly stimulus: StimulusSpec;
+  readonly steadyMode: boolean;
+  readonly steadyOrigin: SteadyOrigin;
+  readonly prefersReducedMotion: boolean;
+  readonly peekCount: number;
+  readonly showSteadyNudge: boolean;
+  readonly feedback: FeedbackSummary | null;
+  readonly attempts: readonly AttemptRecord[];
+  readonly correctCount: number;
+  readonly vfxTriggerCount: number;
+  readonly completionTier: CompletionTier | null;
+}
+
+export type SubitizingMsg =
+  | { readonly type: 'StartFlash' }
+  | { readonly type: 'FlashElapsed' }
+  | { readonly type: 'PeekAgain' }
+  | { readonly type: 'SubmitAnswer'; readonly answer: number; readonly latencyMs?: number }
+  | { readonly type: 'AdvanceRound' }
+  | {
+      readonly type: 'SetSteadyMode';
+      readonly enabled: boolean;
+      readonly origin: Exclude<SteadyOrigin, 'none'>;
+    }
+  | { readonly type: 'DismissSteadyNudge' }
+  | { readonly type: 'Restart'; readonly nextSeed?: number }
+  | { readonly type: 'TrySteadyAndRestart'; readonly nextSeed?: number }
+  | { readonly type: 'GraduateToFlashAndRestart'; readonly nextSeed?: number };
+
+export type SubitizingEffect =
+  | { readonly type: 'ScheduleFlashTimer'; readonly durationMs: number }
+  | { readonly type: 'CancelFlashTimer' }
+  | { readonly type: 'TriggerBurstVfx'; readonly answer: number; readonly triggerCount: number }
+  | { readonly type: 'TriggerCompletionStars'; readonly poolIndex: number }
+  | { readonly type: 'HighlightSteadyControl' };
+
+export interface SubitizingTransition {
+  readonly state: SubitizingState;
+  readonly effects: readonly SubitizingEffect[];
+}

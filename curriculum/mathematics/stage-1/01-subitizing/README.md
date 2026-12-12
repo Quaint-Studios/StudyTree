@@ -2,6 +2,8 @@
 
 *In Review: cleared for early StudyTree prototyping in Foundations of Mathematics before Counting & One-to-One Correspondence and Comparing Quantities; still needs an early-childhood educator pass before we drop the public "In Review" tag.*
 
+[\[*View Review Thread to Give Feedback*\]](https://github.com/Quaint-Studios/StudyTree/issues/1)
+
 Young children can tell how many objects sit in a small group well before they can point and count reliably. Kaufman, Lord, Reese, and Volkmann gave this quick, direct recognition the name "subitizing" in 1949 [1]. We put it first in StudyTree's Foundations of Mathematics track because it anchors small number words in something toddlers and preschoolers already perceive [2], and longitudinal work from Finland links preschool subitizing indirectly to Grade 5 school math through number-sequence skills and children's habit of noticing quantities around them [3].
 
 ## Small sets (1 to 4)

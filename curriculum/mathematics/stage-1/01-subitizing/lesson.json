@@ -1,0 +1,106 @@
+{
+  "schemaVersion": 1,
+  "id": "math-s1-01-subitizing",
+  "slug": "subitizing",
+  "subject": "mathematics",
+  "stage": 1,
+  "lessonNumber": 1,
+  "title": "Subitizing",
+  "meta": "Stage 1 | Lesson 1",
+  "license": "CC-BY-SA-4.0",
+  "reviewStatus": "in-review",
+  "reviewUrl": "https://github.com/Quaint-Studios/StudyTree/blob/main/curriculum/mathematics/stage-1/01-subitizing/README.md",
+  "prerequisites": [],
+  "manipulativePreset": "F3",
+  "transferPreset": "F5",
+  "maxRemediationRounds": 2,
+  "timing": {
+    "warmupMs": 1200,
+    "standardMs": 850,
+    "briskMs": 600,
+    "minFlashMs": 250,
+    "maxFlashMs": 2000
+  },
+  "rounds": [
+    {
+      "id": "r1-scatter-2",
+      "layout": "irregular-scatter",
+      "targetCount": 2,
+      "maxKeys": 5,
+      "shape": "cushion",
+      "flashMs": 1200,
+      "band": "perceptual"
+    },
+    {
+      "id": "r2-scatter-3",
+      "layout": "irregular-scatter",
+      "targetCount": 3,
+      "maxKeys": 5,
+      "shape": "cushion",
+      "flashMs": 1000,
+      "band": "perceptual"
+    },
+    {
+      "id": "r3-dice-4",
+      "layout": "canonical-dice",
+      "targetCount": 4,
+      "maxKeys": 5,
+      "shape": "cushion",
+      "flashMs": 900,
+      "band": "perceptual"
+    },
+    {
+      "id": "r4-scatter-4",
+      "layout": "irregular-scatter",
+      "targetCount": 4,
+      "maxKeys": 5,
+      "shape": "cushion",
+      "flashMs": 850,
+      "band": "perceptual"
+    },
+    {
+      "id": "r5-five-frame-3-2",
+      "layout": "five-frame",
+      "targetCount": 5,
+      "parts": [3, 2],
+      "maxKeys": 5,
+      "shape": "cushion",
+      "flashMs": 900,
+      "band": "conceptual"
+    },
+    {
+      "id": "r6-ten-frame-5-2",
+      "layout": "ten-frame",
+      "targetCount": 7,
+      "parts": [5, 2],
+      "maxKeys": 10,
+      "shape": "cushion",
+      "flashMs": 850,
+      "band": "conceptual"
+    },
+    {
+      "id": "r7-ten-frame-5-3",
+      "layout": "ten-frame",
+      "targetCount": 8,
+      "parts": [5, 3],
+      "maxKeys": 10,
+      "shape": "cushion",
+      "flashMs": 750,
+      "band": "conceptual"
+    },
+    {
+      "id": "r8-hex-transfer-4",
+      "layout": "irregular-scatter",
+      "targetCount": 4,
+      "maxKeys": 5,
+      "shape": "hex",
+      "flashMs": 650,
+      "band": "transfer"
+    }
+  ],
+  "provenance": {
+    "authoring": "original-authoring",
+    "rationalePath": "curriculum/mathematics/stage-1/01-subitizing/README.md",
+    "citationCount": 13
+  }
+}

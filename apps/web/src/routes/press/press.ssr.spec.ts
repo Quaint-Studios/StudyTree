@@ -92,20 +92,22 @@ describe('press page SSR contracts', () => {
     expect(PRESS_PAGE_SOURCE).not.toContain('Awaiting R2 Upload');
     expect(PRESS_PAGE_SOURCE).not.toContain('{@html');
 
-    // Every rendered target="_blank" anchor must enforce rel="noopener noreferrer"
+    // Owned external links preserve origin referrer while blocking window.opener
     const renderedBlankLinks = [...body.matchAll(/<a\b[^>]*target="_blank"[^>]*>/g)];
     expect(renderedBlankLinks.length).toBeGreaterThan(0);
     for (const match of renderedBlankLinks) {
-      expect(match[0]).toContain('rel="noopener noreferrer"');
+      expect(match[0]).toContain('rel="noopener"');
+      expect(match[0]).not.toContain('noreferrer');
     }
 
-    // Every target="_blank" link across all three tabs in source must enforce rel="noopener noreferrer"
+    // Every target="_blank" link across all three tabs in source enforces rel="noopener"
     const sourceBlankTags = [
       ...PRESS_PAGE_SOURCE.matchAll(/<[A-Za-z][^>]*target="_blank"[^>]*>/gs),
     ];
     expect(sourceBlankTags.length).toBeGreaterThan(0);
     for (const match of sourceBlankTags) {
-      expect(match[0]).toContain('rel="noopener noreferrer"');
+      expect(match[0]).toContain('rel="noopener"');
+      expect(match[0]).not.toContain('noreferrer');
     }
   });
 });

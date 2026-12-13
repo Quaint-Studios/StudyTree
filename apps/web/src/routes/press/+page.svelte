@@ -644,13 +644,7 @@
 
     <div class="press-hero__actions">
       <!-- eslint-disable svelte/no-navigation-without-resolve -->
-      <Button
-        variant="primary"
-        size="lg"
-        href={PRESS_BUNDLE_URL}
-        target="_blank"
-        rel="noopener noreferrer"
-      >
+      <Button variant="primary" size="lg" href={PRESS_BUNDLE_URL} target="_blank" rel="noopener">
         <Download size={16} strokeWidth={2.1} aria-hidden="true" />
         <span>Download Press Kit (.zip)</span>
       </Button>
@@ -659,7 +653,7 @@
         size="lg"
         href={OPEN_SOURCE_REPO_URL}
         target="_blank"
-        rel="noopener noreferrer"
+        rel="noopener"
       >
         <Code size={16} strokeWidth={2} aria-hidden="true" />
         <span>View Open-Source Repo</span>
@@ -789,7 +783,7 @@
               <dd class="fact-item__v">
                 {#if fact.href}
                   <!-- eslint-disable svelte/no-navigation-without-resolve -->
-                  <a class="inline-link" href={fact.href} target="_blank" rel="noopener noreferrer">
+                  <a class="inline-link" href={fact.href} target="_blank" rel="noopener">
                     {fact.value}
                   </a>
                   <!-- eslint-enable svelte/no-navigation-without-resolve -->
@@ -866,7 +860,7 @@
                     href={mark.svgUrl}
                     download={mark.svgFilename}
                     target="_blank"
-                    rel="noopener noreferrer"
+                    rel="noopener"
                   >
                     Download SVG
                   </Button>
@@ -876,7 +870,7 @@
                     href={mark.pngUrl}
                     download={mark.pngFilename}
                     target="_blank"
-                    rel="noopener noreferrer"
+                    rel="noopener"
                   >
                     Download PNG
                   </Button>
@@ -1051,7 +1045,7 @@
                       href={shot.url}
                       download={shot.filename}
                       target="_blank"
-                      rel="noopener noreferrer"
+                      rel="noopener"
                     >
                       Download PNG
                     </Button>
@@ -1154,7 +1148,7 @@
                       href={loop.url}
                       download={loop.filename}
                       target="_blank"
-                      rel="noopener noreferrer"
+                      rel="noopener"
                     >
                       Download MP4
                     </Button>
@@ -1365,7 +1359,7 @@
                     href={card.pngUrl}
                     download={card.pngFilename}
                     target="_blank"
-                    rel="noopener noreferrer"
+                    rel="noopener"
                   >
                     Download PNG
                   </Button>
@@ -1375,7 +1369,7 @@
                     href={card.webpUrl}
                     download={card.webpFilename}
                     target="_blank"
-                    rel="noopener noreferrer"
+                    rel="noopener"
                   >
                     WebP
                   </Button>
@@ -1452,7 +1446,7 @@
                   size="xs"
                   href={PRESS_SOCIAL_ICON_DOWNLOADS.wordmarkSvgPackUrl}
                   target="_blank"
-                  rel="noopener noreferrer"
+                  rel="noopener"
                 >
                   SVG
                 </Button>
@@ -1461,7 +1455,7 @@
                   size="xs"
                   href={PRESS_SOCIAL_ICON_DOWNLOADS.wordmarkPngPackUrl}
                   target="_blank"
-                  rel="noopener noreferrer"
+                  rel="noopener"
                 >
                   2x PNG
                 </Button>
@@ -1513,7 +1507,7 @@
                   size="xs"
                   href={PRESS_SOCIAL_ICON_DOWNLOADS.avatar1024Url}
                   target="_blank"
-                  rel="noopener noreferrer"
+                  rel="noopener"
                 >
                   1024px PNG
                 </Button>
@@ -1522,7 +1516,7 @@
                   size="xs"
                   href={PRESS_SOCIAL_ICON_DOWNLOADS.avatar400Url}
                   target="_blank"
-                  rel="noopener noreferrer"
+                  rel="noopener"
                 >
                   400px PNG
                 </Button>
@@ -1584,7 +1578,7 @@
                   size="xs"
                   href={PRESS_SOCIAL_ICON_DOWNLOADS.faviconSvgUrl}
                   target="_blank"
-                  rel="noopener noreferrer"
+                  rel="noopener"
                 >
                   SVG
                 </Button>
@@ -1593,7 +1587,7 @@
                   size="xs"
                   href={PRESS_SOCIAL_ICON_DOWNLOADS.appIconsPackUrl}
                   target="_blank"
-                  rel="noopener noreferrer"
+                  rel="noopener"
                 >
                   PNG Pack
                 </Button>
@@ -1744,7 +1738,7 @@
                     href={banner.lightUrl}
                     download={banner.lightFilename}
                     target="_blank"
-                    rel="noopener noreferrer"
+                    rel="noopener"
                   >
                     Light PNG
                   </Button>
@@ -1754,7 +1748,7 @@
                     href={banner.darkUrl}
                     download={banner.darkFilename}
                     target="_blank"
-                    rel="noopener noreferrer"
+                    rel="noopener"
                   >
                     Dark PNG
                   </Button>

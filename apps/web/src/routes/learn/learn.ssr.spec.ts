@@ -32,7 +32,8 @@ describe('/learn molecules and 3-layout SSR contracts', () => {
     expect(banner.body).toContain('In Review');
     expect(banner.body).toContain(`href="${SUBITIZING_REVIEW_URL}"`);
     expect(banner.body).toContain('target="_blank"');
-    expect(banner.body).toContain('rel="noopener noreferrer"');
+    expect(banner.body).toContain('rel="noopener"');
+    expect(banner.body).not.toContain('noreferrer');
     expect(banner.body).toContain('aria-label="Lesson curriculum note is in review on GitHub"');
     expect(banner.body).toContain('Start Lesson');
     expect(banner.body).toContain('href="/learn/math/subitizing"');
@@ -45,7 +46,8 @@ describe('/learn molecules and 3-layout SSR contracts', () => {
     expect(splitReady.body).toContain('In Review');
     expect(splitReady.body).toContain(`href="${SUBITIZING_REVIEW_URL}"`);
     expect(splitReady.body).toContain('target="_blank"');
-    expect(splitReady.body).toContain('rel="noopener noreferrer"');
+    expect(splitReady.body).toContain('rel="noopener"');
+    expect(splitReady.body).not.toContain('noreferrer');
 
     const splitUpcoming = render(LessonLaunchCard, {
       props: { lesson: upcomingLesson, variant: 'split' },
@@ -87,7 +89,8 @@ describe('/learn molecules and 3-layout SSR contracts', () => {
     expect(body).toContain('In Review');
     expect(body).toContain(`href="${SUBITIZING_REVIEW_URL}"`);
     expect(body).toContain('target="_blank"');
-    expect(body).toContain('rel="noopener noreferrer"');
+    expect(body).toContain('rel="noopener"');
+    expect(body).not.toContain('noreferrer');
     expect(body).toContain('aria-label="Lesson curriculum note is in review on GitHub"');
     expect(body).toContain('Soon');
     expect(body).toContain('aria-label="Locked"');
@@ -149,7 +152,8 @@ describe('/learn molecules and 3-layout SSR contracts', () => {
     expect(guestDefault.body).toContain('In Review');
     expect(guestDefault.body).toContain(`href="${SUBITIZING_REVIEW_URL}"`);
     expect(guestDefault.body).toContain('target="_blank"');
-    expect(guestDefault.body).toContain('rel="noopener noreferrer"');
+    expect(guestDefault.body).toContain('rel="noopener"');
+    expect(guestDefault.body).not.toContain('noreferrer');
 
     const signedInCompact = render(LearnPage, {
       props: {

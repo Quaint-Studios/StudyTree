@@ -83,7 +83,7 @@
     <a
       href={safeReviewUrl}
       target="_blank"
-      rel="noopener noreferrer"
+      rel="noopener"
       class="review-pill"
       aria-label="Lesson curriculum note is in review on GitHub"
     >

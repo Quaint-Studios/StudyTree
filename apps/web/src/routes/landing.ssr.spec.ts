@@ -18,7 +18,7 @@ describe('landing page SSR contracts', () => {
     expect(body).toContain('data-surface="study"');
     expect(body).toContain('Try an interactive lesson');
     expect(body).toContain('Start with Mathematics or preview what is coming next.');
-    expect(body).toContain('Subitizing');
+    expect(body).toContain('Visual number sense, subitizing, and clear prerequisites.');
     expect(body).toContain('Try Preview');
     expect(body).toContain('In development');
     expect(body).not.toContain('Interactive lessons are on the way');

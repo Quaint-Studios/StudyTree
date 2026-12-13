@@ -459,9 +459,9 @@
 
         <div class="card-copy">
           <div class="title-row">
-            <span class="card-title">Subitizing</span>
+            <span class="card-title">Mathematics</span>
           </div>
-          <span class="card-desc">Spot small groups and two-part patterns at a glance.</span>
+          <span class="card-desc">Visual number sense, subitizing, and clear prerequisites.</span>
         </div>
 
         <div class="card-footer-slot">

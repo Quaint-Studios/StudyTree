@@ -161,7 +161,7 @@
         <a
           href={OPEN_SOURCE_REPO_URL}
           target="_blank"
-          rel="noopener noreferrer"
+          rel="noopener"
           class="drawer__link"
           onclick={handleNavClick}
         >

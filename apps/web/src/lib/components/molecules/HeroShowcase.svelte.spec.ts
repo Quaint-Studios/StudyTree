@@ -15,10 +15,13 @@ describe('HeroShowcase molecule', () => {
       .element(page.getByText('Start with Mathematics or preview what is coming next.'))
       .toBeVisible();
 
-    const subitizingCard = page.getByRole('button', { name: /Subitizing/ });
-    await expect.element(subitizingCard).toBeVisible();
-    await expect.element(subitizingCard.getByText('Try Preview')).toBeVisible();
-    await expect.element(subitizingCard.getByText('Soon')).not.toBeInTheDocument();
+    const mathCard = page.getByRole('button', { name: /Mathematics/ });
+    await expect.element(mathCard).toBeVisible();
+    await expect
+      .element(mathCard.getByText('Visual number sense, subitizing, and clear prerequisites.'))
+      .toBeVisible();
+    await expect.element(mathCard.getByText('Try Preview')).toBeVisible();
+    await expect.element(mathCard.getByText('Soon')).not.toBeInTheDocument();
 
     await expect.element(page.getByText('Science')).toBeVisible();
     await expect.element(page.getByText('Reading & Literacy')).toBeVisible();
@@ -37,7 +40,7 @@ describe('HeroShowcase molecule', () => {
     await page.viewport(1280, 800);
     render(HeroShowcase);
 
-    await page.getByRole('button', { name: /Subitizing/ }).click();
+    await page.getByRole('button', { name: /Mathematics/ }).click();
 
     const backBtn = page.getByRole('button', { name: 'Back' });
     await expect.element(backBtn).toBeVisible();
@@ -76,7 +79,7 @@ describe('HeroShowcase molecule', () => {
     await page.viewport(1280, 800);
     render(HeroShowcase);
 
-    await page.getByRole('button', { name: /Subitizing/ }).click();
+    await page.getByRole('button', { name: /Mathematics/ }).click();
     await page.getByRole('button', { name: 'Show Dots' }).click();
 
     await expect.element(page.getByText('How many dots did you see?')).toBeVisible();

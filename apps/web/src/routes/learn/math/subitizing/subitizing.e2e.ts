@@ -85,7 +85,7 @@ test.describe('/learn/math/subitizing E2E & responsive layout contracts', () => 
       'https://github.com/Quaint-Studios/StudyTree/issues/1',
     );
     await expect(learnReviewLinks.first()).toHaveAttribute('target', '_blank');
-    await expect(learnReviewLinks.first()).toHaveAttribute('rel', 'noopener noreferrer');
+    await expect(learnReviewLinks.first()).toHaveAttribute('rel', 'noopener');
     await expect(page.getByText('Ready', { exact: true })).toHaveCount(0);
 
     await page.getByRole('link', { name: 'Start Lesson' }).first().click();

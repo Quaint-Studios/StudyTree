@@ -22,18 +22,33 @@ The catch for StudyTree's Stage 1 audience is developmental timing. In Starkey a
 
 Children with math learning difficulties often show steeper reaction-time slopes inside the small-number range, looking closer to serial counting than instant recognition [11], and can struggle even with canonical 5-to-9 dot patterns [12]. Still, Anobile and colleagues found that children and adolescents with dyscalculia gained just as much estimation precision from visual grouping as neurotypical peers (even while cautioning that grouping skill and formal math scores did not always track together cleanly) [13].
 
-During early StudyTree trials, four patterns are worth catching and adjusting around:
+During early StudyTree trials, five patterns are worth catching and adjusting around:
 
 - If a child keeps peeking or slows sharply on 2 to 4, drop back briefly to 1 to 3 with crisp layouts and a quick flash so they practice seeing the whole set rather than finger-counting.
 - If dice-like 4 is easy while scattered 4 misses, pair a familiar pattern with a lightly shifted scatter of 4 and show the dots again during feedback so quantity stays visibly unchanged.
 - If 5 to 10 turns into guessing, switch to two-color subgroups inside a five-frame or ten-frame (such as 3 green and 2 blue) and name the parts together ("3 and 2 make 5").
 - If a learner slips off by one at 4 (picking 3 or 5), reveal the dots calmly to confirm the count and show another layout of 4 without making a small slip feel punitive.
+- If a child answers with the same number word every time (often the largest word they know) or taps the largest key regardless of the dots, treat it as a number-word gap rather than a subitizing miss: keep sets at or below their knower level, say the word together with the quantity, and add one new number word at a time [15, 16].
 
-## What still needs educator eyes
+## Educator review pass
 
-Lab tasks flash dots for 150 to 200 ms to rule out counting [2, 8], while an adult researcher records spoken answers. On a self-guided screen for a 4- or 5-year-old, viewing time and tapping time cannot be coupled: the flash stays brief, answering stays untimed, and a learner can always peek again or switch to a steady view.
+Lab tasks flash dots for 150 to 200 ms to rule out counting [2, 8], while an adult researcher records spoken answers. On a self-guided screen for a 4- or 5-year-old, viewing time and tapping time cannot be coupled: the flash stays brief, answering stays untimed, and a learner can always peek again or switch to a steady view. With that constraint in mind, here is where the early-childhood review landed on the four open questions.
 
-Right now our prototype plan starts warm-up flashes around 1.2 seconds and steps toward 0.6 seconds once accuracy settles. Before removing the public "In Review" badge on studytree.org, we want early-childhood educators to pressure-test whether 1.2 seconds feels too quick or too slow for 4-year-olds, whether 1 to 5 should stay completely separate from ten-frames for 6 to 10, and how many "peek again" taps should happen before StudyTree quietly steps the number down.
+### Flash timing
+
+1.2 seconds stays as the opening warm-up. That is six to eight times the exposure used in lab studies with preschoolers, who still name small sets accurately at 200 ms [2], so perception is not the bottleneck at 1.2 seconds; the risk at that length is counting, not missing the dots. The endpoint is what changes: 0.6 seconds is needlessly brisk for a 4-year-old who is still settling attention and scanning the array, so Stage 1 now floors at 0.8 seconds (`briskMs` and the final two rounds in `lesson.json`). The answer stays untimed, "peek again" repeats the same duration, and step-down should follow a correct streak rather than the clock. For 5- and 6-year-olds the floor can eventually drop to 0.6 seconds; we would not take a 4-year-old below 0.8 seconds.
+
+### Lesson sequence
+
+1 to 5 stays together as its own set. Frames are a scaffold for crossing 5, not for introducing 5 itself, so the order remains scattered 2, scattered 3, dice 4, scattered 4, five-frame 5, then ten-frames for 7 and 8, then hex transfer 4. The five-frame 5 is deliberately the bridge at the end of the small-set block. One gap we are carrying forward: the first ten-frame is 7, so a ten-frame 6 (5 and 1) should be added before it in the next revision; we kept the shipped eight rounds stable so this review decision is easy to audit.
+
+### Peek budget
+
+Two peeks. The first peek is free because a second look is often just reassurance; the second peek already brings up the steady-view offer, and submitting after two or more peeks (or after 4.5 seconds of answer time) steps the quantity down to at most 3 in the current engine. Letting a child peek indefinitely would let them count the set on every peek, which trains the opposite of subitizing. The step-down is a calm remediation round, not a penalty, and steady view stays available for any child who needs it.
+
+### Patterns and sources
+
+We added one pattern (number-word knower level, above) and four sources. Clements' practitioner review separates perceptual from conceptual subitizing and gives teachers the vocabulary this lesson uses [14]. Wynn's knower-level work and Le Corre and Carey's cardinal-principle study explain why some 2- to 4-year-olds answer every set with the same word: they know one, two, or three number words before they know that the last word counts the whole set [15, 16]. Trick and Pylyshyn's limited-capacity account is the mechanistic reason small sets feel instant while larger sets need grouping [17]. We did not find a classroom mistake that the existing patterns fail to absorb: finger counting and touch counting land in serial counting, biggest-key guessing lands in knower levels, and pattern-only success lands in canonical rigidity.
 
 ## Sources
 
@@ -50,4 +65,8 @@ Right now our prototype plan starts warm-up flashes around 1.2 seconds and steps
 11. Schleifer & Landerl (2011), "Subitizing and counting in typical and atypical development," *Developmental Science* ([DOI](https://doi.org/10.1111/j.1467-7687.2010.00976.x))
 12. Ashkenazi, Mark-Zigdon, & Henik (2013), "Do subitizing deficits in developmental dyscalculia involve pattern recognition weakness?" *Developmental Science* ([DOI](https://doi.org/10.1111/j.1467-7687.2012.01190.x))
 13. Anobile, Marazzi, Federici, Napoletti, Cecconi, & Arrighi (2022), "Unimpaired groupitizing in children and adolescents with dyscalculia," *Scientific Reports* ([DOI](https://doi.org/10.1038/s41598-022-09709-5))
+14. Clements (1999), "Subitizing: What is it? Why teach it?" *Teaching Children Mathematics*
+15. Wynn (1992), "Children's acquisition of the number words and the counting system," *Cognitive Psychology* ([DOI](https://doi.org/10.1016/0010-0285(92)90008-P))
+16. Le Corre & Carey (2007), "One, two, three, four, nothing more: An investigation of the conceptual sources of the verbal counting principles," *Cognition* ([DOI](https://doi.org/10.1016/j.cognition.2006.10.005))
+17. Trick & Pylyshyn (1994), "Why are small and large numbers enumerated differently? A limited-capacity preattentive stage in vision," *Psychological Review* ([DOI](https://doi.org/10.1037/0033-295X.101.1.80))
 

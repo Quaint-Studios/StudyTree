@@ -17,7 +17,7 @@
   "timing": {
     "warmupMs": 1200,
     "standardMs": 850,
-    "briskMs": 600,
+    "briskMs": 800,
     "minFlashMs": 250,
     "maxFlashMs": 2000
   },
@@ -85,7 +85,7 @@
       "parts": [5, 3],
       "maxKeys": 10,
       "shape": "cushion",
-      "flashMs": 750,
+      "flashMs": 800,
       "band": "conceptual"
     },
     {
@@ -94,13 +94,13 @@
       "targetCount": 4,
       "maxKeys": 5,
       "shape": "hex",
-      "flashMs": 650,
+      "flashMs": 800,
       "band": "transfer"
     }
   ],
   "provenance": {
     "authoring": "original-authoring",
     "rationalePath": "curriculum/mathematics/stage-1/01-subitizing/README.md",
-    "citationCount": 13
+    "citationCount": 17
   }
 }

@@ -32,7 +32,33 @@ describe('SEO sitemap domain helpers', () => {
     expect(normalizeOrigin('not a url', 'http://localhost:4173/')).toBe('http://localhost:4173');
     expect(normalizeRoutePath('///learn///')).toBe('/learn');
     expect(normalizeRoutePath('learn')).toBe('/learn');
+    expect(normalizeRoutePath('/press/?v=2#media')).toBe('/press');
+    expect(normalizeRoutePath('/?utm_source=test')).toBe('/');
     expect(normalizeRoutePath('')).toBe('/');
+  });
+
+  it('emits <lastmod> only for valid YYYY-MM-DD calendar dates and never fabricates dates', () => {
+    const defaultXml = buildSitemapXml('https://studytree.org', PUBLIC_SITEMAP_ROUTES);
+    expect(defaultXml).not.toContain('<lastmod>');
+
+    const xmlWithDates = buildSitemapXml('https://studytree.org', [
+      { path: '/', lastmod: '2026-04-15', changefreq: 'weekly', priority: '1.0' },
+      { path: '/leap', lastmod: '2024-02-29' },
+      { path: '/invalid-leap', lastmod: '2025-02-29' },
+      { path: '/invalid-month', lastmod: '2026-13-01' },
+      { path: '/invalid-day', lastmod: '2026-04-31' },
+      { path: '/timestamp', lastmod: '2026-04-15T10:00:00Z' },
+      { path: '/hostile', lastmod: '2026-04-15</lastmod><script>' },
+      { path: '/omitted' },
+    ]);
+
+    expect(xmlWithDates).toContain('<lastmod>2026-04-15</lastmod>');
+    expect(xmlWithDates).toContain('<lastmod>2024-02-29</lastmod>');
+    expect(xmlWithDates.match(/<lastmod>/g)?.length).toBe(2);
+    expect(xmlWithDates).not.toContain('2025-02-29');
+    expect(xmlWithDates).not.toContain('2026-13-01');
+    expect(xmlWithDates).not.toContain('2026-04-31');
+    expect(xmlWithDates).not.toContain('<script>');
   });
 
   it('deduplicates routes and escapes XML special characters safely', () => {

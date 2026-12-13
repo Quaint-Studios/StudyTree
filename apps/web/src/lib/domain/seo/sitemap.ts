@@ -1,5 +1,6 @@
 export interface SitemapRoute {
   readonly path: string;
+  readonly lastmod?: string;
   readonly changefreq?: 'always' | 'hourly' | 'daily' | 'weekly' | 'monthly' | 'yearly' | 'never';
   readonly priority?: string;
 }
@@ -52,8 +53,34 @@ export function normalizeOrigin(
   return DEFAULT_PUBLIC_ORIGIN;
 }
 
+const ISO_DATE_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+function normalizeLastmod(rawDate: string | undefined): string | null {
+  if (typeof rawDate !== 'string') return null;
+  const trimmed = rawDate.trim();
+  const match = ISO_DATE_PATTERN.exec(trimmed);
+  if (!match) return null;
+
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  if (month < 1 || month > 12 || day < 1 || day > 31) return null;
+
+  const parsed = new Date(Date.UTC(year, month - 1, day));
+  if (
+    parsed.getUTCFullYear() !== year ||
+    parsed.getUTCMonth() !== month - 1 ||
+    parsed.getUTCDate() !== day
+  ) {
+    return null;
+  }
+  return trimmed;
+}
+
 export function normalizeRoutePath(rawPath: string): string {
-  const trimmed = rawPath.trim();
+  const withoutHash = rawPath.split('#', 1)[0] ?? '';
+  const withoutQuery = withoutHash.split('?', 1)[0] ?? '';
+  const trimmed = withoutQuery.trim();
   if (!trimmed || trimmed === '/') return '/';
   const withLeadingSlash = trimmed.startsWith('/') ? trimmed : `/${trimmed}`;
   const collapsed = withLeadingSlash.replace(/\/{2,}/g, '/');
@@ -75,6 +102,10 @@ export function buildSitemapXml(
 
     const loc = normalizedPath === '/' ? `${origin}/` : `${origin}${normalizedPath}`;
     const lines = ['  <url>', `    <loc>${escapeXml(loc)}</loc>`];
+    const lastmod = normalizeLastmod(route.lastmod);
+    if (lastmod) {
+      lines.push(`    <lastmod>${escapeXml(lastmod)}</lastmod>`);
+    }
     if (route.changefreq) {
       lines.push(`    <changefreq>${escapeXml(route.changefreq)}</changefreq>`);
     }

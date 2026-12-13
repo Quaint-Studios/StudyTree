@@ -414,8 +414,14 @@ export const PRESS_MARKETING_PACKS: Readonly<Record<PressMarketingPackId, PressM
       category: 'brand',
       width: 512,
       height: 512,
-      r2Keys: ['press/brand/studytree-favicon.svg', 'press/brand/studytree-app-icons.zip'],
-      formats: ['svg', 'zip'],
+      r2Keys: [
+        'press/brand/studytree-favicon.svg',
+        'press/brand/studytree-icon-512.png',
+        'press/brand/studytree-icon-192.png',
+        'press/brand/studytree-icon-180.png',
+        'press/brand/studytree-app-icons.zip',
+      ],
+      formats: ['svg', 'png', 'zip'],
       altText: 'StudyTree favicon and multi-size application icon suite.',
     },
     'banner-x': {
@@ -837,6 +843,63 @@ function buildCuratedStillJobs(
       statePreset: 'default',
       altText: getDefaultAltTextForRoute(extra.route, extra.theme),
     });
+  }
+
+  const readmeStills: Array<{
+    readonly idPrefix: string;
+    readonly route: string;
+    readonly viewport: PressViewportId;
+    readonly keyPrefix: string;
+  }> = [
+    {
+      idPrefix: 'readme-learn-desktop',
+      route: '/learn',
+      viewport: 'desktop',
+      keyPrefix: 'learn-desktop',
+    },
+    {
+      idPrefix: 'readme-landing-mobile',
+      route: '/',
+      viewport: 'mobile-portrait',
+      keyPrefix: 'landing-mobile',
+    },
+    {
+      idPrefix: 'readme-learn-mobile',
+      route: '/learn',
+      viewport: 'mobile-portrait',
+      keyPrefix: 'learn-mobile',
+    },
+    {
+      idPrefix: 'readme-login-desktop',
+      route: '/login',
+      viewport: 'desktop',
+      keyPrefix: 'login-desktop',
+    },
+    {
+      idPrefix: 'readme-signup-desktop',
+      route: '/signup',
+      viewport: 'desktop',
+      keyPrefix: 'signup-desktop',
+    },
+  ];
+
+  for (const spec of readmeStills) {
+    for (const theme of PRESS_THEMES) {
+      if (!themeSet.has(theme)) {
+        continue;
+      }
+      jobs.push({
+        id: `${spec.idPrefix}-${theme}`,
+        route: spec.route,
+        viewport: spec.viewport,
+        representation: 'raw-viewport',
+        theme,
+        r2Key: `screenshots/${spec.keyPrefix}-${theme}.png`,
+        requiresAuth: false,
+        statePreset: 'default',
+        altText: getDefaultAltTextForRoute(spec.route, theme),
+      });
+    }
   }
 
   return jobs;

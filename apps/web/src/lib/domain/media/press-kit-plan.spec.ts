@@ -91,6 +91,60 @@ describe('press-kit-plan smart matrix and build planning', () => {
     ]);
   });
 
+  it('includes all curated README stills and loose app icons with zero duplicate R2 keys', () => {
+    const curated = buildPressKitPlan({ mode: 'curated', matrix: 'smart' });
+    const allRawKeys: string[] = [
+      curated.bundleR2Key,
+      curated.manifestR2Key,
+      ...curated.stillJobs.map((job) => job.r2Key),
+      ...curated.motionJobs.flatMap((job) => [job.r2Key, job.posterR2Key]),
+      ...curated.adReelJobs.flatMap((job) => [job.r2Key, job.posterR2Key]),
+      ...curated.marketingPacks.flatMap((pack) => [...pack.r2Keys]),
+    ];
+
+    expect(new Set(allRawKeys).size).toBe(allRawKeys.length);
+
+    const plannedKeys = new Set(getPlannedPrimaryAssetKeys(curated));
+    const expectedReadmeStillKeys = [
+      'screenshots/learn-desktop-light.png',
+      'screenshots/learn-desktop-dark.png',
+      'screenshots/landing-mobile-light.png',
+      'screenshots/landing-mobile-dark.png',
+      'screenshots/learn-mobile-light.png',
+      'screenshots/learn-mobile-dark.png',
+      'screenshots/login-desktop-light.png',
+      'screenshots/login-desktop-dark.png',
+      'screenshots/signup-desktop-light.png',
+      'screenshots/signup-desktop-dark.png',
+    ];
+    for (const key of expectedReadmeStillKeys) {
+      expect(plannedKeys.has(key)).toBe(true);
+    }
+
+    const expectedLooseIconKeys = [
+      'press/brand/studytree-icon-512.png',
+      'press/brand/studytree-icon-192.png',
+      'press/brand/studytree-icon-180.png',
+    ];
+    for (const key of expectedLooseIconKeys) {
+      expect(plannedKeys.has(key)).toBe(true);
+    }
+
+    const appIconsPack = curated.marketingPacks.find((pack) => pack.id === 'app-icons');
+    expect(appIconsPack?.formats).toEqual(['svg', 'png', 'zip']);
+
+    const lightOnly = buildPressKitPlan({ mode: 'curated', matrix: 'smart', themes: ['light'] });
+    const lightKeys = new Set(lightOnly.stillJobs.map((job) => job.r2Key));
+    expect(lightKeys.has('screenshots/learn-desktop-light.png')).toBe(true);
+    expect(lightKeys.has('screenshots/learn-desktop-dark.png')).toBe(false);
+    expect(lightKeys.has('screenshots/signup-desktop-light.png')).toBe(true);
+    expect(lightKeys.has('screenshots/signup-desktop-dark.png')).toBe(false);
+
+    const allPages = buildPressKitPlan({ mode: 'all-pages', matrix: 'smart' });
+    const allPagesStillKeys = allPages.stillJobs.map((job) => job.r2Key);
+    expect(new Set(allPagesStillKeys).size).toBe(allPagesStillKeys.length);
+  });
+
   it('sweeps auth routes only when includeAuth is enabled', () => {
     const publicSweep = buildPressKitPlan({ mode: 'all-pages', includeAuth: false });
     const authSweep = buildPressKitPlan({ mode: 'all-pages', includeAuth: true });

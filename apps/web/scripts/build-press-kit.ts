@@ -312,11 +312,10 @@ async function promptInteractiveOptions(
   }
 }
 
-async function loadBuildCache(outDir: string, force: boolean): Promise<BuildCacheFile> {
+async function loadBuildCache(cachePath: string, force: boolean): Promise<BuildCacheFile> {
   if (force) {
     return { version: CACHE_VERSION, entries: {} };
   }
-  const cachePath = resolve(outDir, CACHE_FILENAME);
   try {
     const raw = await readFile(cachePath, 'utf8');
     const parsed = JSON.parse(raw) as Partial<BuildCacheFile>;
@@ -335,9 +334,8 @@ async function loadBuildCache(outDir: string, force: boolean): Promise<BuildCach
   return { version: CACHE_VERSION, entries: {} };
 }
 
-async function saveBuildCache(outDir: string, cache: BuildCacheFile): Promise<void> {
-  const cachePath = resolve(outDir, CACHE_FILENAME);
-  await mkdir(outDir, { recursive: true });
+async function saveBuildCache(cachePath: string, cache: BuildCacheFile): Promise<void> {
+  await mkdir(dirname(cachePath), { recursive: true });
   await writeFile(cachePath, `${JSON.stringify(cache, null, 2)}\n`, 'utf8');
 }
 
@@ -1573,6 +1571,59 @@ async function generateMarketingPack(options: {
     });
     results.push(faviconRec);
 
+    const iconSpecs: ReadonlyArray<{
+      readonly r2Key: string;
+      readonly zipName: string;
+      readonly size: 512 | 192 | 180;
+      readonly theme: PressTheme;
+    }> = [
+      {
+        r2Key: 'press/brand/studytree-icon-512.png',
+        zipName: 'icon-512.png',
+        size: 512,
+        theme: 'light',
+      },
+      {
+        r2Key: 'press/brand/studytree-icon-192.png',
+        zipName: 'icon-192.png',
+        size: 192,
+        theme: 'dark',
+      },
+      {
+        r2Key: 'press/brand/studytree-icon-180.png',
+        zipName: 'apple-touch-icon-180.png',
+        size: 180,
+        theme: 'light',
+      },
+    ];
+
+    const iconRecords = await Promise.all(
+      iconSpecs.map((spec) =>
+        writeOrUseCachedBytes({
+          r2Key: spec.r2Key,
+          category: 'brand',
+          format: 'png',
+          width: spec.size,
+          height: spec.size,
+          altText: pack.altText,
+          inputHash: computeInputHash({
+            kind: 'app-icon-png',
+            size: spec.size,
+            theme: spec.theme,
+          }),
+          produce: () =>
+            renderHtmlToPngBuffer({
+              browser: options.browser,
+              html: renderAppIconHtml(spec.size, spec.theme),
+              width: spec.size,
+              height: spec.size,
+              deviceScaleFactor: 1,
+            }),
+        }),
+      ),
+    );
+    results.push(...iconRecords);
+
     const zipKey = 'press/brand/studytree-app-icons.zip';
     results.push(
       await writeOrUseCachedBytes({
@@ -1580,37 +1631,21 @@ async function generateMarketingPack(options: {
         category: 'brand',
         format: 'zip',
         altText: pack.altText,
-        inputHash: computeInputHash({ kind: 'app-icons-zip', sizes: [512, 192, 180] }),
+        inputHash: computeInputHash({
+          kind: 'app-icons-zip',
+          deps: [faviconRec.item.sha256, ...iconRecords.map((rec) => rec.item.sha256)],
+        }),
         produce: async () => {
-          const [icon512, icon192, icon180] = await Promise.all([
-            renderHtmlToPngBuffer({
-              browser: options.browser,
-              html: renderAppIconHtml(512, 'light'),
-              width: 512,
-              height: 512,
-              deviceScaleFactor: 1,
-            }),
-            renderHtmlToPngBuffer({
-              browser: options.browser,
-              html: renderAppIconHtml(192, 'dark'),
-              width: 192,
-              height: 192,
-              deviceScaleFactor: 1,
-            }),
-            renderHtmlToPngBuffer({
-              browser: options.browser,
-              html: renderAppIconHtml(180, 'light'),
-              width: 180,
-              height: 180,
-              deviceScaleFactor: 1,
-            }),
-          ]);
-          return createZipBuffer([
-            { name: 'studytree-favicon.svg', data: faviconSvg },
-            { name: 'icon-512.png', data: icon512 },
-            { name: 'icon-192.png', data: icon192 },
-            { name: 'apple-touch-icon-180.png', data: icon180 },
-          ]);
+          const zipEntries: ZipEntry[] = [
+            { name: 'studytree-favicon.svg', data: await readFile(faviconRec.outputPath) },
+            ...(await Promise.all(
+              iconRecords.map(async (rec, index) => ({
+                name: iconSpecs[index].zipName,
+                data: await readFile(rec.outputPath),
+              })),
+            )),
+          ];
+          return createZipBuffer(zipEntries);
         },
       }),
     );
@@ -1767,7 +1802,18 @@ export async function runPressKitBuild(
   const startedAt = Date.now();
   await mkdir(options.outDir, { recursive: true });
 
-  const cache = await loadBuildCache(options.outDir, options.force);
+  const workspaceRoot = getWorkspaceRoot();
+  const cachePath = resolve(workspaceRoot, CACHE_FILENAME);
+  const legacyCachePath = resolve(options.outDir, CACHE_FILENAME);
+  const sameCachePath =
+    process.platform === 'win32'
+      ? legacyCachePath.toLowerCase() === cachePath.toLowerCase()
+      : legacyCachePath === cachePath;
+  if (!sameCachePath) {
+    await rm(legacyCachePath, { force: true }).catch(() => undefined);
+  }
+
+  const cache = await loadBuildCache(cachePath, options.force);
   const ffmpegCaps = await detectFfmpegCapabilities(options.cpuOnly);
   const tmpDir = resolve(options.outDir, '.tmp-build');
   const tmpVideoDir = resolve(tmpDir, 'video');
@@ -1943,7 +1989,7 @@ export async function runPressKitBuild(
       await writeFile(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`, 'utf8');
     }
 
-    await saveBuildCache(options.outDir, cache);
+    await saveBuildCache(cachePath, cache);
   } finally {
     await browser.close();
     await rm(tmpDir, { recursive: true, force: true }).catch(() => undefined);
@@ -2085,9 +2131,15 @@ async function main(argv: readonly string[]): Promise<void> {
     `  Encoder:   ${summary.ffmpeg.available ? summary.ffmpeg.videoEncoder : 'unavailable'}`,
   );
   console.log(`  Elapsed:   ${summary.elapsedSeconds}s`);
-  console.log('\nUpload to Cloudflare R2:');
+  console.log('\nUpload to Cloudflare R2 (safe additive default):');
   console.log(
-    `  rclone sync "${summary.outDir}" r2:studytree-assets --exclude "${CACHE_FILENAME}" --exclude ".tmp-*" --fast-list --transfers 8`,
+    `  rclone copy "${summary.outDir}" r2:studytree-assets --exclude ".tmp-*" --fast-list --transfers 8 --header-upload "Cache-Control: public, max-age=3600"`,
+  );
+  console.log(
+    '\nOptional full mirror (prunes remote files not present locally; use once the bucket is 100% managed by press-kit:build):',
+  );
+  console.log(
+    `  rclone sync "${summary.outDir}" r2:studytree-assets --exclude ".tmp-*" --fast-list --transfers 8 --header-upload "Cache-Control: public, max-age=3600"`,
   );
 }
 

@@ -2,13 +2,13 @@
 
 A universal interactive learning platform for STEM, languages, and the arts.
 
-**[studytree.org](https://studytree.org)**
+**[studytree.org](https://studytree.org)** | **[studytree.org/press](https://studytree.org/press)**
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://assets.studytree.org/screenshots/landing-desktop-dark.png" />
-    <source media="(prefers-color-scheme: light)" srcset="https://assets.studytree.org/screenshots/landing-desktop-light.png" />
-    <img alt="StudyTree landing page" src="https://assets.studytree.org/screenshots/landing-desktop-light.png" width="100%" />
+    <source media="(prefers-color-scheme: dark)" srcset="https://assets.studytree.org/press/stills/landing-desktop-dark.png" />
+    <source media="(prefers-color-scheme: light)" srcset="https://assets.studytree.org/press/stills/landing-desktop-light.png" />
+    <img alt="StudyTree landing page" src="https://assets.studytree.org/press/stills/landing-desktop-light.png" width="100%" />
   </picture>
 </p>
 
@@ -20,16 +20,24 @@ A universal interactive learning platform for STEM, languages, and the arts.
   </picture>
 </p>
 
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://assets.studytree.org/press/stills/subitizing-feedback-dark.png" />
+    <source media="(prefers-color-scheme: light)" srcset="https://assets.studytree.org/press/stills/subitizing-desktop-light.png" />
+    <img alt="StudyTree Stage 1 Subitizing interactive math lesson" src="https://assets.studytree.org/press/stills/subitizing-desktop-light.png" width="100%" />
+  </picture>
+</p>
+
 <details>
 <summary>More screenshots (Mobile &amp; Auth views, auto-switching Light/Dark)</summary>
 <br />
 
-| Landing (Mobile) | Learner Home (Mobile) |
-| :---: | :---: |
+|                                                                                                                                                                                             Landing (Mobile)                                                                                                                                                                                              |                                                                                                                                                                                        Learner Home (Mobile)                                                                                                                                                                                        |
+| :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------: | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------: |
 | <picture><source media="(prefers-color-scheme: dark)" srcset="https://assets.studytree.org/screenshots/landing-mobile-dark.png" /><source media="(prefers-color-scheme: light)" srcset="https://assets.studytree.org/screenshots/landing-mobile-light.png" /><img alt="StudyTree landing page on mobile" src="https://assets.studytree.org/screenshots/landing-mobile-light.png" width="280" /></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="https://assets.studytree.org/screenshots/learn-mobile-dark.png" /><source media="(prefers-color-scheme: light)" srcset="https://assets.studytree.org/screenshots/learn-mobile-light.png" /><img alt="StudyTree Learner Home on mobile" src="https://assets.studytree.org/screenshots/learn-mobile-light.png" width="280" /></picture> |
 
-| Sign In (`/login`) | Sign Up (`/signup`) |
-| :---: | :---: |
+|                                                                                                                                                                                     Sign In (`/login`)                                                                                                                                                                                      |                                                                                                                                                                                       Sign Up (`/signup`)                                                                                                                                                                                       |
+| :-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------: | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------: |
 | <picture><source media="(prefers-color-scheme: dark)" srcset="https://assets.studytree.org/screenshots/login-desktop-dark.png" /><source media="(prefers-color-scheme: light)" srcset="https://assets.studytree.org/screenshots/login-desktop-light.png" /><img alt="StudyTree login page" src="https://assets.studytree.org/screenshots/login-desktop-light.png" width="100%" /></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="https://assets.studytree.org/screenshots/signup-desktop-dark.png" /><source media="(prefers-color-scheme: light)" srcset="https://assets.studytree.org/screenshots/signup-desktop-light.png" /><img alt="StudyTree signup page" src="https://assets.studytree.org/screenshots/signup-desktop-light.png" width="100%" /></picture> |
 
 </details>
@@ -82,7 +90,7 @@ npm run dev                # Start the local SvelteKit dev server
 
 - `npm run verify` -- Run full local quality gate (`check`, Prettier + ESLint `lint`, server Vitest suite, and Cloudflare Worker `build`).
 - `npm run auth:bootstrap-admin -- --email you@example.com` -- Promote an existing signed-up account to `admin` via CLI.
-- `npm run screenshots` -- Capture Light/Dark desktop, mobile, auth, `github-social.png` (`1280x640`), and `og-image.png` (`1200x630`) PNGs into gitignored `apps/web/.screenshots/` (defaults to `https://studytree.org`; pass `--url=http://localhost:5173` or use `npm run screenshots:interactive` to pick routes from `/sitemap.xml`).
+- `npm run press-kit:build` -- Single-source media generator for README stills, **[studytree.org/press](https://studytree.org/press)** brand marks and silent UI loops, OpenGraph/social cards, and PWA icons into gitignored `apps/web/.press-kit/` (defaults to `https://studytree.org`; pass `--url=http://localhost:5173` or use `npm run press-kit:interactive` to customize modes, themes, and formats).
 
 ## Contributing
 

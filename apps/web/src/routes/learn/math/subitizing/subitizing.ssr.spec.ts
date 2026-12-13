@@ -5,6 +5,14 @@ import {
   SUBITIZING_DEFAULT_SPEC,
   type SubitizingLessonSpec,
 } from '#lib/domain/exercises/subitizing/index.ts';
+import { OG_IMAGES } from '#lib/domain/seo/metadata.ts';
+import {
+  CC_BY_SA_4_URL,
+  ORGANIZATION_EMAIL,
+  ORGANIZATION_SAME_AS,
+  QUAINT_STUDIOS_URL,
+  STUDY_TREE_ORG_ID,
+} from '#lib/domain/seo/structured-data.ts';
 import SubitizingLesson from '#lib/components/organisms/SubitizingLesson.svelte';
 import SubitizingPage from './+page.svelte';
 
@@ -22,8 +30,43 @@ describe('/learn/math/subitizing SSR contracts', () => {
       props: { data: guestPageData },
     });
 
-    expect(head).toContain('<title>Subitizing | StudyTree</title>');
-    expect(head).toContain('Recognize small quantities at a glance without counting one by one.');
+    expect(head).toContain('<title>Subitizing (Stage 1 Math) | StudyTree</title>');
+    expect(head).toContain(
+      'Practice recognizing small quantities from 1 to 10 at a glance using five-frames, ten-frames, and research-backed visual patterns.',
+    );
+    expect(head).toMatch(
+      /<link\s+rel="canonical"\s+href="https:\/\/studytree\.org\/learn\/math\/subitizing"\s*\/?>/,
+    );
+    expect(head).toMatch(/<meta\s+name="robots"\s+content="index, follow"\s*\/?>/);
+    expect(head).toContain(`property="og:image" content="${OG_IMAGES.subitizing.url}"`);
+    expect(head).toContain(`name="twitter:image" content="${OG_IMAGES.subitizing.url}"`);
+    expect(head).not.toContain('screenshots/og-image.png');
+
+    const jsonLdMatches = [
+      ...head.matchAll(/<script\b[^>]*\btype="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/g),
+    ];
+    expect(jsonLdMatches).toHaveLength(1);
+    const jsonLd = JSON.parse(jsonLdMatches[0][1]) as {
+      '@context': string;
+      '@graph': Record<string, unknown>[];
+    };
+    expect(jsonLd['@context']).toBe('https://schema.org');
+    const org = jsonLd['@graph'].find((node) => node['@type'] === 'EducationalOrganization');
+    const learningResource = jsonLd['@graph'].find((node) => node['@type'] === 'LearningResource');
+    const breadcrumb = jsonLd['@graph'].find((node) => node['@type'] === 'BreadcrumbList');
+    expect(org?.['@id']).toBe(STUDY_TREE_ORG_ID);
+    expect(org?.['email']).toBe(ORGANIZATION_EMAIL);
+    expect(org?.['parentOrganization']).toEqual({
+      '@type': 'Organization',
+      name: 'Quaint Studios LLC',
+      url: QUAINT_STUDIOS_URL,
+    });
+    expect(org?.['sameAs']).toEqual([...ORGANIZATION_SAME_AS]);
+    expect(learningResource?.['name']).toBe('Subitizing');
+    expect(learningResource?.['isAccessibleForFree']).toBe(true);
+    expect(learningResource?.['license']).toBe(CC_BY_SA_4_URL);
+    expect(learningResource?.['provider']).toEqual({ '@id': STUDY_TREE_ORG_ID });
+    expect((breadcrumb?.['itemListElement'] as unknown[] | undefined)?.length).toBe(3);
 
     expect(body).toContain('Subitizing');
     expect(body).toContain('Stage 1 | Lesson 1');

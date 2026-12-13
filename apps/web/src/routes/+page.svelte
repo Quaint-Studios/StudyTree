@@ -4,26 +4,26 @@
     LANDING_FAQS,
     LANDING_PILLARS,
   } from '#lib/domain/curriculum/catalog.ts';
+  import { OG_IMAGES } from '#lib/domain/seo/metadata.ts';
+  import { buildLandingJsonLd } from '#lib/domain/seo/structured-data.ts';
+  import SeoHead from '#lib/components/atoms/SeoHead.svelte';
   import FaqCard from '#lib/components/molecules/FaqCard.svelte';
   import PillarCard from '#lib/components/molecules/PillarCard.svelte';
   import StageRow from '#lib/components/molecules/StageRow.svelte';
   import HeroSection from '#lib/components/organisms/HeroSection.svelte';
   import SubjectOverview from '#lib/components/organisms/SubjectOverview.svelte';
+
+  const landingJsonLd = buildLandingJsonLd(LANDING_FAQS);
 </script>
 
-<svelte:head>
-  <title>StudyTree&trade; - Master STEM, Languages, Music, and Art</title>
-  <meta
-    name="description"
-    content="StudyTree gives structured and interactive learning across all academic fields: from foundational early childhood to graduate depth. Open-source and research-grounded."
-  />
-  <meta property="og:title" content="StudyTree - Master STEM, Languages, Music, and Art" />
-  <meta
-    property="og:description"
-    content="Free, interactive lessons from early childhood to graduate level, built to help you fill knowledge gaps."
-  />
-  <meta property="og:url" content="https://studytree.org/" />
-</svelte:head>
+<SeoHead
+  title="StudyTree - Free Interactive STEM, Languages, Music & Art"
+  description="Free, open-source interactive lessons from early childhood to graduate level, built to help you fill knowledge gaps through visual mastery."
+  path="/"
+  robots="index, follow"
+  image={OG_IMAGES.general}
+  jsonLd={landingJsonLd}
+/>
 
 <div class="landing-page">
   <HeroSection />

@@ -2,7 +2,10 @@
   import { BookOpen, Check, Code, Copy, Download, FlaskConical, Info, Pi, X } from '@lucide/svelte';
   import { themeState } from '#lib/client/theme.svelte.ts';
   import Button from '#lib/components/atoms/Button.svelte';
+  import SeoHead from '#lib/components/atoms/SeoHead.svelte';
   import { OPEN_SOURCE_REPO_URL } from '#lib/domain/curriculum/catalog.ts';
+  import { OG_IMAGES } from '#lib/domain/seo/metadata.ts';
+  import { buildPressJsonLd } from '#lib/domain/seo/structured-data.ts';
   import {
     PRESS_BOILERPLATE_LONG,
     PRESS_BOILERPLATE_LONG_PARAGRAPHS,
@@ -19,7 +22,6 @@
     PRESS_FUNDING_STATEMENT,
     PRESS_MEDIA_UNAVAILABLE_NOTICE,
     PRESS_OG_CARDS,
-    PRESS_OG_IMAGE_URL,
     PRESS_SCREENSHOTS,
     PRESS_SOCIAL_ICON_DOWNLOADS,
     PRESS_TABS,
@@ -62,6 +64,7 @@
     'StudyTree squircle app and PWA icons in 512px, 192px, and 180px sizes featuring the botanical green sprout mark.';
   const PRESS_MAILTO = `mailto:${PRESS_CONTACT.pressEmail}`;
   const FOUNDER_MAILTO = `mailto:${PRESS_CONTACT.founderEmail}`;
+  const pressJsonLd = buildPressJsonLd();
 
   const FIVE_FRAME_SLOTS: readonly FiveFrameSlot[] = (['A', 'A', 'A', 'B', 'B'] as const).map(
     (group, index) => {
@@ -196,21 +199,14 @@
   });
 </script>
 
-<svelte:head>
-  <title>Press &amp; Media Kit - StudyTree&trade;</title>
-  <meta
-    name="description"
-    content="Official StudyTree brand marks, product screenshots, silent UI loops, OpenGraph cards, and project facts for journalists, educators, and creators."
-  />
-  <meta property="og:title" content="Press &amp; Media Kit - StudyTree" />
-  <meta
-    property="og:description"
-    content="Official brand marks, product screenshots, silent UI loops, and project facts for journalists, educators, and creators."
-  />
-  <meta property="og:image" content={PRESS_OG_IMAGE_URL} />
-  <meta property="og:url" content="https://studytree.org/press" />
-  <meta property="og:type" content="website" />
-</svelte:head>
+<SeoHead
+  title="Press & Media Kit | StudyTree"
+  description="Official StudyTree brand marks, product screenshots, silent UI loops, OpenGraph cards, and project facts for journalists, educators, and creators."
+  path="/press"
+  robots="index, follow"
+  image={OG_IMAGES.press}
+  jsonLd={pressJsonLd}
+/>
 
 {#snippet treeMarkSvg(size: number, color: string = '#7ecf58')}
   <svg

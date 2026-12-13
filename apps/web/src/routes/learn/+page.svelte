@@ -14,6 +14,9 @@
   import AlertBanner from '#lib/components/atoms/AlertBanner.svelte';
   import Badge from '#lib/components/atoms/Badge.svelte';
   import Button from '#lib/components/atoms/Button.svelte';
+  import SeoHead from '#lib/components/atoms/SeoHead.svelte';
+  import { OG_IMAGES } from '#lib/domain/seo/metadata.ts';
+  import { buildLearnJsonLd } from '#lib/domain/seo/structured-data.ts';
   import LessonLaunchCard from '#lib/components/molecules/LessonLaunchCard.svelte';
   import QuickPreferencesPopover from '#lib/components/molecules/QuickPreferencesPopover.svelte';
   import TrackStepCard from '#lib/components/molecules/TrackStepCard.svelte';
@@ -32,6 +35,7 @@
 
   const activeSubjects = getActiveSubjects();
   const upcomingSubjects = getUpcomingSubjects();
+  const learnJsonLd = buildLearnJsonLd(SUBJECTS);
 
   const serverLayout = $derived<LearnLayout>(
     form?.learnLayout ?? data.initialLayout ?? data.learnLayout ?? 'default',
@@ -86,9 +90,15 @@
   }
 </script>
 
-<svelte:head>
-  <title>Learn - StudyTree</title>
-</svelte:head>
+<SeoHead
+  title="Learn - Interactive Tracks & Lessons | StudyTree"
+  description="Explore StudyTree interactive learning tracks starting with Foundations of Mathematics, with Science, Reading, and Art in development."
+  path="/learn"
+  robots="index, follow"
+  image={OG_IMAGES.general}
+  imageAlt="StudyTree interactive learning tracks across Mathematics, Science, and Reading"
+  jsonLd={learnJsonLd}
+/>
 
 {#snippet subjectIcon(iconKey: SubjectIconKey, size: number)}
   {#if iconKey === 'pi'}

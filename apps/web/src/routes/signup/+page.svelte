@@ -4,7 +4,9 @@
   import type { AgeBand } from '#lib/domain/auth/index.ts';
   import AlertBanner from '#lib/components/atoms/AlertBanner.svelte';
   import Button from '#lib/components/atoms/Button.svelte';
+  import SeoHead from '#lib/components/atoms/SeoHead.svelte';
   import TextField from '#lib/components/atoms/TextField.svelte';
+  import { OG_IMAGES } from '#lib/domain/seo/metadata.ts';
   import AgeBandSelector from '#lib/components/molecules/AgeBandSelector.svelte';
   import RoleOptionCard from '#lib/components/molecules/RoleOptionCard.svelte';
   import type { ActionData, PageData } from './$types';
@@ -40,9 +42,13 @@
   const fieldErrors = $derived((form?.errors ?? {}) as Record<string, string>);
 </script>
 
-<svelte:head>
-  <title>Create Account - StudyTree</title>
-</svelte:head>
+<SeoHead
+  title="Create Free Account | StudyTree"
+  description="Create a free StudyTree account to save progress across devices. No ads, no subscriptions, and privacy-first youth protection."
+  path="/signup"
+  robots="noindex, follow"
+  image={OG_IMAGES.general}
+/>
 
 <section class="auth-page">
   <div class="auth-card">

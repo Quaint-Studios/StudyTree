@@ -1,7 +1,14 @@
 import { render } from 'svelte/server';
 import { describe, expect, it } from 'vitest';
 import type { Role } from '#lib/domain/auth/index.ts';
-import { STAGE_1_MATH_LESSONS } from '#lib/domain/curriculum/catalog.ts';
+import { STAGE_1_MATH_LESSONS, SUBJECTS } from '#lib/domain/curriculum/catalog.ts';
+import { OG_IMAGES } from '#lib/domain/seo/metadata.ts';
+import {
+  ORGANIZATION_EMAIL,
+  ORGANIZATION_SAME_AS,
+  QUAINT_STUDIOS_URL,
+  STUDY_TREE_ORG_ID,
+} from '#lib/domain/seo/structured-data.ts';
 import LessonLaunchCard from '#lib/components/molecules/LessonLaunchCard.svelte';
 import QuickPreferencesPopover from '#lib/components/molecules/QuickPreferencesPopover.svelte';
 import TrackStepCard from '#lib/components/molecules/TrackStepCard.svelte';
@@ -139,6 +146,50 @@ describe('/learn molecules and 3-layout SSR contracts', () => {
         form: null,
       },
     });
+    expect(guestDefault.head).toContain(
+      '<title>Learn - Interactive Tracks &amp; Lessons | StudyTree</title>',
+    );
+    expect(guestDefault.head).toContain(
+      'Explore StudyTree interactive learning tracks starting with Foundations of Mathematics, with Science, Reading, and Art in development.',
+    );
+    expect(guestDefault.head).toMatch(
+      /<link\s+rel="canonical"\s+href="https:\/\/studytree\.org\/learn"\s*\/?>/,
+    );
+    expect(guestDefault.head).toMatch(/<meta\s+name="robots"\s+content="index, follow"\s*\/?>/);
+    expect(guestDefault.head).toContain(`property="og:image" content="${OG_IMAGES.general.url}"`);
+    expect(guestDefault.head).toContain(`name="twitter:image" content="${OG_IMAGES.general.url}"`);
+    expect(guestDefault.head).not.toContain('screenshots/og-image.png');
+
+    const learnJsonLdMatches = [
+      ...guestDefault.head.matchAll(
+        /<script\b[^>]*\btype="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/g,
+      ),
+    ];
+    expect(learnJsonLdMatches).toHaveLength(1);
+    const learnJsonLd = JSON.parse(learnJsonLdMatches[0][1]) as {
+      '@context': string;
+      '@graph': Record<string, unknown>[];
+    };
+    expect(learnJsonLd['@context']).toBe('https://schema.org');
+    const learnOrg = learnJsonLd['@graph'].find(
+      (node) => node['@type'] === 'EducationalOrganization',
+    );
+    const collectionPage = learnJsonLd['@graph'].find((node) => node['@type'] === 'CollectionPage');
+    const breadcrumb = learnJsonLd['@graph'].find((node) => node['@type'] === 'BreadcrumbList');
+    expect(learnOrg?.['@id']).toBe(STUDY_TREE_ORG_ID);
+    expect(learnOrg?.['email']).toBe(ORGANIZATION_EMAIL);
+    expect(learnOrg?.['parentOrganization']).toEqual({
+      '@type': 'Organization',
+      name: 'Quaint Studios LLC',
+      url: QUAINT_STUDIOS_URL,
+    });
+    expect(learnOrg?.['sameAs']).toEqual([...ORGANIZATION_SAME_AS]);
+    const subjectList = collectionPage?.['mainEntity'] as
+      { '@type': string; numberOfItems: number } | undefined;
+    expect(subjectList?.['@type']).toBe('ItemList');
+    expect(subjectList?.numberOfItems).toBe(SUBJECTS.length);
+    expect((breadcrumb?.['itemListElement'] as unknown[] | undefined)?.length).toBe(2);
+
     expect(guestDefault.body).toContain('Start learning');
     expect(guestDefault.body).toContain('What would you like to learn today?');
     expect(guestDefault.body).toContain('Exploring as a guest');

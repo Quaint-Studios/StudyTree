@@ -3,7 +3,9 @@
   import { resolve } from '$app/paths';
   import AlertBanner from '#lib/components/atoms/AlertBanner.svelte';
   import Button from '#lib/components/atoms/Button.svelte';
+  import SeoHead from '#lib/components/atoms/SeoHead.svelte';
   import TextField from '#lib/components/atoms/TextField.svelte';
+  import { OG_IMAGES } from '#lib/domain/seo/metadata.ts';
   import type { ActionData, PageData } from './$types';
 
   type Props = {
@@ -26,9 +28,13 @@
   const redirectTo = $derived(form?.values?.redirectTo ?? data.redirectTo);
 </script>
 
-<svelte:head>
-  <title>Sign In - StudyTree</title>
-</svelte:head>
+<SeoHead
+  title="Sign In | StudyTree"
+  description="Sign in to your StudyTree account to sync learning progress and preferences across devices."
+  path="/login"
+  robots="noindex, follow"
+  image={OG_IMAGES.general}
+/>
 
 <section class="auth-page">
   <div class="auth-card">

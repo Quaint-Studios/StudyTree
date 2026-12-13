@@ -3,6 +3,13 @@ import { render } from 'svelte/server';
 import { describe, expect, it } from 'vitest';
 import { OPEN_SOURCE_REPO_URL } from '#lib/domain/curriculum/catalog.ts';
 import {
+  ORGANIZATION_EMAIL,
+  ORGANIZATION_SAME_AS,
+  PRESS_CONTACT_EMAIL,
+  QUAINT_STUDIOS_URL,
+  STUDY_TREE_ORG_ID,
+} from '#lib/domain/seo/structured-data.ts';
+import {
   PRESS_BOILERPLATE_LONG_PARAGRAPHS,
   PRESS_BOILERPLATE_SHORT,
   PRESS_BRAND_DONTS,
@@ -26,9 +33,45 @@ describe('press page SSR contracts', () => {
   it('renders head metadata, hero CTAs, all 3 tab controls, and approved Press & Brand Kit content', () => {
     const { body, head } = render(PressPage);
 
-    expect(head).toContain('Press &amp; Media Kit - StudyTree');
+    expect(head).toContain('<title>Press &amp; Media Kit | StudyTree</title>');
+    expect(head).toContain(
+      'Official StudyTree brand marks, product screenshots, silent UI loops, OpenGraph cards, and project facts for journalists, educators, and creators.',
+    );
     expect(head).toContain(`content="${PRESS_OG_IMAGE_URL}"`);
     expect(head).toContain('content="https://studytree.org/press"');
+    expect(head).toMatch(/<link\s+rel="canonical"\s+href="https:\/\/studytree\.org\/press"\s*\/?>/);
+    expect(head).toMatch(/<meta\s+name="robots"\s+content="index, follow"\s*\/?>/);
+    expect(head).not.toContain('screenshots/og-image.png');
+
+    const jsonLdMatches = [
+      ...head.matchAll(/<script\b[^>]*\btype="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/g),
+    ];
+    expect(jsonLdMatches).toHaveLength(1);
+    const jsonLd = JSON.parse(jsonLdMatches[0][1]) as {
+      '@context': string;
+      '@graph': Record<string, unknown>[];
+    };
+    expect(jsonLd['@context']).toBe('https://schema.org');
+    const org = jsonLd['@graph'].find((node) => node['@type'] === 'EducationalOrganization');
+    const webPage = jsonLd['@graph'].find((node) => node['@type'] === 'WebPage');
+    const breadcrumb = jsonLd['@graph'].find((node) => node['@type'] === 'BreadcrumbList');
+    expect(org?.['@id']).toBe(STUDY_TREE_ORG_ID);
+    expect(org?.['email']).toBe(ORGANIZATION_EMAIL);
+    expect(org?.['parentOrganization']).toEqual({
+      '@type': 'Organization',
+      name: 'Quaint Studios LLC',
+      url: QUAINT_STUDIOS_URL,
+    });
+    expect(org?.['sameAs']).toEqual([...ORGANIZATION_SAME_AS]);
+    expect(org?.['contactPoint']).toEqual([
+      {
+        '@type': 'ContactPoint',
+        contactType: 'press',
+        email: PRESS_CONTACT_EMAIL,
+      },
+    ]);
+    expect(webPage?.['url']).toBe('https://studytree.org/press');
+    expect((breadcrumb?.['itemListElement'] as unknown[] | undefined)?.length).toBe(2);
 
     // Hero heading, primary download CTA, open-source repository CTA, and metadata pills
     expect(body).toContain('Press and media kit');

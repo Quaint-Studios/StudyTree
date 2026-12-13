@@ -1,0 +1,21 @@
+{
+  "name": "StudyTree",
+  "short_name": "StudyTree",
+  "description": "Free, open-source interactive lessons from early childhood to graduate level.",
+  "start_url": "/learn",
+  "display": "standalone",
+  "background_color": "#faf9f6",
+  "theme_color": "#7ecf58",
+  "icons": [
+    {
+      "src": "https://assets.studytree.org/press/brand/studytree-icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "https://assets.studytree.org/press/brand/studytree-icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}

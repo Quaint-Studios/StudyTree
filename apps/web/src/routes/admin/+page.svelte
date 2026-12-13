@@ -6,6 +6,8 @@
   import AlertBanner from '#lib/components/atoms/AlertBanner.svelte';
   import Button from '#lib/components/atoms/Button.svelte';
   import Select, { type SelectOption } from '#lib/components/atoms/Select.svelte';
+  import SeoHead from '#lib/components/atoms/SeoHead.svelte';
+  import { OG_IMAGES } from '#lib/domain/seo/metadata.ts';
   import AdminAuditRow from '#lib/components/molecules/AdminAuditRow.svelte';
   import AdminRoleRow from '#lib/components/molecules/AdminRoleRow.svelte';
   import ConfirmDialog, {
@@ -144,9 +146,13 @@
   }
 </script>
 
-<svelte:head>
-  <title>Role Management - StudyTree</title>
-</svelte:head>
+<SeoHead
+  title="Admin Console | StudyTree"
+  description="StudyTree administrative account management and role audit console."
+  path="/admin"
+  robots="noindex, nofollow"
+  image={OG_IMAGES.general}
+/>
 
 <section class="admin-page">
   <header class="ws-head">

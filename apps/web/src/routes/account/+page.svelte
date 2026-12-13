@@ -9,7 +9,9 @@
   import { ROLE_BADGE_TONES, ROLE_LABELS } from '#lib/components/atoms/badge.ts';
   import Button from '#lib/components/atoms/Button.svelte';
   import SegmentedControl from '#lib/components/atoms/SegmentedControl.svelte';
+  import SeoHead from '#lib/components/atoms/SeoHead.svelte';
   import ThemeSelector from '#lib/components/atoms/ThemeSelector.svelte';
+  import { OG_IMAGES } from '#lib/domain/seo/metadata.ts';
   import RoleOptionCard from '#lib/components/molecules/RoleOptionCard.svelte';
   import type { ActionData, PageData } from './$types';
 
@@ -37,9 +39,13 @@
   );
 </script>
 
-<svelte:head>
-  <title>Account Settings - StudyTree</title>
-</svelte:head>
+<SeoHead
+  title="Account Settings | StudyTree"
+  description="Manage your StudyTree display theme, learning layout preferences, and account roles."
+  path="/account"
+  robots="noindex, nofollow"
+  image={OG_IMAGES.general}
+/>
 
 <section class="account-page">
   <header class="ws-head">

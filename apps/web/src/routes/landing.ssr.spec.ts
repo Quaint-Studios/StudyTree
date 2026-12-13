@@ -1,13 +1,55 @@
 import { render } from 'svelte/server';
 import { describe, expect, it } from 'vitest';
+import { LANDING_FAQS } from '#lib/domain/curriculum/catalog.ts';
+import { OG_IMAGES } from '#lib/domain/seo/metadata.ts';
+import {
+  ORGANIZATION_EMAIL,
+  ORGANIZATION_SAME_AS,
+  QUAINT_STUDIOS_URL,
+  STUDY_TREE_ORG_ID,
+  STUDY_TREE_WEBSITE_ID,
+} from '#lib/domain/seo/structured-data.ts';
 import LandingPage from './+page.svelte';
 
 describe('landing page SSR contracts', () => {
   it('renders Hero, Study-surface 3-card showcase, pillars, subjects, stages, and FAQ in canonical order', () => {
     const { body, head } = render(LandingPage);
 
-    expect(head).toContain('StudyTree');
-    expect(head).toContain('Master STEM, Languages, Music, and Art');
+    expect(head).toContain(
+      '<title>StudyTree - Free Interactive STEM, Languages, Music &amp; Art</title>',
+    );
+    expect(head).toContain(
+      'Free, open-source interactive lessons from early childhood to graduate level, built to help you fill knowledge gaps through visual mastery.',
+    );
+    expect(head).toMatch(/<link\s+rel="canonical"\s+href="https:\/\/studytree\.org\/"\s*\/?>/);
+    expect(head).toMatch(/<meta\s+name="robots"\s+content="index, follow"\s*\/?>/);
+    expect(head).toContain(`property="og:image" content="${OG_IMAGES.general.url}"`);
+    expect(head).toContain(`name="twitter:image" content="${OG_IMAGES.general.url}"`);
+    expect(head).not.toContain('screenshots/og-image.png');
+
+    const jsonLdMatches = [
+      ...head.matchAll(/<script\b[^>]*\btype="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/g),
+    ];
+    expect(jsonLdMatches).toHaveLength(1);
+    const jsonLd = JSON.parse(jsonLdMatches[0][1]) as {
+      '@context': string;
+      '@graph': Record<string, unknown>[];
+    };
+    expect(jsonLd['@context']).toBe('https://schema.org');
+    const org = jsonLd['@graph'].find((node) => node['@type'] === 'EducationalOrganization');
+    const website = jsonLd['@graph'].find((node) => node['@type'] === 'WebSite');
+    const faqPage = jsonLd['@graph'].find((node) => node['@type'] === 'FAQPage');
+    expect(org?.['@id']).toBe(STUDY_TREE_ORG_ID);
+    expect(org?.['email']).toBe(ORGANIZATION_EMAIL);
+    expect(org?.['parentOrganization']).toEqual({
+      '@type': 'Organization',
+      name: 'Quaint Studios LLC',
+      url: QUAINT_STUDIOS_URL,
+    });
+    expect(org?.['sameAs']).toEqual([...ORGANIZATION_SAME_AS]);
+    expect(website?.['@id']).toBe(STUDY_TREE_WEBSITE_ID);
+    expect(website?.['publisher']).toEqual({ '@id': STUDY_TREE_ORG_ID });
+    expect((faqPage?.['mainEntity'] as unknown[] | undefined)?.length).toBe(LANDING_FAQS.length);
 
     // Hero and bounded Study-surface 3-card showcase
     expect(body).toContain('Master STEM, languages, and art from beginner to graduate level.');

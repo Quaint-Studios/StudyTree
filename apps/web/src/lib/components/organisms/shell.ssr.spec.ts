@@ -1,9 +1,10 @@
 import { render } from 'svelte/server';
 import { describe, expect, it } from 'vitest';
 import AccountMenu from '#lib/components/molecules/AccountMenu.svelte';
-import Footer from './Footer.svelte';
-import Navbar from './Navbar.svelte';
-import NavDrawer from './NavDrawer.svelte';
+import Footer from '#lib/components/organisms/Footer.svelte';
+import Navbar from '#lib/components/organisms/Navbar.svelte';
+import NavDrawer from '#lib/components/organisms/NavDrawer.svelte';
+import { OPEN_SOURCE_REPO_URL } from '#lib/domain/curriculum/catalog.ts';
 
 describe('app shell SSR contracts', () => {
   it('AccountMenu strictly omits Admin Panel for non-admins and renders POST logout form', () => {
@@ -76,16 +77,44 @@ describe('app shell SSR contracts', () => {
     expect(body).not.toContain('>Focus<');
   });
 
-  it('Footer renders verbatim tagline, 4 links, and license notice', () => {
+  it('Footer renders tagline, 2-column Platform and Project navigation with Press link, safe external link, and license notice', () => {
     const { body } = render(Footer);
 
     expect(body).toContain('Open-source structured learning across every developmental stage.');
+    expect(body).toContain('aria-label="Footer navigation"');
+
+    // Platform column
+    expect(body).toContain('Platform');
+    expect(body).toContain('href="/learn"');
     expect(body).toContain('Learn');
+    expect(body).toContain('href="/#subjects"');
+    expect(body).toContain('Subjects');
+    expect(body).toContain('href="/login"');
     expect(body).toContain('Sign In');
+    expect(body).toContain('href="/signup"');
     expect(body).toContain('Get Started');
+
+    // Project column
+    expect(body).toContain('Project');
+    expect(body).toContain('href="/#how-it-works"');
+    expect(body).toContain('How It Works');
+    expect(body).toContain('href="/#faq"');
+    expect(body).toContain('FAQ');
+    expect(body).toContain(`href="${OPEN_SOURCE_REPO_URL}"`);
     expect(body).toContain('Open Source');
-    expect(body).toContain('GNU AGPLv3');
-    expect(body).toContain('CC BY-SA 4.0');
+    expect(body).toContain('href="/press"');
+    expect(body).toContain('Press');
+
+    // Owned external links preserve origin referrer for traffic attribution while blocking window.opener
+    const blankLinks = [...body.matchAll(/<a\b[^>]*target="_blank"[^>]*>/g)];
+    expect(blankLinks.length).toBeGreaterThan(0);
+    for (const match of blankLinks) {
+      expect(match[0]).toContain('rel="noopener"');
+      expect(match[0]).not.toContain('noreferrer');
+    }
+
+    // Legal notice row
+    expect(body).toContain('Code: GNU AGPLv3 | Curriculum: CC BY-SA 4.0');
     expect(body).toContain('Quaint Studios LLC.');
   });
 });

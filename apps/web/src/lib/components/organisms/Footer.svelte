@@ -1,7 +1,27 @@
 <script lang="ts">
   import { resolve } from '$app/paths';
-  import { OPEN_SOURCE_REPO_URL } from '#lib/domain/curriculum/catalog.ts';
+  import { page } from '$app/state';
   import BrandMark from '#lib/components/atoms/BrandMark.svelte';
+  import { OPEN_SOURCE_REPO_URL } from '#lib/domain/curriculum/catalog.ts';
+
+  function readPathname(): string {
+    try {
+      return page.url.pathname;
+    } catch {
+      return '/';
+    }
+  }
+
+  const currentPath = $derived(readPathname());
+  const homeHref = resolve('/');
+  const subjectsHref = `${homeHref}#subjects`;
+  const howItWorksHref = `${homeHref}#how-it-works`;
+  const faqHref = `${homeHref}#faq`;
+
+  const isLearnActive = $derived(currentPath === '/learn' || currentPath.startsWith('/learn/'));
+  const isLoginActive = $derived(currentPath === '/login');
+  const isSignupActive = $derived(currentPath === '/signup');
+  const isPressActive = $derived(currentPath === '/press');
 </script>
 
 <footer class="st-footer" aria-label="Site footer">
@@ -14,20 +34,56 @@
         </p>
       </div>
 
-      <nav class="st-footer__links" aria-label="Footer navigation">
-        <a href={resolve('/learn')} class="st-footer__link">Learn</a>
-        <a href={resolve('/login')} class="st-footer__link">Sign In</a>
-        <a href={resolve('/signup')} class="st-footer__link">Get Started</a>
-        <!-- eslint-disable svelte/no-navigation-without-resolve -->
-        <a
-          href={OPEN_SOURCE_REPO_URL}
-          target="_blank"
-          rel="noopener noreferrer"
-          class="st-footer__link"
-        >
+      <nav class="st-footer__cols" aria-label="Footer navigation">
+        <div class="st-footer__col">
+          <span class="st-footer__col-title">Platform</span>
+          <a
+            href={resolve('/learn')}
+            class="st-footer__link"
+            class:st-footer__link--active={isLearnActive}
+            aria-current={isLearnActive ? 'page' : undefined}
+          >
+            Learn
+          </a>
+          <!-- eslint-disable svelte/no-navigation-without-resolve -->
+          <a href={subjectsHref} class="st-footer__link">Subjects</a>
           <!-- eslint-enable svelte/no-navigation-without-resolve -->
-          Open Source
-        </a>
+          <a
+            href={resolve('/login')}
+            class="st-footer__link"
+            class:st-footer__link--active={isLoginActive}
+            aria-current={isLoginActive ? 'page' : undefined}
+          >
+            Sign In
+          </a>
+          <a
+            href={resolve('/signup')}
+            class="st-footer__link"
+            class:st-footer__link--active={isSignupActive}
+            aria-current={isSignupActive ? 'page' : undefined}
+          >
+            Get Started
+          </a>
+        </div>
+
+        <div class="st-footer__col">
+          <span class="st-footer__col-title">Project</span>
+          <!-- eslint-disable svelte/no-navigation-without-resolve -->
+          <a href={howItWorksHref} class="st-footer__link">How It Works</a>
+          <a href={faqHref} class="st-footer__link">FAQ</a>
+          <a href={OPEN_SOURCE_REPO_URL} target="_blank" rel="noopener" class="st-footer__link">
+            Open Source
+          </a>
+          <!-- eslint-enable svelte/no-navigation-without-resolve -->
+          <a
+            href={resolve('/press')}
+            class="st-footer__link"
+            class:st-footer__link--active={isPressActive}
+            aria-current={isPressActive ? 'page' : undefined}
+          >
+            Press
+          </a>
+        </div>
       </nav>
     </div>
 
@@ -68,32 +124,49 @@
     display: flex;
     flex-direction: column;
     gap: 10px;
-    max-width: 38ch;
+    max-width: 36ch;
   }
 
   .st-footer__tagline {
-    font-size: 14px;
+    font-size: 13.5px;
     line-height: 1.55;
     color: var(--color-text-secondary);
   }
 
-  .st-footer__links {
+  .st-footer__cols {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(110px, auto));
+    gap: 24px 40px;
+  }
+
+  .st-footer__col {
     display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 6px 18px;
-    padding-top: 4px;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .st-footer__col-title {
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--color-text);
+    margin-bottom: 2px;
   }
 
   .st-footer__link {
-    font-size: 14px;
+    font-size: 13.5px;
     font-weight: 500;
     color: var(--color-text-secondary);
     transition: color 140ms ease;
+    width: fit-content;
   }
 
   .st-footer__link:hover {
     color: var(--color-text);
+  }
+
+  .st-footer__link--active {
+    color: var(--color-text);
+    font-weight: 600;
   }
 
   .st-footer__link:focus-visible {
@@ -114,6 +187,12 @@
     .st-footer__inner {
       padding: 28px 16px 24px;
       gap: 20px;
+    }
+
+    .st-footer__cols {
+      width: 100%;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 16px;
     }
   }
 

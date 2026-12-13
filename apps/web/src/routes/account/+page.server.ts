@@ -1,11 +1,22 @@
 import { fail, type Cookies } from '@sveltejs/kit';
-import { hasRole, isLearnLayout, type LearnLayout } from '#lib/domain/auth/index.ts';
-import { parseAccountRolesForm, parseLearnLayoutForm } from '#lib/server/auth/form-validation.ts';
+import {
+  hasRole,
+  isAgeBand,
+  isLearnLayout,
+  type AgeBand,
+  type LearnLayout,
+} from '#lib/domain/auth/index.ts';
+import {
+  ADULT_ONLY_ROLES_MESSAGE,
+  parseAccountRolesForm,
+  parseLearnLayoutForm,
+} from '#lib/server/auth/form-validation.ts';
 import { requireUser, type GuardEvent } from '#lib/server/auth/guards.ts';
-import { getLearnerProfile, upsertLearnerProfile } from '#lib/server/auth/profile.ts';
+import { getLearnerProfile, updateLearnerLayout } from '#lib/server/auth/profile.ts';
 import { getUserRoles, grantRole, revokeRole } from '#lib/server/auth/roles.ts';
 import { controlDb, type ControlDb } from '#lib/server/db/control/client.ts';
 import { tenantDbRouter, type TenantDbRouter } from '#lib/server/db/tenant/router.ts';
+import { sanitizeErrorForLog } from '#lib/server/logging/sanitize.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 export const _LEARN_LAYOUT_COOKIE = 'st_learn_layout';
@@ -25,15 +36,21 @@ export function _createAccountLoad(deps: AccountDeps = defaultAccountDeps) {
     const { user, roles } = requireUser(event);
     const cookieLayout = event.cookies.get(_LEARN_LAYOUT_COOKIE);
     let learnLayout: LearnLayout = isLearnLayout(cookieLayout) ? cookieLayout : 'default';
+    let ageBand: AgeBand | null = null;
 
     try {
       const tenantDb = await deps.tenantRouter.getTenantDb(user.id);
       const profile = await getLearnerProfile(tenantDb, user.id);
-      if (profile && isLearnLayout(profile.learnLayout)) {
-        learnLayout = profile.learnLayout;
+      if (profile) {
+        if (isLearnLayout(profile.learnLayout)) {
+          learnLayout = profile.learnLayout;
+        }
+        if (isAgeBand(profile.ageBand)) {
+          ageBand = profile.ageBand;
+        }
       }
     } catch {
-      // Fall back safely to cookie or default layout if tenant DB is unavailable.
+      // Fall back safely to cookie or default layout and fail closed on age band.
     }
 
     return {
@@ -44,6 +61,8 @@ export function _createAccountLoad(deps: AccountDeps = defaultAccountDeps) {
       roles,
       isAdmin: hasRole(roles, 'admin'),
       learnLayout,
+      ageBand,
+      isAdult: ageBand === '18_plus',
     };
   };
 }
@@ -57,6 +76,26 @@ export function _createAccountUpdateRolesAction(deps: AccountDeps = defaultAccou
     if (!parsed.ok) {
       return fail(parsed.status, {
         roleError: parsed.message,
+      });
+    }
+
+    let ageBand: AgeBand | null = null;
+    try {
+      const tenantDb = await deps.tenantRouter.getTenantDb(user.id);
+      const profile = await getLearnerProfile(tenantDb, user.id);
+      if (profile && isAgeBand(profile.ageBand)) {
+        ageBand = profile.ageBand;
+      }
+    } catch (err) {
+      console.warn(
+        '[Account] Failed loading learner profile for role update:',
+        sanitizeErrorForLog(err),
+      );
+    }
+
+    if ((parsed.data.parent || parsed.data.instructor) && ageBand !== '18_plus') {
+      return fail(400, {
+        roleError: ADULT_ONLY_ROLES_MESSAGE,
       });
     }
 
@@ -120,15 +159,9 @@ export function _createAccountUpdateLayoutAction(deps: AccountDeps = defaultAcco
 
     try {
       const tenantDb = await deps.tenantRouter.getTenantDb(user.id);
-      const existing = await getLearnerProfile(tenantDb, user.id);
-      await upsertLearnerProfile(tenantDb, {
-        userId: user.id,
-        ageBand: existing?.ageBand ?? '18_plus',
-        guardianConfirmed: existing?.guardianConfirmed ?? false,
-        learnLayout: parsed.layout,
-      });
+      await updateLearnerLayout(tenantDb, user.id, parsed.layout);
     } catch (err) {
-      console.warn('[Account] Failed syncing learnLayout to tenant DB:', err);
+      console.warn('[Account] Failed syncing learnLayout to tenant DB:', sanitizeErrorForLog(err));
     }
 
     return {

@@ -1,7 +1,9 @@
 <script lang="ts">
-  import { Check, CircleExclamationPoint } from '@lucide/svelte';
+  import { resolve } from '$app/paths';
+  import { ArrowRight, Check, CircleExclamationPoint, Info } from '@lucide/svelte';
   import type { AgeBand } from '#lib/domain/auth/index.ts';
   import AlertBanner from '#lib/components/atoms/AlertBanner.svelte';
+  import Button from '#lib/components/atoms/Button.svelte';
   import CelebrationVfx from '#lib/components/atoms/CelebrationVfx.svelte';
   import { analytics } from '#lib/client/analytics.ts';
   import {
@@ -14,19 +16,11 @@
 
   type Props = {
     value?: AgeBand | '';
-    guardianConfirmed?: boolean;
     error?: string;
-    confirmError?: string;
     class?: string;
   };
 
-  let {
-    value = $bindable<AgeBand | ''>(''),
-    guardianConfirmed = $bindable(false),
-    error,
-    confirmError,
-    class: className = '',
-  }: Props = $props();
+  let { value = $bindable<AgeBand | ''>(''), error, class: className = '' }: Props = $props();
 
   let eggState = $state(createSeniorEasterEggState());
   let activeVfx = $state<{
@@ -53,9 +47,6 @@
 
   function handleSelect(band: AgeBand) {
     value = band;
-    if (band !== 'under_13') {
-      guardianConfirmed = false;
-    }
 
     if (streakTimer !== null) {
       clearTimeout(streakTimer);
@@ -141,47 +132,36 @@
   {/if}
 
   {#if value === 'under_13'}
-    <div class="age-band__minor">
-      <AlertBanner
-        tone="info"
-        message="For learners under 13, a parent or guardian must confirm account creation. StudyTree collects minimal data and never shows ads."
-      />
-
-      {#if guardianConfirmed}
-        <input type="hidden" name="guardianConfirmed" value="on" />
-      {/if}
-
-      <button
-        type="button"
-        role="checkbox"
-        aria-checked={guardianConfirmed}
-        class="age-band__confirm {guardianConfirmed
-          ? 'age-band__confirm--checked'
-          : ''} {confirmError ? 'age-band__confirm--error' : ''}"
-        onclick={() => {
-          guardianConfirmed = !guardianConfirmed;
-        }}
-      >
-        <span
-          class="age-band__chk {guardianConfirmed ? 'age-band__chk--checked' : ''}"
-          aria-hidden="true"
-        >
-          {#if guardianConfirmed}
-            <Check size={13} strokeWidth={2.4} />
-          {/if}
+    <div class="age-band__guest" role="status">
+      <div class="age-band__guest-head">
+        <span class="age-band__guest-icon" aria-hidden="true">
+          <Info size={18} strokeWidth={1.85} />
         </span>
-        <span class="age-band__confirm-txt">
-          I am a parent or guardian confirming this account for a learner under 13.
-        </span>
-      </button>
+        <div class="age-band__guest-body">
+          <p class="age-band__guest-title">Practice free without an account</p>
+          <p class="age-band__guest-desc">
+            Learners under 13 can practice all StudyTree lessons free without creating an account or
+            sharing personal details.
+          </p>
+        </div>
+      </div>
 
-      {#if confirmError}
-        <p class="age-band__error" role="alert">
-          <CircleExclamationPoint size={14} strokeWidth={2} aria-hidden="true" />
-          <span>{confirmError}</span>
-        </p>
-      {/if}
+      <Button href={resolve('/learn')} variant="primary" size="md" fullWidth>
+        <span>Start practicing as a guest</span>
+        <ArrowRight size={16} strokeWidth={2} aria-hidden="true" />
+      </Button>
+
+      <p class="age-band__guest-note">
+        Parents and guardians can select <strong>18 or older</strong> above to create an adult account.
+      </p>
     </div>
+  {:else if value === '13_to_17'}
+    <AlertBanner tone="info">
+      Teen accounts keep analytics off automatically. Learners in the European Economic Area must
+      meet their country's digital consent age (between 13 and 16), or
+      <a class="age-band__inline-link" href={resolve('/learn')}>practice free as a guest</a>
+      without an account.
+    </AlertBanner>
   {/if}
 </div>
 
@@ -269,70 +249,77 @@
     }
   }
 
-  .age-band__minor {
+  .age-band__guest {
     display: flex;
     flex-direction: column;
+    gap: 14px;
+    padding: 16px;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--color-border);
+    background-color: var(--color-surface-subtle);
+  }
+
+  .age-band__guest-head {
+    display: flex;
+    align-items: flex-start;
     gap: 10px;
   }
 
-  .age-band__confirm {
-    width: 100%;
-    display: flex;
-    align-items: flex-start;
-    gap: 11px;
-    padding: 12px 14px;
-    border-radius: var(--radius-sm);
-    border: 1px solid var(--color-border);
-    background-color: var(--color-bg);
-    text-align: left;
-    transition:
-      border-color var(--transition-fast),
-      background-color var(--transition-fast);
-  }
-
-  .age-band__confirm:hover {
-    border-color: var(--color-brand-border);
-  }
-
-  .age-band__confirm:focus-visible {
-    outline: 2px solid var(--color-brand);
-    outline-offset: 2px;
-  }
-
-  .age-band__confirm--checked {
-    background-color: var(--color-brand-subtle);
-    border-color: var(--color-brand-border);
-  }
-
-  .age-band__confirm--error {
-    border-color: var(--color-error-border);
-    background-color: var(--color-error-subtle);
-  }
-
-  .age-band__chk {
-    width: 20px;
-    height: 20px;
-    border-radius: var(--radius-xs);
-    border: 1.5px solid var(--color-border);
-    background-color: var(--color-surface);
+  .age-band__guest-icon {
     display: inline-flex;
     align-items: center;
     justify-content: center;
     flex-shrink: 0;
-    color: var(--color-brand-fg);
     margin-top: 1px;
+    color: var(--color-brand-subtle-fg);
   }
 
-  .age-band__chk--checked {
-    background-color: var(--color-brand);
-    border-color: var(--color-brand-border);
+  .age-band__guest-body {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
   }
 
-  .age-band__confirm-txt {
-    font-size: 13px;
-    line-height: 1.48;
-    font-weight: 500;
+  .age-band__guest-title {
+    font-size: 14px;
+    font-weight: 700;
+    line-height: 1.35;
     color: var(--color-text);
+  }
+
+  .age-band__guest-desc {
+    font-size: 13.5px;
+    line-height: 1.5;
+    color: var(--color-text-secondary);
+  }
+
+  .age-band__guest-note {
+    font-size: 12.5px;
+    line-height: 1.5;
+    color: var(--color-text-secondary);
+  }
+
+  .age-band__guest-note strong {
+    font-weight: 600;
+    color: var(--color-text);
+  }
+
+  .age-band__inline-link {
+    color: inherit;
+    font-weight: 600;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+
+  .age-band__inline-link:hover {
+    opacity: 0.85;
+  }
+
+  .age-band__inline-link:focus-visible {
+    outline: 2px solid var(--color-brand);
+    outline-offset: 2px;
+    border-radius: 3px;
   }
 
   .age-band__error {

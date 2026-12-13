@@ -1,8 +1,9 @@
 import { fail, type Cookies } from '@sveltejs/kit';
 import { isLearnLayout, normalizeRoles, type LearnLayout } from '#lib/domain/auth/index.ts';
 import { parseLearnLayoutForm } from '#lib/server/auth/form-validation.ts';
-import { getLearnerProfile, upsertLearnerProfile } from '#lib/server/auth/profile.ts';
+import { getLearnerProfile, updateLearnerLayout } from '#lib/server/auth/profile.ts';
 import { tenantDbRouter, type TenantDbRouter } from '#lib/server/db/tenant/router.ts';
+import { sanitizeErrorForLog } from '#lib/server/logging/sanitize.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 export const _LEARN_LAYOUT_COOKIE = 'st_learn_layout';
@@ -85,15 +86,9 @@ export function _createSetLayoutAction(deps: LearnDeps = defaultLearnDeps) {
     if (locals.user) {
       try {
         const tenantDb = await deps.tenantRouter.getTenantDb(locals.user.id);
-        const existing = await getLearnerProfile(tenantDb, locals.user.id);
-        await upsertLearnerProfile(tenantDb, {
-          userId: locals.user.id,
-          ageBand: existing?.ageBand ?? '18_plus',
-          guardianConfirmed: existing?.guardianConfirmed ?? false,
-          learnLayout: parsed.layout,
-        });
+        await updateLearnerLayout(tenantDb, locals.user.id, parsed.layout);
       } catch (err) {
-        console.warn('[Learn] Failed syncing learnLayout to tenant DB:', err);
+        console.warn('[Learn] Failed syncing learnLayout to tenant DB:', sanitizeErrorForLog(err));
       }
     }
 

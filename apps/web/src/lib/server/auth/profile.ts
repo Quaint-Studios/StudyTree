@@ -67,3 +67,28 @@ export async function upsertLearnerProfile(
 
   return row;
 }
+
+/**
+ * Updates only the stored learn layout on an existing learner profile row.
+ * Never inserts a synthetic row when the learner profile is missing.
+ */
+export async function updateLearnerLayout(
+  tenantDb: TenantDb,
+  userId: string,
+  learnLayout: LearnLayout,
+): Promise<LearnerProfileRow | null> {
+  if (!isLearnLayout(learnLayout)) {
+    throw new Error('Invalid learn layout.');
+  }
+
+  const [row] = await tenantDb
+    .update(learnerProfile)
+    .set({
+      learnLayout,
+      updatedAt: new Date(),
+    })
+    .where(eq(learnerProfile.userId, userId))
+    .returning();
+
+  return row ?? null;
+}

@@ -175,20 +175,99 @@ function assertUniqueHeadMetadata(
 }
 
 describe('auth and workspace route SSR privacy and UI contracts', () => {
-  it('/signup renders zero mention of Admin, Reviewer, or Moderator', () => {
-    const { body } = render(SignupPage, {
+  it('/signup enforces age-gated role visibility, hides personal inputs for under_13, and omits elevated role or internal jargon', () => {
+    const initial = render(SignupPage, {
       props: {
         data: { ...guestLayoutData, redirectTo: '/learn' },
         form: null,
       },
     });
 
-    expect(body).toContain('Create your free account');
-    expect(body).toContain('auth-divider');
-    expect(body).toContain('Optional extra roles');
-    expect(body).toContain('Parent');
-    expect(body).toContain('Instructor');
-    expect(body).not.toMatch(/\bAdmin\b|\bReviewer\b|\bModerator\b/);
+    expect(initial.body).toContain('Create your free account');
+    expect(initial.body).toContain('Under 13');
+    expect(initial.body).toContain('13 to 17');
+    expect(initial.body).toContain('18 or older');
+    expect(initial.body).not.toContain('Optional extra roles');
+    expect(initial.body).not.toContain('guardianConfirmed');
+    expect(initial.body).not.toMatch(/\bAdmin\b|\bReviewer\b|\bModerator\b/);
+
+    const under13 = render(SignupPage, {
+      props: {
+        data: { ...guestLayoutData, redirectTo: '/learn' },
+        form: {
+          errors: {
+            ageBand:
+              'Learners under 13 can practice all lessons free without an account. Parents and guardians can create an adult account instead.',
+          },
+          formError: undefined,
+          values: {
+            displayName: '',
+            email: '',
+            ageBand: 'under_13',
+            guardianConfirmed: false,
+            parent: false,
+            instructor: false,
+            redirectTo: '/learn',
+          },
+        },
+      },
+    });
+
+    expect(under13.body).toContain('Practice free without an account');
+    expect(under13.body).toContain('Start practicing as a guest');
+    expect(under13.body).not.toContain('name="displayName"');
+    expect(under13.body).not.toContain('name="email"');
+    expect(under13.body).not.toContain('name="password"');
+    expect(under13.body).not.toContain('Create Account');
+    expect(under13.body).not.toContain('Optional extra roles');
+
+    const teen = render(SignupPage, {
+      props: {
+        data: { ...guestLayoutData, redirectTo: '/learn' },
+        form: {
+          errors: {},
+          formError: undefined,
+          values: {
+            displayName: 'Jordan',
+            email: 'jordan@studytree.example',
+            ageBand: '13_to_17',
+            guardianConfirmed: false,
+            parent: false,
+            instructor: false,
+            redirectTo: '/learn',
+          },
+        },
+      },
+    });
+
+    expect(teen.body).toContain('Teen accounts keep analytics off automatically');
+    expect(teen.body).toContain('name="displayName"');
+    expect(teen.body).not.toContain('Optional extra roles');
+
+    const adult = render(SignupPage, {
+      props: {
+        data: { ...guestLayoutData, redirectTo: '/learn' },
+        form: {
+          errors: {},
+          formError: undefined,
+          values: {
+            displayName: 'Maya Chen',
+            email: 'maya@studytree.example',
+            ageBand: '18_plus',
+            guardianConfirmed: false,
+            parent: true,
+            instructor: false,
+            redirectTo: '/learn',
+          },
+        },
+      },
+    });
+
+    expect(adult.body).toContain('auth-divider');
+    expect(adult.body).toContain('Optional extra roles');
+    expect(adult.body).toContain('Parent');
+    expect(adult.body).toContain('Instructor');
+    expect(adult.body).not.toMatch(/\bAdmin\b|\bReviewer\b|\bModerator\b/);
   });
 
   it('/login renders clean sign-in form with no account enumeration hints', () => {
@@ -206,8 +285,8 @@ describe('auth and workspace route SSR privacy and UI contracts', () => {
     expect(body).toContain('Invalid email or password. Please try again.');
   });
 
-  it('/account omits elevated admin note from DOM for non-admins and renders it only for admins', () => {
-    const learnerRender = render(AccountPage, {
+  it('/account omits elevated admin note for non-admins and renders all four protection tiers accurately', () => {
+    const adultLearnerRender = render(AccountPage, {
       props: {
         data: {
           user: { id: 'usr_maya', name: 'Maya Chen', email: 'maya@studytree.example' },
@@ -216,18 +295,67 @@ describe('auth and workspace route SSR privacy and UI contracts', () => {
           roles: ['learner', 'parent'],
           isAdmin: false,
           learnLayout: 'default',
-          analyticsAllowedByAccount: false,
+          ageBand: '18_plus',
+          isAdult: true,
+          analyticsAllowedByAccount: true,
         },
         form: null,
       },
     });
 
-    expect(learnerRender.body).toContain('Account Settings');
-    expect(learnerRender.body).toContain('Always on');
-    expect(learnerRender.body).toMatch(/<strong[^>]*>Default:<\/strong>/);
-    expect(learnerRender.body).not.toContain('Log Out');
-    expect(learnerRender.body).not.toContain('assigned by an administrator');
-    expect(learnerRender.body).not.toMatch(/\bAdmin\b|\bReviewer\b|\bModerator\b/);
+    expect(adultLearnerRender.body).toContain('Account Settings');
+    expect(adultLearnerRender.body).toContain('Always on');
+    expect(adultLearnerRender.body).toContain('Save Role Settings');
+    expect(adultLearnerRender.body).toContain('Adult account (18 and older)');
+    expect(adultLearnerRender.body).toContain('mailto:privacy@studytree.org');
+    expect(adultLearnerRender.body).toMatch(/<strong[^>]*>Default:<\/strong>/);
+    expect(adultLearnerRender.body).not.toContain('Log Out');
+    expect(adultLearnerRender.body).not.toContain('assigned by an administrator');
+    expect(adultLearnerRender.body).not.toMatch(/\bAdmin\b|\bReviewer\b|\bModerator\b/);
+
+    const minorTiers: readonly {
+      ageBand: '13_to_17' | 'under_13' | null;
+      expectedLabel: string;
+    }[] = [
+      {
+        ageBand: '13_to_17',
+        expectedLabel: 'Teen account (ages 13 to 17, analytics disabled)',
+      },
+      {
+        ageBand: 'under_13',
+        expectedLabel: 'Youth protection active (analytics disabled)',
+      },
+      {
+        ageBand: null,
+        expectedLabel: 'Protection status pending (analytics disabled)',
+      },
+    ];
+
+    for (const tier of minorTiers) {
+      const rendered = render(AccountPage, {
+        props: {
+          data: {
+            user: { id: 'usr_minor', name: 'Jordan Lee', email: 'jordan@studytree.example' },
+            initialTheme: 'system',
+            account: { name: 'Jordan Lee', email: 'jordan@studytree.example' },
+            roles: ['learner'],
+            isAdmin: false,
+            learnLayout: 'default',
+            ageBand: tier.ageBand,
+            isAdult: false,
+            analyticsAllowedByAccount: false,
+          },
+          form: null,
+        },
+      });
+
+      expect(rendered.body).toContain(tier.expectedLabel);
+      expect(rendered.body).toContain(
+        'Parent and Instructor roles are available only for adult accounts (18 and older).',
+      );
+      expect(rendered.body).not.toContain('Save Role Settings');
+      expect(rendered.body).not.toContain('action="?/updateRoles"');
+    }
 
     const adminRender = render(AccountPage, {
       props: {
@@ -238,6 +366,8 @@ describe('auth and workspace route SSR privacy and UI contracts', () => {
           roles: ['learner', 'admin'],
           isAdmin: true,
           learnLayout: 'compact',
+          ageBand: '18_plus',
+          isAdult: true,
           analyticsAllowedByAccount: true,
         },
         form: null,
@@ -317,6 +447,8 @@ describe('site-wide SSR SEO, privacy, manifest, and structured data contracts', 
       roles: ['learner'] as Role[],
       isAdmin: false,
       learnLayout: 'default' as const,
+      ageBand: '13_to_17' as const,
+      isAdult: false,
       analyticsAllowedByAccount: false,
     };
 

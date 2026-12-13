@@ -1,6 +1,7 @@
 import { createClient } from '@libsql/client/node';
 import { isActionFailure, type Cookies } from '@sveltejs/kit';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { isAnalyticsAllowedByAccount } from '#lib/domain/analytics/index.ts';
 import { getLearnerProfile, upsertLearnerProfile } from '#lib/server/auth/profile.ts';
 import { ensureTenantSchema } from '#lib/server/db/tenant/ddl.ts';
 import { createTenantDb, type TenantDbRouter } from '#lib/server/db/tenant/router.ts';
@@ -174,6 +175,62 @@ describe('/learn server load and setLayout action', () => {
       expect(synced?.guardianConfirmed).toBe(true);
     } finally {
       client.close();
+    }
+  });
+
+  it('never inserts a synthetic adult learner_profile row when setLayout runs for a user with a deferred profile', async () => {
+    const { client, db, router } = await createInMemoryTenantRouter();
+    const setLayout = _createSetLayoutAction({ tenantRouter: router });
+
+    try {
+      const cookies = makeCookies();
+      const result = await setLayout({
+        locals: { user: sampleUser },
+        request: makeLayoutRequest('compact'),
+        cookies,
+      });
+
+      expect(result).toEqual({ layoutSaved: true, learnLayout: 'compact' });
+      expect(cookies.getSetCall(_LEARN_LAYOUT_COOKIE)?.value).toBe('compact');
+
+      const profile = await getLearnerProfile(db, sampleUser.id);
+      expect(profile).toBeNull();
+      expect(isAnalyticsAllowedByAccount(profile?.ageBand ?? null, true)).toBe(false);
+    } finally {
+      client.close();
+    }
+  });
+
+  it('sanitizes tenant DB sync warnings so raw emails and SQL text are never logged', async () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      const setLayout = _createSetLayoutAction({
+        tenantRouter: {
+          provisionTenantForUser: async () => {
+            throw new Error('unused');
+          },
+          getTenantDb: async () => {
+            const err = new Error('SQLITE_BUSY: failed for kid@example.com');
+            (err as Error & { code?: string }).code = 'SQLITE_BUSY';
+            throw err;
+          },
+          dropTenantForUser: async () => false,
+        },
+      });
+
+      const cookies = makeCookies();
+      const result = await setLayout({
+        locals: { user: sampleUser },
+        request: makeLayoutRequest('browse'),
+        cookies,
+      });
+
+      expect(result).toEqual({ layoutSaved: true, learnLayout: 'browse' });
+      expect(warnSpy).toHaveBeenCalledTimes(1);
+      expect(JSON.stringify(warnSpy.mock.calls)).not.toContain('kid@example.com');
+      expect(warnSpy.mock.calls[0]?.[1]).toEqual({ name: 'Error', code: 'SQLITE_BUSY' });
+    } finally {
+      warnSpy.mockRestore();
     }
   });
 

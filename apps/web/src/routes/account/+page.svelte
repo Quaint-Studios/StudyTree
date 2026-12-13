@@ -1,6 +1,8 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import { enhance } from '$app/forms';
-  import type { LearnLayout } from '#lib/domain/auth/index.ts';
+  import { Shield } from '@lucide/svelte';
+  import type { AgeBand, LearnLayout } from '#lib/domain/auth/index.ts';
   import { LEARN_LAYOUT_OPTIONS } from '#lib/domain/curriculum/catalog.ts';
   import { setThemePreference, themeState } from '#lib/client/theme.svelte.ts';
   import AlertBanner from '#lib/components/atoms/AlertBanner.svelte';
@@ -25,8 +27,8 @@
   let learnLayout = $derived<LearnLayout>(
     (form?.learnLayout as LearnLayout | undefined) ?? data.learnLayout,
   );
-  let parentChecked = $state(false);
-  let instructorChecked = $state(false);
+  let parentChecked = $state(untrack(() => data.roles.includes('parent')));
+  let instructorChecked = $state(untrack(() => data.roles.includes('instructor')));
   let savingRoles = $state(false);
 
   $effect(() => {
@@ -37,6 +39,21 @@
   const activeLayoutOption = $derived(
     LEARN_LAYOUT_OPTIONS.find((opt) => opt.value === learnLayout) ?? LEARN_LAYOUT_OPTIONS[0],
   );
+
+  function formatProtectionStatus(ageBand: AgeBand | null): string {
+    switch (ageBand) {
+      case '18_plus':
+        return 'Adult account (18 and older)';
+      case '13_to_17':
+        return 'Teen account (ages 13 to 17, analytics disabled)';
+      case 'under_13':
+        return 'Youth protection active (analytics disabled)';
+      default:
+        return 'Protection status pending (analytics disabled)';
+    }
+  }
+
+  const protectionStatusLabel = $derived(formatProtectionStatus(data.ageBand));
 </script>
 
 <SeoHead
@@ -119,7 +136,11 @@
     <div class="card-head">
       <h2 class="card-title" id="roles-heading">Your roles</h2>
       <p class="card-desc">
-        Learner access is always enabled. Turn optional roles on or off anytime.
+        {#if data.isAdult}
+          Learner access is always enabled. Turn optional roles on or off anytime.
+        {:else}
+          Learner access is always enabled on your account.
+        {/if}
       </p>
     </div>
 
@@ -129,18 +150,53 @@
       <AlertBanner tone="success" compact message={form.roleMessage} />
     {/if}
 
-    <form
-      method="POST"
-      action="?/updateRoles"
-      class="roles-form"
-      use:enhance={() => {
-        savingRoles = true;
-        return async ({ update }) => {
-          await update({ reset: false });
-          savingRoles = false;
-        };
-      }}
-    >
+    {#if data.isAdult}
+      <form
+        method="POST"
+        action="?/updateRoles"
+        class="roles-form"
+        use:enhance={() => {
+          savingRoles = true;
+          return async ({ update }) => {
+            await update({ reset: false });
+            savingRoles = false;
+          };
+        }}
+      >
+        <div class="roles-list">
+          <RoleOptionCard
+            role="learner"
+            title="Learner"
+            description="Access structured courses, practice exercises, and saved progress."
+            locked
+          />
+          <RoleOptionCard
+            role="parent"
+            title="Parent"
+            description="Support a younger learner and follow along with their progress."
+            bind:checked={parentChecked}
+          />
+          <RoleOptionCard
+            role="instructor"
+            title="Instructor"
+            description="Organize lessons, review tracks, and guide learners in a classroom or study group."
+            bind:checked={instructorChecked}
+          />
+        </div>
+
+        {#if data.isAdmin}
+          <p class="elevated-note">
+            Reviewer, Moderator, and Admin roles are assigned by an administrator.
+          </p>
+        {/if}
+
+        <div class="roles-actions">
+          <Button type="submit" variant="primary" size="md" disabled={savingRoles}>
+            Save Role Settings
+          </Button>
+        </div>
+      </form>
+    {:else}
       <div class="roles-list">
         <RoleOptionCard
           role="learner"
@@ -148,32 +204,47 @@
           description="Access structured courses, practice exercises, and saved progress."
           locked
         />
-        <RoleOptionCard
-          role="parent"
-          title="Parent"
-          description="Support a younger learner and follow along with their progress."
-          bind:checked={parentChecked}
-        />
-        <RoleOptionCard
-          role="instructor"
-          title="Instructor"
-          description="Organize lessons, review tracks, and guide learners in a classroom or study group."
-          bind:checked={instructorChecked}
-        />
       </div>
+
+      <p class="roles-restriction">
+        Parent and Instructor roles are available only for adult accounts (18 and older).
+      </p>
 
       {#if data.isAdmin}
         <p class="elevated-note">
           Reviewer, Moderator, and Admin roles are assigned by an administrator.
         </p>
       {/if}
+    {/if}
+  </section>
 
-      <div class="roles-actions">
-        <Button type="submit" variant="primary" size="md" disabled={savingRoles}>
-          Save Role Settings
-        </Button>
+  <section class="settings-card" aria-labelledby="privacy-heading">
+    <div class="card-head">
+      <h2 class="card-title" id="privacy-heading">Age &amp; Privacy Protection</h2>
+      <p class="card-desc">
+        Your stored age group determines automatic youth privacy protections and analytics settings.
+      </p>
+    </div>
+
+    <div class="privacy-status">
+      <span
+        class="privacy-status__tile {data.isAdult
+          ? 'privacy-status__tile--brand'
+          : 'privacy-status__tile--info'}"
+        aria-hidden="true"
+      >
+        <Shield size={18} strokeWidth={1.85} />
+      </span>
+      <div class="privacy-status__body">
+        <span class="privacy-status__label">Stored protection status</span>
+        <span class="privacy-status__value">{protectionStatusLabel}</span>
       </div>
-    </form>
+    </div>
+
+    <p class="privacy-note">
+      To request a correction to your account's age group, email
+      <a class="privacy-link" href="mailto:privacy@studytree.org">privacy@studytree.org</a>.
+    </p>
   </section>
 </section>
 
@@ -317,12 +388,99 @@
     color: var(--color-text-muted);
   }
 
+  .roles-restriction {
+    padding: 12px 14px;
+    border-radius: var(--radius-sm);
+    background-color: var(--color-bg);
+    border: 1px solid var(--color-border-subtle);
+    font-size: 13px;
+    line-height: 1.5;
+    color: var(--color-text-secondary);
+  }
+
   .roles-actions {
     display: flex;
     align-items: center;
     justify-content: flex-start;
     gap: 12px;
     padding-top: 4px;
+  }
+
+  .privacy-status {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 14px 16px;
+    border-radius: var(--radius-md);
+    background-color: var(--color-bg);
+    border: 1px solid var(--color-border-subtle);
+  }
+
+  .privacy-status__tile {
+    width: 36px;
+    height: 36px;
+    border-radius: var(--radius-sm);
+    border: 1px solid transparent;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+
+  .privacy-status__tile--brand {
+    background-color: var(--color-brand-subtle);
+    border-color: var(--color-brand-subtle-border);
+    color: var(--color-brand-subtle-fg);
+  }
+
+  .privacy-status__tile--info {
+    background-color: var(--color-info-subtle);
+    border-color: var(--color-info-border);
+    color: var(--color-info-fg);
+  }
+
+  .privacy-status__body {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+
+  .privacy-status__label {
+    font-size: 12px;
+    font-weight: 500;
+    line-height: 1.4;
+    color: var(--color-text-muted);
+  }
+
+  .privacy-status__value {
+    font-size: 14px;
+    font-weight: 600;
+    line-height: 1.4;
+    color: var(--color-text);
+  }
+
+  .privacy-note {
+    font-size: 13px;
+    line-height: 1.5;
+    color: var(--color-text-secondary);
+  }
+
+  .privacy-link {
+    font-weight: 600;
+    color: var(--color-brand-subtle-fg);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+
+  .privacy-link:hover {
+    opacity: 0.85;
+  }
+
+  .privacy-link:focus-visible {
+    outline: 2px solid var(--color-brand);
+    outline-offset: 2px;
+    border-radius: 3px;
   }
 
   @media (max-width: 640px) {

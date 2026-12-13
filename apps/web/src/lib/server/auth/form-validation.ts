@@ -18,6 +18,11 @@ export const MAX_PASSWORD_LENGTH = 128;
 export const MAX_AUDIT_REASON_LENGTH = 240;
 export const MAX_USER_ID_LENGTH = 64;
 
+export const UNDER_13_SIGNUP_BLOCKED_MESSAGE =
+  'Learners under 13 can practice all lessons free without an account. Parents and guardians can create an adult account instead.';
+export const ADULT_ONLY_ROLES_MESSAGE =
+  'Parent and instructor roles are available only for adult accounts (18 and older).';
+
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 const FORBIDDEN_ROLE_FORM_KEYS = new Set([
@@ -81,7 +86,7 @@ export interface ParsedSignupData {
   readonly displayName: string;
   readonly email: string;
   readonly password: string;
-  readonly ageBand: AgeBand;
+  readonly ageBand: Exclude<AgeBand, 'under_13'>;
   readonly guardianConfirmed: boolean;
   readonly optInRoles: readonly SelfAssignableRole[];
   readonly redirectTo: string;
@@ -112,7 +117,6 @@ export function parseSignupForm(formData: FormData): ParseSignupResult {
   const rawEmail = readStringField(formData, 'email');
   const rawPassword = readStringField(formData, 'password');
   const rawAgeBand = readStringField(formData, 'ageBand').trim();
-  const guardianConfirmed = hasTruthyCheckbox(formData, 'guardianConfirmed');
   const redirectTo = resolvePostAuthRoute(readStringField(formData, 'redirectTo'), '/learn');
 
   const roleEntries = formData
@@ -123,14 +127,15 @@ export function parseSignupForm(formData: FormData): ParseSignupResult {
   const wantsParent = hasTruthyCheckbox(formData, 'parent') || roleEntries.includes('parent');
   const wantsInstructor =
     hasTruthyCheckbox(formData, 'instructor') || roleEntries.includes('instructor');
+  const isAdult = rawAgeBand === '18_plus';
 
   const values: SignupFormValues = {
     displayName: rawDisplayName.trim().slice(0, MAX_DISPLAY_NAME_LENGTH),
     email: rawEmail.trim().slice(0, MAX_EMAIL_LENGTH),
-    ageBand: rawAgeBand,
-    guardianConfirmed,
-    parent: wantsParent,
-    instructor: wantsInstructor,
+    ageBand: isAgeBand(rawAgeBand) ? rawAgeBand : '',
+    guardianConfirmed: false,
+    parent: isAdult && wantsParent,
+    instructor: isAdult && wantsInstructor,
     redirectTo,
   };
 
@@ -174,8 +179,12 @@ export function parseSignupForm(formData: FormData): ParseSignupResult {
 
   if (!isAgeBand(rawAgeBand)) {
     errors.ageBand = 'Please select an age group.';
-  } else if (rawAgeBand === 'under_13' && !guardianConfirmed) {
-    errors.guardianConfirmed = 'Parent or guardian confirmation is required for learners under 13.';
+  } else if (rawAgeBand === 'under_13') {
+    errors.ageBand = UNDER_13_SIGNUP_BLOCKED_MESSAGE;
+  }
+
+  if ((wantsParent || wantsInstructor) && !isAdult) {
+    errors.roles = ADULT_ONLY_ROLES_MESSAGE;
   }
 
   if (Object.keys(errors).length > 0) {
@@ -188,8 +197,8 @@ export function parseSignupForm(formData: FormData): ParseSignupResult {
   }
 
   const optInRoles: SelfAssignableRole[] = [];
-  if (wantsParent) optInRoles.push('parent');
-  if (wantsInstructor) optInRoles.push('instructor');
+  if (isAdult && wantsParent) optInRoles.push('parent');
+  if (isAdult && wantsInstructor) optInRoles.push('instructor');
 
   return {
     ok: true,
@@ -197,8 +206,8 @@ export function parseSignupForm(formData: FormData): ParseSignupResult {
       displayName: rawDisplayName.trim(),
       email: trimmedEmail,
       password: rawPassword,
-      ageBand: rawAgeBand as AgeBand,
-      guardianConfirmed: rawAgeBand === 'under_13' ? guardianConfirmed : false,
+      ageBand: rawAgeBand as Exclude<AgeBand, 'under_13'>,
+      guardianConfirmed: false,
       optInRoles,
       redirectTo,
     },

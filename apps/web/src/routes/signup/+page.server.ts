@@ -6,6 +6,7 @@ import { upsertLearnerProfile } from '#lib/server/auth/profile.ts';
 import { grantRole } from '#lib/server/auth/roles.ts';
 import { controlDb, type ControlDb } from '#lib/server/db/control/client.ts';
 import { tenantDbRouter, type TenantDbRouter } from '#lib/server/db/tenant/router.ts';
+import { sanitizeErrorForLog } from '#lib/server/logging/sanitize.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 export interface SignupDeps {
@@ -90,13 +91,15 @@ export function _createSignupAction(deps: SignupDeps = defaultSignupDeps) {
       actorLabel: 'Account signup',
     });
 
-    for (const optInRole of optInRoles) {
-      await grantRole(deps.controlDb, {
-        targetUserId: userId,
-        role: optInRole,
-        actorUserId: userId,
-        actorLabel: 'Self-service',
-      });
+    if (ageBand === '18_plus') {
+      for (const optInRole of optInRoles) {
+        await grantRole(deps.controlDb, {
+          targetUserId: userId,
+          role: optInRole,
+          actorUserId: userId,
+          actorLabel: 'Self-service',
+        });
+      }
     }
 
     try {
@@ -104,11 +107,11 @@ export function _createSignupAction(deps: SignupDeps = defaultSignupDeps) {
       await upsertLearnerProfile(tenantDb, {
         userId,
         ageBand,
-        guardianConfirmed,
+        guardianConfirmed: false,
         learnLayout: 'default',
       });
     } catch (err) {
-      console.warn('[Signup] Deferred tenant profile initialization:', err);
+      console.warn('[Signup] Deferred tenant profile initialization:', sanitizeErrorForLog(err));
     }
 
     redirect(303, redirectTo);

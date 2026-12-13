@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+  ADULT_ONLY_ROLES_MESSAGE,
+  UNDER_13_SIGNUP_BLOCKED_MESSAGE,
   parseAccountRolesForm,
   parseAdminMutationForm,
   parseLearnLayoutForm,
@@ -39,8 +41,8 @@ describe('parseSignupForm adversarial validation', () => {
     }
   });
 
-  it('requires parent/guardian confirmation for under_13 signups', () => {
-    const missing = parseSignupForm(
+  it('blocks under_13 signups with or without guardianConfirmed and rejects malformed ageBand values', () => {
+    const withoutGuardian = parseSignupForm(
       toFormData([
         ['displayName', 'Sam'],
         ['email', 'sam@family.example'],
@@ -48,12 +50,15 @@ describe('parseSignupForm adversarial validation', () => {
         ['ageBand', 'under_13'],
       ]),
     );
-    expect(missing.ok).toBe(false);
-    if (!missing.ok) {
-      expect(missing.errors.guardianConfirmed).toContain('Parent or guardian confirmation');
+    expect(withoutGuardian.ok).toBe(false);
+    if (!withoutGuardian.ok) {
+      expect(withoutGuardian.status).toBe(400);
+      expect(withoutGuardian.errors.ageBand).toBe(UNDER_13_SIGNUP_BLOCKED_MESSAGE);
+      expect(withoutGuardian.values.guardianConfirmed).toBe(false);
+      expect(withoutGuardian.values.ageBand).toBe('under_13');
     }
 
-    const confirmed = parseSignupForm(
+    const withGuardianCheckbox = parseSignupForm(
       toFormData([
         ['displayName', 'Sam'],
         ['email', 'sam@family.example'],
@@ -62,9 +67,97 @@ describe('parseSignupForm adversarial validation', () => {
         ['guardianConfirmed', 'on'],
       ]),
     );
-    expect(confirmed.ok).toBe(true);
-    if (confirmed.ok) {
-      expect(confirmed.data.guardianConfirmed).toBe(true);
+    expect(withGuardianCheckbox.ok).toBe(false);
+    if (!withGuardianCheckbox.ok) {
+      expect(withGuardianCheckbox.status).toBe(400);
+      expect(withGuardianCheckbox.errors.ageBand).toBe(UNDER_13_SIGNUP_BLOCKED_MESSAGE);
+      expect(withGuardianCheckbox.values.guardianConfirmed).toBe(false);
+    }
+
+    const paddedUnder13 = parseSignupForm(
+      toFormData([
+        ['displayName', 'Sam'],
+        ['email', 'sam@family.example'],
+        ['password', 'safe-password-9'],
+        ['ageBand', ' under_13 '],
+        ['guardianConfirmed', 'true'],
+      ]),
+    );
+    expect(paddedUnder13.ok).toBe(false);
+    if (!paddedUnder13.ok) {
+      expect(paddedUnder13.status).toBe(400);
+      expect(paddedUnder13.errors.ageBand).toBe(UNDER_13_SIGNUP_BLOCKED_MESSAGE);
+    }
+
+    const invalidBands = ['', 'UNDER_13', 'Under_13', 'under_13\0', 'x'.repeat(2048)];
+    for (const band of invalidBands) {
+      const invalid = parseSignupForm(
+        toFormData([
+          ['displayName', 'Sam'],
+          ['email', 'sam@family.example'],
+          ['password', 'safe-password-9'],
+          ['ageBand', band],
+        ]),
+      );
+      expect(invalid.ok).toBe(false);
+      if (!invalid.ok) {
+        expect(invalid.status).toBe(400);
+        expect(invalid.errors.ageBand).toBe('Please select an age group.');
+        expect(invalid.values.ageBand).toBe('');
+      }
+    }
+  });
+
+  it('rejects parent and instructor roles for under_13 and 13_to_17 signups while permitting plain 13_to_17 learner signup', () => {
+    const teenRolePayloads: readonly [string, string][][] = [
+      [['parent', 'on']],
+      [['instructor', 'on']],
+      [['roles', 'parent']],
+      [['roles', 'instructor']],
+      [
+        ['parent', 'true'],
+        ['instructor', '1'],
+      ],
+    ];
+
+    for (const band of ['under_13', '13_to_17'] as const) {
+      for (const extra of teenRolePayloads) {
+        const res = parseSignupForm(
+          toFormData([
+            ['displayName', 'Jordan'],
+            ['email', 'jordan@studytree.example'],
+            ['password', 'strong-pass-123'],
+            ['ageBand', band],
+            ...extra,
+          ]),
+        );
+        expect(res.ok).toBe(false);
+        if (!res.ok) {
+          expect(res.status).toBe(400);
+          expect(res.errors.roles).toBe(ADULT_ONLY_ROLES_MESSAGE);
+          expect(res.values.parent).toBe(false);
+          expect(res.values.instructor).toBe(false);
+          if (band === 'under_13') {
+            expect(res.errors.ageBand).toBe(UNDER_13_SIGNUP_BLOCKED_MESSAGE);
+          }
+        }
+      }
+    }
+
+    const validTeen = parseSignupForm(
+      toFormData([
+        ['displayName', 'Jordan'],
+        ['email', 'jordan@studytree.example'],
+        ['password', 'strong-pass-123'],
+        ['ageBand', '13_to_17'],
+        ['guardianConfirmed', 'on'],
+      ]),
+    );
+    expect(validTeen.ok).toBe(true);
+    if (validTeen.ok) {
+      expect(validTeen.data.ageBand).toBe('13_to_17');
+      expect(validTeen.data.guardianConfirmed).toBe(false);
+      expect(validTeen.data.optInRoles).toEqual([]);
     }
   });
 

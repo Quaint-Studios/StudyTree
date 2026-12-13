@@ -1,7 +1,8 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import { enhance } from '$app/forms';
   import { resolve } from '$app/paths';
-  import type { AgeBand } from '#lib/domain/auth/index.ts';
+  import { isAgeBand, type AgeBand } from '#lib/domain/auth/index.ts';
   import { resolveSignupRoleGroup } from '#lib/domain/analytics/index.ts';
   import { analytics } from '#lib/client/analytics.ts';
   import AlertBanner from '#lib/components/atoms/AlertBanner.svelte';
@@ -20,23 +21,39 @@
 
   let { data, form }: Props = $props();
 
-  let displayName = $state('');
-  let email = $state('');
+  function resolveFormAgeBand(raw: unknown): AgeBand | '' {
+    return isAgeBand(raw) ? raw : '';
+  }
+
+  const initialValues = untrack(() => form?.values);
+  const initialAgeBand = resolveFormAgeBand(initialValues?.ageBand);
+
+  let displayName = $state(initialValues?.displayName ?? '');
+  let email = $state(initialValues?.email ?? '');
   let password = $state('');
-  let ageBand = $state<AgeBand | ''>('');
-  let guardianConfirmed = $state(false);
-  let parentRole = $state(false);
-  let instructorRole = $state(false);
+  let ageBand = $state<AgeBand | ''>(initialAgeBand);
+  let parentRole = $state(initialAgeBand === '18_plus' && Boolean(initialValues?.parent));
+  let instructorRole = $state(initialAgeBand === '18_plus' && Boolean(initialValues?.instructor));
   let submitting = $state(false);
+
+  const isUnder13 = $derived(ageBand === 'under_13');
+  const isAdult = $derived(ageBand === '18_plus');
 
   $effect(() => {
     if (form?.values) {
       displayName = form.values.displayName;
       email = form.values.email;
-      ageBand = (form.values.ageBand as AgeBand | '') ?? '';
-      guardianConfirmed = Boolean(form.values.guardianConfirmed);
-      parentRole = Boolean(form.values.parent);
-      instructorRole = Boolean(form.values.instructor);
+      const nextBand = resolveFormAgeBand(form.values.ageBand);
+      ageBand = nextBand;
+      parentRole = nextBand === '18_plus' && Boolean(form.values.parent);
+      instructorRole = nextBand === '18_plus' && Boolean(form.values.instructor);
+    }
+  });
+
+  $effect(() => {
+    if (ageBand !== '18_plus') {
+      parentRole = false;
+      instructorRole = false;
     }
   });
 
@@ -69,11 +86,15 @@
       method="POST"
       class="auth-form"
       novalidate
-      use:enhance={() => {
+      use:enhance={({ cancel }) => {
+        if (ageBand === 'under_13') {
+          cancel();
+          return;
+        }
         submitting = true;
         const submittedAgeBand = ageBand;
-        const submittedParent = parentRole;
-        const submittedInstructor = instructorRole;
+        const submittedParent = submittedAgeBand === '18_plus' && parentRole;
+        const submittedInstructor = submittedAgeBand === '18_plus' && instructorRole;
         return async ({ result, update }) => {
           if (result.type === 'redirect' && submittedAgeBand === '18_plus') {
             analytics.track('Signup Completed', {
@@ -90,83 +111,88 @@
     >
       <input type="hidden" name="redirectTo" value={redirectTo} />
 
-      <TextField
-        id="signup-name"
-        name="displayName"
-        label="Display name"
-        bind:value={displayName}
-        placeholder="First name or nickname"
-        hint="Shown in your menu. You do not need to use your full legal name."
-        error={fieldErrors.displayName}
-        autocomplete="nickname"
-        maxlength={80}
-        required
-      />
+      <AgeBandSelector bind:value={ageBand} error={fieldErrors.ageBand} />
 
-      <TextField
-        id="signup-email"
-        name="email"
-        type="email"
-        label="Email"
-        bind:value={email}
-        placeholder="you@example.com"
-        error={fieldErrors.email}
-        autocomplete="email"
-        maxlength={254}
-        required
-      />
+      {#if !isUnder13}
+        <TextField
+          id="signup-name"
+          name="displayName"
+          label="Display name"
+          bind:value={displayName}
+          placeholder="First name or nickname"
+          hint="Shown in your menu. You do not need to use your full legal name."
+          error={fieldErrors.displayName}
+          autocomplete="nickname"
+          maxlength={80}
+          required
+        />
 
-      <TextField
-        id="signup-password"
-        name="password"
-        type="password"
-        label="Password"
-        bind:value={password}
-        placeholder="At least 8 characters"
-        hint="Use at least 8 characters."
-        error={fieldErrors.password}
-        autocomplete="new-password"
-        maxlength={128}
-        required
-      />
+        <TextField
+          id="signup-email"
+          name="email"
+          type="email"
+          label="Email"
+          bind:value={email}
+          placeholder="you@example.com"
+          error={fieldErrors.email}
+          autocomplete="email"
+          maxlength={254}
+          required
+        />
 
-      <AgeBandSelector
-        bind:value={ageBand}
-        bind:guardianConfirmed
-        error={fieldErrors.ageBand}
-        confirmError={fieldErrors.guardianConfirmed}
-      />
+        <TextField
+          id="signup-password"
+          name="password"
+          type="password"
+          label="Password"
+          bind:value={password}
+          placeholder="At least 8 characters"
+          hint="Use at least 8 characters."
+          error={fieldErrors.password}
+          autocomplete="new-password"
+          maxlength={128}
+          required
+        />
 
-      <hr class="auth-divider" />
+        {#if isAdult}
+          <hr class="auth-divider" />
 
-      <div class="roles-section">
-        <div class="roles-section__head">
-          <h2 class="roles-section__title">Optional extra roles</h2>
-          <p class="roles-section__hint">
-            Every account includes Learner access. You can also turn on Parent or Instructor tools
-            now or later.
-          </p>
-        </div>
+          <div class="roles-section">
+            <div class="roles-section__head">
+              <h2 class="roles-section__title">Optional extra roles</h2>
+              <p class="roles-section__hint">
+                Every account includes Learner access. You can also turn on Parent or Instructor
+                tools now or later.
+              </p>
+            </div>
 
-        <div class="roles-section__list">
-          <RoleOptionCard
-            role="parent"
-            title="Parent"
-            description="Support a younger learner and follow along with their progress."
-            bind:checked={parentRole}
-          />
-          <RoleOptionCard
-            role="instructor"
-            title="Instructor"
-            description="Organize lessons, review tracks, and guide learners in a classroom or study group."
-            bind:checked={instructorRole}
-          />
-        </div>
-      </div>
+            {#if fieldErrors.roles}
+              <AlertBanner tone="error" compact message={fieldErrors.roles} />
+            {/if}
 
-      <Button type="submit" variant="primary" size="lg" fullWidth disabled={submitting}>
-        {submitting ? 'Creating account...' : 'Create Account'}
-      </Button>
+            <div class="roles-section__list">
+              <RoleOptionCard
+                role="parent"
+                title="Parent"
+                description="Support a younger learner and follow along with their progress."
+                bind:checked={parentRole}
+              />
+              <RoleOptionCard
+                role="instructor"
+                title="Instructor"
+                description="Organize lessons, review tracks, and guide learners in a classroom or study group."
+                bind:checked={instructorRole}
+              />
+            </div>
+          </div>
+        {:else if fieldErrors.roles}
+          <AlertBanner tone="error" compact message={fieldErrors.roles} />
+        {/if}
+
+        <Button type="submit" variant="primary" size="lg" fullWidth disabled={submitting}>
+          {submitting ? 'Creating account...' : 'Create Account'}
+        </Button>
+      {/if}
     </form>
 
     <footer class="auth-card__foot">

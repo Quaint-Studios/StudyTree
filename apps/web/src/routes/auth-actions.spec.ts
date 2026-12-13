@@ -1,10 +1,15 @@
 import { createClient } from '@libsql/client/node';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { Cookies } from '@sveltejs/kit';
 import type { Session, User } from 'better-auth';
+import { isAnalyticsAllowedByAccount } from '#lib/domain/analytics/index.ts';
 import { createEntityId } from '#lib/domain/ids/index.ts';
 import type { Role } from '#lib/domain/auth/index.ts';
-import { getLearnerProfile } from '#lib/server/auth/profile.ts';
+import {
+  ADULT_ONLY_ROLES_MESSAGE,
+  UNDER_13_SIGNUP_BLOCKED_MESSAGE,
+} from '#lib/server/auth/form-validation.ts';
+import { getLearnerProfile, upsertLearnerProfile } from '#lib/server/auth/profile.ts';
 import { getUserRoles, grantRole } from '#lib/server/auth/roles.ts';
 import { createControlDb } from '#lib/server/db/control/client.ts';
 import { ensureControlSchema } from '#lib/server/db/control/ddl.ts';
@@ -131,7 +136,90 @@ describe('route server actions & loaders integration', () => {
     }
   });
 
-  it('signup grants learner + opt-in roles, provisions isolated Tenant DB, and redirects safely', async () => {
+  it('signup blocks under_13 and minor opt-in role tampering with zero auth, role, or tenant writes', async () => {
+    const { client, db, tenantRouter } = await setupEnv();
+    try {
+      const signUpEmail = vi.fn(async () => ({ user: { id: createEntityId('user') } }));
+      const provisionTenantForUser = vi.fn(tenantRouter.provisionTenantForUser);
+      const trackedRouter = {
+        ...tenantRouter,
+        provisionTenantForUser,
+      };
+      const action = createSignupAction({
+        controlDb: db,
+        tenantRouter: trackedRouter,
+        signUpEmail,
+      });
+
+      const blockedPayloads: readonly [string, string][][] = [
+        [
+          ['displayName', 'Sam Kid'],
+          ['email', 'sam@family.example'],
+          ['password', 'strong-pass-123'],
+          ['ageBand', 'under_13'],
+        ],
+        [
+          ['displayName', 'Sam Kid'],
+          ['email', 'sam@family.example'],
+          ['password', 'strong-pass-123'],
+          ['ageBand', 'under_13'],
+          ['guardianConfirmed', 'on'],
+          ['parent', 'on'],
+        ],
+        [
+          ['displayName', 'Sam Kid'],
+          ['email', 'sam@family.example'],
+          ['password', 'strong-pass-123'],
+          ['ageBand', 'UNDER_13'],
+        ],
+        [
+          ['displayName', 'Sam Kid'],
+          ['email', 'sam@family.example'],
+          ['password', 'strong-pass-123'],
+          ['ageBand', ' under_13 '],
+        ],
+        [
+          ['displayName', 'Alex Teen'],
+          ['email', 'teen@studytree.example'],
+          ['password', 'strong-pass-123'],
+          ['ageBand', '13_to_17'],
+          ['parent', 'on'],
+        ],
+        [
+          ['displayName', 'Alex Teen'],
+          ['email', 'teen@studytree.example'],
+          ['password', 'strong-pass-123'],
+          ['ageBand', '13_to_17'],
+          ['instructor', 'on'],
+        ],
+      ];
+
+      for (const payload of blockedPayloads) {
+        const res = await action({ request: makeFormRequest(payload) });
+        expect(res.status).toBe(400);
+      }
+
+      const under13Res = await action({
+        request: makeFormRequest([
+          ['displayName', 'Sam Kid'],
+          ['email', 'sam@family.example'],
+          ['password', 'strong-pass-123'],
+          ['ageBand', 'under_13'],
+          ['guardianConfirmed', 'on'],
+        ]),
+      });
+      expect(under13Res.status).toBe(400);
+      expect(under13Res.data.errors.ageBand).toBe(UNDER_13_SIGNUP_BLOCKED_MESSAGE);
+
+      expect(signUpEmail).not.toHaveBeenCalled();
+      expect(provisionTenantForUser).not.toHaveBeenCalled();
+      expect(await db.select().from(user)).toEqual([]);
+    } finally {
+      client.close();
+    }
+  });
+
+  it('signup grants learner + opt-in roles for 18_plus, provisions isolated Tenant DB, and redirects safely', async () => {
     const { client, db, tenantRouter } = await setupEnv();
     try {
       let createdUserId = '';
@@ -151,7 +239,7 @@ describe('route server actions & loaders integration', () => {
             ['displayName', 'Maya Chen'],
             ['email', 'maya@studytree.example'],
             ['password', 'strong-pass-123'],
-            ['ageBand', 'under_13'],
+            ['ageBand', '18_plus'],
             ['guardianConfirmed', 'on'],
             ['parent', 'on'],
             ['redirectTo', 'https://untrusted.example/evil'],
@@ -165,9 +253,47 @@ describe('route server actions & loaders integration', () => {
 
       const tenantDb = await tenantRouter.getTenantDb(createdUserId);
       const profile = await getLearnerProfile(tenantDb, createdUserId);
-      expect(profile?.ageBand).toBe('under_13');
-      expect(profile?.guardianConfirmed).toBe(true);
+      expect(profile?.ageBand).toBe('18_plus');
+      expect(profile?.guardianConfirmed).toBe(false);
       expect(profile?.learnLayout).toBe('default');
+    } finally {
+      client.close();
+    }
+  });
+
+  it('signup allows plain 13_to_17 learner account with guardianConfirmed false and only learner role', async () => {
+    const { client, db, tenantRouter } = await setupEnv();
+    try {
+      let createdUserId = '';
+      const action = createSignupAction({
+        controlDb: db,
+        tenantRouter,
+        signUpEmail: async ({ name, email }) => {
+          createdUserId = createEntityId('user');
+          await db.insert(user).values({ id: createdUserId, name, email });
+          return { user: { id: createdUserId } };
+        },
+      });
+
+      const thrown = await catchRedirectOrError(() =>
+        action({
+          request: makeFormRequest([
+            ['displayName', 'Jordan Teen'],
+            ['email', 'jordan@studytree.example'],
+            ['password', 'strong-pass-123'],
+            ['ageBand', '13_to_17'],
+          ]),
+        }),
+      );
+
+      expect(thrown.status).toBe(303);
+      expect(thrown.location).toBe('/learn');
+      expect(await getUserRoles(db, createdUserId)).toEqual(['learner']);
+
+      const tenantDb = await tenantRouter.getTenantDb(createdUserId);
+      const profile = await getLearnerProfile(tenantDb, createdUserId);
+      expect(profile?.ageBand).toBe('13_to_17');
+      expect(profile?.guardianConfirmed).toBe(false);
     } finally {
       client.close();
     }
@@ -223,7 +349,7 @@ describe('route server actions & loaders integration', () => {
     expect(postThrown.location).toBe('/');
   });
 
-  it('/account toggles opt-in roles, syncs learnLayout to cookie + Tenant DB, and hides admin flag from non-admins', async () => {
+  it('/account toggles opt-in roles for 18_plus, syncs learnLayout to cookie + Tenant DB, and hides admin flag from non-admins', async () => {
     const { client, db, tenantRouter } = await setupEnv();
     try {
       const uid = createEntityId('user');
@@ -233,6 +359,13 @@ describe('route server actions & loaders integration', () => {
         role: 'learner',
         actorUserId: null,
         actorLabel: 'Account signup',
+      });
+      const { db: initialTenantDb } = await tenantRouter.provisionTenantForUser(uid);
+      await upsertLearnerProfile(initialTenantDb, {
+        userId: uid,
+        ageBand: '18_plus',
+        guardianConfirmed: false,
+        learnLayout: 'default',
       });
 
       const locals = makeAuthLocals(uid, 'Sam Lee', 'sam@studytree.example', ['learner']);
@@ -246,6 +379,8 @@ describe('route server actions & loaders integration', () => {
       });
       expect(loaded.isAdmin).toBe(false);
       expect(loaded.learnLayout).toBe('default');
+      expect(loaded.ageBand).toBe('18_plus');
+      expect(loaded.isAdult).toBe(true);
 
       const updateRoles = createAccountUpdateRolesAction({ controlDb: db, tenantRouter });
       const forgedRes = await updateRoles({
@@ -275,6 +410,116 @@ describe('route server actions & loaders integration', () => {
 
       const tenantDb = await tenantRouter.getTenantDb(uid);
       expect((await getLearnerProfile(tenantDb, uid))?.learnLayout).toBe('browse');
+    } finally {
+      client.close();
+    }
+  });
+
+  it('/account fails closed on minor and deferred profiles for role grants and layout updates', async () => {
+    const { client, db, tenantRouter } = await setupEnv();
+    try {
+      const teenId = createEntityId('user');
+      const deferredId = createEntityId('user');
+      await db.insert(user).values([
+        { id: teenId, name: 'Riley Teen', email: 'riley@studytree.example' },
+        { id: deferredId, name: 'Casey Pending', email: 'casey@studytree.example' },
+      ]);
+      for (const id of [teenId, deferredId]) {
+        await grantRole(db, {
+          targetUserId: id,
+          role: 'learner',
+          actorUserId: null,
+          actorLabel: 'Account signup',
+        });
+      }
+
+      const { db: teenTenantDb } = await tenantRouter.provisionTenantForUser(teenId);
+      await upsertLearnerProfile(teenTenantDb, {
+        userId: teenId,
+        ageBand: '13_to_17',
+        guardianConfirmed: false,
+        learnLayout: 'default',
+      });
+      const { db: deferredTenantDb } = await tenantRouter.provisionTenantForUser(deferredId);
+
+      const loadFn = createAccountLoad({ controlDb: db, tenantRouter });
+      const updateRoles = createAccountUpdateRolesAction({ controlDb: db, tenantRouter });
+      const updateLayout = createAccountUpdateLayoutAction({ controlDb: db, tenantRouter });
+
+      const teenLocals = makeAuthLocals(teenId, 'Riley Teen', 'riley@studytree.example', [
+        'learner',
+      ]);
+      const teenLoaded = await loadFn({
+        locals: teenLocals,
+        url: new URL('https://studytree.example/account'),
+        cookies: makeCookies().cookies,
+      });
+      expect(teenLoaded.ageBand).toBe('13_to_17');
+      expect(teenLoaded.isAdult).toBe(false);
+
+      for (const roleKey of ['parent', 'instructor'] as const) {
+        const blocked = await updateRoles({
+          locals: teenLocals,
+          url: new URL('https://studytree.example/account'),
+          request: makeFormRequest([[roleKey, 'on']]),
+        });
+        expect('status' in blocked && blocked.status).toBe(400);
+        if ('data' in blocked) {
+          expect(blocked.data.roleError).toBe(ADULT_ONLY_ROLES_MESSAGE);
+        }
+      }
+      expect(await getUserRoles(db, teenId)).toEqual(['learner']);
+
+      await grantRole(db, {
+        targetUserId: teenId,
+        role: 'parent',
+        actorUserId: null,
+        actorLabel: 'Legacy migration',
+      });
+      const revokeStaleRes = await updateRoles({
+        locals: teenLocals,
+        url: new URL('https://studytree.example/account'),
+        request: makeFormRequest([]),
+      });
+      expect('rolesSaved' in revokeStaleRes && revokeStaleRes.rolesSaved).toBe(true);
+      expect(await getUserRoles(db, teenId)).toEqual(['learner']);
+
+      const deferredLocals = makeAuthLocals(
+        deferredId,
+        'Casey Pending',
+        'casey@studytree.example',
+        ['learner'],
+      );
+      const { cookies: deferredCookies, store: deferredStore } = makeCookies();
+
+      const deferredLoaded = await loadFn({
+        locals: deferredLocals,
+        url: new URL('https://studytree.example/account'),
+        cookies: deferredCookies,
+      });
+      expect(deferredLoaded.ageBand).toBeNull();
+      expect(deferredLoaded.isAdult).toBe(false);
+
+      const deferredRoleBlocked = await updateRoles({
+        locals: deferredLocals,
+        url: new URL('https://studytree.example/account'),
+        request: makeFormRequest([['parent', 'on']]),
+      });
+      expect('status' in deferredRoleBlocked && deferredRoleBlocked.status).toBe(400);
+      expect(await getUserRoles(db, deferredId)).toEqual(['learner']);
+
+      const deferredLayoutRes = await updateLayout({
+        locals: deferredLocals,
+        url: new URL('https://studytree.example/account'),
+        request: makeFormRequest([['learnLayout', 'compact']]),
+        cookies: deferredCookies,
+      });
+      expect('layoutSaved' in deferredLayoutRes && deferredLayoutRes.layoutSaved).toBe(true);
+      expect(deferredStore.get('st_learn_layout')).toBe('compact');
+
+      const stillMissing = await getLearnerProfile(deferredTenantDb, deferredId);
+      expect(stillMissing).toBeNull();
+      expect(isAnalyticsAllowedByAccount(stillMissing?.ageBand ?? null, true)).toBe(false);
     } finally {
       client.close();
     }

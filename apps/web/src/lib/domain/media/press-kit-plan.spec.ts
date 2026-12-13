@@ -1,0 +1,329 @@
+import { describe, expect, it } from 'vitest';
+import { PRESS_ASSETS_ORIGIN, PRESS_BUNDLE_URL } from '#lib/domain/press/press-kit-data.ts';
+import {
+  PRESS_AUTH_ROUTES,
+  PRESS_MARKETING_PACK_IDS,
+  PRESS_MOTION_STATE_IDS,
+  PRESS_PUBLIC_ROUTES,
+  PRESS_VIEWPORTS,
+  buildPressKitManifest,
+  buildPressKitPlan,
+  getExpectedPressPageAssetKeys,
+  getPlannedPrimaryAssetKeys,
+  isLocalOrigin,
+  isValidSmartPair,
+  parsePressKitArgs,
+  validatePressKitConfig,
+} from '#lib/domain/media/press-kit-plan.ts';
+
+describe('press-kit-plan smart matrix and build planning', () => {
+  it('enforces Smart Pairing Matrix constraints across viewports, frames, and motion states', () => {
+    expect(isValidSmartPair('desktop', 'browser-frame', 'static')).toBe(true);
+    expect(isValidSmartPair('tablet', 'browser-frame', 'static')).toBe(true);
+    expect(isValidSmartPair('mobile-portrait', 'browser-frame', 'static')).toBe(false);
+    expect(isValidSmartPair('mobile-landscape', 'browser-frame', 'static')).toBe(false);
+
+    expect(isValidSmartPair('mobile-portrait', 'device-frame', 'static')).toBe(true);
+    expect(isValidSmartPair('mobile-landscape', 'device-frame', 'static')).toBe(true);
+    expect(isValidSmartPair('desktop', 'device-frame', 'static')).toBe(false);
+    expect(isValidSmartPair('tablet', 'device-frame', 'static')).toBe(false);
+
+    expect(isValidSmartPair('desktop', 'split-theme', 'static')).toBe(true);
+    expect(isValidSmartPair('mobile-portrait', 'split-theme', 'static')).toBe(true);
+
+    expect(isValidSmartPair('desktop', 'motion-clip', 'motion')).toBe(true);
+    expect(isValidSmartPair('desktop', 'motion-clip', 'static')).toBe(false);
+    expect(isValidSmartPair('desktop', 'raw-viewport', 'motion')).toBe(false);
+  });
+
+  it('prunes mismatched frame pairings under smart matrix and expands them under full matrix', () => {
+    const smartAll = buildPressKitPlan({ mode: 'all-pages', matrix: 'smart' });
+    const fullAll = buildPressKitPlan({ mode: 'all-pages', matrix: 'full' });
+
+    const smartMobileBrowser = smartAll.stillJobs.filter(
+      (job) =>
+        (job.viewport === 'mobile-portrait' || job.viewport === 'mobile-landscape') &&
+        job.representation === 'browser-frame',
+    );
+    const smartDesktopDevice = smartAll.stillJobs.filter(
+      (job) =>
+        (job.viewport === 'desktop' || job.viewport === 'tablet') &&
+        job.representation === 'device-frame',
+    );
+    expect(smartMobileBrowser).toHaveLength(0);
+    expect(smartDesktopDevice).toHaveLength(0);
+
+    const smartLandingSplits = smartAll.stillJobs.filter(
+      (job) => job.route === '/' && job.representation === 'split-theme',
+    );
+    expect(smartLandingSplits.every((job) => job.theme === 'split')).toBe(true);
+    expect(smartLandingSplits.filter((job) => job.viewport === 'mobile-portrait')).toHaveLength(1);
+
+    const fullMobileBrowser = fullAll.stillJobs.filter(
+      (job) => job.viewport === 'mobile-portrait' && job.representation === 'browser-frame',
+    );
+    const fullDesktopDevice = fullAll.stillJobs.filter(
+      (job) => job.viewport === 'desktop' && job.representation === 'device-frame',
+    );
+    expect(fullMobileBrowser.length).toBeGreaterThan(0);
+    expect(fullDesktopDevice.length).toBeGreaterThan(0);
+    expect(fullAll.stillJobs.length).toBeGreaterThan(smartAll.stillJobs.length);
+  });
+
+  it('aligns curated mode with every asset URL referenced by press-kit-data.ts plus all 16 packs and 3 ad reels', () => {
+    const curated = buildPressKitPlan({ mode: 'curated', matrix: 'smart' });
+    const plannedKeys = new Set(getPlannedPrimaryAssetKeys(curated));
+    const expectedPressKeys = getExpectedPressPageAssetKeys();
+
+    for (const expectedKey of expectedPressKeys) {
+      expect(plannedKeys.has(expectedKey)).toBe(true);
+    }
+
+    expect(curated.marketingPacks.map((pack) => pack.id)).toEqual(PRESS_MARKETING_PACK_IDS);
+    expect(curated.motionJobs.map((job) => job.id)).toEqual(PRESS_MOTION_STATE_IDS);
+    expect(curated.adReelJobs).toHaveLength(3);
+    expect(curated.routes).toEqual(PRESS_PUBLIC_ROUTES);
+    expect(Object.keys(PRESS_VIEWPORTS)).toEqual([
+      'desktop',
+      'mobile-portrait',
+      'mobile-landscape',
+      'tablet',
+    ]);
+  });
+
+  it('sweeps auth routes only when includeAuth is enabled', () => {
+    const publicSweep = buildPressKitPlan({ mode: 'all-pages', includeAuth: false });
+    const authSweep = buildPressKitPlan({ mode: 'all-pages', includeAuth: true });
+
+    for (const authRoute of PRESS_AUTH_ROUTES) {
+      expect(publicSweep.routes).not.toContain(authRoute);
+      expect(publicSweep.stillJobs.some((job) => job.route === authRoute)).toBe(false);
+      expect(authSweep.routes).toContain(authRoute);
+      expect(authSweep.stillJobs.some((job) => job.route === authRoute && job.requiresAuth)).toBe(
+        true,
+      );
+    }
+  });
+});
+
+describe('press-kit-plan CLI parser and security guards', () => {
+  it('detects loopback origins strictly and rejects spoofed hosts', () => {
+    expect(isLocalOrigin('http://localhost:5173')).toBe(true);
+    expect(isLocalOrigin('https://localhost:4173')).toBe(true);
+    expect(isLocalOrigin('http://127.0.0.1:4173')).toBe(true);
+    expect(isLocalOrigin('http://[::1]:5173')).toBe(true);
+
+    expect(isLocalOrigin('https://studytree.org')).toBe(false);
+    expect(isLocalOrigin('http://localhost.evil.example')).toBe(false);
+    expect(isLocalOrigin('http://127.0.0.2:5173')).toBe(false);
+    expect(isLocalOrigin('http://0.0.0.0:5173')).toBe(false);
+    expect(isLocalOrigin('ftp://localhost:21')).toBe(false);
+    expect(isLocalOrigin('javascript:alert(1)')).toBe(false);
+  });
+
+  it('parses default and explicit CLI flags cleanly', () => {
+    const defaults = parsePressKitArgs([], '.out');
+    expect(defaults.ok).toBe(true);
+    if (!defaults.ok) return;
+    expect(defaults.url).toBe('https://studytree.org');
+    expect(defaults.outDir).toBe('.out');
+    expect(defaults.mode).toBe('curated');
+    expect(defaults.matrix).toBe('smart');
+    expect(defaults.includeAuth).toBe(false);
+    expect(defaults.concurrency).toBe(4);
+    expect(defaults.browser).toBe('auto');
+
+    const custom = parsePressKitArgs([
+      '--url=http://localhost:4173/',
+      '--out',
+      './dist-press',
+      '--all-pages',
+      '--matrix=full',
+      '--include-auth',
+      '--cpu-only',
+      '--force',
+      '--concurrency=6',
+      '--formats=png-2x,zip-bundle,r2-manifest',
+      '--video-formats=mp4-h264,webp-anim',
+      '--themes=dark',
+      '--browser=chromium',
+      '--config=press.config.json',
+      '-i',
+    ]);
+    expect(custom.ok).toBe(true);
+    if (!custom.ok) return;
+    expect(custom.url).toBe('http://localhost:4173');
+    expect(custom.outDir).toBe('./dist-press');
+    expect(custom.mode).toBe('all-pages');
+    expect(custom.matrix).toBe('full');
+    expect(custom.includeAuth).toBe(true);
+    expect(custom.cpuOnly).toBe(true);
+    expect(custom.force).toBe(true);
+    expect(custom.concurrency).toBe(6);
+    expect(custom.formats).toEqual(['png-2x', 'zip-bundle', 'r2-manifest']);
+    expect(custom.videoFormats).toEqual(['mp4-h264', 'webp-anim']);
+    expect(custom.themes).toEqual(['dark']);
+    expect(custom.browser).toBe('chromium');
+    expect(custom.configPath).toBe('press.config.json');
+    expect(custom.interactive).toBe(true);
+  });
+
+  it('blocks --include-auth against non-local origins unless --allow-remote-auth is supplied', () => {
+    const blocked = parsePressKitArgs(['--url=https://studytree.org', '--include-auth']);
+    expect(blocked.ok).toBe(false);
+
+    const allowed = parsePressKitArgs([
+      '--url=https://studytree.org',
+      '--include-auth',
+      '--allow-remote-auth',
+    ]);
+    expect(allowed.ok).toBe(true);
+
+    const localAllowed = parsePressKitArgs(['--url=http://127.0.0.1:4173', '--include-auth']);
+    expect(localAllowed.ok).toBe(true);
+  });
+
+  it('rejects malformed URLs, control characters, out-of-range concurrency, and unknown flags', () => {
+    expect(parsePressKitArgs(['--url=javascript:alert(1)']).ok).toBe(false);
+    expect(parsePressKitArgs(['--url=file:///etc/passwd']).ok).toBe(false);
+    expect(parsePressKitArgs(['--out=bad\u0000path']).ok).toBe(false);
+    expect(parsePressKitArgs(['--config=bad\npath.json']).ok).toBe(false);
+    expect(parsePressKitArgs(['--concurrency=0']).ok).toBe(false);
+    expect(parsePressKitArgs(['--concurrency=13']).ok).toBe(false);
+    expect(parsePressKitArgs(['--concurrency=4.5']).ok).toBe(false);
+    expect(parsePressKitArgs(['--matrix=invalid']).ok).toBe(false);
+    expect(parsePressKitArgs(['--formats=exe']).ok).toBe(false);
+    expect(parsePressKitArgs(['--video-formats=avi']).ok).toBe(false);
+    expect(parsePressKitArgs(['--unknown-flag']).ok).toBe(false);
+  });
+
+  it('rejects prototype pollution, non-plain objects, and unknown properties in JSON config', () => {
+    const valid = validatePressKitConfig({
+      url: 'http://localhost:4173',
+      mode: 'curated',
+      matrix: 'smart',
+      includeAuth: true,
+      concurrency: 4,
+      themes: ['light', 'dark'],
+    });
+    expect(valid.ok).toBe(true);
+
+    const protoPayload = JSON.parse('{"__proto__":{"polluted":true}}') as unknown;
+    expect(validatePressKitConfig(protoPayload).ok).toBe(false);
+    expect(validatePressKitConfig(JSON.parse('{"constructor":{}}')).ok).toBe(false);
+    expect(validatePressKitConfig(JSON.parse('{"prototype":{}}')).ok).toBe(false);
+    expect(validatePressKitConfig({ unexpectedField: true }).ok).toBe(false);
+    expect(validatePressKitConfig(null).ok).toBe(false);
+    expect(validatePressKitConfig([]).ok).toBe(false);
+    expect(validatePressKitConfig(new Date()).ok).toBe(false);
+    expect(validatePressKitConfig({ url: 'https://studytree.org', includeAuth: true }).ok).toBe(
+      false,
+    );
+  });
+});
+
+describe('buildPressKitManifest', () => {
+  const validHash = 'a'.repeat(64);
+
+  it('produces deterministically sorted canonical asset URLs aligned with PRESS_ASSETS_ORIGIN', () => {
+    const manifest = buildPressKitManifest({
+      generatedAt: '2026-12-12T20:00:00.000Z',
+      mode: 'curated',
+      matrix: 'smart',
+      items: [
+        {
+          r2Key: 'social/og-press.png',
+          category: 'social',
+          format: 'png',
+          width: 1200,
+          height: 630,
+          bytes: 123456,
+          sha256: validHash,
+          altText: 'Press OpenGraph card.',
+        },
+        {
+          r2Key: 'press/brand/studytree-mark-light.svg',
+          category: 'brand',
+          format: 'svg',
+          width: 512,
+          height: 512,
+          bytes: 820,
+          sha256: validHash,
+        },
+      ],
+    });
+
+    expect(manifest.schemaVersion).toBe(1);
+    expect(manifest.assetsOrigin).toBe(PRESS_ASSETS_ORIGIN);
+    expect(manifest.bundleUrl).toBe(PRESS_BUNDLE_URL);
+    expect(manifest.itemCount).toBe(2);
+    expect(manifest.items.map((item) => item.r2Key)).toEqual([
+      'press/brand/studytree-mark-light.svg',
+      'social/og-press.png',
+    ]);
+    expect(manifest.items[0].url).toBe(
+      'https://assets.studytree.org/press/brand/studytree-mark-light.svg',
+    );
+    expect(manifest.items[1].url).toBe('https://assets.studytree.org/social/og-press.png');
+  });
+
+  it('rejects duplicate keys, traversal keys, malformed digests, and control characters', () => {
+    expect(() =>
+      buildPressKitManifest({
+        generatedAt: '2026-12-12T20:00:00.000Z',
+        mode: 'curated',
+        matrix: 'smart',
+        items: [
+          {
+            r2Key: 'press/../secret.png',
+            category: 'still',
+            format: 'png',
+            bytes: 100,
+            sha256: validHash,
+          },
+        ],
+      }),
+    ).toThrow(RangeError);
+
+    expect(() =>
+      buildPressKitManifest({
+        generatedAt: '2026-12-12T20:00:00.000Z',
+        mode: 'curated',
+        matrix: 'smart',
+        items: [
+          {
+            r2Key: 'social/og-press.png',
+            category: 'social',
+            format: 'png',
+            bytes: 100,
+            sha256: 'not-a-sha256',
+          },
+        ],
+      }),
+    ).toThrow(RangeError);
+
+    expect(() =>
+      buildPressKitManifest({
+        generatedAt: '2026-12-12T20:00:00.000Z',
+        mode: 'curated',
+        matrix: 'smart',
+        items: [
+          {
+            r2Key: 'social/og-press.png',
+            category: 'social',
+            format: 'png',
+            bytes: 100,
+            sha256: validHash,
+          },
+          {
+            r2Key: 'social/og-press.png',
+            category: 'social',
+            format: 'png',
+            bytes: 100,
+            sha256: validHash,
+          },
+        ],
+      }),
+    ).toThrow(RangeError);
+  });
+});

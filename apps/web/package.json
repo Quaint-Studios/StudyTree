@@ -33,7 +33,9 @@
     "auth:schema": "auth generate --config src/lib/server/auth/index.ts --output src/lib/server/db/control/auth.schema.ts --yes",
     "auth:bootstrap-admin": "node scripts/bootstrap-admin.ts",
     "screenshots": "node scripts/capture-screenshots.ts",
-    "screenshots:interactive": "node scripts/capture-screenshots.ts --interactive"
+    "screenshots:interactive": "node scripts/capture-screenshots.ts --interactive",
+    "press-kit:build": "node scripts/build-press-kit.ts",
+    "press-kit:interactive": "node scripts/build-press-kit.ts --interactive"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

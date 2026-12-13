@@ -24,6 +24,8 @@ vite.config.ts.timestamp-*
 # Playwright
 test-results
 .screenshots/
+.press-kit/
+.press-kit-cache.json
 # Paraglide
 src/lib/paraglide
 project.inlang/cache/

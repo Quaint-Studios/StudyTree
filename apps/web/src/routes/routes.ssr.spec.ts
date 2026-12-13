@@ -270,7 +270,7 @@ describe('auth and workspace route SSR privacy and UI contracts', () => {
     expect(adult.body).not.toMatch(/\bAdmin\b|\bReviewer\b|\bModerator\b/);
   });
 
-  it('/login renders clean sign-in form with no account enumeration hints', () => {
+  it('/login renders clean sign-in form with no account enumeration hints and support links', () => {
     const { body } = render(LoginPage, {
       props: {
         data: { ...guestLayoutData, redirectTo: '/learn' },
@@ -283,6 +283,9 @@ describe('auth and workspace route SSR privacy and UI contracts', () => {
 
     expect(body).toContain('Welcome back');
     expect(body).toContain('Invalid email or password. Please try again.');
+    expect(body).toContain('Cannot access your password?');
+    expect(body).toContain('mailto:contact@studytree.org');
+    expect(body).toContain('mailto:privacy@studytree.org');
   });
 
   it('/account omits elevated admin note for non-admins and renders all four protection tiers accurately', () => {
@@ -308,10 +311,43 @@ describe('auth and workspace route SSR privacy and UI contracts', () => {
     expect(adultLearnerRender.body).toContain('Save Role Settings');
     expect(adultLearnerRender.body).toContain('Adult account (18 and older)');
     expect(adultLearnerRender.body).toContain('mailto:privacy@studytree.org');
+    expect(adultLearnerRender.body).toContain('Your data &amp; account');
+    expect(adultLearnerRender.body).toContain('href="/account/export"');
+    expect(adultLearnerRender.body).toContain('download="studytree-account-export.json"');
+    expect(adultLearnerRender.body).toContain('data-sveltekit-reload');
+    expect(adultLearnerRender.body).toContain('Delete account');
+    expect(adultLearnerRender.body).not.toContain('action="?/deleteAccount"');
     expect(adultLearnerRender.body).toMatch(/<strong[^>]*>Default:<\/strong>/);
     expect(adultLearnerRender.body).not.toContain('Log Out');
     expect(adultLearnerRender.body).not.toContain('assigned by an administrator');
     expect(adultLearnerRender.body).not.toMatch(/\bAdmin\b|\bReviewer\b|\bModerator\b/);
+    expect(adultLearnerRender.body).not.toMatch(/\b18_plus\b|\b13_to_17\b|\bunder_13\b/);
+
+    const deleteErrorRender = render(AccountPage, {
+      props: {
+        data: {
+          user: { id: 'usr_maya', name: 'Maya Chen', email: 'maya@studytree.example' },
+          initialTheme: 'system',
+          account: { name: 'Maya Chen', email: 'maya@studytree.example' },
+          roles: ['learner'],
+          isAdmin: false,
+          learnLayout: 'default',
+          ageBand: '18_plus',
+          isAdult: true,
+          analyticsAllowedByAccount: true,
+          lastSignInAt: '2026-12-12T10:00:00.000Z',
+        },
+        form: {
+          deleteError: 'Incorrect password. Your account was not deleted.',
+        },
+      },
+    });
+
+    expect(deleteErrorRender.body).toContain('action="?/deleteAccount"');
+    expect(deleteErrorRender.body).toContain('name="password"');
+    expect(deleteErrorRender.body).toContain('autocomplete="current-password"');
+    expect(deleteErrorRender.body).toContain('Permanently Delete Account');
+    expect(deleteErrorRender.body).toContain('Incorrect password. Your account was not deleted.');
 
     const minorTiers: readonly {
       ageBand: '13_to_17' | 'under_13' | null;

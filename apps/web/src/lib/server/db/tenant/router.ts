@@ -503,13 +503,25 @@ export function createTenantDbRouter(options: TenantDbRouterOptions): TenantDbRo
 
     assertSafeTenantDbName(existing.dbName);
 
-    if (existing.status === 'active') {
+    const wasActive = existing.status === 'active';
+    if (wasActive) {
       const deletingState = { status: 'deleting' as const };
       await db.update(userTenant).set(deletingState).where(eq(userTenant.userId, userId));
     }
 
     initializedDbs.delete(existing.dbName);
-    await driver.drop(existing.dbName);
+    try {
+      await driver.drop(existing.dbName);
+    } catch (err) {
+      if (wasActive) {
+        await db
+          .update(userTenant)
+          .set({ status: 'active' })
+          .where(eq(userTenant.userId, userId))
+          .catch(() => undefined);
+      }
+      throw err;
+    }
 
     await db
       .update(userTenant)

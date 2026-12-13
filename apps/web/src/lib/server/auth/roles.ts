@@ -1,4 +1,4 @@
-import { and, count, eq, sql } from 'drizzle-orm';
+import { and, count, eq, or, sql } from 'drizzle-orm';
 import {
   hasRole,
   isRole,
@@ -12,10 +12,10 @@ import type { ControlDb } from '#lib/server/db/control/client.ts';
 import { roleAuditLog, user, userRole, verification } from '#lib/server/db/control/schema.ts';
 import type { TenantDbRouter } from '#lib/server/db/tenant/router.ts';
 
-export const GDPR_REDACTED_EMAIL = 'deleted-account';
-export const GDPR_REDACTED_NAME = 'Deleted Account';
-export const GDPR_REDACTED_ACTOR_LABEL = 'deleted-admin';
-export const GDPR_REDACTED_REASON = 'Redacted upon account erasure';
+export const GDPR_REDACTED_EMAIL = '[deleted]';
+export const GDPR_REDACTED_NAME = '[deleted]';
+export const GDPR_REDACTED_ACTOR_LABEL = '[deleted]';
+export const GDPR_REDACTED_REASON: string | null = null;
 
 export const SYSTEM_SEED_ACTOR_LABEL = 'System seed';
 
@@ -191,6 +191,7 @@ export async function grantRole(
         actorLabel: input.actorLabel,
         reason: input.reason ?? null,
         piiScrubbed: false,
+        actorPiiScrubbed: false,
       });
     }
 
@@ -284,6 +285,7 @@ export async function revokeRole(
         actorLabel: input.actorLabel,
         reason: input.reason ?? null,
         piiScrubbed: false,
+        actorPiiScrubbed: false,
       });
     }
 
@@ -366,6 +368,7 @@ export async function promoteUserToAdminByEmail(
           actorLabel: SYSTEM_SEED_ACTOR_LABEL,
           reason: auditReason,
           piiScrubbed: false,
+          actorPiiScrubbed: false,
         });
       }
     }
@@ -382,47 +385,125 @@ export async function promoteUserToAdminByEmail(
 }
 
 /**
- * Executes GDPR right-to-erasure for a user account:
- * 1. Blocks erasing the last active administrator before touching tenant data.
- * 2. Drops the user's isolated per-user Tenant DB.
- * 3. Irreversibly scrubs both target PII and actor PII in role_audit_log without harming
- *    other users' target metadata.
- * 4. Deletes the Control Plane user row, cascading session, account, user_role, and user_tenant.
+ * Executes right-to-erasure for a user account:
+ * - Atomically verifies last-admin safety inside a control-plane transaction before touching
+ *   the isolated tenant database, preventing concurrent races from destroying a surviving admin's DB.
+ * - Drops the user's isolated per-user Tenant DB and propagates any drop error without deleting
+ *   control-plane state.
+ * - Independently scrubs target PII and actor PII in role_audit_log without altering other users'
+ *   target metadata or flipping target pii_scrubbed on actor-only updates.
+ * - Deletes verification tokens and the Control Plane user row, cascading session, account,
+ *   user_role, user_tenant, and user_activity.
  */
 export async function eraseUserAccount(
   db: ControlDb,
   tenantRouter: Pick<TenantDbRouter, 'dropTenantForUser'>,
   userId: string,
 ): Promise<EraseUserAccountResult> {
-  const [existingUser] = await db
-    .select({ id: user.id, email: user.email })
-    .from(user)
-    .where(eq(user.id, userId))
-    .limit(1);
+  type ReservedAdminRole = {
+    readonly grantedAt: Date;
+    readonly grantedBy: string | null;
+  };
 
-  if (!existingUser) {
-    return {
-      ok: false,
-      code: 'USER_NOT_FOUND',
-      message: 'User not found.',
-    };
-  }
+  type PreflightResult =
+    | {
+        readonly ok: true;
+        readonly normalizedEmail: string;
+        readonly reservedAdmin: ReservedAdminRole | null;
+      }
+    | {
+        readonly ok: false;
+        readonly code: 'USER_NOT_FOUND' | 'LAST_ADMIN_PROTECTED';
+        readonly message: string;
+      };
 
-  const normalizedUserEmail = existingUser.email.trim().toLowerCase();
+  const preflight: PreflightResult = await db.transaction(async (tx) => {
+    const [existingUser] = await tx
+      .select({ id: user.id, email: user.email })
+      .from(user)
+      .where(eq(user.id, userId))
+      .limit(1);
 
-  const currentRoles = await readUserRoles(db, userId);
-  if (hasRole(currentRoles, 'admin')) {
-    const activeAdmins = await readActiveAdminCount(db);
-    if (activeAdmins <= 1) {
+    if (!existingUser) {
       return {
         ok: false,
-        code: 'LAST_ADMIN_PROTECTED',
-        message: 'Cannot erase the last active administrator account.',
+        code: 'USER_NOT_FOUND',
+        message: 'User not found.',
       };
     }
+
+    const currentRoles = await readUserRoles(tx, userId);
+    let reservedAdmin: ReservedAdminRole | null = null;
+
+    if (hasRole(currentRoles, 'admin')) {
+      const activeAdmins = await readActiveAdminCount(tx);
+      if (activeAdmins <= 1) {
+        return {
+          ok: false,
+          code: 'LAST_ADMIN_PROTECTED',
+          message: 'Cannot erase the last active administrator account.',
+        };
+      }
+
+      const [removedAdmin] = await tx
+        .delete(userRole)
+        .where(and(eq(userRole.userId, userId), eq(userRole.role, 'admin')))
+        .returning({
+          grantedAt: userRole.grantedAt,
+          grantedBy: userRole.grantedBy,
+        });
+
+      if (removedAdmin) {
+        reservedAdmin = {
+          grantedAt: removedAdmin.grantedAt,
+          grantedBy: removedAdmin.grantedBy,
+        };
+      }
+    }
+
+    return {
+      ok: true,
+      normalizedEmail: existingUser.email.trim().toLowerCase(),
+      reservedAdmin,
+    };
+  });
+
+  if (!preflight.ok) {
+    return preflight;
   }
 
-  const tenantDropped = await tenantRouter.dropTenantForUser(userId);
+  let tenantDropped: boolean;
+  try {
+    tenantDropped = await tenantRouter.dropTenantForUser(userId);
+  } catch (err) {
+    if (preflight.reservedAdmin) {
+      try {
+        await db
+          .insert(userRole)
+          .values({
+            userId,
+            role: 'admin',
+            grantedAt: preflight.reservedAdmin.grantedAt,
+            grantedBy: preflight.reservedAdmin.grantedBy,
+          })
+          .onConflictDoNothing({ target: [userRole.userId, userRole.role] });
+      } catch {
+        await db
+          .insert(userRole)
+          .values({
+            userId,
+            role: 'admin',
+            grantedAt: preflight.reservedAdmin.grantedAt,
+            grantedBy: null,
+          })
+          .onConflictDoNothing({ target: [userRole.userId, userRole.role] })
+          .catch(() => undefined);
+      }
+    }
+    throw err;
+  }
+
+  const normalizedUserEmail = preflight.normalizedEmail;
 
   return db.transaction(async (tx) => {
     const roles = await readUserRoles(tx, userId);
@@ -446,15 +527,26 @@ export async function eraseUserAccount(
         reason: GDPR_REDACTED_REASON,
         piiScrubbed: true,
       })
-      .where(eq(roleAuditLog.targetUserId, userId));
+      .where(
+        or(
+          eq(roleAuditLog.targetUserId, userId),
+          sql`lower(trim(${roleAuditLog.targetEmail})) = ${normalizedUserEmail}`,
+        ),
+      );
 
     await tx
       .update(roleAuditLog)
       .set({
         actorUserId: null,
         actorLabel: GDPR_REDACTED_ACTOR_LABEL,
+        actorPiiScrubbed: true,
       })
-      .where(eq(roleAuditLog.actorUserId, userId));
+      .where(
+        or(
+          eq(roleAuditLog.actorUserId, userId),
+          sql`lower(trim(${roleAuditLog.actorLabel})) = ${normalizedUserEmail}`,
+        ),
+      );
 
     await tx
       .delete(verification)

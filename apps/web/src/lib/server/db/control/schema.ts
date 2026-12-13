@@ -46,6 +46,7 @@ export const roleAuditLog = sqliteTable(
     actorLabel: text('actor_label').notNull(),
     reason: text('reason'),
     piiScrubbed: integer('pii_scrubbed', { mode: 'boolean' }).default(false).notNull(),
+    actorPiiScrubbed: integer('actor_pii_scrubbed', { mode: 'boolean' }).default(false).notNull(),
     createdAt: integer('created_at', { mode: 'timestamp_ms' })
       .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)
       .notNull(),
@@ -57,6 +58,7 @@ export const roleAuditLog = sqliteTable(
     index('role_audit_log_target_user_id_idx').on(table.targetUserId),
     index('role_audit_log_target_email_idx').on(table.targetEmail),
     index('role_audit_log_actor_user_id_idx').on(table.actorUserId),
+    index('role_audit_log_actor_label_idx').on(table.actorLabel),
   ],
 );
 
@@ -85,6 +87,17 @@ export const userTenant = sqliteTable(
   (table) => [index('user_tenant_status_idx').on(table.status)],
 );
 
+export const userActivity = sqliteTable(
+  'user_activity',
+  {
+    userId: text('user_id')
+      .primaryKey()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    lastSignInAt: integer('last_sign_in_at', { mode: 'timestamp_ms' }).notNull(),
+  },
+  (table) => [index('user_activity_last_sign_in_at_idx').on(table.lastSignInAt)],
+);
+
 export const userRoleRelations = relations(userRole, ({ one }) => ({
   user: one(user, {
     fields: [userRole.userId],
@@ -103,6 +116,14 @@ export const userTenantRelations = relations(userTenant, ({ one }) => ({
   }),
 }));
 
+export const userActivityRelations = relations(userActivity, ({ one }) => ({
+  user: one(user, {
+    fields: [userActivity.userId],
+    references: [user.id],
+  }),
+}));
+
 export type UserRoleRow = typeof userRole.$inferSelect;
 export type RoleAuditLogRow = typeof roleAuditLog.$inferSelect;
 export type UserTenantRow = typeof userTenant.$inferSelect;
+export type UserActivityRow = typeof userActivity.$inferSelect;

@@ -1,0 +1,328 @@
+import { createClient, type Client } from '@libsql/client/node';
+import type { Session, User } from 'better-auth';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { Role } from '#lib/domain/auth/index.ts';
+import { createEntityId } from '#lib/domain/ids/index.ts';
+import { recordUserSignIn } from '#lib/server/auth/activity.ts';
+import { buildUserDataExport } from '#lib/server/auth/export.ts';
+import { upsertLearnerProfile } from '#lib/server/auth/profile.ts';
+import { grantRole, promoteUserToAdminByEmail } from '#lib/server/auth/roles.ts';
+import { createControlDb, type ControlDb } from '#lib/server/db/control/client.ts';
+import { ensureControlSchema } from '#lib/server/db/control/ddl.ts';
+import { account, session, user } from '#lib/server/db/control/schema.ts';
+import {
+  createLocalTenantDriver,
+  createTenantDbRouter,
+  type TenantDbDriver,
+} from '#lib/server/db/tenant/router.ts';
+import {
+  _EXPORT_FILENAME,
+  _createAccountExportHandler,
+} from '../../../routes/account/export/+server.ts';
+
+interface ExportTestHarness {
+  readonly client: Client;
+  readonly controlDb: ControlDb;
+  readonly driver: TenantDbDriver;
+  readonly tenantRouter: ReturnType<typeof createTenantDbRouter>;
+  close(): void;
+}
+
+const activeHarnesses: ExportTestHarness[] = [];
+
+async function createExportHarness(): Promise<ExportTestHarness> {
+  const client = createClient({ url: ':memory:' });
+  await ensureControlSchema(client);
+  const controlDb = createControlDb(client);
+  const driver = createLocalTenantDriver({ mode: 'memory' });
+  const tenantRouter = createTenantDbRouter({ controlDb, driver });
+  const harness: ExportTestHarness = {
+    client,
+    controlDb,
+    driver,
+    tenantRouter,
+    close() {
+      driver.close?.();
+      client.close();
+    },
+  };
+  activeHarnesses.push(harness);
+  return harness;
+}
+
+function makeAuthLocals(
+  id: string,
+  name: string,
+  email: string,
+  roles: readonly Role[],
+): App.Locals {
+  const now = new Date();
+  const u: User = {
+    id,
+    name,
+    email,
+    emailVerified: true,
+    image: 'https://private.example/avatar.png',
+    createdAt: now,
+    updatedAt: now,
+  };
+  const s: Session = {
+    id: createEntityId('session'),
+    userId: id,
+    token: 'csprng-secret-session-token-never-export',
+    expiresAt: new Date(now.getTime() + 3_600_000),
+    createdAt: now,
+    updatedAt: now,
+    ipAddress: '198.51.100.42',
+    userAgent: 'SecretBrowser/99.0',
+  };
+  return { user: u, session: s, roles };
+}
+
+async function catchRedirectOrError(fn: () => Promise<unknown> | unknown): Promise<{
+  status?: number;
+  location?: string;
+  body?: { message?: string };
+}> {
+  try {
+    await fn();
+    return {};
+  } catch (thrown) {
+    return thrown as { status?: number; location?: string; body?: { message?: string } };
+  }
+}
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  while (activeHarnesses.length > 0) {
+    activeHarnesses.pop()?.close();
+  }
+});
+
+describe('user data export builder and /account/export route', () => {
+  it('builds complete sanitized export JSON with zero secrets, tokens, network metadata, or cross-user PII', async () => {
+    const { controlDb, tenantRouter } = await createExportHarness();
+    const aliceId = createEntityId('user');
+    const bobId = createEntityId('user');
+    const exportedAt = new Date('2026-12-13T12:00:00.000Z');
+    const lastSignIn = new Date('2026-12-12T08:30:00.000Z');
+
+    await controlDb.insert(user).values([
+      {
+        id: aliceId,
+        name: 'Alice Admin',
+        email: 'alice@studytree.example',
+        emailVerified: true,
+        image: 'https://cdn.example/unused-alice-avatar.png',
+      },
+      {
+        id: bobId,
+        name: 'Bob Private Learner',
+        email: 'bob-secret@studytree.example',
+        emailVerified: false,
+      },
+    ]);
+
+    const secretPasswordHash = 'scrypt$salt-secret-value$hash-secret-value';
+    const secretAccessToken = 'oauth-secret-access-token-xyz';
+    const secretRefreshToken = 'oauth-secret-refresh-token-xyz';
+    const secretSessionToken = 'bearer-session-secret-token-999';
+    const secretIp = '203.0.113.77';
+    const secretUa = 'PrivateAgent/42.1';
+
+    await controlDb.insert(account).values({
+      id: createEntityId('account'),
+      userId: aliceId,
+      accountId: aliceId,
+      providerId: 'credential',
+      password: secretPasswordHash,
+      accessToken: secretAccessToken,
+      refreshToken: secretRefreshToken,
+    });
+
+    const sessionId = createEntityId('session');
+    await controlDb.insert(session).values({
+      id: sessionId,
+      userId: aliceId,
+      token: secretSessionToken,
+      ipAddress: secretIp,
+      userAgent: secretUa,
+      expiresAt: new Date('2026-12-20T00:00:00.000Z'),
+    });
+
+    await promoteUserToAdminByEmail(controlDb, 'alice@studytree.example', {
+      reason: 'Internal bootstrap note for Alice',
+    });
+    await grantRole(controlDb, {
+      targetUserId: aliceId,
+      role: 'parent',
+      actorUserId: aliceId,
+      actorLabel: 'alice@studytree.example',
+      reason: 'Self-enabled parent view',
+    });
+    await grantRole(controlDb, {
+      targetUserId: bobId,
+      role: 'reviewer',
+      actorUserId: aliceId,
+      actorLabel: 'alice@studytree.example',
+      reason: 'Confidential review note mentioning Bob Private Learner',
+    });
+
+    await recordUserSignIn(controlDb, aliceId, lastSignIn);
+
+    const { db: aliceTenantDb } = await tenantRouter.provisionTenantForUser(aliceId);
+    await upsertLearnerProfile(aliceTenantDb, {
+      userId: aliceId,
+      ageBand: '18_plus',
+      guardianConfirmed: false,
+      learnLayout: 'compact',
+    });
+
+    const payload = await buildUserDataExport({ controlDb, tenantRouter }, aliceId, exportedAt);
+    expect(payload).not.toBeNull();
+    expect(payload?.exportedAt).toBe(exportedAt.toISOString());
+    expect(payload?.account).toMatchObject({
+      id: aliceId,
+      name: 'Alice Admin',
+      email: 'alice@studytree.example',
+      emailVerified: true,
+      lastSignInAt: lastSignIn.toISOString(),
+    });
+    expect(payload?.roles).toEqual(['learner', 'parent', 'admin']);
+    expect(payload?.learnerProfile).toMatchObject({
+      ageBand: '18_plus',
+      learnLayout: 'compact',
+    });
+    expect(payload?.sessions).toHaveLength(1);
+    expect(payload?.sessions[0]?.id).toBe(sessionId);
+
+    const targetOnly = payload?.auditLog.find((entry) => entry.role === 'admin');
+    const selfAction = payload?.auditLog.find((entry) => entry.role === 'parent');
+    const actorOnly = payload?.auditLog.find((entry) => entry.role === 'reviewer');
+    expect(targetOnly).toMatchObject({ isTarget: true, isActor: false });
+    expect(selfAction).toMatchObject({ isTarget: true, isActor: true });
+    expect(actorOnly).toMatchObject({ isTarget: false, isActor: true });
+
+    const serialized = JSON.stringify(payload);
+    for (const forbidden of [
+      secretPasswordHash,
+      secretAccessToken,
+      secretRefreshToken,
+      secretSessionToken,
+      secretIp,
+      secretUa,
+      'unused-alice-avatar.png',
+      'bob-secret@studytree.example',
+      'Bob Private Learner',
+      bobId,
+      'Confidential review note',
+      'Internal bootstrap note',
+      '"password"',
+      '"token"',
+      '"ipAddress"',
+      '"userAgent"',
+      '"image"',
+      '"targetEmail"',
+      '"targetName"',
+      '"actorLabel"',
+      '"reason"',
+    ]) {
+      expect(serialized).not.toContain(forbidden);
+    }
+  });
+
+  it('degrades gracefully to learnerProfile null when tenant DB is unavailable and returns null for unknown users', async () => {
+    const { controlDb } = await createExportHarness();
+    const userId = createEntityId('user');
+    await controlDb.insert(user).values({
+      id: userId,
+      name: 'Taylor Offline',
+      email: 'taylor@studytree.example',
+    });
+
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const failingRouter = {
+      async getTenantDb(): Promise<never> {
+        const err = new Error('Sensitive DB URL libsql://secret-token@host.turso.io');
+        err.name = 'LibsqlError';
+        throw err;
+      },
+    };
+
+    const payload = await buildUserDataExport({ controlDb, tenantRouter: failingRouter }, userId);
+    expect(payload).not.toBeNull();
+    expect(payload?.account.email).toBe('taylor@studytree.example');
+    expect(payload?.account.lastSignInAt).toBeNull();
+    expect(payload?.learnerProfile).toBeNull();
+    expect(warnSpy).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(warnSpy.mock.calls[0])).not.toContain('secret-token');
+
+    const missing = await buildUserDataExport(
+      { controlDb, tenantRouter: failingRouter },
+      createEntityId('user'),
+    );
+    expect(missing).toBeNull();
+  });
+
+  it('GET /account/export redirects unauthenticated requests, returns 404 for deleted accounts, and enforces strict download/no-store headers', async () => {
+    const { controlDb, tenantRouter } = await createExportHarness();
+    const userId = createEntityId('user');
+    await controlDb.insert(user).values({
+      id: userId,
+      name: 'Maya Chen',
+      email: 'maya@studytree.example',
+    });
+    const { db: tenantDb } = await tenantRouter.provisionTenantForUser(userId);
+    await upsertLearnerProfile(tenantDb, {
+      userId,
+      ageBand: '13_to_17',
+      guardianConfirmed: false,
+      learnLayout: 'browse',
+    });
+
+    const handler = _createAccountExportHandler({ controlDb, tenantRouter });
+
+    const guestThrown = await catchRedirectOrError(() =>
+      handler({
+        locals: { roles: [] },
+        url: new URL('https://studytree.example/account/export'),
+      }),
+    );
+    expect(guestThrown.status).toBe(303);
+    expect(guestThrown.location).toBe('/login?redirectTo=%2Faccount%2Fexport');
+
+    const response = await handler({
+      locals: makeAuthLocals(userId, 'Maya Chen', 'maya@studytree.example', ['learner']),
+      url: new URL('https://studytree.example/account/export'),
+    });
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get('Content-Type')).toBe('application/json; charset=utf-8');
+    expect(response.headers.get('Content-Disposition')).toBe(
+      `attachment; filename="${_EXPORT_FILENAME}"`,
+    );
+    expect(response.headers.get('Cache-Control')).toBe('no-store');
+    expect(response.headers.get('Pragma')).toBe('no-cache');
+    expect(response.headers.get('X-Content-Type-Options')).toBe('nosniff');
+
+    const bodyText = await response.text();
+    const parsed = JSON.parse(bodyText) as {
+      account: { id: string; email: string };
+      learnerProfile: { ageBand: string; learnLayout: string } | null;
+    };
+    expect(parsed.account.id).toBe(userId);
+    expect(parsed.account.email).toBe('maya@studytree.example');
+    expect(parsed.learnerProfile?.ageBand).toBe('13_to_17');
+    expect(parsed.learnerProfile?.learnLayout).toBe('browse');
+
+    const missingUserThrown = await catchRedirectOrError(() =>
+      handler({
+        locals: makeAuthLocals(createEntityId('user'), 'Ghost', 'ghost@studytree.example', [
+          'learner',
+        ]),
+        url: new URL('https://studytree.example/account/export'),
+      }),
+    );
+    expect(missingUserThrown.status).toBe(404);
+  });
+});

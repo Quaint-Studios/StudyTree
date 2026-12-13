@@ -1,6 +1,7 @@
 import { fail, redirect } from '@sveltejs/kit';
 import { resolvePostAuthRoute } from '#lib/domain/auth/index.ts';
 import { auth } from '#lib/server/auth/index.ts';
+import { recordUserSignIn } from '#lib/server/auth/activity.ts';
 import { parseSignupForm } from '#lib/server/auth/form-validation.ts';
 import { upsertLearnerProfile } from '#lib/server/auth/profile.ts';
 import { grantRole } from '#lib/server/auth/roles.ts';
@@ -68,8 +69,9 @@ export function _createSignupAction(deps: SignupDeps = defaultSignupDeps) {
       });
       userId = created.user.id;
     } catch {
+      const emptyErrors: Record<string, string> = {};
       return fail(400, {
-        errors: {},
+        errors: emptyErrors,
         formError:
           "We couldn't create an account with those details. Please check your info or sign in.",
         values: {
@@ -100,6 +102,12 @@ export function _createSignupAction(deps: SignupDeps = defaultSignupDeps) {
           actorLabel: 'Self-service',
         });
       }
+    }
+
+    try {
+      await recordUserSignIn(deps.controlDb, userId);
+    } catch (err) {
+      console.warn('[Signup] Failed recording sign-in activity:', sanitizeErrorForLog(err));
     }
 
     try {

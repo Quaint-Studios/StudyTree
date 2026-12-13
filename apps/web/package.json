@@ -12,7 +12,7 @@
   },
   "scripts": {
     "dev": "vite dev",
-    "build": "wrangler types && vite build",
+    "build": "wrangler types && vite build && node scripts/attach-scheduled-worker.ts",
     "preview": "wrangler dev --port 4173",
     "prepare": "svelte-kit sync || echo ''",
     "check": "wrangler types --check && svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
@@ -32,6 +32,8 @@
     "db:studio": "drizzle-kit studio",
     "auth:schema": "auth generate --config src/lib/server/auth/index.ts --output src/lib/server/db/control/auth.schema.ts --yes",
     "auth:bootstrap-admin": "node scripts/bootstrap-admin.ts",
+    "auth:erase-user": "node scripts/erase-user.ts",
+    "retention:run": "node scripts/run-retention.ts",
     "screenshots": "node scripts/capture-screenshots.ts",
     "screenshots:interactive": "node scripts/capture-screenshots.ts --interactive",
     "press-kit:build": "node scripts/build-press-kit.ts",

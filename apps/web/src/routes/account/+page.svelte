@@ -1,7 +1,8 @@
 <script lang="ts">
   import { untrack } from 'svelte';
   import { enhance } from '$app/forms';
-  import { Shield } from '@lucide/svelte';
+  import { resolve } from '$app/paths';
+  import { Download, Shield } from '@lucide/svelte';
   import type { AgeBand, LearnLayout } from '#lib/domain/auth/index.ts';
   import { LEARN_LAYOUT_OPTIONS } from '#lib/domain/curriculum/catalog.ts';
   import { setThemePreference, themeState } from '#lib/client/theme.svelte.ts';
@@ -12,6 +13,7 @@
   import Button from '#lib/components/atoms/Button.svelte';
   import SegmentedControl from '#lib/components/atoms/SegmentedControl.svelte';
   import SeoHead from '#lib/components/atoms/SeoHead.svelte';
+  import TextField from '#lib/components/atoms/TextField.svelte';
   import ThemeSelector from '#lib/components/atoms/ThemeSelector.svelte';
   import { OG_IMAGES } from '#lib/domain/seo/metadata.ts';
   import RoleOptionCard from '#lib/components/molecules/RoleOptionCard.svelte';
@@ -30,6 +32,12 @@
   let parentChecked = $state(untrack(() => data.roles.includes('parent')));
   let instructorChecked = $state(untrack(() => data.roles.includes('instructor')));
   let savingRoles = $state(false);
+  let deleteExpanded = $state(untrack(() => Boolean(form?.deleteError)));
+  let deletePassword = $state('');
+  let deletingAccount = $state(false);
+  let dismissDeleteError = $state(false);
+
+  const visibleDeleteError = $derived(dismissDeleteError ? undefined : form?.deleteError);
 
   $effect(() => {
     parentChecked = data.roles.includes('parent');
@@ -245,6 +253,125 @@
       To request a correction to your account's age group, email
       <a class="privacy-link" href="mailto:privacy@studytree.org">privacy@studytree.org</a>.
     </p>
+  </section>
+
+  <section class="settings-card" aria-labelledby="data-account-heading">
+    <div class="card-head">
+      <h2 class="card-title" id="data-account-heading">Your data &amp; account</h2>
+      <p class="card-desc">
+        Download a copy of your account records or permanently delete your account.
+      </p>
+    </div>
+
+    <div class="account-action-row">
+      <div class="account-action-row__body">
+        <h3 class="account-action-row__title">Download your data</h3>
+        <p class="account-action-row__desc">
+          Download a JSON copy of your profile, roles, sessions, and settings.
+        </p>
+      </div>
+      <Button
+        href={resolve('/account/export')}
+        download="studytree-account-export.json"
+        variant="outline"
+        size="md"
+        data-sveltekit-reload
+      >
+        <Download size={16} strokeWidth={1.85} aria-hidden="true" />
+        <span>Download JSON</span>
+      </Button>
+    </div>
+
+    <div class="account-divider" aria-hidden="true"></div>
+
+    <div class="danger-section">
+      <div class="account-action-row">
+        <div class="account-action-row__body">
+          <h3 class="account-action-row__title">Delete your account</h3>
+          <p class="account-action-row__desc">
+            Permanently remove your account and associated records from StudyTree.
+          </p>
+        </div>
+        {#if !deleteExpanded}
+          <Button
+            type="button"
+            variant="danger-outline"
+            size="md"
+            aria-expanded="false"
+            aria-controls="delete-account-panel"
+            onclick={() => {
+              deleteExpanded = true;
+              dismissDeleteError = true;
+            }}
+          >
+            Delete account
+          </Button>
+        {/if}
+      </div>
+
+      {#if deleteExpanded}
+        <form
+          id="delete-account-panel"
+          method="POST"
+          action="?/deleteAccount"
+          class="delete-form"
+          use:enhance={() => {
+            dismissDeleteError = false;
+            deletingAccount = true;
+            return async ({ result, update }) => {
+              await update({ reset: false });
+              deletingAccount = false;
+              deletePassword = '';
+              if (result.type === 'failure') {
+                deleteExpanded = true;
+              }
+            };
+          }}
+        >
+          <p class="delete-form__warning">
+            Deleting your account permanently removes your sign-in details, sessions, and isolated
+            account database, and scrubs your email and display name from audit logs.
+          </p>
+
+          {#if visibleDeleteError}
+            <AlertBanner tone="error" compact message={visibleDeleteError} />
+          {/if}
+
+          <TextField
+            id="delete-account-password"
+            name="password"
+            type="password"
+            label="Current password"
+            bind:value={deletePassword}
+            placeholder="Enter your current password"
+            invalid={Boolean(visibleDeleteError)}
+            autocomplete="current-password"
+            maxlength={128}
+            disabled={deletingAccount}
+            required
+          />
+
+          <div class="delete-form__actions">
+            <Button type="submit" variant="danger-outline" size="md" disabled={deletingAccount}>
+              {deletingAccount ? 'Deleting account...' : 'Permanently Delete Account'}
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="md"
+              disabled={deletingAccount}
+              onclick={() => {
+                deleteExpanded = false;
+                deletePassword = '';
+                dismissDeleteError = true;
+              }}
+            >
+              Cancel
+            </Button>
+          </div>
+        </form>
+      {/if}
+    </div>
   </section>
 </section>
 
@@ -483,6 +610,72 @@
     border-radius: 3px;
   }
 
+  .account-action-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+  }
+
+  .account-action-row__body {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+    flex: 1 1 280px;
+  }
+
+  .account-action-row__title {
+    font-family: var(--font-sans);
+    font-size: 15px;
+    font-weight: 600;
+    line-height: 1.35;
+    color: var(--color-text);
+  }
+
+  .account-action-row__desc {
+    font-size: 13.5px;
+    line-height: 1.5;
+    color: var(--color-text-secondary);
+  }
+
+  .account-divider {
+    height: 1px;
+    background-color: var(--color-border-subtle);
+  }
+
+  .danger-section {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  .delete-form {
+    padding: 16px;
+    border-radius: var(--radius-md);
+    background-color: var(--color-bg);
+    border: 1px solid var(--color-error-border);
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  .delete-form__warning {
+    font-size: 13.5px;
+    line-height: 1.55;
+    color: var(--color-text-secondary);
+  }
+
+  .delete-form__actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 10px;
+    flex-wrap: wrap;
+    padding-top: 2px;
+  }
+
   @media (max-width: 640px) {
     .account-page {
       gap: 22px;
@@ -505,7 +698,9 @@
       max-width: 100%;
     }
 
-    .roles-actions :global(.btn) {
+    .roles-actions :global(.btn),
+    .account-action-row :global(.btn),
+    .delete-form__actions :global(.btn) {
       width: 100%;
     }
   }

@@ -481,6 +481,241 @@ describe('per-user tenant DB isolation and GDPR right-to-erasure', () => {
     const missingErase = await eraseUserAccount(controlDb, tenantRouter, createEntityId('user'));
     expect(missingErase).toMatchObject({ ok: false, code: 'USER_NOT_FOUND' });
   });
+
+  it('preserves sole admin tenant DB, rolls back tenant status and admin role on drop failure, and serializes concurrent admin erasures', async () => {
+    const { controlDb, driver } = await createIsolatedHarness();
+    const adminA = await seedUser(controlDb, { email: 'admin1@example.com', name: 'Admin One' });
+    const adminB = await seedUser(controlDb, { email: 'admin2@example.com', name: 'Admin Two' });
+    const granter = await seedUser(controlDb, { email: 'granter@example.com', name: 'Granter' });
+
+    await promoteUserToAdminByEmail(controlDb, adminA.email);
+    const dropSpy = vi.fn(driver.drop.bind(driver));
+    const spyRouter = createTenantDbRouter({
+      controlDb,
+      driver: { ...driver, drop: dropSpy },
+    });
+
+    const tenantA = await spyRouter.provisionTenantForUser(adminA.id);
+    await upsertLearnerProfile(tenantA.db, {
+      userId: adminA.id,
+      ageBand: '18_plus',
+      guardianConfirmed: false,
+      learnLayout: 'compact',
+    });
+
+    const blockedSole = await eraseUserAccount(controlDb, spyRouter, adminA.id);
+    expect(blockedSole).toMatchObject({ ok: false, code: 'LAST_ADMIN_PROTECTED' });
+    expect(dropSpy).not.toHaveBeenCalled();
+
+    const [soleTenantRow] = await controlDb
+      .select()
+      .from(userTenant)
+      .where(eq(userTenant.userId, adminA.id));
+    expect(soleTenantRow?.status).toBe('active');
+    expect(await getUserRoles(controlDb, adminA.id)).toEqual(['learner', 'admin']);
+
+    await grantRole(controlDb, {
+      targetUserId: granter.id,
+      role: 'admin',
+      actorUserId: adminA.id,
+      actorLabel: adminA.email,
+    });
+    await grantRole(controlDb, {
+      targetUserId: adminB.id,
+      role: 'admin',
+      actorUserId: granter.id,
+      actorLabel: granter.email,
+    });
+
+    const tenantB = await spyRouter.provisionTenantForUser(adminB.id);
+    await upsertLearnerProfile(tenantB.db, {
+      userId: adminB.id,
+      ageBand: '18_plus',
+      guardianConfirmed: false,
+      learnLayout: 'browse',
+    });
+
+    await controlDb.delete(user).where(eq(user.id, granter.id));
+
+    let failDrop = true;
+    const flakyRouter = createTenantDbRouter({
+      controlDb,
+      driver: {
+        ...driver,
+        async drop(dbName: string): Promise<void> {
+          if (failDrop) {
+            throw new Error('Transient Turso outage');
+          }
+          await driver.drop(dbName);
+        },
+      },
+    });
+
+    await expect(eraseUserAccount(controlDb, flakyRouter, adminB.id)).rejects.toThrow(
+      'Transient Turso outage',
+    );
+
+    const [restoredTenantB] = await controlDb
+      .select()
+      .from(userTenant)
+      .where(eq(userTenant.userId, adminB.id));
+    expect(restoredTenantB?.status).toBe('active');
+    expect(await getUserRoles(controlDb, adminB.id)).toEqual(['admin']);
+    expect(
+      (await getLearnerProfile(await flakyRouter.getTenantDb(adminB.id), adminB.id))?.learnLayout,
+    ).toBe('browse');
+
+    failDrop = false;
+    let releaseFirstDrop: (() => void) | undefined;
+    const firstDropEntered = new Promise<void>((resolve) => {
+      releaseFirstDrop = resolve;
+    });
+    let allowFirstDropFinish: (() => void) | undefined;
+    const firstDropGate = new Promise<void>((resolve) => {
+      allowFirstDropFinish = resolve;
+    });
+    let dropCalls = 0;
+
+    const racingRouter = createTenantDbRouter({
+      controlDb,
+      driver: {
+        ...driver,
+        async drop(dbName: string): Promise<void> {
+          dropCalls += 1;
+          if (dropCalls === 1) {
+            releaseFirstDrop?.();
+            await firstDropGate;
+          }
+          await driver.drop(dbName);
+        },
+      },
+    });
+
+    const eraseAPromise = eraseUserAccount(controlDb, racingRouter, adminA.id);
+    await firstDropEntered;
+    const eraseBResult = await eraseUserAccount(controlDb, racingRouter, adminB.id);
+    allowFirstDropFinish?.();
+    const eraseAResult = await eraseAPromise;
+
+    expect(eraseAResult.ok).toBe(true);
+    expect(eraseBResult).toMatchObject({ ok: false, code: 'LAST_ADMIN_PROTECTED' });
+    expect(await countActiveAdmins(controlDb)).toBe(1);
+    expect(
+      (await getLearnerProfile(await racingRouter.getTenantDb(adminB.id), adminB.id))?.learnLayout,
+    ).toBe('browse');
+  });
+
+  it('maintains independent target and actor audit scrubbing for reverse erasure, self-action, and mixed-case orphaned emails', async () => {
+    const { controlDb, tenantRouter } = await createIsolatedHarness();
+    const adminA = await seedUser(controlDb, { email: 'admin-rev@example.com', name: 'Admin Rev' });
+    const userB = await seedUser(controlDb, { email: 'user-rev@example.com', name: 'User Rev' });
+    const mixedUser = await seedUser(controlDb, {
+      email: 'alice.case@example.com',
+      name: 'Alice Case',
+    });
+
+    await promoteUserToAdminByEmail(controlDb, adminA.email);
+    await grantRole(controlDb, {
+      targetUserId: userB.id,
+      role: 'reviewer',
+      actorUserId: adminA.id,
+      actorLabel: adminA.email,
+      reason: 'Reverse order audit row',
+    });
+    await grantRole(controlDb, {
+      targetUserId: mixedUser.id,
+      role: 'parent',
+      actorUserId: mixedUser.id,
+      actorLabel: '  Alice.Case@Example.COM  ',
+      reason: 'Self action row',
+    });
+
+    const orphanTargetId = createEntityId('roleAudit');
+    const orphanActorId = createEntityId('roleAudit');
+    await controlDb.insert(roleAuditLog).values([
+      {
+        id: orphanTargetId,
+        targetUserId: null,
+        targetEmail: '  Alice.Case@Example.COM  ',
+        targetName: 'Alice Legacy',
+        action: 'granted',
+        role: 'learner',
+        actorUserId: adminA.id,
+        actorLabel: adminA.email,
+        reason: 'Orphan target email',
+        piiScrubbed: false,
+        actorPiiScrubbed: false,
+      },
+      {
+        id: orphanActorId,
+        targetUserId: adminA.id,
+        targetEmail: adminA.email,
+        targetName: adminA.name,
+        action: 'granted',
+        role: 'moderator',
+        actorUserId: null,
+        actorLabel: '  ALICE.CASE@EXAMPLE.COM ',
+        reason: 'Orphan actor label',
+        piiScrubbed: false,
+        actorPiiScrubbed: false,
+      },
+    ]);
+
+    await controlDb.insert(verification).values({
+      id: createEntityId('verification'),
+      identifier: '  Alice.Case@Example.COM  ',
+      value: 'case-verify-token',
+      expiresAt: new Date(Date.now() + 60_000),
+    });
+
+    const eraseB = await eraseUserAccount(controlDb, tenantRouter, userB.id);
+    expect(eraseB.ok).toBe(true);
+
+    const [reverseRow] = await controlDb
+      .select()
+      .from(roleAuditLog)
+      .where(eq(roleAuditLog.role, 'reviewer'));
+    expect(reverseRow.piiScrubbed).toBe(true);
+    expect(reverseRow.targetUserId).toBeNull();
+    expect(reverseRow.targetEmail).toBe(GDPR_REDACTED_EMAIL);
+    expect(reverseRow.targetName).toBe(GDPR_REDACTED_NAME);
+    expect(reverseRow.reason).toBe(GDPR_REDACTED_REASON);
+    expect(reverseRow.actorPiiScrubbed).toBe(false);
+    expect(reverseRow.actorUserId).toBe(adminA.id);
+    expect(reverseRow.actorLabel).toBe(adminA.email);
+
+    const eraseMixed = await eraseUserAccount(controlDb, tenantRouter, mixedUser.id);
+    expect(eraseMixed.ok).toBe(true);
+
+    const [selfRow] = await controlDb
+      .select()
+      .from(roleAuditLog)
+      .where(eq(roleAuditLog.role, 'parent'));
+    expect(selfRow.piiScrubbed).toBe(true);
+    expect(selfRow.actorPiiScrubbed).toBe(true);
+    expect(selfRow.targetEmail).toBe(GDPR_REDACTED_EMAIL);
+    expect(selfRow.actorLabel).toBe(GDPR_REDACTED_ACTOR_LABEL);
+
+    const [orphanTargetRow] = await controlDb
+      .select()
+      .from(roleAuditLog)
+      .where(eq(roleAuditLog.id, orphanTargetId));
+    expect(orphanTargetRow.piiScrubbed).toBe(true);
+    expect(orphanTargetRow.targetEmail).toBe(GDPR_REDACTED_EMAIL);
+    expect(orphanTargetRow.actorPiiScrubbed).toBe(false);
+    expect(orphanTargetRow.actorLabel).toBe(adminA.email);
+
+    const [orphanActorRow] = await controlDb
+      .select()
+      .from(roleAuditLog)
+      .where(eq(roleAuditLog.id, orphanActorId));
+    expect(orphanActorRow.actorPiiScrubbed).toBe(true);
+    expect(orphanActorRow.actorLabel).toBe(GDPR_REDACTED_ACTOR_LABEL);
+    expect(orphanActorRow.piiScrubbed).toBe(false);
+    expect(orphanActorRow.targetEmail).toBe(adminA.email);
+
+    expect(await controlDb.select().from(verification)).toHaveLength(0);
+  });
 });
 
 describe('local file-mode tenant driver (real filesystem in os.tmpdir)', () => {

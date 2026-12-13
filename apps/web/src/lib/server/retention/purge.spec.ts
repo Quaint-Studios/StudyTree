@@ -1,0 +1,571 @@
+import { createClient, type Client } from '@libsql/client/node';
+import { eq } from 'drizzle-orm';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createEntityId } from '#lib/domain/ids/index.ts';
+import { recordUserSignIn } from '#lib/server/auth/activity.ts';
+import { upsertLearnerProfile } from '#lib/server/auth/profile.ts';
+import {
+  GDPR_REDACTED_ACTOR_LABEL,
+  GDPR_REDACTED_EMAIL,
+  GDPR_REDACTED_NAME,
+  GDPR_REDACTED_REASON,
+  eraseUserAccount,
+  grantRole,
+  promoteUserToAdminByEmail,
+} from '#lib/server/auth/roles.ts';
+import { createControlDb, type ControlDb } from '#lib/server/db/control/client.ts';
+import { ensureControlSchema } from '#lib/server/db/control/ddl.ts';
+import {
+  roleAuditLog,
+  session,
+  user,
+  userTenant,
+  verification,
+} from '#lib/server/db/control/schema.ts';
+import {
+  createLocalTenantDriver,
+  createTenantDbRouter,
+  type TenantDbDriver,
+} from '#lib/server/db/tenant/router.ts';
+import {
+  AUDIT_PII_RETENTION_MS,
+  INACTIVE_ACCOUNT_RETENTION_MS,
+  SESSION_RETENTION_GRACE_MS,
+  VERIFICATION_RETENTION_GRACE_MS,
+  runRetentionPurge,
+} from '#lib/server/retention/purge.ts';
+import { handleScheduledRetention } from '#lib/server/retention/scheduled.ts';
+import {
+  createLocalTenantDropHandler,
+  createTenantDropRouter,
+  createTursoTenantDropHandler,
+} from '#lib/server/retention/tenant-drop.ts';
+import { parseEraseUserArgs, runEraseUser } from '../../../../scripts/erase-user.ts';
+import { parseRetentionArgs, runRetentionCli } from '../../../../scripts/run-retention.ts';
+
+const HOUR_MS = 60 * 60 * 1000;
+const DAY_MS = 24 * HOUR_MS;
+const MINUTE_MS = 60 * 1000;
+
+interface RetentionHarness {
+  readonly client: Client;
+  readonly controlDb: ControlDb;
+  readonly driver: TenantDbDriver;
+  readonly tenantRouter: ReturnType<typeof createTenantDbRouter>;
+  close(): void;
+}
+
+const activeHarnesses: RetentionHarness[] = [];
+
+async function createRetentionHarness(): Promise<RetentionHarness> {
+  const client = createClient({ url: ':memory:' });
+  await ensureControlSchema(client);
+  const controlDb = createControlDb(client);
+  const driver = createLocalTenantDriver({ mode: 'memory' });
+  const tenantRouter = createTenantDbRouter({ controlDb, driver });
+  const harness: RetentionHarness = {
+    client,
+    controlDb,
+    driver,
+    tenantRouter,
+    close() {
+      driver.close?.();
+      client.close();
+    },
+  };
+  activeHarnesses.push(harness);
+  return harness;
+}
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  while (activeHarnesses.length > 0) {
+    activeHarnesses.pop()?.close();
+  }
+});
+
+describe('retention purge boundaries and dormant account rules', () => {
+  it('enforces exact retention boundaries for sessions, verifications, audit PII, and dormant accounts', async () => {
+    const { controlDb, tenantRouter } = await createRetentionHarness();
+    const now = new Date('2029-01-15T03:00:00.000Z');
+    const nowMs = now.getTime();
+
+    expect(SESSION_RETENTION_GRACE_MS).toBe(7 * DAY_MS);
+    expect(VERIFICATION_RETENTION_GRACE_MS).toBe(DAY_MS);
+    expect(AUDIT_PII_RETENTION_MS).toBe(365 * DAY_MS);
+    expect(INACTIVE_ACCOUNT_RETENTION_MS).toBe(730 * DAY_MS);
+
+    const activeUserId = createEntityId('user');
+    const nearDormantUserId = createEntityId('user');
+    const dormantUserId = createEntityId('user');
+    const oldCreatedRecentlyActiveId = createEntityId('user');
+    const dormantSoleAdminId = createEntityId('user');
+
+    await controlDb.insert(user).values([
+      {
+        id: activeUserId,
+        name: 'Active User',
+        email: 'active@studytree.example',
+        createdAt: new Date(nowMs - 30 * DAY_MS),
+      },
+      {
+        id: nearDormantUserId,
+        name: 'Near Dormant',
+        email: 'near-dormant@studytree.example',
+        createdAt: new Date(nowMs - 729 * DAY_MS),
+      },
+      {
+        id: dormantUserId,
+        name: 'Dormant Learner',
+        email: 'dormant@studytree.example',
+        createdAt: new Date(nowMs - 800 * DAY_MS),
+      },
+      {
+        id: oldCreatedRecentlyActiveId,
+        name: 'Longtime Active',
+        email: 'longtime@studytree.example',
+        createdAt: new Date(nowMs - 900 * DAY_MS),
+      },
+      {
+        id: dormantSoleAdminId,
+        name: 'Dormant Sole Admin',
+        email: 'sole-admin@studytree.example',
+        createdAt: new Date(nowMs - 800 * DAY_MS),
+      },
+    ]);
+
+    await promoteUserToAdminByEmail(controlDb, 'sole-admin@studytree.example');
+    await controlDb
+      .update(roleAuditLog)
+      .set({ createdAt: new Date(nowMs - 10 * DAY_MS) })
+      .where(eq(roleAuditLog.targetUserId, dormantSoleAdminId));
+    await recordUserSignIn(controlDb, nearDormantUserId, new Date(nowMs - 729 * DAY_MS));
+    await recordUserSignIn(controlDb, dormantUserId, new Date(nowMs - 731 * DAY_MS));
+    await recordUserSignIn(controlDb, oldCreatedRecentlyActiveId, new Date(nowMs - 10 * DAY_MS));
+    await recordUserSignIn(controlDb, dormantSoleAdminId, new Date(nowMs - 731 * DAY_MS));
+
+    const { db: dormantTenantDb } = await tenantRouter.provisionTenantForUser(dormantUserId);
+    await upsertLearnerProfile(dormantTenantDb, {
+      userId: dormantUserId,
+      ageBand: '18_plus',
+      guardianConfirmed: false,
+      learnLayout: 'default',
+    });
+
+    const { db: adminTenantDb } = await tenantRouter.provisionTenantForUser(dormantSoleAdminId);
+    await upsertLearnerProfile(adminTenantDb, {
+      userId: dormantSoleAdminId,
+      ageBand: '18_plus',
+      guardianConfirmed: false,
+      learnLayout: 'compact',
+    });
+
+    const keptSessionId = createEntityId('session');
+    const deletedSessionId = createEntityId('session');
+    const activeSessionId = createEntityId('session');
+    await controlDb.insert(session).values([
+      {
+        id: keptSessionId,
+        userId: activeUserId,
+        token: 'tok-kept-6d23h',
+        expiresAt: new Date(nowMs - (6 * DAY_MS + 23 * HOUR_MS)),
+      },
+      {
+        id: deletedSessionId,
+        userId: activeUserId,
+        token: 'tok-del-7d1m',
+        expiresAt: new Date(nowMs - (7 * DAY_MS + MINUTE_MS)),
+      },
+      {
+        id: activeSessionId,
+        userId: activeUserId,
+        token: 'tok-future',
+        expiresAt: new Date(nowMs + DAY_MS),
+      },
+    ]);
+
+    const keptVerificationId = createEntityId('verification');
+    const deletedVerificationId = createEntityId('verification');
+    await controlDb.insert(verification).values([
+      {
+        id: keptVerificationId,
+        identifier: 'active@studytree.example',
+        value: 'v-23h',
+        expiresAt: new Date(nowMs - 23 * HOUR_MS),
+      },
+      {
+        id: deletedVerificationId,
+        identifier: 'active@studytree.example',
+        value: 'v-25h',
+        expiresAt: new Date(nowMs - 25 * HOUR_MS),
+      },
+    ]);
+
+    const recentAuditId = createEntityId('roleAudit');
+    const agedAuditId = createEntityId('roleAudit');
+    await controlDb.insert(roleAuditLog).values([
+      {
+        id: recentAuditId,
+        targetUserId: activeUserId,
+        targetEmail: 'active@studytree.example',
+        targetName: 'Active User',
+        action: 'granted',
+        role: 'parent',
+        actorUserId: dormantSoleAdminId,
+        actorLabel: 'sole-admin@studytree.example',
+        reason: 'Recent audit within 364 days',
+        piiScrubbed: false,
+        actorPiiScrubbed: false,
+        createdAt: new Date(nowMs - 364 * DAY_MS),
+      },
+      {
+        id: agedAuditId,
+        targetUserId: activeUserId,
+        targetEmail: 'active@studytree.example',
+        targetName: 'Active User',
+        action: 'granted',
+        role: 'reviewer',
+        actorUserId: dormantSoleAdminId,
+        actorLabel: 'sole-admin@studytree.example',
+        reason: 'Aged audit past 366 days',
+        piiScrubbed: false,
+        actorPiiScrubbed: false,
+        createdAt: new Date(nowMs - 366 * DAY_MS),
+      },
+    ]);
+
+    const summary = await runRetentionPurge({ controlDb, tenantRouter }, now);
+
+    expect(summary).toEqual({
+      sessionsDeleted: 1,
+      verificationsDeleted: 1,
+      auditTargetsScrubbed: 1,
+      auditActorsScrubbed: 1,
+      dormantAccountsDeleted: 1,
+      dormantAdminsSkipped: 1,
+    });
+
+    const remainingSessions = await controlDb.select().from(session);
+    expect(remainingSessions.map((r) => r.id).sort()).toEqual(
+      [keptSessionId, activeSessionId].sort(),
+    );
+
+    const remainingVerifications = await controlDb.select().from(verification);
+    expect(remainingVerifications.map((r) => r.id)).toEqual([keptVerificationId]);
+
+    const [recentAudit] = await controlDb
+      .select()
+      .from(roleAuditLog)
+      .where(eq(roleAuditLog.id, recentAuditId));
+    expect(recentAudit.piiScrubbed).toBe(false);
+    expect(recentAudit.actorPiiScrubbed).toBe(false);
+    expect(recentAudit.targetEmail).toBe('active@studytree.example');
+    expect(recentAudit.actorLabel).toBe('sole-admin@studytree.example');
+
+    const [agedAudit] = await controlDb
+      .select()
+      .from(roleAuditLog)
+      .where(eq(roleAuditLog.id, agedAuditId));
+    expect(agedAudit.piiScrubbed).toBe(true);
+    expect(agedAudit.actorPiiScrubbed).toBe(true);
+    expect(agedAudit.targetUserId).toBeNull();
+    expect(agedAudit.actorUserId).toBeNull();
+    expect(agedAudit.targetEmail).toBe(GDPR_REDACTED_EMAIL);
+    expect(agedAudit.targetName).toBe(GDPR_REDACTED_NAME);
+    expect(agedAudit.actorLabel).toBe(GDPR_REDACTED_ACTOR_LABEL);
+    expect(agedAudit.reason).toBe(GDPR_REDACTED_REASON);
+
+    const remainingUsers = await controlDb.select({ id: user.id }).from(user);
+    expect(remainingUsers.map((r) => r.id).sort()).toEqual(
+      [activeUserId, nearDormantUserId, oldCreatedRecentlyActiveId, dormantSoleAdminId].sort(),
+    );
+
+    const [soleAdminTenant] = await controlDb
+      .select()
+      .from(userTenant)
+      .where(eq(userTenant.userId, dormantSoleAdminId));
+    expect(soleAdminTenant?.status).toBe('active');
+    const soleAdminDb = await tenantRouter.getTenantDb(dormantSoleAdminId);
+    expect(await controlDb.select().from(user).where(eq(user.id, dormantUserId))).toHaveLength(0);
+    expect(soleAdminDb).toBeDefined();
+  });
+
+  it('scrubs remaining cross-user target or actor audit PII independently after 365 days', async () => {
+    const { controlDb, tenantRouter } = await createRetentionHarness();
+    const adminAId = createEntityId('user');
+    const adminKeepId = createEntityId('user');
+    const userBId = createEntityId('user');
+    const userCId = createEntityId('user');
+    const t0 = new Date('2026-01-01T00:00:00.000Z');
+
+    await controlDb.insert(user).values([
+      { id: adminAId, name: 'Admin A', email: 'admin-a@studytree.example', createdAt: t0 },
+      { id: adminKeepId, name: 'Admin Keep', email: 'admin-keep@studytree.example', createdAt: t0 },
+      { id: userBId, name: 'User B', email: 'user-b@studytree.example', createdAt: t0 },
+      { id: userCId, name: 'User C', email: 'user-c@studytree.example', createdAt: t0 },
+    ]);
+
+    await promoteUserToAdminByEmail(controlDb, 'admin-a@studytree.example');
+    await promoteUserToAdminByEmail(controlDb, 'admin-keep@studytree.example');
+
+    await grantRole(controlDb, {
+      targetUserId: userBId,
+      role: 'reviewer',
+      actorUserId: adminAId,
+      actorLabel: 'admin-a@studytree.example',
+      reason: 'User B review access',
+    });
+
+    await grantRole(controlDb, {
+      targetUserId: userCId,
+      role: 'moderator',
+      actorUserId: adminKeepId,
+      actorLabel: 'admin-keep@studytree.example',
+      reason: 'User C moderation access',
+    });
+
+    const [rowAB] = await controlDb
+      .select()
+      .from(roleAuditLog)
+      .where(eq(roleAuditLog.targetUserId, userBId));
+    const [rowKeepC] = await controlDb
+      .select()
+      .from(roleAuditLog)
+      .where(eq(roleAuditLog.targetUserId, userCId));
+
+    await controlDb
+      .update(roleAuditLog)
+      .set({ createdAt: t0 })
+      .where(eq(roleAuditLog.id, rowAB.id));
+    await controlDb
+      .update(roleAuditLog)
+      .set({ createdAt: t0 })
+      .where(eq(roleAuditLog.id, rowKeepC.id));
+
+    const eraseA = await eraseUserAccount(controlDb, tenantRouter, adminAId);
+    expect(eraseA.ok).toBe(true);
+
+    const [afterEraseA] = await controlDb
+      .select()
+      .from(roleAuditLog)
+      .where(eq(roleAuditLog.id, rowAB.id));
+    expect(afterEraseA.actorPiiScrubbed).toBe(true);
+    expect(afterEraseA.actorLabel).toBe(GDPR_REDACTED_ACTOR_LABEL);
+    expect(afterEraseA.piiScrubbed).toBe(false);
+    expect(afterEraseA.targetEmail).toBe('user-b@studytree.example');
+    expect(afterEraseA.targetName).toBe('User B');
+
+    const eraseC = await eraseUserAccount(controlDb, tenantRouter, userCId);
+    expect(eraseC.ok).toBe(true);
+
+    const [afterEraseC] = await controlDb
+      .select()
+      .from(roleAuditLog)
+      .where(eq(roleAuditLog.id, rowKeepC.id));
+    expect(afterEraseC.piiScrubbed).toBe(true);
+    expect(afterEraseC.targetEmail).toBe(GDPR_REDACTED_EMAIL);
+    expect(afterEraseC.targetName).toBe(GDPR_REDACTED_NAME);
+    expect(afterEraseC.actorPiiScrubbed).toBe(false);
+    expect(afterEraseC.actorLabel).toBe('admin-keep@studytree.example');
+
+    const after366Days = new Date(t0.getTime() + 366 * DAY_MS);
+    await recordUserSignIn(controlDb, userBId, after366Days);
+    await recordUserSignIn(controlDb, adminKeepId, after366Days);
+
+    const summary = await runRetentionPurge({ controlDb, tenantRouter }, after366Days);
+    expect(summary.auditTargetsScrubbed).toBe(1);
+    expect(summary.auditActorsScrubbed).toBe(1);
+
+    const [finalAB] = await controlDb
+      .select()
+      .from(roleAuditLog)
+      .where(eq(roleAuditLog.id, rowAB.id));
+    expect(finalAB.piiScrubbed).toBe(true);
+    expect(finalAB.actorPiiScrubbed).toBe(true);
+    expect(finalAB.targetEmail).toBe(GDPR_REDACTED_EMAIL);
+    expect(finalAB.targetName).toBe(GDPR_REDACTED_NAME);
+    expect(finalAB.reason).toBe(GDPR_REDACTED_REASON);
+
+    const [finalKeepC] = await controlDb
+      .select()
+      .from(roleAuditLog)
+      .where(eq(roleAuditLog.id, rowKeepC.id));
+    expect(finalKeepC.piiScrubbed).toBe(true);
+    expect(finalKeepC.actorPiiScrubbed).toBe(true);
+    expect(finalKeepC.actorUserId).toBeNull();
+    expect(finalKeepC.actorLabel).toBe(GDPR_REDACTED_ACTOR_LABEL);
+  });
+});
+
+describe('tenant drop safety, scheduled worker env resilience, and operator CLIs', () => {
+  it('blocks local tenant drop on remote URLs and rolls back user_tenant status on handler failure', async () => {
+    const { controlDb } = await createRetentionHarness();
+    const userId = createEntityId('user');
+    await controlDb.insert(user).values({
+      id: userId,
+      name: 'Remote Tenant User',
+      email: 'remote@studytree.example',
+    });
+    const dbName = 'st-ten-01j9x7k0000000000000000001';
+    await controlDb.insert(userTenant).values({
+      userId,
+      tenantId: createEntityId('tenant'),
+      dbName,
+      dbUrl: 'libsql://st-ten-01j9x7k0000000000000000001-org.turso.io',
+      status: 'active',
+    });
+
+    const localDropRouter = createTenantDropRouter(controlDb, createLocalTenantDropHandler());
+    await expect(localDropRouter.dropTenantForUser(userId)).rejects.toThrow(/TENANT_DB_DRIVER/);
+
+    const [afterFailedDrop] = await controlDb
+      .select()
+      .from(userTenant)
+      .where(eq(userTenant.userId, userId));
+    expect(afterFailedDrop.status).toBe('active');
+    expect(afterFailedDrop.deletedAt).toBeNull();
+
+    const secretToken = 'turso-secret-token-never-log';
+    const tursoHandler = createTursoTenantDropHandler({
+      org: 'studytree-org',
+      apiToken: secretToken,
+      fetchImpl: vi.fn<typeof fetch>(
+        async () => new Response(`fail ${secretToken}`, { status: 500 }),
+      ),
+    });
+    const tursoRouter = createTenantDropRouter(controlDb, tursoHandler);
+    let errMsg = '';
+    try {
+      await tursoRouter.dropTenantForUser(userId);
+    } catch (err) {
+      errMsg = err instanceof Error ? err.message : String(err);
+    }
+    expect(errMsg).toContain('500');
+    expect(errMsg).not.toContain(secretToken);
+
+    const [afterTursoFail] = await controlDb
+      .select()
+      .from(userTenant)
+      .where(eq(userTenant.userId, userId));
+    expect(afterTursoFail.status).toBe('active');
+  });
+
+  it('handleScheduledRetention handles missing or unsupported DATABASE_URL safely without crashing or leaking secrets', async () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+
+    const missingResult = await handleScheduledRetention({}, {});
+    expect(missingResult).toEqual({
+      sessionsDeleted: 0,
+      verificationsDeleted: 0,
+      auditTargetsScrubbed: 0,
+      auditActorsScrubbed: 0,
+      dormantAccountsDeleted: 0,
+      dormantAdminsSkipped: 0,
+    });
+
+    const localUrlResult = await handleScheduledRetention(
+      {},
+      {
+        DATABASE_URL: 'file:local.db',
+        DATABASE_AUTH_TOKEN: 'super-secret-db-token',
+        TURSO_API_TOKEN: 'super-secret-turso-token',
+      },
+    );
+    expect(localUrlResult).toEqual({
+      sessionsDeleted: 0,
+      verificationsDeleted: 0,
+      auditTargetsScrubbed: 0,
+      auditActorsScrubbed: 0,
+      dormantAccountsDeleted: 0,
+      dormantAdminsSkipped: 0,
+    });
+
+    const logged = JSON.stringify(warnSpy.mock.calls);
+    expect(logged).not.toContain('super-secret-db-token');
+    expect(logged).not.toContain('super-secret-turso-token');
+
+    const { controlDb, tenantRouter } = await createRetentionHarness();
+    const skipNow = new Date('2029-06-01T03:00:00.000Z');
+    const skipDormantId = createEntityId('user');
+    await controlDb.insert(user).values({
+      id: skipDormantId,
+      name: 'Skipped Dormant',
+      email: 'skip-dormant@studytree.example',
+      createdAt: new Date(skipNow.getTime() - 800 * DAY_MS),
+    });
+    await controlDb.insert(session).values({
+      id: createEntityId('session'),
+      userId: skipDormantId,
+      token: 'expired-while-skipping-dormant',
+      expiresAt: new Date(skipNow.getTime() - 10 * DAY_MS),
+    });
+    const skippedSummary = await runRetentionPurge({ controlDb, tenantRouter }, skipNow, {
+      skipDormantAccounts: true,
+    });
+    expect(skippedSummary.sessionsDeleted).toBe(1);
+    expect(skippedSummary.dormantAccountsDeleted).toBe(0);
+    expect(await controlDb.select().from(user).where(eq(user.id, skipDormantId))).toHaveLength(1);
+  });
+
+  it('enforces --confirm and non-PII error/log output in erase-user and run-retention CLIs', async () => {
+    const { controlDb, tenantRouter } = await createRetentionHarness();
+
+    expect(parseEraseUserArgs(['--email', 'alice@example.com']).ok).toBe(false);
+    expect(parseEraseUserArgs(['--email', 'a@b.com', '--user-id', 'usr_1', '--confirm']).ok).toBe(
+      false,
+    );
+    const badArg = parseEraseUserArgs(['alice@secret.example', '--confirm']);
+    expect(badArg.ok).toBe(false);
+    if (!badArg.ok) {
+      expect(badArg.error).not.toContain('alice@secret.example');
+    }
+
+    const parsedEmail = parseEraseUserArgs(['--email', '  Alice@Example.COM  ', '--confirm']);
+    expect(parsedEmail).toEqual({
+      ok: true,
+      target: { kind: 'email', email: 'alice@example.com' },
+    });
+
+    const userId = createEntityId('user');
+    await controlDb.insert(user).values({
+      id: userId,
+      name: 'Alice CLI',
+      email: 'Alice@Example.COM',
+    });
+    await tenantRouter.provisionTenantForUser(userId);
+
+    const eraseResult = await runEraseUser({
+      db: controlDb,
+      tenantRouter,
+      target: { kind: 'email', email: 'alice@example.com' },
+    });
+    expect(eraseResult.ok).toBe(true);
+    if (eraseResult.ok) {
+      expect(eraseResult.exitCode).toBe(0);
+      expect(eraseResult.tenantDropped).toBe(true);
+      expect(eraseResult.message).toContain(userId);
+      expect(eraseResult.message).not.toContain('Alice');
+      expect(eraseResult.message).not.toContain('example.com');
+    }
+
+    const badRetentionArg = parseRetentionArgs(['secret-token-value']);
+    expect(badRetentionArg.ok).toBe(false);
+    if (!badRetentionArg.ok) {
+      expect(badRetentionArg.error).not.toContain('secret-token-value');
+    }
+    expect(parseRetentionArgs(['--now', 'not-a-date']).ok).toBe(false);
+
+    const validRetentionArg = parseRetentionArgs(['--now', '2029-01-01T00:00:00.000Z']);
+    expect(validRetentionArg.ok).toBe(true);
+
+    const retentionResult = await runRetentionCli({
+      db: controlDb,
+      tenantRouter,
+      now: new Date('2029-01-01T00:00:00.000Z'),
+    });
+    expect(retentionResult.ok).toBe(true);
+    expect(retentionResult.exitCode).toBe(0);
+    expect(retentionResult.message).toContain('sessionsDeleted=0');
+    expect(retentionResult.message).toContain('dormantAdminsSkipped=0');
+  });
+});

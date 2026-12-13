@@ -66,6 +66,7 @@ export const CONTROL_DDL_STATEMENTS: readonly string[] = [
 		actor_label TEXT NOT NULL,
 		reason TEXT,
 		pii_scrubbed INTEGER NOT NULL DEFAULT 0,
+		actor_pii_scrubbed INTEGER NOT NULL DEFAULT 0,
 		created_at INTEGER NOT NULL DEFAULT (cast(unixepoch('subsecond') * 1000 as integer))
 	)`,
   `CREATE INDEX IF NOT EXISTS role_audit_log_created_at_idx ON role_audit_log (created_at)`,
@@ -74,6 +75,7 @@ export const CONTROL_DDL_STATEMENTS: readonly string[] = [
   `CREATE INDEX IF NOT EXISTS role_audit_log_target_user_id_idx ON role_audit_log (target_user_id)`,
   `CREATE INDEX IF NOT EXISTS role_audit_log_target_email_idx ON role_audit_log (target_email)`,
   `CREATE INDEX IF NOT EXISTS role_audit_log_actor_user_id_idx ON role_audit_log (actor_user_id)`,
+  `CREATE INDEX IF NOT EXISTS role_audit_log_actor_label_idx ON role_audit_log (actor_label)`,
   `CREATE TABLE IF NOT EXISTS user_tenant (
 		user_id TEXT PRIMARY KEY NOT NULL REFERENCES user(id) ON DELETE CASCADE,
 		tenant_id TEXT NOT NULL UNIQUE,
@@ -85,6 +87,11 @@ export const CONTROL_DDL_STATEMENTS: readonly string[] = [
 		deleted_at INTEGER
 	)`,
   `CREATE INDEX IF NOT EXISTS user_tenant_status_idx ON user_tenant (status)`,
+  `CREATE TABLE IF NOT EXISTS user_activity (
+		user_id TEXT PRIMARY KEY NOT NULL REFERENCES user(id) ON DELETE CASCADE,
+		last_sign_in_at INTEGER NOT NULL
+	)`,
+  `CREATE INDEX IF NOT EXISTS user_activity_last_sign_in_at_idx ON user_activity (last_sign_in_at)`,
 ];
 
 export async function ensureControlSchema(client: Client): Promise<void> {

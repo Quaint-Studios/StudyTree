@@ -1,19 +1,22 @@
 import { createClient } from '@libsql/client/node';
+import { hashPassword } from 'better-auth/crypto';
+import { eq } from 'drizzle-orm';
 import { describe, expect, it, vi } from 'vitest';
 import type { Cookies } from '@sveltejs/kit';
 import type { Session, User } from 'better-auth';
 import { isAnalyticsAllowedByAccount } from '#lib/domain/analytics/index.ts';
 import { createEntityId } from '#lib/domain/ids/index.ts';
 import type { Role } from '#lib/domain/auth/index.ts';
+import { getUserLastSignInAt, recordUserSignIn } from '#lib/server/auth/activity.ts';
 import {
   ADULT_ONLY_ROLES_MESSAGE,
   UNDER_13_SIGNUP_BLOCKED_MESSAGE,
 } from '#lib/server/auth/form-validation.ts';
 import { getLearnerProfile, upsertLearnerProfile } from '#lib/server/auth/profile.ts';
-import { getUserRoles, grantRole } from '#lib/server/auth/roles.ts';
+import { getUserRoles, grantRole, promoteUserToAdminByEmail } from '#lib/server/auth/roles.ts';
 import { createControlDb } from '#lib/server/db/control/client.ts';
 import { ensureControlSchema } from '#lib/server/db/control/ddl.ts';
-import { user } from '#lib/server/db/control/schema.ts';
+import { account, user, userTenant } from '#lib/server/db/control/schema.ts';
 import { createLocalTenantDriver, createTenantDbRouter } from '#lib/server/db/tenant/router.ts';
 import { _createSignupAction as createSignupAction } from './signup/+page.server.ts';
 import { _createLoginAction as createLoginAction } from './login/+page.server.ts';
@@ -22,6 +25,7 @@ import {
   load as logoutLoad,
 } from './logout/+page.server.ts';
 import {
+  _createAccountDeleteAction as createAccountDeleteAction,
   _createAccountLoad as createAccountLoad,
   _createAccountUpdateLayoutAction as createAccountUpdateLayoutAction,
   _createAccountUpdateRolesAction as createAccountUpdateRolesAction,
@@ -256,6 +260,7 @@ describe('route server actions & loaders integration', () => {
       expect(profile?.ageBand).toBe('18_plus');
       expect(profile?.guardianConfirmed).toBe(false);
       expect(profile?.learnLayout).toBe('default');
+      expect(await getUserLastSignInAt(db, createdUserId)).not.toBeNull();
     } finally {
       client.close();
     }
@@ -328,6 +333,49 @@ describe('route server actions & loaders integration', () => {
     );
     expect(okThrown.status).toBe(303);
     expect(okThrown.location).toBe('/account');
+
+    const { client, db } = await setupEnv();
+    try {
+      const uid = createEntityId('user');
+      await db.insert(user).values({ id: uid, name: 'Maya', email: 'maya@studytree.example' });
+      const trackedLogin = createLoginAction({
+        controlDb: db,
+        signInEmail: async () => ({ user: { id: uid } }),
+      });
+      const trackedThrown = await catchRedirectOrError(() =>
+        trackedLogin({
+          request: makeFormRequest([
+            ['email', 'maya@studytree.example'],
+            ['password', 'valid-pass'],
+            ['redirectTo', '/learn'],
+          ]),
+        }),
+      );
+      expect(trackedThrown.status).toBe(303);
+      expect(trackedThrown.location).toBe('/learn');
+      expect(await getUserLastSignInAt(db, uid)).not.toBeNull();
+
+      const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      const nonBlockingLogin = createLoginAction({
+        signInEmail: async () => ({ user: { id: uid } }),
+        recordSignIn: async () => {
+          throw new Error('Activity store offline');
+        },
+      });
+      const nonBlockingThrown = await catchRedirectOrError(() =>
+        nonBlockingLogin({
+          request: makeFormRequest([
+            ['email', 'maya@studytree.example'],
+            ['password', 'valid-pass'],
+          ]),
+        }),
+      );
+      expect(nonBlockingThrown.status).toBe(303);
+      expect(warnSpy).toHaveBeenCalledTimes(1);
+      warnSpy.mockRestore();
+    } finally {
+      client.close();
+    }
   });
 
   it('logout is strictly POST-only (GET redirects without calling signOut)', async () => {
@@ -619,6 +667,173 @@ describe('route server actions & loaders integration', () => {
       });
       expect('tone' in grantReviewerRes && grantReviewerRes.tone).toBe('success');
       expect(await getUserRoles(db, learnerId)).toEqual(['learner', 'reviewer']);
+    } finally {
+      client.close();
+    }
+  });
+
+  it('/account?/deleteAccount validates password, fails closed on null password, preserves sole admin, and clears session cookies on success', async () => {
+    const { client, db, tenantRouter } = await setupEnv();
+    try {
+      const learnerId = createEntityId('user');
+      const noPassId = createEntityId('user');
+      const soleAdminId = createEntityId('user');
+
+      await db.insert(user).values([
+        { id: learnerId, name: 'Maya Delete', email: 'maya-del@studytree.example' },
+        { id: noPassId, name: 'No Password', email: 'nopass@studytree.example' },
+        { id: soleAdminId, name: 'Sole Admin', email: 'sole-admin@studytree.example' },
+      ]);
+
+      const validPassword = 'correct-horse-battery-staple';
+      const passwordHash = await hashPassword(validPassword);
+
+      await db.insert(account).values([
+        {
+          id: createEntityId('account'),
+          userId: learnerId,
+          accountId: learnerId,
+          providerId: 'credential',
+          password: passwordHash,
+        },
+        {
+          id: createEntityId('account'),
+          userId: noPassId,
+          accountId: noPassId,
+          providerId: 'credential',
+          password: null,
+        },
+        {
+          id: createEntityId('account'),
+          userId: soleAdminId,
+          accountId: soleAdminId,
+          providerId: 'credential',
+          password: passwordHash,
+        },
+      ]);
+
+      await grantRole(db, {
+        targetUserId: learnerId,
+        role: 'learner',
+        actorUserId: null,
+        actorLabel: 'Account signup',
+      });
+      await promoteUserToAdminByEmail(db, 'sole-admin@studytree.example');
+      await recordUserSignIn(db, learnerId, new Date('2026-12-10T12:00:00.000Z'));
+
+      await tenantRouter.provisionTenantForUser(learnerId);
+      await tenantRouter.provisionTenantForUser(noPassId);
+      const { db: adminTenantDb } = await tenantRouter.provisionTenantForUser(soleAdminId);
+      await upsertLearnerProfile(adminTenantDb, {
+        userId: soleAdminId,
+        ageBand: '18_plus',
+        guardianConfirmed: false,
+        learnLayout: 'compact',
+      });
+
+      const signOutSpy = vi.fn(async () => undefined);
+      const deleteAction = createAccountDeleteAction({
+        controlDb: db,
+        tenantRouter,
+        signOut: signOutSpy,
+      });
+
+      const loadFn = createAccountLoad({ controlDb: db, tenantRouter });
+      const loaded = await loadFn({
+        locals: makeAuthLocals(learnerId, 'Maya Delete', 'maya-del@studytree.example', ['learner']),
+        url: new URL('https://studytree.example/account'),
+        cookies: makeCookies().cookies,
+      });
+      expect(loaded.lastSignInAt).toBe('2026-12-10T12:00:00.000Z');
+
+      const guestThrown = await catchRedirectOrError(() =>
+        deleteAction({
+          locals: { roles: [] },
+          url: new URL('https://studytree.example/account'),
+          request: makeFormRequest([['password', validPassword]]),
+          cookies: makeCookies().cookies,
+        }),
+      );
+      expect(guestThrown.status).toBe(303);
+      expect(guestThrown.location).toBe('/login?redirectTo=%2Faccount');
+
+      const learnerLocals = makeAuthLocals(learnerId, 'Maya Delete', 'maya-del@studytree.example', [
+        'learner',
+      ]);
+      const invalidPayloads: readonly [string, string][][] = [
+        [],
+        [['password', '']],
+        [['password', 'wrong-password']],
+        [['password', `${'a'.repeat(129)}`]],
+        [['password', 'bad\0pass']],
+      ];
+      for (const payload of invalidPayloads) {
+        const res = await deleteAction({
+          locals: learnerLocals,
+          url: new URL('https://studytree.example/account'),
+          request: makeFormRequest(payload),
+          cookies: makeCookies().cookies,
+        });
+        expect(res.status).toBe(400);
+        expect(res.data.deleteError).toBeTruthy();
+      }
+      expect(await db.select().from(user).where(eq(user.id, learnerId))).toHaveLength(1);
+
+      const noPassRes = await deleteAction({
+        locals: makeAuthLocals(noPassId, 'No Password', 'nopass@studytree.example', ['learner']),
+        url: new URL('https://studytree.example/account'),
+        request: makeFormRequest([['password', validPassword]]),
+        cookies: makeCookies().cookies,
+      });
+      expect(noPassRes.status).toBe(400);
+      expect(await db.select().from(user).where(eq(user.id, noPassId))).toHaveLength(1);
+
+      const { cookies: adminCookies, store: adminCookieStore } = makeCookies();
+      adminCookieStore.set('better-auth.session_token', 'admin-sess-tok');
+      const soleAdminRes = await deleteAction({
+        locals: makeAuthLocals(soleAdminId, 'Sole Admin', 'sole-admin@studytree.example', [
+          'learner',
+          'admin',
+        ]),
+        url: new URL('https://studytree.example/account'),
+        request: makeFormRequest([['password', validPassword]]),
+        cookies: adminCookies,
+      });
+      expect(soleAdminRes.status).toBe(400);
+      expect(soleAdminRes.data.deleteError).toBe(
+        'Promote another administrator before deleting the last admin account.',
+      );
+      expect(adminCookieStore.get('better-auth.session_token')).toBe('admin-sess-tok');
+      expect(await db.select().from(user).where(eq(user.id, soleAdminId))).toHaveLength(1);
+      const [soleAdminTenant] = await db
+        .select()
+        .from(userTenant)
+        .where(eq(userTenant.userId, soleAdminId));
+      expect(soleAdminTenant?.status).toBe('active');
+      expect(
+        (await getLearnerProfile(await tenantRouter.getTenantDb(soleAdminId), soleAdminId))
+          ?.learnLayout,
+      ).toBe('compact');
+
+      const { cookies: learnerCookies, store: learnerCookieStore } = makeCookies();
+      learnerCookieStore.set('better-auth.session_token', 'learner-tok');
+      learnerCookieStore.set('__Secure-better-auth.session_token', 'secure-learner-tok');
+
+      const deleteThrown = await catchRedirectOrError(() =>
+        deleteAction({
+          locals: learnerLocals,
+          url: new URL('https://studytree.example/account'),
+          request: makeFormRequest([['password', validPassword]]),
+          cookies: learnerCookies,
+        }),
+      );
+      expect(deleteThrown.status).toBe(303);
+      expect(deleteThrown.location).toBe('/?accountDeleted=1');
+      expect(deleteThrown.location).not.toContain('maya');
+      expect(signOutSpy).toHaveBeenCalledTimes(1);
+      expect(learnerCookieStore.has('better-auth.session_token')).toBe(false);
+      expect(learnerCookieStore.has('__Secure-better-auth.session_token')).toBe(false);
+      expect(await db.select().from(user).where(eq(user.id, learnerId))).toHaveLength(0);
     } finally {
       client.close();
     }

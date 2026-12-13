@@ -93,8 +93,21 @@
     </form>
 
     <footer class="auth-card__foot">
-      <span>New to StudyTree?</span>
-      <a class="auth-card__link" href={resolve('/signup')}>Create an account</a>
+      <div class="auth-card__foot-row">
+        <span>New to StudyTree?</span>
+        <a class="auth-card__link" href={resolve('/signup')}>Create an account</a>
+      </div>
+      <p class="auth-card__support">
+        Cannot access your password? Email
+        <a class="auth-card__support-link" href="mailto:contact@studytree.org">
+          contact@studytree.org
+        </a>
+        for account help, or
+        <a class="auth-card__support-link" href="mailto:privacy@studytree.org">
+          privacy@studytree.org
+        </a>
+        to request account deletion.
+      </p>
     </footer>
   </div>
 </section>
@@ -149,12 +162,20 @@
     padding-top: 18px;
     border-top: 1px solid var(--color-border-subtle);
     display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+    font-size: 14px;
+    color: var(--color-text-secondary);
+    text-align: center;
+  }
+
+  .auth-card__foot-row {
+    display: flex;
     align-items: center;
     justify-content: center;
     gap: 6px;
     flex-wrap: wrap;
-    font-size: 14px;
-    color: var(--color-text-secondary);
   }
 
   .auth-card__link {
@@ -166,6 +187,31 @@
 
   .auth-card__link:hover {
     opacity: 0.85;
+  }
+
+  .auth-card__support {
+    font-size: 12.5px;
+    line-height: 1.5;
+    color: var(--color-text-muted);
+    max-width: 38ch;
+  }
+
+  .auth-card__support-link {
+    font-weight: 500;
+    color: var(--color-text-secondary);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+
+  .auth-card__support-link:hover {
+    color: var(--color-text);
+  }
+
+  .auth-card__link:focus-visible,
+  .auth-card__support-link:focus-visible {
+    outline: 2px solid var(--color-brand);
+    outline-offset: 2px;
+    border-radius: 3px;
   }
 
   @media (max-width: 520px) {

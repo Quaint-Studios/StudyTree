@@ -5,6 +5,7 @@
   import { ChevronRight, Settings, X } from '@lucide/svelte';
   import type { LearnLayout } from '#lib/domain/auth/index.ts';
   import { LEARN_LAYOUT_OPTIONS } from '#lib/domain/curriculum/catalog.ts';
+  import { analytics } from '#lib/client/analytics.ts';
   import {
     setThemePreference,
     themeState,
@@ -113,6 +114,9 @@
   }
 
   function handleLayoutSelect(next: LearnLayout) {
+    if (next !== layout) {
+      analytics.track('Learn Layout Changed', { layout: next });
+    }
     onLayoutChange?.(next);
   }
 

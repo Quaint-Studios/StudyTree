@@ -9,6 +9,7 @@
   } from '#lib/domain/curriculum/catalog.ts';
   import Badge from '#lib/components/atoms/Badge.svelte';
   import Button from '#lib/components/atoms/Button.svelte';
+  import { analytics } from '#lib/client/analytics.ts';
 
   type Props = {
     lesson: CurriculumLesson;
@@ -40,6 +41,12 @@
   const iconSize = $derived(variant === 'split' ? 20 : 24);
   const ctaSize = $derived(variant === 'split' ? 'sm' : 'lg');
   const playSize = $derived(variant === 'split' ? 14 : 16);
+
+  function trackLessonLaunch() {
+    if (lesson.id === 'subitizing') {
+      analytics.track('Lesson Launched', { lesson: 'subitizing', source: 'learn_banner' });
+    }
+  }
 </script>
 
 {#snippet subjectGlyph()}
@@ -59,12 +66,19 @@
 {#snippet actionControl()}
   {#if isReady}
     {#if onStart}
-      <Button variant="primary" size={ctaSize} onclick={() => onStart(lesson)}>
+      <Button
+        variant="primary"
+        size={ctaSize}
+        onclick={() => {
+          trackLessonLaunch();
+          onStart(lesson);
+        }}
+      >
         <Play size={playSize} strokeWidth={1.75} aria-hidden="true" />
         <span>Start Lesson</span>
       </Button>
     {:else}
-      <Button variant="primary" size={ctaSize} href={actionHref}>
+      <Button variant="primary" size={ctaSize} href={actionHref} onclick={trackLessonLaunch}>
         <Play size={playSize} strokeWidth={1.75} aria-hidden="true" />
         <span>Start Lesson</span>
       </Button>
@@ -86,6 +100,7 @@
       rel="noopener"
       class="review-pill"
       aria-label="Lesson curriculum note is in review on GitHub"
+      onclick={() => analytics.track('Outbound Link Click', { target: 'curriculum_review' })}
     >
       <!-- eslint-enable svelte/no-navigation-without-resolve -->
       <span class="review-pill__dot" aria-hidden="true"></span>

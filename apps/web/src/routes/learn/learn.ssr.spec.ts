@@ -23,6 +23,7 @@ const baseGuestData = {
   initialTheme: 'system' as const,
   initialLayout: 'default' as const,
   learnLayout: 'default' as const,
+  analyticsAllowedByAccount: true,
 };
 
 describe('/learn molecules and 3-layout SSR contracts', () => {

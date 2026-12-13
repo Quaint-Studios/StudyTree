@@ -2,6 +2,8 @@
   import { enhance } from '$app/forms';
   import { resolve } from '$app/paths';
   import type { AgeBand } from '#lib/domain/auth/index.ts';
+  import { resolveSignupRoleGroup } from '#lib/domain/analytics/index.ts';
+  import { analytics } from '#lib/client/analytics.ts';
   import AlertBanner from '#lib/components/atoms/AlertBanner.svelte';
   import Button from '#lib/components/atoms/Button.svelte';
   import SeoHead from '#lib/components/atoms/SeoHead.svelte';
@@ -69,7 +71,18 @@
       novalidate
       use:enhance={() => {
         submitting = true;
-        return async ({ update }) => {
+        const submittedAgeBand = ageBand;
+        const submittedParent = parentRole;
+        const submittedInstructor = instructorRole;
+        return async ({ result, update }) => {
+          if (result.type === 'redirect' && submittedAgeBand === '18_plus') {
+            analytics.track('Signup Completed', {
+              role_group: resolveSignupRoleGroup({
+                parent: submittedParent,
+                instructor: submittedInstructor,
+              }),
+            });
+          }
           await update();
           submitting = false;
         };

@@ -1,10 +1,13 @@
 <script lang="ts">
   import type { Path } from '$app/types';
+  import { afterNavigate } from '$app/navigation';
   import { resolve } from '$app/paths';
   import { page } from '$app/state';
   import { locales, localizeHref } from '#lib/paraglide/runtime.js';
   import favicon from '#lib/assets/favicon.svg';
+  import { analytics } from '#lib/client/analytics.ts';
   import { initTheme } from '#lib/client/theme.svelte.ts';
+  import { isAnalyticsAllowed, PLAUSIBLE_SCRIPT_SRC } from '#lib/domain/analytics/index.ts';
   import '@fontsource/outfit/500.css';
   import '@fontsource/outfit/600.css';
   import '@fontsource/outfit/700.css';
@@ -18,6 +21,10 @@
   import NavDrawer from '#lib/components/organisms/NavDrawer.svelte';
   import type { LayoutProps } from './$types';
 
+  const PLAUSIBLE_INIT_STUB =
+    '<script>window.plausible=window.plausible||function(){(window.plausible.q=window.plausible.q||[]).push(arguments)};window.plausible.init=window.plausible.init||function(i){window.plausible.o=i||{}};window.plausible.init({autoCapturePageviews:false});<' +
+    '/script>';
+
   let { data, children }: LayoutProps = $props();
 
   let isDrawerOpen = $state(false);
@@ -26,8 +33,38 @@
 
   const isActiveLesson = $derived(page.url.pathname.startsWith('/learn/'));
   const isStudySurface = $derived(page.url.pathname === '/learn' || isActiveLesson);
+  const analyticsActive = $derived(
+    isAnalyticsAllowed({
+      pathname: page.url.pathname,
+      accountAllowed: data.analyticsAllowedByAccount,
+    }),
+  );
 
   $effect(() => initTheme(data.initialTheme));
+
+  $effect(() => {
+    analytics.configure({
+      pathname: page.url.pathname,
+      accountAllowed: data.analyticsAllowedByAccount,
+    });
+    if (analyticsActive) {
+      analytics.initQueue();
+    }
+  });
+
+  try {
+    afterNavigate(({ to }) => {
+      const targetPath = to?.url.pathname ?? page.url.pathname;
+      const accountAllowed = data.analyticsAllowedByAccount;
+      analytics.configure({ pathname: targetPath, accountAllowed });
+      if (isAnalyticsAllowed({ pathname: targetPath, accountAllowed })) {
+        analytics.initQueue(targetPath);
+        analytics.trackPageview(targetPath);
+      }
+    });
+  } catch {
+    // Allow isolated layout rendering outside the SvelteKit router context.
+  }
 
   function toggleDrawer() {
     const next = !isDrawerOpen;
@@ -44,7 +81,14 @@
   }
 </script>
 
-<svelte:head><link rel="icon" href={favicon} /></svelte:head>
+<svelte:head>
+  <link rel="icon" href={favicon} />
+  {#if analyticsActive}
+    <!-- eslint-disable-next-line svelte/no-at-html-tags -->
+    {@html PLAUSIBLE_INIT_STUB}
+    <script async src={PLAUSIBLE_SCRIPT_SRC}></script>
+  {/if}
+</svelte:head>
 
 <div
   class="app-shell"

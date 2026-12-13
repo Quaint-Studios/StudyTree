@@ -22,6 +22,7 @@ const guestPageData = {
   isAdmin: false,
   initialTheme: 'system' as const,
   learnLayout: 'default' as const,
+  analyticsAllowedByAccount: true,
 };
 
 describe('/learn/math/subitizing SSR contracts', () => {

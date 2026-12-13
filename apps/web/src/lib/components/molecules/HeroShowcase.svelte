@@ -12,6 +12,7 @@
   } from '@lucide/svelte';
   import Button from '#lib/components/atoms/Button.svelte';
   import CelebrationVfx from '#lib/components/atoms/CelebrationVfx.svelte';
+  import { analytics } from '#lib/client/analytics.ts';
 
   type ShowcaseView = 'cards' | 'preview';
   type PreviewPhase = 'ready' | 'flashing' | 'ask' | 'correct' | 'miss';
@@ -196,6 +197,12 @@
     miniPhase = 'ready';
     miniPicked = null;
     view = 'preview';
+    analytics.track('Hero Preview Started', { subject: 'math' });
+  }
+
+  function handleOpenFullLesson() {
+    analytics.track('Hero CTA Click', { target: 'open_full_lesson' });
+    analytics.track('Lesson Launched', { lesson: 'subitizing', source: 'landing' });
   }
 
   function closePreview() {
@@ -224,6 +231,7 @@
     if (choice === PREVIEW_ANSWER) {
       miniPhase = 'correct';
       burstTriggerKey += 1;
+      analytics.track('Hero Preview Completed', { subject: 'math' });
     } else {
       miniPhase = 'miss';
     }
@@ -795,7 +803,7 @@
           <span>Back</span>
         </Button>
 
-        <Button variant="primary" size="sm" href={subitizingHref}>
+        <Button variant="primary" size="sm" href={subitizingHref} onclick={handleOpenFullLesson}>
           <span>Open Full Lesson</span>
           <ArrowRight size={14} strokeWidth={2} aria-hidden="true" />
         </Button>
@@ -892,7 +900,12 @@
                 <RotateCcw size={14} strokeWidth={2} aria-hidden="true" />
                 <span>Try Again</span>
               </Button>
-              <Button variant="primary" size="sm" href={subitizingHref}>
+              <Button
+                variant="primary"
+                size="sm"
+                href={subitizingHref}
+                onclick={handleOpenFullLesson}
+              >
                 <span>Open Full Lesson</span>
                 <ArrowRight size={14} strokeWidth={2} aria-hidden="true" />
               </Button>

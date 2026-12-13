@@ -1,8 +1,10 @@
 <script lang="ts">
   import { BookOpen, Check, Code, Copy, Download, FlaskConical, Info, Pi, X } from '@lucide/svelte';
+  import { analytics } from '#lib/client/analytics.ts';
   import { themeState } from '#lib/client/theme.svelte.ts';
   import Button from '#lib/components/atoms/Button.svelte';
   import SeoHead from '#lib/components/atoms/SeoHead.svelte';
+  import type { AnalyticsEventPropsMap } from '#lib/domain/analytics/index.ts';
   import { OPEN_SOURCE_REPO_URL } from '#lib/domain/curriculum/catalog.ts';
   import { OG_IMAGES } from '#lib/domain/seo/metadata.ts';
   import { buildPressJsonLd } from '#lib/domain/seo/structured-data.ts';
@@ -126,7 +128,16 @@
     document.body.removeChild(textarea);
   }
 
-  async function copyToClipboard(key: string, text: string, announcement: string) {
+  function trackPressDownload(asset: AnalyticsEventPropsMap['Press Kit Downloaded']['asset']) {
+    analytics.track('Press Kit Downloaded', { asset });
+  }
+
+  async function copyToClipboard(
+    key: string,
+    text: string,
+    announcement: string,
+    analyticsItem: AnalyticsEventPropsMap['Press Copy Action']['item'],
+  ) {
     try {
       if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
         await navigator.clipboard.writeText(text);
@@ -136,6 +147,8 @@
     } catch {
       fallbackCopyText(text);
     }
+
+    analytics.track('Press Copy Action', { item: analyticsItem });
 
     clearCopyTimer();
     copiedKey = key;
@@ -640,7 +653,14 @@
 
     <div class="press-hero__actions">
       <!-- eslint-disable svelte/no-navigation-without-resolve -->
-      <Button variant="primary" size="lg" href={PRESS_BUNDLE_URL} target="_blank" rel="noopener">
+      <Button
+        variant="primary"
+        size="lg"
+        href={PRESS_BUNDLE_URL}
+        target="_blank"
+        rel="noopener"
+        onclick={() => trackPressDownload('master_zip')}
+      >
         <Download size={16} strokeWidth={2.1} aria-hidden="true" />
         <span>Download Press Kit (.zip)</span>
       </Button>
@@ -650,6 +670,7 @@
         href={OPEN_SOURCE_REPO_URL}
         target="_blank"
         rel="noopener"
+        onclick={() => analytics.track('Outbound Link Click', { target: 'github_repo' })}
       >
         <Code size={16} strokeWidth={2} aria-hidden="true" />
         <span>View Open-Source Repo</span>
@@ -715,6 +736,7 @@
                     'bp-short',
                     PRESS_BOILERPLATE_SHORT,
                     'Copied short description to clipboard.',
+                    'boilerplate_short',
                   )}
               >
                 {#if copiedKey === 'bp-short'}
@@ -742,6 +764,7 @@
                     'bp-long',
                     PRESS_BOILERPLATE_LONG,
                     'Copied full boilerplate to clipboard.',
+                    'boilerplate_long',
                   )}
               >
                 {#if copiedKey === 'bp-long'}
@@ -857,6 +880,7 @@
                     download={mark.svgFilename}
                     target="_blank"
                     rel="noopener"
+                    onclick={() => trackPressDownload('wordmark_svg')}
                   >
                     Download SVG
                   </Button>
@@ -867,6 +891,7 @@
                     download={mark.pngFilename}
                     target="_blank"
                     rel="noopener"
+                    onclick={() => trackPressDownload('wordmark_png')}
                   >
                     Download PNG
                   </Button>
@@ -922,7 +947,12 @@
               class="swatch-card"
               aria-label="Copy {swatch.name} hex color {swatch.hex}"
               onclick={() =>
-                copyToClipboard(swatchKey, swatch.hex, `Copied ${swatch.name} (${swatch.hex}).`)}
+                copyToClipboard(
+                  swatchKey,
+                  swatch.hex,
+                  `Copied ${swatch.name} (${swatch.hex}).`,
+                  'color_swatch',
+                )}
             >
               <div class="swatch-chip" style:background-color={swatch.hex}>
                 <span class="swatch-copy-hint">
@@ -1024,6 +1054,7 @@
                           shotAltKey,
                           shot.altText,
                           `Copied alt text for ${shot.title}.`,
+                          'alt_text',
                         )}
                     >
                       {#if copiedKey === shotAltKey}
@@ -1042,6 +1073,7 @@
                       download={shot.filename}
                       target="_blank"
                       rel="noopener"
+                      onclick={() => trackPressDownload('still')}
                     >
                       Download PNG
                     </Button>
@@ -1127,6 +1159,7 @@
                           loopAltKey,
                           loop.altText,
                           `Copied alt text for ${loop.title}.`,
+                          'alt_text',
                         )}
                     >
                       {#if copiedKey === loopAltKey}
@@ -1145,6 +1178,7 @@
                       download={loop.filename}
                       target="_blank"
                       rel="noopener"
+                      onclick={() => trackPressDownload('video')}
                     >
                       Download MP4
                     </Button>
@@ -1337,7 +1371,12 @@
                   variant="selected"
                   size="xs"
                   onclick={() =>
-                    copyToClipboard(ogAltKey, card.altText, `Copied alt text for ${card.name}.`)}
+                    copyToClipboard(
+                      ogAltKey,
+                      card.altText,
+                      `Copied alt text for ${card.name}.`,
+                      'alt_text',
+                    )}
                 >
                   {#if copiedKey === ogAltKey}
                     <Check size={13} strokeWidth={2.4} aria-hidden="true" />
@@ -1356,6 +1395,7 @@
                     download={card.pngFilename}
                     target="_blank"
                     rel="noopener"
+                    onclick={() => trackPressDownload('og_card')}
                   >
                     Download PNG
                   </Button>
@@ -1366,6 +1406,7 @@
                     download={card.webpFilename}
                     target="_blank"
                     rel="noopener"
+                    onclick={() => trackPressDownload('og_card')}
                   >
                     WebP
                   </Button>
@@ -1425,6 +1466,7 @@
                     'alt-wordmark-pair',
                     WORDMARK_PAIR_ALT_TEXT,
                     'Copied alt text for wordmark lockup pair.',
+                    'alt_text',
                   )}
               >
                 {#if copiedKey === 'alt-wordmark-pair'}
@@ -1443,6 +1485,7 @@
                   href={PRESS_SOCIAL_ICON_DOWNLOADS.wordmarkSvgPackUrl}
                   target="_blank"
                   rel="noopener"
+                  onclick={() => trackPressDownload('wordmark_svg')}
                 >
                   SVG
                 </Button>
@@ -1452,6 +1495,7 @@
                   href={PRESS_SOCIAL_ICON_DOWNLOADS.wordmarkPngPackUrl}
                   target="_blank"
                   rel="noopener"
+                  onclick={() => trackPressDownload('wordmark_png')}
                 >
                   2x PNG
                 </Button>
@@ -1486,6 +1530,7 @@
                     'alt-avatars',
                     AVATARS_ALT_TEXT,
                     'Copied alt text for social avatars.',
+                    'alt_text',
                   )}
               >
                 {#if copiedKey === 'alt-avatars'}
@@ -1504,6 +1549,7 @@
                   href={PRESS_SOCIAL_ICON_DOWNLOADS.avatar1024Url}
                   target="_blank"
                   rel="noopener"
+                  onclick={() => trackPressDownload('icon_pack')}
                 >
                   1024px PNG
                 </Button>
@@ -1513,6 +1559,7 @@
                   href={PRESS_SOCIAL_ICON_DOWNLOADS.avatar400Url}
                   target="_blank"
                   rel="noopener"
+                  onclick={() => trackPressDownload('icon_pack')}
                 >
                   400px PNG
                 </Button>
@@ -1557,6 +1604,7 @@
                     'alt-app-icons',
                     APP_ICONS_ALT_TEXT,
                     'Copied alt text for app icons.',
+                    'alt_text',
                   )}
               >
                 {#if copiedKey === 'alt-app-icons'}
@@ -1575,6 +1623,7 @@
                   href={PRESS_SOCIAL_ICON_DOWNLOADS.faviconSvgUrl}
                   target="_blank"
                   rel="noopener"
+                  onclick={() => trackPressDownload('icon_pack')}
                 >
                   SVG
                 </Button>
@@ -1584,6 +1633,7 @@
                   href={PRESS_SOCIAL_ICON_DOWNLOADS.appIconsPackUrl}
                   target="_blank"
                   rel="noopener"
+                  onclick={() => trackPressDownload('icon_pack')}
                 >
                   PNG Pack
                 </Button>
@@ -1716,6 +1766,7 @@
                       bannerAltKey,
                       banner.altText,
                       `Copied alt text for ${banner.title}.`,
+                      'alt_text',
                     )}
                 >
                   {#if copiedKey === bannerAltKey}
@@ -1735,6 +1786,7 @@
                     download={banner.lightFilename}
                     target="_blank"
                     rel="noopener"
+                    onclick={() => trackPressDownload('still')}
                   >
                     Light PNG
                   </Button>
@@ -1745,6 +1797,7 @@
                     download={banner.darkFilename}
                     target="_blank"
                     rel="noopener"
+                    onclick={() => trackPressDownload('still')}
                   >
                     Dark PNG
                   </Button>

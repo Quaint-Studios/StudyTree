@@ -3,6 +3,7 @@
   import type { AgeBand } from '#lib/domain/auth/index.ts';
   import AlertBanner from '#lib/components/atoms/AlertBanner.svelte';
   import CelebrationVfx from '#lib/components/atoms/CelebrationVfx.svelte';
+  import { analytics } from '#lib/client/analytics.ts';
   import {
     createSeniorEasterEggState,
     resetSeniorStreak,
@@ -66,8 +67,14 @@
       return;
     }
 
+    const wasSenior = eggState.isSenior;
     const res = stepSeniorEasterEgg(eggState, Date.now());
     eggState = res.state;
+    if (res.state.isSenior !== wasSenior) {
+      analytics.track('Easter Egg Triggered', {
+        variant: res.state.isSenior ? 'senior' : 'reset',
+      });
+    }
     if (res.vfx) {
       activeVfx = {
         kind: res.vfx,

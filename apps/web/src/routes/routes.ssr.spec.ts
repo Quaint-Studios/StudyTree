@@ -34,6 +34,7 @@ const guestLayoutData = {
   isAdmin: false,
   initialTheme: 'system' as const,
   learnLayout: 'default' as const,
+  analyticsAllowedByAccount: true,
 };
 
 const adminFixtureData = {
@@ -42,6 +43,7 @@ const adminFixtureData = {
   isAdmin: true,
   initialTheme: 'system' as const,
   learnLayout: 'default' as const,
+  analyticsAllowedByAccount: true,
   params: {
     tab: 'accounts' as const,
     q: '',
@@ -214,6 +216,7 @@ describe('auth and workspace route SSR privacy and UI contracts', () => {
           roles: ['learner', 'parent'],
           isAdmin: false,
           learnLayout: 'default',
+          analyticsAllowedByAccount: false,
         },
         form: null,
       },
@@ -235,6 +238,7 @@ describe('auth and workspace route SSR privacy and UI contracts', () => {
           roles: ['learner', 'admin'],
           isAdmin: true,
           learnLayout: 'compact',
+          analyticsAllowedByAccount: true,
         },
         form: null,
       },
@@ -264,6 +268,7 @@ describe('auth and workspace route SSR privacy and UI contracts', () => {
 describe('site-wide SSR SEO, privacy, manifest, and structured data contracts', () => {
   it('src/app.html omits third-party fonts and legacy social tags while linking manifest and icons', () => {
     expect(APP_HTML_SOURCE).not.toContain('screenshots/og-image.png');
+    expect(APP_HTML_SOURCE).not.toContain('plausible.quaintstudios.com');
     expect(APP_HTML_SOURCE).not.toContain('fonts.googleapis.com');
     expect(APP_HTML_SOURCE).not.toContain('fonts.gstatic.com');
     expect(APP_HTML_SOURCE).not.toMatch(/<meta\b[^>]*\bproperty="og:/i);
@@ -312,6 +317,7 @@ describe('site-wide SSR SEO, privacy, manifest, and structured data contracts', 
       roles: ['learner'] as Role[],
       isAdmin: false,
       learnLayout: 'default' as const,
+      analyticsAllowedByAccount: false,
     };
 
     const routeRenders = {

@@ -4,6 +4,7 @@
   import { ArrowRight } from '@lucide/svelte';
   import Button from '#lib/components/atoms/Button.svelte';
   import HeroShowcase from '#lib/components/molecules/HeroShowcase.svelte';
+  import { analytics } from '#lib/client/analytics.ts';
 
   type Props = {
     class?: string;
@@ -26,12 +27,24 @@
     </p>
 
     <div class="hero__ctas">
-      <Button variant="primary" size="lg" fullWidth href={learnHref}>
+      <Button
+        variant="primary"
+        size="lg"
+        fullWidth
+        href={learnHref}
+        onclick={() => analytics.track('Hero CTA Click', { target: 'start_learning' })}
+      >
         <span>Start Learning</span>
         <ArrowRight size={16} strokeWidth={1.75} aria-hidden="true" />
       </Button>
 
-      <Button variant="outline" size="lg" fullWidth href={subjectsHref}>
+      <Button
+        variant="outline"
+        size="lg"
+        fullWidth
+        href={subjectsHref}
+        onclick={() => analytics.track('Hero CTA Click', { target: 'browse_subjects' })}
+      >
         <span>Browse Subjects</span>
       </Button>
     </div>

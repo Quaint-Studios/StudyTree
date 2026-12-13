@@ -2,6 +2,7 @@
   import { resolve } from '$app/paths';
   import { page } from '$app/state';
   import BrandMark from '#lib/components/atoms/BrandMark.svelte';
+  import { analytics } from '#lib/client/analytics.ts';
   import { OPEN_SOURCE_REPO_URL } from '#lib/domain/curriculum/catalog.ts';
 
   function readPathname(): string {
@@ -71,7 +72,13 @@
           <!-- eslint-disable svelte/no-navigation-without-resolve -->
           <a href={howItWorksHref} class="st-footer__link">How It Works</a>
           <a href={faqHref} class="st-footer__link">FAQ</a>
-          <a href={OPEN_SOURCE_REPO_URL} target="_blank" rel="noopener" class="st-footer__link">
+          <a
+            href={OPEN_SOURCE_REPO_URL}
+            target="_blank"
+            rel="noopener"
+            class="st-footer__link"
+            onclick={() => analytics.track('Outbound Link Click', { target: 'github_repo' })}
+          >
             Open Source
           </a>
           <!-- eslint-enable svelte/no-navigation-without-resolve -->

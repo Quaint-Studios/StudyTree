@@ -4,6 +4,7 @@
   import { getSafeReviewUrl, type CurriculumLesson } from '#lib/domain/curriculum/catalog.ts';
   import Badge from '#lib/components/atoms/Badge.svelte';
   import Button from '#lib/components/atoms/Button.svelte';
+  import { analytics } from '#lib/client/analytics.ts';
 
   type Props = {
     steps: readonly CurriculumLesson[];
@@ -20,6 +21,12 @@
       return step.href;
     }
     return `${learnPath}#lesson-${step.id}`;
+  }
+
+  function trackLessonLaunch(step: CurriculumLesson) {
+    if (step.id === 'subitizing') {
+      analytics.track('Lesson Launched', { lesson: 'subitizing', source: 'learn_track' });
+    }
   }
 </script>
 
@@ -46,6 +53,8 @@
                 rel="noopener"
                 class="review-pill"
                 aria-label="Lesson curriculum note is in review on GitHub"
+                onclick={() =>
+                  analytics.track('Outbound Link Click', { target: 'curriculum_review' })}
               >
                 <!-- eslint-enable svelte/no-navigation-without-resolve -->
                 <span class="review-pill__dot" aria-hidden="true"></span>
@@ -54,12 +63,24 @@
             {/if}
             {#if isReady}
               {#if onStart}
-                <Button variant="primary" size="sm" onclick={() => onStart(step)}>
+                <Button
+                  variant="primary"
+                  size="sm"
+                  onclick={() => {
+                    trackLessonLaunch(step);
+                    onStart(step);
+                  }}
+                >
                   <Play size={14} strokeWidth={1.75} aria-hidden="true" />
                   <span>Start Lesson</span>
                 </Button>
               {:else}
-                <Button variant="primary" size="sm" href={resolveStepHref(step)}>
+                <Button
+                  variant="primary"
+                  size="sm"
+                  href={resolveStepHref(step)}
+                  onclick={() => trackLessonLaunch(step)}
+                >
                   <Play size={14} strokeWidth={1.75} aria-hidden="true" />
                   <span>Start Lesson</span>
                 </Button>

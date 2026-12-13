@@ -4,6 +4,7 @@
 
 <script lang="ts">
   import { Monitor, Moon, Sun } from '@lucide/svelte';
+  import { analytics } from '#lib/client/analytics.ts';
   import {
     setThemePreference,
     themeState,
@@ -32,6 +33,9 @@
   const iconSize = $derived(size === 'compact' ? 13 : 14);
 
   function handleChange(next: ThemePreference) {
+    if (next !== currentValue) {
+      analytics.track('Theme Changed', { theme: next });
+    }
     if (onchange) {
       onchange(next);
       return;

@@ -7,7 +7,7 @@ import {
   normalizeOrigin,
   normalizeRoutePath,
   parseSitemapPaths,
-} from './sitemap.ts';
+} from '#lib/domain/seo/sitemap.ts';
 
 describe('SEO sitemap domain helpers', () => {
   it('advertises only canonical public content routes and omits private/auth routes', () => {
@@ -16,6 +16,7 @@ describe('SEO sitemap domain helpers', () => {
     expect(xml).toContain('<loc>https://studytree.org/</loc>');
     expect(xml).toContain('<loc>https://studytree.org/learn</loc>');
     expect(xml).toContain('<loc>https://studytree.org/learn/math/subitizing</loc>');
+    expect(xml).toContain('<loc>https://studytree.org/press</loc>');
     expect(xml).not.toContain('/admin');
     expect(xml).not.toContain('/account');
     expect(xml).not.toContain('/logout');
@@ -50,6 +51,7 @@ describe('SEO sitemap domain helpers', () => {
       '/',
       '/learn',
       '/learn/math/subitizing',
+      '/press',
     ]);
 
     const mixedXml = [

@@ -13,6 +13,7 @@ export const PUBLIC_SITEMAP_ROUTES: readonly SitemapRoute[] = [
   { path: '/', changefreq: 'weekly', priority: '1.0' },
   { path: '/learn', changefreq: 'weekly', priority: '0.9' },
   { path: '/learn/math/subitizing', changefreq: 'weekly', priority: '0.8' },
+  { path: '/press', changefreq: 'monthly', priority: '0.7' },
 ];
 
 /**

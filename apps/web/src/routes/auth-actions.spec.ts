@@ -19,7 +19,10 @@ import { ensureControlSchema } from '#lib/server/db/control/ddl.ts';
 import { account, user, userTenant } from '#lib/server/db/control/schema.ts';
 import { createLocalTenantDriver, createTenantDbRouter } from '#lib/server/db/tenant/router.ts';
 import { _createSignupAction as createSignupAction } from './signup/+page.server.ts';
-import { _createLoginAction as createLoginAction } from './login/+page.server.ts';
+import {
+  _createLoginAction as createLoginAction,
+  _createLoginLoad as createLoginLoad,
+} from './login/+page.server.ts';
 import {
   _createLogoutAction as createLogoutAction,
   load as logoutLoad,
@@ -835,6 +838,65 @@ describe('route server actions & loaders integration', () => {
       expect(learnerCookieStore.has('__Secure-better-auth.session_token')).toBe(false);
       expect(await db.select().from(user).where(eq(user.id, learnerId))).toHaveLength(0);
     } finally {
+      client.close();
+    }
+  });
+
+  it('login load exposes passwordReset flag only when query equals 1 and signup tolerates verification email failure', async () => {
+    const loginLoad = createLoginLoad();
+    expect(
+      loginLoad({
+        locals: { roles: [] },
+        url: new URL('https://studytree.example/login?passwordReset=1'),
+      }),
+    ).toEqual({
+      redirectTo: '/learn',
+      passwordReset: true,
+    });
+    expect(
+      loginLoad({
+        locals: { roles: [] },
+        url: new URL('https://studytree.example/login?passwordReset=yes'),
+      }),
+    ).toEqual({
+      redirectTo: '/learn',
+      passwordReset: false,
+    });
+
+    const { client, db, tenantRouter } = await setupEnv();
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      let createdUserId = '';
+      const action = createSignupAction({
+        controlDb: db,
+        tenantRouter,
+        signUpEmail: async ({ name, email }) => {
+          createdUserId = createEntityId('user');
+          await db.insert(user).values({ id: createdUserId, name, email });
+          return { user: { id: createdUserId } };
+        },
+        sendVerificationEmail: async () => {
+          throw new Error('Mail relay unavailable');
+        },
+      });
+
+      const thrown = await catchRedirectOrError(() =>
+        action({
+          request: makeFormRequest([
+            ['displayName', 'Sam Resilient'],
+            ['email', 'sam-resilient@studytree.example'],
+            ['password', 'strong-pass-123'],
+            ['ageBand', '18_plus'],
+          ]),
+        }),
+      );
+      expect(thrown.status).toBe(303);
+      expect(thrown.location).toBe('/learn');
+      expect(await getUserRoles(db, createdUserId)).toEqual(['learner']);
+      expect(warnSpy).toHaveBeenCalledTimes(1);
+      expect(JSON.stringify(warnSpy.mock.calls)).not.toContain('sam-resilient@studytree.example');
+    } finally {
+      warnSpy.mockRestore();
       client.close();
     }
   });

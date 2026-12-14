@@ -18,6 +18,13 @@ const tenantDbDriver = (value: string | undefined): 'local' | 'turso' | '' => {
   throw new Error(`TENANT_DB_DRIVER must be "local" or "turso", received "${value}"`);
 };
 
+const emailDriver = (value: string | undefined): 'mock' | 'plunk' | '' => {
+  if (!value) return '';
+  if (value === 'mock' || value === 'plunk') return value;
+  if (isTestOrBuild()) return '';
+  throw new Error(`EMAIL_DRIVER must be "mock" or "plunk", received "${value}"`);
+};
+
 export const variables = defineEnvVars({
   DATABASE_URL: {
     description: 'Turso/libSQL Control Plane URL (or local file:local.db in development)',
@@ -53,6 +60,23 @@ export const variables = defineEnvVars({
   },
   TURSO_TENANT_AUTH_TOKEN: {
     description: 'Turso group auth token used to connect to per-user Tenant DBs',
+    schema: optionalString,
+  },
+  EMAIL_DRIVER: {
+    description: 'Transactional email driver ("mock" or "plunk"; defaults to "mock" when unset)',
+    schema: emailDriver,
+  },
+  PLUNK_BASE_URL: {
+    description: 'Self-hosted Plunk HTTPS origin used for transactional email delivery',
+    schema: optionalString,
+  },
+  PLUNK_API_KEY: {
+    description: 'Self-hosted Plunk API bearer key for transactional email delivery',
+    schema: optionalString,
+  },
+  EMAIL_FROM: {
+    description:
+      'Sender email address for transactional emails (defaults to no-reply@notify.studytree.org)',
     schema: optionalString,
   },
 });

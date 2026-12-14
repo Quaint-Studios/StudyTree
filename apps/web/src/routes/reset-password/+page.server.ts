@@ -1,0 +1,93 @@
+import { fail, redirect } from '@sveltejs/kit';
+import { auth } from '#lib/server/auth/index.ts';
+import { parseAuthActionToken, parseResetPasswordForm } from '#lib/server/auth/form-validation.ts';
+import type { Actions, PageServerLoad } from './$types';
+
+const INVALID_RESET_LINK_MESSAGE =
+  'This password reset link is invalid or has expired. Request a new link below.';
+
+const SENSITIVE_RESPONSE_HEADERS: Record<string, string> = {
+  'Cache-Control': 'no-store',
+  'Referrer-Policy': 'no-referrer',
+};
+
+export interface ResetPasswordDeps {
+  readonly resetPassword: (input: {
+    token: string;
+    newPassword: string;
+    headers: Headers;
+  }) => Promise<unknown>;
+}
+
+const defaultResetPasswordDeps: ResetPasswordDeps = {
+  resetPassword: ({ token, newPassword, headers }) =>
+    auth.api.resetPassword({
+      body: { token, newPassword },
+      headers,
+    }),
+};
+
+export interface ResetPasswordPageData {
+  readonly hasToken: boolean;
+  readonly token: string;
+}
+
+export function _createResetPasswordLoad() {
+  return ({
+    url,
+    setHeaders,
+  }: {
+    url: URL;
+    setHeaders: (headers: Record<string, string>) => void;
+  }): ResetPasswordPageData => {
+    setHeaders(SENSITIVE_RESPONSE_HEADERS);
+    const token = parseAuthActionToken(url.searchParams.get('token')) ?? '';
+    return {
+      hasToken: token.length > 0,
+      token,
+    };
+  };
+}
+
+export function _createResetPasswordAction(deps: ResetPasswordDeps = defaultResetPasswordDeps) {
+  return async ({
+    request,
+    setHeaders,
+  }: {
+    request: Request;
+    setHeaders?: (headers: Record<string, string>) => void;
+  }) => {
+    setHeaders?.(SENSITIVE_RESPONSE_HEADERS);
+    const formData = await request.formData();
+    const parsed = parseResetPasswordForm(formData);
+
+    if (!parsed.ok) {
+      return fail(parsed.status, {
+        formError: parsed.formError,
+        errors: parsed.errors,
+      });
+    }
+
+    try {
+      await deps.resetPassword({
+        token: parsed.data.token,
+        newPassword: parsed.data.password,
+        headers: request.headers,
+      });
+    } catch {
+      const emptyErrors: Record<string, string> = {};
+      return fail(400, {
+        formError: INVALID_RESET_LINK_MESSAGE,
+        errors: emptyErrors,
+      });
+    }
+
+    redirect(303, '/login?passwordReset=1');
+  };
+}
+
+export const load: PageServerLoad = _createResetPasswordLoad();
+
+export const actions: Actions = {
+  default: _createResetPasswordAction(),
+};

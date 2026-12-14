@@ -1,0 +1,770 @@
+import { createClient } from '@libsql/client/node';
+import { betterAuth } from 'better-auth/minimal';
+import { drizzleAdapter } from 'better-auth/adapters/drizzle';
+import { hashPassword } from 'better-auth/crypto';
+import { eq } from 'drizzle-orm';
+import { describe, expect, it, vi } from 'vitest';
+import type { Cookies } from '@sveltejs/kit';
+import type { Session, User } from 'better-auth';
+import { createEntityId } from '#lib/domain/ids/index.ts';
+import type { Role } from '#lib/domain/auth/index.ts';
+import {
+  DISABLED_AUTH_API_PATHS,
+  EMAIL_VERIFICATION_TOKEN_EXPIRES_IN_SECONDS,
+  PASSWORD_RESET_TOKEN_EXPIRES_IN_SECONDS,
+  buildResetPasswordUrl,
+  buildVerifyEmailUrl,
+  createAuthEmailHandlers,
+  generateBetterAuthId,
+  logSanitizedBetterAuthEvent,
+  resolveTrustedAuthOrigin,
+  stripSessionClientMetadata,
+} from '#lib/server/auth/index.ts';
+import { grantRole } from '#lib/server/auth/roles.ts';
+import { createControlDb } from '#lib/server/db/control/client.ts';
+import { ensureControlSchema } from '#lib/server/db/control/ddl.ts';
+import {
+  account,
+  session as sessionTable,
+  user as userTable,
+} from '#lib/server/db/control/schema.ts';
+import { createLocalTenantDriver, createTenantDbRouter } from '#lib/server/db/tenant/router.ts';
+import {
+  CANONICAL_POSTAL_FOOTER,
+  EmailDeliveryError,
+  createMockEmailSender,
+  renderAccountDeletedTemplate,
+} from '#lib/server/email/index.ts';
+import { isBlockedAuthApiRequest } from '../hooks.server.ts';
+import {
+  _createAccountDeleteAction as createAccountDeleteAction,
+  _createAccountResendVerificationAction as createAccountResendVerificationAction,
+} from './account/+page.server.ts';
+import {
+  _FORGOT_PASSWORD_GENERIC_MESSAGE,
+  _createForgotPasswordAction as createForgotPasswordAction,
+  _createForgotPasswordLoad as createForgotPasswordLoad,
+} from './forgot-password/+page.server.ts';
+import {
+  _createResetPasswordAction as createResetPasswordAction,
+  _createResetPasswordLoad as createResetPasswordLoad,
+} from './reset-password/+page.server.ts';
+import {
+  _createVerifyEmailAction as createVerifyEmailAction,
+  _createVerifyEmailLoad as createVerifyEmailLoad,
+} from './verify-email/+page.server.ts';
+
+const TEST_ORIGIN = 'https://studytree.org';
+
+async function setupEmailAuthEnv() {
+  const client = createClient({ url: ':memory:' });
+  await client.execute('PRAGMA foreign_keys = ON');
+  await ensureControlSchema(client);
+  const db = createControlDb(client);
+  const driver = createLocalTenantDriver({ mode: 'memory' });
+  const tenantRouter = createTenantDbRouter({ controlDb: db, driver });
+  const mockEmail = createMockEmailSender();
+  const handlers = createAuthEmailHandlers({
+    getOrigin: () => TEST_ORIGIN,
+    sender: mockEmail,
+  });
+
+  const testAuth = betterAuth({
+    baseURL: TEST_ORIGIN,
+    secret: 'vitest-email-recovery-secret-32-chars-minimum',
+    database: drizzleAdapter(db, { provider: 'sqlite' }),
+    emailAndPassword: {
+      enabled: true,
+      requireEmailVerification: false,
+      resetPasswordTokenExpiresIn: PASSWORD_RESET_TOKEN_EXPIRES_IN_SECONDS,
+      revokeSessionsOnPasswordReset: true,
+      sendResetPassword: handlers.sendResetPassword,
+    },
+    emailVerification: {
+      sendOnSignUp: true,
+      expiresIn: EMAIL_VERIFICATION_TOKEN_EXPIRES_IN_SECONDS,
+      sendVerificationEmail: handlers.sendVerificationEmail,
+    },
+    disabledPaths: [...DISABLED_AUTH_API_PATHS],
+    logger: {
+      level: 'warn',
+      log: logSanitizedBetterAuthEvent,
+    },
+    advanced: {
+      ipAddress: {
+        disableIpTracking: true,
+      },
+      database: {
+        generateId: ({ model }) => generateBetterAuthId(model),
+      },
+    },
+    databaseHooks: {
+      session: {
+        create: {
+          before: async (session) => stripSessionClientMetadata(session),
+        },
+        update: {
+          before: async (session) => stripSessionClientMetadata(session),
+        },
+      },
+    },
+  });
+
+  return { client, db, tenantRouter, mockEmail, testAuth };
+}
+
+function makeFormRequest(
+  entries: readonly [string, string][],
+  extraHeaders: Record<string, string> = {},
+): Request {
+  const fd = new FormData();
+  for (const [k, v] of entries) fd.append(k, v);
+  return new Request(`${TEST_ORIGIN}/action`, {
+    method: 'POST',
+    headers: extraHeaders,
+    body: fd,
+  });
+}
+
+function makeCookies(): { cookies: Cookies; store: Map<string, string> } {
+  const store = new Map<string, string>();
+  const cookies = {
+    get: (name: string) => store.get(name),
+    set: (name: string, value: string) => {
+      store.set(name, value);
+    },
+    delete: (name: string) => {
+      store.delete(name);
+    },
+    getAll: () => Array.from(store.entries()).map(([name, value]) => ({ name, value })),
+    serialize: (name: string, value: string) => `${name}=${value}`,
+  } as unknown as Cookies;
+  return { cookies, store };
+}
+
+function makeAuthLocals(
+  id: string,
+  name: string,
+  email: string,
+  roles: readonly Role[],
+  emailVerified = false,
+): App.Locals {
+  const now = new Date();
+  const u: User = {
+    id,
+    name,
+    email,
+    emailVerified,
+    image: null,
+    createdAt: now,
+    updatedAt: now,
+  };
+  const s: Session = {
+    id: createEntityId('session'),
+    userId: id,
+    token: 'opaque-token',
+    expiresAt: new Date(now.getTime() + 60_000),
+    createdAt: now,
+    updatedAt: now,
+    ipAddress: null,
+    userAgent: null,
+  };
+  return { user: u, session: s, roles };
+}
+
+function extractUrlFromText(text: string, routePath: string): URL {
+  const escapedPath = routePath.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const match = new RegExp(`https://[^\\s]+${escapedPath}\\?token=[^\\s]+`).exec(text);
+  expect(match, `Expected link matching ${routePath} in email body`).not.toBeNull();
+  return new URL(match![0]);
+}
+
+async function catchRedirectOrError(fn: () => Promise<unknown> | unknown): Promise<{
+  status?: number;
+  location?: string;
+}> {
+  try {
+    await fn();
+    return {};
+  } catch (thrown) {
+    return thrown as { status?: number; location?: string };
+  }
+}
+
+describe('trusted auth origin and host-header poisoning defense', () => {
+  it('enforces strict HTTPS origin in production and ignores Better Auth raw callback URLs', async () => {
+    expect(resolveTrustedAuthOrigin('https://studytree.org/', { allowDevFallback: false })).toBe(
+      'https://studytree.org',
+    );
+    expect(resolveTrustedAuthOrigin('http://localhost:5173', { allowDevFallback: true })).toBe(
+      'http://localhost:5173',
+    );
+    expect(resolveTrustedAuthOrigin('', { allowDevFallback: true })).toBe('http://localhost:5173');
+
+    const invalidProdOrigins = [
+      '',
+      undefined,
+      'http://localhost:5173',
+      'http://127.0.0.1:5173',
+      'http://studytree.org',
+      'javascript:alert(1)',
+      'https://user:pass@studytree.org',
+      'https://studytree.org/subpath',
+      'https://studytree.org?x=1',
+      'https://studytree.org#frag',
+      'https://studytree.org\r\nX-Evil: 1',
+    ];
+    for (const candidate of invalidProdOrigins) {
+      expect(
+        () => resolveTrustedAuthOrigin(candidate, { allowDevFallback: false }),
+        String(candidate),
+      ).toThrow();
+    }
+
+    expect(buildVerifyEmailUrl('tok_abc', 'https://studytree.org/')).toBe(
+      'https://studytree.org/verify-email?token=tok_abc',
+    );
+    expect(buildResetPasswordUrl('tok_xyz', 'https://studytree.org/')).toBe(
+      'https://studytree.org/reset-password?token=tok_xyz',
+    );
+    expect(() => buildVerifyEmailUrl('tok\r\nbad', 'https://studytree.org')).toThrow();
+    expect(() => buildResetPasswordUrl('', 'https://studytree.org')).toThrow();
+
+    const mockEmail = createMockEmailSender();
+    const handlers = createAuthEmailHandlers({
+      getOrigin: () => 'https://studytree.org',
+      sender: mockEmail,
+    });
+
+    await handlers.sendVerificationEmail({
+      user: { name: 'Maya', email: 'maya@example.org' },
+      url: 'https://evil.attacker.com/api/auth/verify-email?token=tok_1',
+      token: 'tok_1',
+    });
+    await handlers.sendResetPassword({
+      user: { name: 'Maya', email: 'maya@example.org' },
+      url: 'https://evil.attacker.com/api/auth/reset-password/tok_2',
+      token: 'tok_2',
+    });
+
+    const sent = mockEmail.getMessages();
+    expect(sent).toHaveLength(2);
+    expect(sent[0]!.text).toContain('https://studytree.org/verify-email?token=tok_1');
+    expect(sent[0]!.text).not.toContain('evil.attacker.com');
+    expect(sent[1]!.text).toContain('https://studytree.org/reset-password?token=tok_2');
+    expect(sent[1]!.text).not.toContain('evil.attacker.com');
+  });
+});
+
+describe('end-to-end email verification, password reset, session revocation, and HTTP lockdown', () => {
+  it('completes verification via POST only, resists host poisoning, and preserves /api/auth HTTP lockdown', async () => {
+    const { client, db, mockEmail, testAuth } = await setupEmailAuthEnv();
+    try {
+      for (const blockedPath of [
+        '/api/auth/verify-email',
+        '/api/auth/send-verification-email',
+        '/api/auth/request-password-reset',
+        '/api/auth/reset-password',
+        '/api/auth/reset-password/some-token',
+      ]) {
+        expect(isBlockedAuthApiRequest(blockedPath, 'POST'), blockedPath).toBe(true);
+        expect(isBlockedAuthApiRequest(blockedPath, 'GET'), blockedPath).toBe(true);
+      }
+
+      const hostileHostHeaders = new Headers({
+        host: 'evil.attacker.com',
+        'x-forwarded-host': 'evil.attacker.com',
+        origin: 'https://evil.attacker.com',
+      });
+
+      const signedUp = await testAuth.api.signUpEmail({
+        body: {
+          name: 'Maya Chen',
+          email: 'maya@example.org',
+          password: 'initial-password-123',
+        },
+        headers: hostileHostHeaders,
+      });
+
+      expect(mockEmail.getMessages()).toHaveLength(1);
+      const verificationEmail = mockEmail.getMessages()[0]!;
+      expect(verificationEmail.to).toBe('maya@example.org');
+      expect(verificationEmail.html).toContain(CANONICAL_POSTAL_FOOTER);
+      expect(verificationEmail.html).not.toContain('evil.attacker.com');
+
+      const verifyLink = extractUrlFromText(verificationEmail.text, '/verify-email');
+      expect(verifyLink.origin).toBe(TEST_ORIGIN);
+      const token = verifyLink.searchParams.get('token');
+      expect(token).toBeTruthy();
+
+      const loadHeaders: Record<string, string> = {};
+      const verifyLoad = createVerifyEmailLoad();
+      const loaded = verifyLoad({
+        locals: { roles: [] },
+        url: verifyLink,
+        setHeaders: (h) => Object.assign(loadHeaders, h),
+      });
+      expect(loadHeaders['Cache-Control']).toBe('no-store');
+      expect(loadHeaders['Referrer-Policy']).toBe('no-referrer');
+      expect(loaded).toEqual({
+        hasToken: true,
+        token: token!,
+        alreadyVerified: false,
+      });
+
+      const [beforePost] = await db
+        .select({ emailVerified: userTable.emailVerified })
+        .from(userTable)
+        .where(eq(userTable.id, signedUp.user.id));
+      expect(beforePost?.emailVerified).toBe(false);
+
+      const verifyAction = createVerifyEmailAction({
+        verifyEmail: ({ token: submittedToken, headers }) =>
+          testAuth.api.verifyEmail({
+            query: { token: submittedToken },
+            headers,
+          }),
+      });
+
+      const badRes = await verifyAction({
+        request: makeFormRequest([['token', 'forged.invalid.token']]),
+      });
+      expect('status' in badRes && badRes.status).toBe(400);
+
+      const postHeaders: Record<string, string> = {};
+      const okRes = await verifyAction({
+        request: makeFormRequest([['token', token!]]),
+        setHeaders: (h) => Object.assign(postHeaders, h),
+      });
+      expect(postHeaders['Cache-Control']).toBe('no-store');
+      expect(postHeaders['Referrer-Policy']).toBe('no-referrer');
+      expect(okRes).toEqual({ verified: true });
+
+      const [afterPost] = await db
+        .select({ emailVerified: userTable.emailVerified })
+        .from(userTable)
+        .where(eq(userTable.id, signedUp.user.id));
+      expect(afterPost?.emailVerified).toBe(true);
+    } finally {
+      client.close();
+    }
+  });
+
+  it('enforces zero enumeration on /forgot-password and revokes all active sessions atomically on /reset-password', async () => {
+    const { client, db, mockEmail, testAuth } = await setupEmailAuthEnv();
+    try {
+      const signedUp = await testAuth.api.signUpEmail({
+        body: {
+          name: 'Alex Rivera',
+          email: 'alex@example.org',
+          password: 'old-password-123',
+        },
+        headers: new Headers(),
+      });
+      mockEmail.clear();
+
+      const signIn1 = await testAuth.api.signInEmail({
+        body: { email: 'alex@example.org', password: 'old-password-123' },
+        headers: new Headers(),
+        asResponse: true,
+      });
+      const signIn2 = await testAuth.api.signInEmail({
+        body: { email: 'alex@example.org', password: 'old-password-123' },
+        headers: new Headers(),
+        asResponse: true,
+      });
+      const cookie1 = signIn1.headers.get('set-cookie')!.split(';', 1)[0]!;
+      const cookie2 = signIn2.headers.get('set-cookie')!.split(';', 1)[0]!;
+
+      expect(
+        await testAuth.api.getSession({ headers: new Headers({ cookie: cookie1 }) }),
+      ).not.toBeNull();
+      expect(
+        await testAuth.api.getSession({ headers: new Headers({ cookie: cookie2 }) }),
+      ).not.toBeNull();
+
+      const forgotLoadHeaders: Record<string, string> = {};
+      const forgotLoad = createForgotPasswordLoad();
+      expect(forgotLoad({ setHeaders: (h) => Object.assign(forgotLoadHeaders, h) })).toEqual({});
+      expect(forgotLoadHeaders['Cache-Control']).toBe('no-store');
+      expect(forgotLoadHeaders['Referrer-Policy']).toBe('no-referrer');
+
+      const forgotAction = createForgotPasswordAction({
+        requestPasswordReset: ({ email, headers }) =>
+          testAuth.api.requestPasswordReset({ body: { email }, headers }),
+      });
+
+      const invalidEmailRes = await forgotAction({
+        request: makeFormRequest([['email', 'not-an-email']]),
+      });
+      expect('status' in invalidEmailRes && invalidEmailRes.status).toBe(400);
+
+      const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      let existingRes: unknown;
+      let missingRes: unknown;
+      let throwingRes: unknown;
+      try {
+        existingRes = await forgotAction({
+          request: makeFormRequest([['email', 'alex@example.org']], {
+            host: 'evil.attacker.com',
+            'x-forwarded-host': 'evil.attacker.com',
+          }),
+        });
+        missingRes = await forgotAction({
+          request: makeFormRequest([['email', 'nobody-here@example.org']]),
+        });
+
+        const throwingForgot = createForgotPasswordAction({
+          requestPasswordReset: async () => {
+            throw new EmailDeliveryError('EMAIL_HTTP_ERROR', 'Plunk 500');
+          },
+        });
+        throwingRes = await throwingForgot({
+          request: makeFormRequest([['email', 'alex@example.org']]),
+        });
+      } finally {
+        warnSpy.mockRestore();
+      }
+
+      const expectedGeneric = {
+        submitted: true,
+        message: _FORGOT_PASSWORD_GENERIC_MESSAGE,
+      };
+      expect(existingRes).toEqual(expectedGeneric);
+      expect(missingRes).toEqual(expectedGeneric);
+      expect(throwingRes).toEqual(expectedGeneric);
+
+      expect(mockEmail.getMessages()).toHaveLength(1);
+      const resetEmail = mockEmail.getMessages()[0]!;
+      expect(resetEmail.to).toBe('alex@example.org');
+      expect(resetEmail.html).not.toContain('evil.attacker.com');
+
+      const resetLink = extractUrlFromText(resetEmail.text, '/reset-password');
+      expect(resetLink.origin).toBe(TEST_ORIGIN);
+      const resetToken = resetLink.searchParams.get('token')!;
+      expect(resetToken.length).toBeGreaterThan(10);
+
+      const resetLoadHeaders: Record<string, string> = {};
+      const resetLoad = createResetPasswordLoad();
+      const resetPageData = resetLoad({
+        url: resetLink,
+        setHeaders: (h) => Object.assign(resetLoadHeaders, h),
+      });
+      expect(resetLoadHeaders['Cache-Control']).toBe('no-store');
+      expect(resetLoadHeaders['Referrer-Policy']).toBe('no-referrer');
+      expect(resetPageData).toEqual({ hasToken: true, token: resetToken });
+
+      expect(
+        resetLoad({
+          url: new URL(`${TEST_ORIGIN}/reset-password?token=bad%0Atoken`),
+          setHeaders: () => {},
+        }),
+      ).toEqual({ hasToken: false, token: '' });
+
+      const resetAction = createResetPasswordAction({
+        resetPassword: ({ token, newPassword, headers }) =>
+          testAuth.api.resetPassword({ body: { token, newPassword }, headers }),
+      });
+
+      const invalidPayloads: readonly [string, string][][] = [
+        [
+          ['token', ''],
+          ['password', 'new-strong-pass-123'],
+          ['confirmPassword', 'new-strong-pass-123'],
+        ],
+        [
+          ['token', resetToken],
+          ['password', 'short'],
+          ['confirmPassword', 'short'],
+        ],
+        [
+          ['token', resetToken],
+          ['password', 'new-strong-pass-123'],
+          ['confirmPassword', 'different-pass-123'],
+        ],
+        [
+          ['token', resetToken],
+          ['password', 'bad\0password'],
+          ['confirmPassword', 'bad\0password'],
+        ],
+        [
+          ['token', 'invalid-reset-token'],
+          ['password', 'new-strong-pass-123'],
+          ['confirmPassword', 'new-strong-pass-123'],
+        ],
+      ];
+
+      for (const payload of invalidPayloads) {
+        const res = await resetAction({ request: makeFormRequest(payload) });
+        expect('status' in res && res.status).toBe(400);
+      }
+
+      const resetPostHeaders: Record<string, string> = {};
+      const redirectResult = await catchRedirectOrError(() =>
+        resetAction({
+          request: makeFormRequest([
+            ['token', resetToken],
+            ['password', 'new-strong-pass-456'],
+            ['confirmPassword', 'new-strong-pass-456'],
+          ]),
+          setHeaders: (h) => Object.assign(resetPostHeaders, h),
+        }),
+      );
+      expect(resetPostHeaders['Cache-Control']).toBe('no-store');
+      expect(resetPostHeaders['Referrer-Policy']).toBe('no-referrer');
+      expect(redirectResult.status).toBe(303);
+      expect(redirectResult.location).toBe('/login?passwordReset=1');
+
+      const remainingSessions = await db
+        .select()
+        .from(sessionTable)
+        .where(eq(sessionTable.userId, signedUp.user.id));
+      expect(remainingSessions).toHaveLength(0);
+      expect(
+        await testAuth.api.getSession({ headers: new Headers({ cookie: cookie1 }) }),
+      ).toBeNull();
+      expect(
+        await testAuth.api.getSession({ headers: new Headers({ cookie: cookie2 }) }),
+      ).toBeNull();
+
+      const replayRes = await resetAction({
+        request: makeFormRequest([
+          ['token', resetToken],
+          ['password', 'another-pass-789'],
+          ['confirmPassword', 'another-pass-789'],
+        ]),
+      });
+      expect('status' in replayRes && replayRes.status).toBe(400);
+
+      await expect(
+        testAuth.api.signInEmail({
+          body: { email: 'alex@example.org', password: 'old-password-123' },
+          headers: new Headers(),
+        }),
+      ).rejects.toThrow();
+
+      const newSignIn = await testAuth.api.signInEmail({
+        body: { email: 'alex@example.org', password: 'new-strong-pass-456' },
+        headers: new Headers(),
+      });
+      expect(newSignIn.user.id).toBe(signedUp.user.id);
+    } finally {
+      client.close();
+    }
+  });
+});
+
+describe('/account verification resend and non-blocking account deletion email', () => {
+  it('guards /account?/resendVerification, skips verified accounts, and returns sanitized 502 on outage', async () => {
+    const { client, mockEmail, testAuth } = await setupEmailAuthEnv();
+    try {
+      const signedUp = await testAuth.api.signUpEmail({
+        body: {
+          name: 'Jordan Lee',
+          email: 'jordan@example.org',
+          password: 'strong-password-123',
+        },
+        headers: new Headers(),
+      });
+      mockEmail.clear();
+
+      const signInRes = await testAuth.api.signInEmail({
+        body: { email: 'jordan@example.org', password: 'strong-password-123' },
+        headers: new Headers(),
+        asResponse: true,
+      });
+      const cookieHeader = signInRes.headers.get('set-cookie')!.split(';', 1)[0]!;
+
+      const sendSpy = vi.fn(({ email, headers }: { email: string; headers: Headers }) =>
+        testAuth.api.sendVerificationEmail({ body: { email }, headers }),
+      );
+      const resendAction = createAccountResendVerificationAction({
+        sendVerificationEmail: sendSpy,
+      });
+
+      const guestRedirect = await catchRedirectOrError(() =>
+        resendAction({
+          locals: { roles: [] },
+          url: new URL(`${TEST_ORIGIN}/account`),
+          request: new Request(`${TEST_ORIGIN}/account?/resendVerification`, { method: 'POST' }),
+        }),
+      );
+      expect(guestRedirect.status).toBe(303);
+      expect(guestRedirect.location).toBe('/login?redirectTo=%2Faccount');
+
+      const alreadyVerifiedRes = await resendAction({
+        locals: makeAuthLocals(
+          signedUp.user.id,
+          'Jordan Lee',
+          'jordan@example.org',
+          ['learner'],
+          true,
+        ),
+        url: new URL(`${TEST_ORIGIN}/account`),
+        request: new Request(`${TEST_ORIGIN}/account?/resendVerification`, {
+          method: 'POST',
+          headers: { cookie: cookieHeader },
+        }),
+      });
+      expect(alreadyVerifiedRes).toEqual({
+        verifyMessage: 'Your email address is already verified.',
+      });
+      expect(sendSpy).not.toHaveBeenCalled();
+
+      const sentRes = await resendAction({
+        locals: makeAuthLocals(
+          signedUp.user.id,
+          'Jordan Lee',
+          'jordan@example.org',
+          ['learner'],
+          false,
+        ),
+        url: new URL(`${TEST_ORIGIN}/account`),
+        request: new Request(`${TEST_ORIGIN}/account?/resendVerification`, {
+          method: 'POST',
+          headers: { cookie: cookieHeader },
+        }),
+      });
+      expect(sentRes).toEqual({
+        verifyMessage: 'Verification email sent. Check your inbox for the link.',
+      });
+      expect(mockEmail.getMessages()).toHaveLength(1);
+      expect(mockEmail.getMessages()[0]!.to).toBe('jordan@example.org');
+
+      const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      try {
+        const outageAction = createAccountResendVerificationAction({
+          sendVerificationEmail: async () => {
+            throw new EmailDeliveryError('EMAIL_HTTP_ERROR', 'Internal secret outage');
+          },
+        });
+        const outageRes = await outageAction({
+          locals: makeAuthLocals(
+            signedUp.user.id,
+            'Jordan Lee',
+            'jordan@example.org',
+            ['learner'],
+            false,
+          ),
+          url: new URL(`${TEST_ORIGIN}/account`),
+          request: new Request(`${TEST_ORIGIN}/account?/resendVerification`, { method: 'POST' }),
+        });
+        expect('status' in outageRes && outageRes.status).toBe(502);
+        if ('data' in outageRes) {
+          expect(outageRes.data.verifyError).toBe(
+            'We could not send a verification email right now. Please try again later.',
+          );
+          expect(outageRes.data.verifyError).not.toContain('secret');
+        }
+        expect(JSON.stringify(warnSpy.mock.calls)).not.toContain('secret');
+      } finally {
+        warnSpy.mockRestore();
+      }
+    } finally {
+      client.close();
+    }
+  });
+
+  it('sends account deletion confirmation email without blocking erasure when Plunk fails', async () => {
+    const { client, db, tenantRouter, mockEmail } = await setupEmailAuthEnv();
+    try {
+      const uid1 = createEntityId('user');
+      const uid2 = createEntityId('user');
+      const pw = 'delete-me-password-123';
+      const hash = await hashPassword(pw);
+
+      await db.insert(userTable).values([
+        { id: uid1, name: 'Casey One', email: 'casey1@example.org' },
+        { id: uid2, name: 'Casey Two', email: 'casey2@example.org' },
+      ]);
+      await db.insert(account).values([
+        {
+          id: createEntityId('account'),
+          userId: uid1,
+          accountId: uid1,
+          providerId: 'credential',
+          password: hash,
+        },
+        {
+          id: createEntityId('account'),
+          userId: uid2,
+          accountId: uid2,
+          providerId: 'credential',
+          password: hash,
+        },
+      ]);
+      for (const uid of [uid1, uid2]) {
+        await grantRole(db, {
+          targetUserId: uid,
+          role: 'learner',
+          actorUserId: null,
+          actorLabel: 'Account signup',
+        });
+        await tenantRouter.provisionTenantForUser(uid);
+      }
+
+      const deleteWithMockEmail = createAccountDeleteAction({
+        controlDb: db,
+        tenantRouter,
+        signOut: async () => undefined,
+        sendAccountDeletedEmail: async ({ email, displayName }) => {
+          const tpl = renderAccountDeletedTemplate({ displayName });
+          await mockEmail.send({
+            to: email,
+            subject: tpl.subject,
+            html: tpl.html,
+            text: tpl.text,
+          });
+        },
+      });
+
+      const okThrown = await catchRedirectOrError(() =>
+        deleteWithMockEmail({
+          locals: makeAuthLocals(uid1, 'Casey One', 'casey1@example.org', ['learner']),
+          url: new URL(`${TEST_ORIGIN}/account`),
+          request: makeFormRequest([['password', pw]]),
+          cookies: makeCookies().cookies,
+        }),
+      );
+      expect(okThrown.status).toBe(303);
+      expect(okThrown.location).toBe('/?accountDeleted=1');
+      expect(await db.select().from(userTable).where(eq(userTable.id, uid1))).toHaveLength(0);
+      expect(mockEmail.getMessages()).toHaveLength(1);
+      expect(mockEmail.getMessages()[0]!.to).toBe('casey1@example.org');
+      expect(mockEmail.getMessages()[0]!.html).toContain(CANONICAL_POSTAL_FOOTER);
+
+      const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      try {
+        const deleteWithOutage = createAccountDeleteAction({
+          controlDb: db,
+          tenantRouter,
+          signOut: async () => undefined,
+          sendAccountDeletedEmail: async () => {
+            throw new EmailDeliveryError('EMAIL_NETWORK_ERROR', 'Plunk unreachable for casey2');
+          },
+        });
+        const { cookies, store } = makeCookies();
+        store.set('better-auth.session_token', 'tok_casey2');
+
+        const outageThrown = await catchRedirectOrError(() =>
+          deleteWithOutage({
+            locals: makeAuthLocals(uid2, 'Casey Two', 'casey2@example.org', ['learner']),
+            url: new URL(`${TEST_ORIGIN}/account`),
+            request: makeFormRequest([['password', pw]]),
+            cookies,
+          }),
+        );
+        expect(outageThrown.status).toBe(303);
+        expect(outageThrown.location).toBe('/?accountDeleted=1');
+        expect(store.has('better-auth.session_token')).toBe(false);
+        expect(await db.select().from(userTable).where(eq(userTable.id, uid2))).toHaveLength(0);
+        expect(warnSpy).toHaveBeenCalledTimes(1);
+        expect(JSON.stringify(warnSpy.mock.calls)).not.toContain('casey2');
+      } finally {
+        warnSpy.mockRestore();
+      }
+    } finally {
+      client.close();
+    }
+  });
+});

@@ -19,6 +19,7 @@ export interface SignupDeps {
     password: string;
     headers: Headers;
   }) => Promise<{ user: { id: string } }>;
+  readonly sendVerificationEmail?: (input: { email: string; headers: Headers }) => Promise<unknown>;
 }
 
 const defaultSignupDeps: SignupDeps = {
@@ -120,6 +121,14 @@ export function _createSignupAction(deps: SignupDeps = defaultSignupDeps) {
       });
     } catch (err) {
       console.warn('[Signup] Deferred tenant profile initialization:', sanitizeErrorForLog(err));
+    }
+
+    if (deps.sendVerificationEmail) {
+      try {
+        await deps.sendVerificationEmail({ email, headers: request.headers });
+      } catch (err) {
+        console.warn('[Signup] Failed sending verification email:', sanitizeErrorForLog(err));
+      }
     }
 
     redirect(303, redirectTo);

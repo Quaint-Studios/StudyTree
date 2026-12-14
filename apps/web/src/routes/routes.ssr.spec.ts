@@ -21,6 +21,9 @@ import SignupPage from './signup/+page.svelte';
 import LoginPage from './login/+page.svelte';
 import AccountPage from './account/+page.svelte';
 import AdminPage from './admin/+page.svelte';
+import ForgotPasswordPage from './forgot-password/+page.svelte';
+import ResetPasswordPage from './reset-password/+page.svelte';
+import VerifyEmailPage from './verify-email/+page.svelte';
 
 const APP_HTML_SOURCE = readFileSync(new URL('../app.html', import.meta.url), 'utf8');
 const SITE_MANIFEST_SOURCE = readFileSync(
@@ -270,10 +273,10 @@ describe('auth and workspace route SSR privacy and UI contracts', () => {
     expect(adult.body).not.toMatch(/\bAdmin\b|\bReviewer\b|\bModerator\b/);
   });
 
-  it('/login renders clean sign-in form with no account enumeration hints and support links', () => {
+  it('/login renders clean sign-in form with no account enumeration hints, reset banner, and support links', () => {
     const { body } = render(LoginPage, {
       props: {
-        data: { ...guestLayoutData, redirectTo: '/learn' },
+        data: { ...guestLayoutData, redirectTo: '/learn', passwordReset: true },
         form: {
           formError: 'Invalid email or password. Please try again.',
           values: { email: 'maya@studytree.example', redirectTo: '/learn' },
@@ -283,9 +286,102 @@ describe('auth and workspace route SSR privacy and UI contracts', () => {
 
     expect(body).toContain('Welcome back');
     expect(body).toContain('Invalid email or password. Please try again.');
-    expect(body).toContain('Cannot access your password?');
+    expect(body).not.toContain('Your password has been reset.');
+    expect(body).toContain('Forgot password?');
+    expect(body).toContain('href="/forgot-password"');
+    expect(body).toContain('Need help with your account?');
     expect(body).toContain('mailto:contact@studytree.org');
     expect(body).toContain('mailto:privacy@studytree.org');
+
+    const resetSuccess = render(LoginPage, {
+      props: {
+        data: { ...guestLayoutData, redirectTo: '/learn', passwordReset: true },
+        form: null,
+      },
+    });
+    expect(resetSuccess.body).toContain(
+      'Your password has been reset. You can sign in with your new password.',
+    );
+  });
+
+  it('/forgot-password, /reset-password, and /verify-email render safe recovery states without reflecting tokens into head metadata', () => {
+    const forgotInitial = render(ForgotPasswordPage, {
+      props: {
+        form: null,
+      },
+    });
+    expect(forgotInitial.body).toContain('Reset your password');
+    expect(forgotInitial.body).toContain('Send Reset Link');
+    expect(forgotInitial.body).toContain('href="/login"');
+
+    const forgotSubmitted = render(ForgotPasswordPage, {
+      props: {
+        form: {
+          submitted: true,
+          message: 'If an account exists for that email, we sent a password reset link.',
+        },
+      },
+    });
+    expect(forgotSubmitted.body).toContain(
+      'If an account exists for that email, we sent a password reset link.',
+    );
+
+    const secretResetToken = 'tok_sensitive_reset_value_999';
+    const resetWithToken = render(ResetPasswordPage, {
+      props: {
+        data: { ...guestLayoutData, hasToken: true, token: secretResetToken },
+        form: null,
+      },
+    });
+    expect(resetWithToken.body).toContain('Choose a new password');
+    expect(resetWithToken.body).toContain('name="password"');
+    expect(resetWithToken.body).toContain('name="confirmPassword"');
+    expect(resetWithToken.body).toContain('name="token"');
+    expect(resetWithToken.head).not.toContain(secretResetToken);
+
+    const resetMissingToken = render(ResetPasswordPage, {
+      props: {
+        data: { ...guestLayoutData, hasToken: false, token: '' },
+        form: null,
+      },
+    });
+    expect(resetMissingToken.body).toContain('This password reset link is missing or invalid.');
+    expect(resetMissingToken.body).not.toContain('name="password"');
+    expect(resetMissingToken.body).toContain('Request a new reset link');
+
+    const secretVerifyToken = 'tok_sensitive_verify_value_888';
+    const verifyWithToken = render(VerifyEmailPage, {
+      props: {
+        data: {
+          ...guestLayoutData,
+          hasToken: true,
+          token: secretVerifyToken,
+          alreadyVerified: false,
+        },
+        form: null,
+      },
+    });
+    expect(verifyWithToken.body).toContain('Confirm Email Address');
+    expect(verifyWithToken.body).toContain('method="POST"');
+    expect(verifyWithToken.head).not.toContain(secretVerifyToken);
+
+    const verifyMissing = render(VerifyEmailPage, {
+      props: {
+        data: { ...guestLayoutData, hasToken: false, token: '', alreadyVerified: false },
+        form: null,
+      },
+    });
+    expect(verifyMissing.body).toContain('This verification link is missing or invalid.');
+    expect(verifyMissing.body).not.toContain('Confirm Email Address');
+
+    const verifyConfirmed = render(VerifyEmailPage, {
+      props: {
+        data: { ...guestLayoutData, hasToken: false, token: '', alreadyVerified: false },
+        form: { verified: true },
+      },
+    });
+    expect(verifyConfirmed.body).toContain('Email verified');
+    expect(verifyConfirmed.body).toContain('Your email address is verified.');
   });
 
   it('/account omits elevated admin note for non-admins and renders all four protection tiers accurately', () => {
@@ -307,6 +403,10 @@ describe('auth and workspace route SSR privacy and UI contracts', () => {
     });
 
     expect(adultLearnerRender.body).toContain('Account Settings');
+    expect(adultLearnerRender.body).toContain('Email verification');
+    expect(adultLearnerRender.body).toContain('Not verified yet');
+    expect(adultLearnerRender.body).toContain('action="?/resendVerification"');
+    expect(adultLearnerRender.body).toContain('Resend verification email');
     expect(adultLearnerRender.body).toContain('Always on');
     expect(adultLearnerRender.body).toContain('Save Role Settings');
     expect(adultLearnerRender.body).toContain('Adult account (18 and older)');
@@ -413,6 +513,30 @@ describe('auth and workspace route SSR privacy and UI contracts', () => {
     expect(adminRender.body).toContain(
       'Reviewer, Moderator, and Admin roles are assigned by an administrator.',
     );
+
+    const verifiedRender = render(AccountPage, {
+      props: {
+        data: {
+          user: { id: 'usr_verified', name: 'Maya Verified', email: 'maya@studytree.example' },
+          initialTheme: 'system',
+          account: {
+            name: 'Maya Verified',
+            email: 'maya@studytree.example',
+            emailVerified: true,
+          },
+          roles: ['learner'],
+          isAdmin: false,
+          learnLayout: 'default',
+          ageBand: '18_plus',
+          isAdult: true,
+          analyticsAllowedByAccount: true,
+        },
+        form: null,
+      },
+    });
+    expect(verifiedRender.body).toContain('Verified');
+    expect(verifiedRender.body).not.toContain('Not verified yet');
+    expect(verifiedRender.body).not.toContain('action="?/resendVerification"');
   });
 
   it('/admin renders tabbed Accounts & Audit History, custom Select, sticky Pagination, and zero native <select>', () => {
@@ -475,7 +599,7 @@ describe('site-wide SSR SEO, privacy, manifest, and structured data contracts', 
     );
   });
 
-  it('enforces unique head metadata, exact robots directives, and valid JSON-LD across all 8 routes', () => {
+  it('enforces unique head metadata, exact robots directives, and valid JSON-LD across all 11 routes', () => {
     const accountFixtureData = {
       user: { id: 'usr_maya', name: 'Maya Chen', email: 'maya@studytree.example' },
       initialTheme: 'system' as const,
@@ -506,6 +630,18 @@ describe('site-wide SSR SEO, privacy, manifest, and structured data contracts', 
       }).head,
       admin: render(AdminPage, {
         props: { data: adminFixtureData, form: null },
+      }).head,
+      forgotPassword: render(ForgotPasswordPage, {
+        props: { form: null },
+      }).head,
+      resetPassword: render(ResetPasswordPage, {
+        props: { data: { ...guestLayoutData, hasToken: false, token: '' }, form: null },
+      }).head,
+      verifyEmail: render(VerifyEmailPage, {
+        props: {
+          data: { ...guestLayoutData, hasToken: false, token: '', alreadyVerified: false },
+          form: null,
+        },
       }).head,
     };
 
@@ -549,6 +685,21 @@ describe('site-wide SSR SEO, privacy, manifest, and structured data contracts', 
       robots: 'noindex, nofollow',
       imageUrl: OG_IMAGES.general.url,
     });
+    assertUniqueHeadMetadata(routeRenders.forgotPassword, {
+      canonical: 'https://studytree.org/forgot-password',
+      robots: 'noindex, nofollow',
+      imageUrl: OG_IMAGES.general.url,
+    });
+    assertUniqueHeadMetadata(routeRenders.resetPassword, {
+      canonical: 'https://studytree.org/reset-password',
+      robots: 'noindex, nofollow',
+      imageUrl: OG_IMAGES.general.url,
+    });
+    assertUniqueHeadMetadata(routeRenders.verifyEmail, {
+      canonical: 'https://studytree.org/verify-email',
+      robots: 'noindex, nofollow',
+      imageUrl: OG_IMAGES.general.url,
+    });
 
     const landingGraph = parseSingleJsonLdGraph(routeRenders.landing)['@graph'];
     assertEducationalOrganizationNode(landingGraph);
@@ -584,5 +735,8 @@ describe('site-wide SSR SEO, privacy, manifest, and structured data contracts', 
     expect(extractJsonLdScripts(routeRenders.signup)).toHaveLength(0);
     expect(extractJsonLdScripts(routeRenders.account)).toHaveLength(0);
     expect(extractJsonLdScripts(routeRenders.admin)).toHaveLength(0);
+    expect(extractJsonLdScripts(routeRenders.forgotPassword)).toHaveLength(0);
+    expect(extractJsonLdScripts(routeRenders.resetPassword)).toHaveLength(0);
+    expect(extractJsonLdScripts(routeRenders.verifyEmail)).toHaveLength(0);
   });
 });

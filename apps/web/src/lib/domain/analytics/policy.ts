@@ -16,7 +16,14 @@ export const CHILD_DIRECTED_ROUTE_PREFIXES: readonly string[] = ['/learn/math/su
 /**
  * Private authenticated and administrative routes excluded from analytics.
  */
-export const PRIVATE_ROUTE_PREFIXES: readonly string[] = ['/account', '/admin', '/logout'];
+export const PRIVATE_ROUTE_PREFIXES: readonly string[] = [
+  '/account',
+  '/admin',
+  '/logout',
+  '/verify-email',
+  '/forgot-password',
+  '/reset-password',
+];
 
 export interface AnalyticsRouteContext {
   readonly pathname: string;

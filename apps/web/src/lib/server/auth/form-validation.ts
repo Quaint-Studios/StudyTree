@@ -17,6 +17,7 @@ export const MIN_PASSWORD_LENGTH = 8;
 export const MAX_PASSWORD_LENGTH = 128;
 export const MAX_AUDIT_REASON_LENGTH = 240;
 export const MAX_USER_ID_LENGTH = 64;
+export const MAX_TOKEN_LENGTH = 2048;
 
 export const UNDER_13_SIGNUP_BLOCKED_MESSAGE =
   'Learners under 13 can practice all lessons free without an account. Parents and guardians can create an adult account instead.';
@@ -364,6 +365,112 @@ export function parseAdminMutationForm(formData: FormData): ParseAdminMutationRe
       role: rawRole as AdminOnlyRole,
       action: rawAction,
       reason: trimmedReason.length > 0 ? trimmedReason : null,
+    },
+  };
+}
+
+export function parseAuthActionToken(rawToken: unknown): string | null {
+  if (typeof rawToken !== 'string' || hasControlChars(rawToken)) {
+    return null;
+  }
+  const trimmed = rawToken.trim();
+  if (trimmed.length === 0 || trimmed.length > MAX_TOKEN_LENGTH) {
+    return null;
+  }
+  return trimmed;
+}
+
+export interface ParsedForgotPasswordData {
+  readonly email: string;
+}
+
+export type ParseForgotPasswordResult =
+  | { readonly ok: true; readonly data: ParsedForgotPasswordData }
+  | {
+      readonly ok: false;
+      readonly status: number;
+      readonly emailError: string;
+      readonly email: string;
+    };
+
+export function parseForgotPasswordForm(formData: FormData): ParseForgotPasswordResult {
+  const rawEmail = readStringField(formData, 'email');
+  const trimmedEmail = rawEmail.trim().toLowerCase();
+
+  if (
+    hasControlChars(rawEmail) ||
+    trimmedEmail.length === 0 ||
+    trimmedEmail.length > MAX_EMAIL_LENGTH ||
+    !EMAIL_PATTERN.test(trimmedEmail)
+  ) {
+    return {
+      ok: false,
+      status: 400,
+      emailError: 'Please enter a valid email address.',
+      email: rawEmail.trim().slice(0, MAX_EMAIL_LENGTH),
+    };
+  }
+
+  return {
+    ok: true,
+    data: { email: trimmedEmail },
+  };
+}
+
+export interface ParsedResetPasswordData {
+  readonly token: string;
+  readonly password: string;
+}
+
+export type ParseResetPasswordResult =
+  | { readonly ok: true; readonly data: ParsedResetPasswordData }
+  | {
+      readonly ok: false;
+      readonly status: number;
+      readonly errors: Record<string, string>;
+      readonly formError?: string;
+    };
+
+export function parseResetPasswordForm(formData: FormData): ParseResetPasswordResult {
+  const token = parseAuthActionToken(formData.get('token'));
+  if (!token) {
+    return {
+      ok: false,
+      status: 400,
+      errors: {},
+      formError: 'This password reset link is invalid or has expired. Request a new link below.',
+    };
+  }
+
+  const rawPassword = readStringField(formData, 'password');
+  const rawConfirmPassword = readStringField(formData, 'confirmPassword');
+  const errors: Record<string, string> = {};
+
+  if (rawPassword.includes('\0')) {
+    errors.password = 'Password contains unsupported characters.';
+  } else if (rawPassword.length < MIN_PASSWORD_LENGTH) {
+    errors.password = 'Password must be at least 8 characters.';
+  } else if (rawPassword.length > MAX_PASSWORD_LENGTH) {
+    errors.password = 'Password must be 128 characters or fewer.';
+  }
+
+  if (rawConfirmPassword.includes('\0') || rawConfirmPassword !== rawPassword) {
+    errors.confirmPassword = 'Passwords do not match.';
+  }
+
+  if (Object.keys(errors).length > 0) {
+    return {
+      ok: false,
+      status: 400,
+      errors,
+    };
+  }
+
+  return {
+    ok: true,
+    data: {
+      token,
+      password: rawPassword,
     },
   };
 }

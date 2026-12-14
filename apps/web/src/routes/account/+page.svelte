@@ -32,11 +32,13 @@
   let parentChecked = $state(untrack(() => data.roles.includes('parent')));
   let instructorChecked = $state(untrack(() => data.roles.includes('instructor')));
   let savingRoles = $state(false);
+  let resendingVerification = $state(false);
   let deleteExpanded = $state(untrack(() => Boolean(form?.deleteError)));
   let deletePassword = $state('');
   let deletingAccount = $state(false);
   let dismissDeleteError = $state(false);
 
+  const isEmailVerified = $derived(Boolean(data.account.emailVerified));
   const visibleDeleteError = $derived(dismissDeleteError ? undefined : form?.deleteError);
 
   $effect(() => {
@@ -90,6 +92,46 @@
           {/each}
         </div>
       </div>
+    </div>
+
+    <div class="account-divider" aria-hidden="true"></div>
+
+    <div class="verification-section">
+      <div class="verification-row">
+        <div class="verification-row__info">
+          <span class="verification-row__label">Email verification</span>
+          {#if isEmailVerified}
+            <Badge tone="brand-soft" size="sm" label="Verified" />
+          {:else}
+            <Badge tone="warning" size="sm" label="Not verified yet" />
+          {/if}
+        </div>
+
+        {#if !isEmailVerified}
+          <form
+            method="POST"
+            action="?/resendVerification"
+            class="verification-form"
+            use:enhance={() => {
+              resendingVerification = true;
+              return async ({ update }) => {
+                await update({ reset: false });
+                resendingVerification = false;
+              };
+            }}
+          >
+            <Button type="submit" variant="outline" size="sm" disabled={resendingVerification}>
+              {resendingVerification ? 'Sending...' : 'Resend verification email'}
+            </Button>
+          </form>
+        {/if}
+      </div>
+
+      {#if form?.verifyError}
+        <AlertBanner tone="error" compact message={form.verifyError} />
+      {:else if form?.verifyMessage}
+        <AlertBanner tone="success" compact message={form.verifyMessage} />
+      {/if}
     </div>
   </section>
 
@@ -453,6 +495,37 @@
     margin-top: 4px;
   }
 
+  .verification-section {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .verification-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+
+  .verification-row__info {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+
+  .verification-row__label {
+    font-size: 13.5px;
+    font-weight: 600;
+    color: var(--color-text);
+  }
+
+  .verification-form {
+    display: inline-flex;
+  }
+
   .card-head {
     display: flex;
     flex-direction: column;
@@ -698,6 +771,11 @@
       max-width: 100%;
     }
 
+    .verification-form {
+      width: 100%;
+    }
+
+    .verification-form :global(.btn),
     .roles-actions :global(.btn),
     .account-action-row :global(.btn),
     .delete-form__actions :global(.btn) {

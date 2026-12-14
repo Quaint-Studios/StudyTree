@@ -23,7 +23,14 @@ describe('analytics policy constants and account eligibility', () => {
       'https://plausible.quaintstudios.com/js/pa-OaHEC4li7oRM-aDd6MdEP.js',
     );
     expect(CHILD_DIRECTED_ROUTE_PREFIXES).toEqual(['/learn/math/subitizing']);
-    expect(PRIVATE_ROUTE_PREFIXES).toEqual(['/account', '/admin', '/logout']);
+    expect(PRIVATE_ROUTE_PREFIXES).toEqual([
+      '/account',
+      '/admin',
+      '/logout',
+      '/verify-email',
+      '/forgot-password',
+      '/reset-password',
+    ]);
   });
 
   it('allows guests and verified adult accounts while failing closed for minors and missing profiles', () => {
@@ -90,6 +97,19 @@ describe('analytics route eligibility and URL sanitization', () => {
       '/logout',
       '/logout/',
       '/LOGOUT?next=/',
+      '/verify-email',
+      '/verify-email/',
+      '/verify-email?token=secret-token',
+      '/VERIFY-EMAIL',
+      '/%76erify-email',
+      '/forgot-password',
+      '/forgot-password/',
+      '/FORGOT-PASSWORD',
+      '/reset-password',
+      '/reset-password/',
+      '/reset-password?token=secret-token',
+      '/RESET-PASSWORD',
+      '/%72eset-password',
     ];
 
     for (const pathname of blockedPaths) {
@@ -127,6 +147,9 @@ describe('analytics route eligibility and URL sanitization', () => {
     );
     expect(isAnalyticsAllowed({ pathname: '/account', accountAllowed: true })).toBe(false);
     expect(isAnalyticsAllowed({ pathname: '/admin/roles', accountAllowed: true })).toBe(false);
+    expect(isAnalyticsAllowed({ pathname: '/verify-email', accountAllowed: true })).toBe(false);
+    expect(isAnalyticsAllowed({ pathname: '/forgot-password', accountAllowed: true })).toBe(false);
+    expect(isAnalyticsAllowed({ pathname: '/reset-password', accountAllowed: true })).toBe(false);
   });
 
   it('strips query parameters and hash fragments from sanitized pageview URLs', () => {

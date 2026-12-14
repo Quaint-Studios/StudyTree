@@ -23,6 +23,7 @@ import { eraseUserAccount, getUserRoles, grantRole, revokeRole } from '#lib/serv
 import { controlDb, type ControlDb } from '#lib/server/db/control/client.ts';
 import { account } from '#lib/server/db/control/schema.ts';
 import { tenantDbRouter, type TenantDbRouter } from '#lib/server/db/tenant/router.ts';
+import { emailSender, renderAccountDeletedTemplate } from '#lib/server/email/index.ts';
 import { sanitizeErrorForLog } from '#lib/server/logging/sanitize.ts';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -38,6 +39,24 @@ export interface AccountDeps {
   readonly tenantRouter: TenantDbRouter;
   readonly signOut?: (headers: Headers) => Promise<unknown>;
   readonly verifyPassword?: (input: { hash: string; password: string }) => Promise<boolean>;
+  readonly sendVerificationEmail?: (input: { email: string; headers: Headers }) => Promise<unknown>;
+  readonly sendAccountDeletedEmail?: (input: {
+    email: string;
+    displayName: string;
+  }) => Promise<unknown>;
+}
+
+async function sendDefaultAccountDeletedEmail(input: {
+  email: string;
+  displayName: string;
+}): Promise<void> {
+  const rendered = renderAccountDeletedTemplate({ displayName: input.displayName });
+  await emailSender.send({
+    to: input.email,
+    subject: rendered.subject,
+    html: rendered.html,
+    text: rendered.text,
+  });
 }
 
 const defaultAccountDeps: AccountDeps = {
@@ -45,12 +64,19 @@ const defaultAccountDeps: AccountDeps = {
   tenantRouter: tenantDbRouter,
   signOut: (headers) => auth.api.signOut({ headers }),
   verifyPassword,
+  sendVerificationEmail: ({ email, headers }) =>
+    auth.api.sendVerificationEmail({
+      body: { email },
+      headers,
+    }),
+  sendAccountDeletedEmail: sendDefaultAccountDeletedEmail,
 };
 
 export interface AccountPageData {
   readonly account: {
     readonly name: string;
     readonly email: string;
+    readonly emailVerified?: boolean;
   };
   readonly roles: readonly Role[];
   readonly isAdmin: boolean;
@@ -94,6 +120,7 @@ export function _createAccountLoad(deps: AccountDeps = defaultAccountDeps) {
       account: {
         name: user.name,
         email: user.email,
+        emailVerified: Boolean(user.emailVerified),
       },
       roles,
       isAdmin: hasRole(roles, 'admin'),
@@ -209,9 +236,48 @@ export function _createAccountUpdateLayoutAction(deps: AccountDeps = defaultAcco
   };
 }
 
+export function _createAccountResendVerificationAction(
+  deps: Pick<AccountDeps, 'sendVerificationEmail'> = defaultAccountDeps,
+) {
+  return async (event: GuardEvent & { request: Request }) => {
+    const { user } = requireUser(event);
+    if (user.emailVerified) {
+      return {
+        verifyMessage: 'Your email address is already verified.',
+      };
+    }
+
+    const sendVerification =
+      deps.sendVerificationEmail ??
+      (({ email, headers }: { email: string; headers: Headers }) =>
+        auth.api.sendVerificationEmail({
+          body: { email },
+          headers,
+        }));
+
+    try {
+      await sendVerification({
+        email: user.email,
+        headers: event.request.headers,
+      });
+    } catch (err) {
+      console.warn('[Account] Failed sending verification email:', sanitizeErrorForLog(err));
+      return fail(502, {
+        verifyError: 'We could not send a verification email right now. Please try again later.',
+      });
+    }
+
+    return {
+      verifyMessage: 'Verification email sent. Check your inbox for the link.',
+    };
+  };
+}
+
 export function _createAccountDeleteAction(deps: AccountDeps = defaultAccountDeps) {
   return async (event: GuardEvent & { request: Request; cookies: Cookies }) => {
     const { user } = requireUser(event);
+    const deletedEmail = user.email;
+    const deletedName = user.name;
     const formData = await event.request.formData();
     const rawPassword = formData.get('password');
 
@@ -278,6 +344,19 @@ export function _createAccountDeleteAction(deps: AccountDeps = defaultAccountDep
       });
     }
 
+    const sendDeletedEmail = deps.sendAccountDeletedEmail ?? sendDefaultAccountDeletedEmail;
+    try {
+      await sendDeletedEmail({
+        email: deletedEmail,
+        displayName: deletedName,
+      });
+    } catch (err) {
+      console.warn(
+        '[Account] Failed sending account deletion confirmation email:',
+        sanitizeErrorForLog(err),
+      );
+    }
+
     const signOut = deps.signOut ?? ((headers: Headers) => auth.api.signOut({ headers }));
     try {
       await signOut(event.request.headers);
@@ -298,5 +377,6 @@ export const load: PageServerLoad = _createAccountLoad();
 export const actions: Actions = {
   updateRoles: _createAccountUpdateRolesAction(),
   updateLayout: _createAccountUpdateLayoutAction(),
+  resendVerification: _createAccountResendVerificationAction(),
   deleteAccount: _createAccountDeleteAction(),
 };

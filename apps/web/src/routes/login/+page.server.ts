@@ -38,13 +38,21 @@ function extractSignedInUserId(result: unknown): string | null {
   return typeof id === 'string' && id.trim().length > 0 ? id : null;
 }
 
+export interface LoginPageData {
+  readonly redirectTo: string;
+  readonly passwordReset?: boolean;
+}
+
 export function _createLoginLoad() {
-  return ({ locals, url }: { locals: App.Locals; url: URL }) => {
+  return ({ locals, url }: { locals: App.Locals; url: URL }): LoginPageData => {
     const redirectTo = resolvePostAuthRoute(url.searchParams.get('redirectTo'), '/learn');
     if (locals.user && locals.session) {
       redirect(303, redirectTo);
     }
-    return { redirectTo };
+    return {
+      redirectTo,
+      passwordReset: url.searchParams.get('passwordReset') === '1',
+    };
   };
 }
 

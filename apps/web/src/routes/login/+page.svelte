@@ -45,6 +45,12 @@
 
     {#if form?.formError}
       <AlertBanner tone="error" compact message={form.formError} />
+    {:else if data.passwordReset}
+      <AlertBanner
+        tone="success"
+        compact
+        message="Your password has been reset. You can sign in with your new password."
+      />
     {/if}
 
     <form
@@ -74,18 +80,25 @@
         required
       />
 
-      <TextField
-        id="login-password"
-        name="password"
-        type="password"
-        label="Password"
-        bind:value={password}
-        placeholder="Password"
-        invalid={Boolean(form?.formError)}
-        autocomplete="current-password"
-        maxlength={128}
-        required
-      />
+      <div class="password-field">
+        <TextField
+          id="login-password"
+          name="password"
+          type="password"
+          label="Password"
+          bind:value={password}
+          placeholder="Password"
+          invalid={Boolean(form?.formError)}
+          autocomplete="current-password"
+          maxlength={128}
+          required
+        />
+        <div class="password-field__meta">
+          <a class="auth-card__link auth-card__link--sm" href={resolve('/forgot-password')}>
+            Forgot password?
+          </a>
+        </div>
+      </div>
 
       <Button type="submit" variant="primary" size="lg" fullWidth disabled={submitting}>
         {submitting ? 'Signing in...' : 'Sign In'}
@@ -98,7 +111,7 @@
         <a class="auth-card__link" href={resolve('/signup')}>Create an account</a>
       </div>
       <p class="auth-card__support">
-        Cannot access your password? Email
+        Need help with your account? Email
         <a class="auth-card__support-link" href="mailto:contact@studytree.org">
           contact@studytree.org
         </a>
@@ -156,6 +169,21 @@
     display: flex;
     flex-direction: column;
     gap: 18px;
+  }
+
+  .password-field {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .password-field__meta {
+    display: flex;
+    justify-content: flex-end;
+  }
+
+  .auth-card__link--sm {
+    font-size: 13px;
   }
 
   .auth-card__foot {

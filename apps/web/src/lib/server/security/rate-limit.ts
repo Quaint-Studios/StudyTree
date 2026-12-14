@@ -48,6 +48,31 @@ export interface RateLimitResult {
   readonly allowed: boolean;
   readonly remaining: number;
   readonly retryAfterSeconds: number;
+  readonly degraded?: boolean;
+}
+
+export const RATE_LIMIT_UNAVAILABLE_MESSAGE =
+  'This service is temporarily unavailable. Please try again shortly.';
+
+export interface RateLimitErrorResponse {
+  readonly status: 429 | 503;
+  readonly message: string;
+}
+
+export function resolveRateLimitError(
+  result: Pick<RateLimitResult, 'degraded'>,
+  rateLimitedMessage: string,
+): RateLimitErrorResponse {
+  if (result.degraded === true) {
+    return {
+      status: 503,
+      message: RATE_LIMIT_UNAVAILABLE_MESSAGE,
+    };
+  }
+  return {
+    status: 429,
+    message: rateLimitedMessage,
+  };
 }
 
 export interface RateLimitEvaluationOptions {
@@ -428,6 +453,7 @@ export async function evaluateRateLimit(
       allowed: false,
       remaining: 0,
       retryAfterSeconds: Math.max(1, options.fallbackRetryAfterSeconds ?? 60),
+      degraded: true,
     };
   }
 }

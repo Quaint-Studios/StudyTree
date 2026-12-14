@@ -10,6 +10,7 @@ import {
   applyRetryAfterHeader,
   evaluateRateLimit,
   extractClientRateLimitSubject,
+  resolveRateLimitError,
 } from '#lib/server/security/rate-limit.ts';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -107,8 +108,12 @@ export function _createLoginAction(deps: LoginDeps = defaultLoginDeps) {
     );
     if (!rateLimit.allowed) {
       applyRetryAfterHeader(setHeaders, rateLimit.retryAfterSeconds);
-      return fail(429, {
-        formError: 'Too many sign-in attempts. Please wait a few minutes and try again.',
+      const rateLimitError = resolveRateLimitError(
+        rateLimit,
+        'Too many sign-in attempts. Please wait a few minutes and try again.',
+      );
+      return fail(rateLimitError.status, {
+        formError: rateLimitError.message,
         email,
         values: { email, redirectTo },
       });

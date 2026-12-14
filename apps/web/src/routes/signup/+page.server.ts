@@ -13,6 +13,7 @@ import {
   applyRetryAfterHeader,
   evaluateRateLimit,
   extractClientRateLimitSubject,
+  resolveRateLimitError,
 } from '#lib/server/security/rate-limit.ts';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -92,10 +93,14 @@ export function _createSignupAction(deps: SignupDeps = defaultSignupDeps) {
     );
     if (!rateLimit.allowed) {
       applyRetryAfterHeader(setHeaders, rateLimit.retryAfterSeconds);
+      const rateLimitError = resolveRateLimitError(
+        rateLimit,
+        'Too many signup attempts. Please wait a while and try again.',
+      );
       const emptyErrors: Record<string, string> = {};
-      return fail(429, {
+      return fail(rateLimitError.status, {
         errors: emptyErrors,
-        formError: 'Too many signup attempts. Please wait a while and try again.',
+        formError: rateLimitError.message,
         values: {
           displayName,
           email,

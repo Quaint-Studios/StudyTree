@@ -7,6 +7,7 @@ import {
   applyRetryAfterHeader,
   evaluateRateLimit,
   extractClientRateLimitSubject,
+  resolveRateLimitError,
 } from '#lib/server/security/rate-limit.ts';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -88,9 +89,13 @@ export function _createResetPasswordAction(deps: ResetPasswordDeps = defaultRese
     );
     if (!rateLimit.allowed) {
       applyRetryAfterHeader(setHeaders, rateLimit.retryAfterSeconds);
+      const rateLimitError = resolveRateLimitError(
+        rateLimit,
+        'Too many password reset attempts. Please wait a few minutes and try again.',
+      );
       const emptyErrors: Record<string, string> = {};
-      return fail(429, {
-        formError: 'Too many password reset attempts. Please wait a few minutes and try again.',
+      return fail(rateLimitError.status, {
+        formError: rateLimitError.message,
         errors: emptyErrors,
       });
     }

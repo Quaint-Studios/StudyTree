@@ -15,6 +15,7 @@ import {
   RATE_LIMIT_POLICIES,
   applyRetryAfterHeader,
   evaluateRateLimit,
+  resolveRateLimitError,
 } from '#lib/server/security/rate-limit.ts';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -80,9 +81,13 @@ export function _createAdminMutateRoleAction(deps: AdminDeps = defaultAdminDeps)
     );
     if (!rateLimit.allowed) {
       applyRetryAfterHeader(event.setHeaders, rateLimit.retryAfterSeconds);
-      return fail(429, {
+      const rateLimitError = resolveRateLimitError(
+        rateLimit,
+        'Too many role changes in a short time. Please wait a few minutes and try again.',
+      );
+      return fail(rateLimitError.status, {
         tone: 'error' as const,
-        message: 'Too many role changes in a short time. Please wait a few minutes and try again.',
+        message: rateLimitError.message,
       });
     }
 

@@ -29,6 +29,7 @@ import {
   RATE_LIMIT_POLICIES,
   applyRetryAfterHeader,
   evaluateRateLimit,
+  resolveRateLimitError,
 } from '#lib/server/security/rate-limit.ts';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -162,9 +163,12 @@ export function _createAccountUpdateRolesAction(deps: AccountDeps = defaultAccou
     );
     if (!rateLimit.allowed) {
       applyRetryAfterHeader(event.setHeaders, rateLimit.retryAfterSeconds);
-      return fail(429, {
-        roleError:
-          'Too many role changes in a short time. Please wait a few minutes and try again.',
+      const rateLimitError = resolveRateLimitError(
+        rateLimit,
+        'Too many role changes in a short time. Please wait a few minutes and try again.',
+      );
+      return fail(rateLimitError.status, {
+        roleError: rateLimitError.message,
       });
     }
 
@@ -262,9 +266,12 @@ export function _createAccountUpdateLayoutAction(deps: AccountDeps = defaultAcco
     );
     if (!rateLimit.allowed) {
       applyRetryAfterHeader(event.setHeaders, rateLimit.retryAfterSeconds);
-      return fail(429, {
-        layoutError:
-          'Too many layout changes in a short time. Please wait a few minutes and try again.',
+      const rateLimitError = resolveRateLimitError(
+        rateLimit,
+        'Too many layout changes in a short time. Please wait a few minutes and try again.',
+      );
+      return fail(rateLimitError.status, {
+        layoutError: rateLimitError.message,
       });
     }
 
@@ -334,8 +341,12 @@ export function _createAccountResendVerificationAction(
     );
     if (!rateLimit.allowed) {
       applyRetryAfterHeader(event.setHeaders, rateLimit.retryAfterSeconds);
-      return fail(429, {
-        verifyError: 'Please wait a moment before requesting another verification email.',
+      const rateLimitError = resolveRateLimitError(
+        rateLimit,
+        'Please wait a moment before requesting another verification email.',
+      );
+      return fail(rateLimitError.status, {
+        verifyError: rateLimitError.message,
       });
     }
 
@@ -406,8 +417,12 @@ export function _createAccountDeleteAction(deps: AccountDeps = defaultAccountDep
     );
     if (!rateLimit.allowed) {
       applyRetryAfterHeader(event.setHeaders, rateLimit.retryAfterSeconds);
-      return fail(429, {
-        deleteError: 'Too many deletion attempts. Please wait a few minutes and try again.',
+      const rateLimitError = resolveRateLimitError(
+        rateLimit,
+        'Too many deletion attempts. Please wait a few minutes and try again.',
+      );
+      return fail(rateLimitError.status, {
+        deleteError: rateLimitError.message,
       });
     }
 

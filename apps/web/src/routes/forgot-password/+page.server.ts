@@ -5,9 +5,11 @@ import { controlDb, type ControlDb } from '#lib/server/db/control/client.ts';
 import { sanitizeErrorForLog } from '#lib/server/logging/sanitize.ts';
 import {
   RATE_LIMIT_POLICIES,
+  RATE_LIMIT_UNAVAILABLE_MESSAGE,
   applyRetryAfterHeader,
   evaluateRateLimit,
   extractClientRateLimitSubject,
+  resolveRateLimitError,
 } from '#lib/server/security/rate-limit.ts';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -80,14 +82,19 @@ export function _createForgotPasswordAction(deps: ForgotPasswordDeps = defaultFo
     );
     if (!ipRateLimit.allowed) {
       applyRetryAfterHeader(setHeaders, ipRateLimit.retryAfterSeconds);
-      return fail(429, {
-        formError: 'Too many requests. Please wait a few minutes and try again.',
+      const rateLimitError = resolveRateLimitError(
+        ipRateLimit,
+        'Too many requests. Please wait a few minutes and try again.',
+      );
+      return fail(rateLimitError.status, {
+        formError: rateLimitError.message,
         email: parsed.data.email,
       });
     }
 
     // Per-email cooldowns silently suppress sending while returning the identical
     // neutral response so attackers cannot enumerate accounts via per-email 429s.
+    // A degraded rate-limit backend fails identically for all emails and returns 503.
     const emailRateLimit = await evaluateRateLimit(
       rateLimitDb,
       [
@@ -105,6 +112,13 @@ export function _createForgotPasswordAction(deps: ForgotPasswordDeps = defaultFo
       { failMode: 'closed', logPrefix: '[ForgotPassword]' },
     );
     if (!emailRateLimit.allowed) {
+      if (emailRateLimit.degraded === true) {
+        applyRetryAfterHeader(setHeaders, emailRateLimit.retryAfterSeconds);
+        return fail(503, {
+          formError: RATE_LIMIT_UNAVAILABLE_MESSAGE,
+          email: parsed.data.email,
+        });
+      }
       return {
         submitted: true,
         message: _FORGOT_PASSWORD_GENERIC_MESSAGE,

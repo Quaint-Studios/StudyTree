@@ -7,6 +7,7 @@ import { createControlDb } from '#lib/server/db/control/client.ts';
 import { ensureControlSchema } from '#lib/server/db/control/ddl.ts';
 import { ensureTenantSchema } from '#lib/server/db/tenant/ddl.ts';
 import { createTenantDb, type TenantDbRouter } from '#lib/server/db/tenant/router.ts';
+import { RATE_LIMIT_UNAVAILABLE_MESSAGE } from '#lib/server/security/rate-limit.ts';
 import { _createLearnLoad, _createSetLayoutAction, _LEARN_LAYOUT_COOKIE } from './+page.server.ts';
 
 type CookieSetOptions = Parameters<Cookies['set']>[2];
@@ -317,6 +318,53 @@ describe('/learn server load and setLayout action', () => {
       expect(getTenantSpy).toHaveBeenCalledTimes(20);
     } finally {
       controlClient.close();
+      tenantClient.close();
+    }
+  });
+
+  it('returns 503 with Retry-After and unavailable message for signed-in /learn?/setLayout when rate-limit DB is degraded', async () => {
+    const { client: tenantClient, router } = await createInMemoryTenantRouter();
+    const emptyControlClient = createClient({ url: ':memory:' });
+    const degradedRateLimitDb = createControlDb(emptyControlClient);
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const getTenantSpy = vi.fn(router.getTenantDb);
+
+    const setLayout = _createSetLayoutAction({
+      tenantRouter: { ...router, getTenantDb: getTenantSpy },
+      rateLimitDb: degradedRateLimitDb,
+    });
+
+    try {
+      const guestCookies = makeCookies();
+      const guestRes = await setLayout({
+        locals: { user: undefined },
+        request: makeLayoutRequest('compact'),
+        cookies: guestCookies,
+      });
+      expect(guestRes).toEqual({ layoutSaved: true, learnLayout: 'compact' });
+
+      const userCookies = makeCookies();
+      const headers: Record<string, string> = {};
+      const degradedRes = await setLayout({
+        locals: { user: sampleUser },
+        request: makeLayoutRequest('browse'),
+        cookies: userCookies,
+        setHeaders: (h) => Object.assign(headers, h),
+      });
+
+      expect(isActionFailure(degradedRes)).toBe(true);
+      if (isActionFailure(degradedRes)) {
+        expect(degradedRes.status).toBe(503);
+        const data = degradedRes.data as unknown as { layoutError?: string };
+        expect(data.layoutError).toBe(RATE_LIMIT_UNAVAILABLE_MESSAGE);
+        expect(data.layoutError).not.toContain('Too many');
+      }
+      expect(Number(headers['Retry-After'])).toBeGreaterThan(0);
+      expect(userCookies.getSetCall(_LEARN_LAYOUT_COOKIE)).toBeUndefined();
+      expect(getTenantSpy).not.toHaveBeenCalled();
+    } finally {
+      warnSpy.mockRestore();
+      emptyControlClient.close();
       tenantClient.close();
     }
   });

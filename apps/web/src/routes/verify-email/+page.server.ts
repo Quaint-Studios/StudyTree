@@ -7,6 +7,7 @@ import {
   applyRetryAfterHeader,
   evaluateRateLimit,
   extractClientRateLimitSubject,
+  resolveRateLimitError,
 } from '#lib/server/security/rate-limit.ts';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -88,8 +89,12 @@ export function _createVerifyEmailAction(deps: VerifyEmailDeps = defaultVerifyEm
     );
     if (!rateLimit.allowed) {
       applyRetryAfterHeader(setHeaders, rateLimit.retryAfterSeconds);
-      return fail(429, {
-        verifyError: 'Too many verification attempts. Please wait a few minutes and try again.',
+      const rateLimitError = resolveRateLimitError(
+        rateLimit,
+        'Too many verification attempts. Please wait a few minutes and try again.',
+      );
+      return fail(rateLimitError.status, {
+        verifyError: rateLimitError.message,
       });
     }
 

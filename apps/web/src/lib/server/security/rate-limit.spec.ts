@@ -4,12 +4,14 @@ import { createControlDb, type ControlDb } from '#lib/server/db/control/client.t
 import { ensureControlSchema } from '#lib/server/db/control/ddl.ts';
 import { rateLimitBucket } from '#lib/server/db/control/schema.ts';
 import {
+  RATE_LIMIT_UNAVAILABLE_MESSAGE,
   applyRetryAfterHeader,
   buildRateLimitBucketKey,
   consumeRateLimit,
   consumeRateLimitChain,
   evaluateRateLimit,
   extractClientRateLimitSubject,
+  resolveRateLimitError,
 } from '#lib/server/security/rate-limit.ts';
 
 interface RateLimitHarness {
@@ -361,6 +363,20 @@ describe('atomic fixed-window enforcement, chain short-circuiting, and fail-clos
       allowed: false,
       remaining: 0,
       retryAfterSeconds: 45,
+      degraded: true,
+    });
+
+    expect(resolveRateLimitError(closedResult, 'Too many login attempts.')).toEqual({
+      status: 503,
+      message: RATE_LIMIT_UNAVAILABLE_MESSAGE,
+    });
+    expect(resolveRateLimitError({ degraded: false }, 'Too many login attempts.')).toEqual({
+      status: 429,
+      message: 'Too many login attempts.',
+    });
+    expect(resolveRateLimitError({}, 'Too many login attempts.')).toEqual({
+      status: 429,
+      message: 'Too many login attempts.',
     });
 
     const openResult = await evaluateRateLimit(brokenDb, checks, {

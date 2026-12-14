@@ -1,5 +1,21 @@
 import type { Client } from '@libsql/client';
 
+const SAFE_SQL_IDENTIFIER = /^[A-Za-z_][A-Za-z0-9_]*$/;
+const CREATE_TABLE_PATTERN = /^CREATE\s+TABLE\s+IF\s+NOT\s+EXISTS\s+([A-Za-z_][A-Za-z0-9_]*)\b/i;
+const CREATE_INDEX_PATTERN = /^CREATE\s+INDEX\s+IF\s+NOT\s+EXISTS\s+([A-Za-z_][A-Za-z0-9_]*)\b/i;
+
+export interface ControlColumnMigration {
+  readonly table: string;
+  readonly column: string;
+  readonly sql: string;
+}
+
+export interface ControlSchemaSyncPlan {
+  readonly missingTables: readonly string[];
+  readonly missingColumns: readonly string[];
+  readonly missingIndexes: readonly string[];
+}
+
 export const CONTROL_DDL_STATEMENTS: readonly string[] = [
   `CREATE TABLE IF NOT EXISTS user (
 		id TEXT PRIMARY KEY NOT NULL,
@@ -100,9 +116,138 @@ export const CONTROL_DDL_STATEMENTS: readonly string[] = [
   `CREATE INDEX IF NOT EXISTS rate_limit_bucket_window_end_at_idx ON rate_limit_bucket (window_end_at)`,
 ];
 
+export const CONTROL_COLUMN_MIGRATIONS: readonly ControlColumnMigration[] = [
+  {
+    table: 'role_audit_log',
+    column: 'actor_pii_scrubbed',
+    sql: 'ALTER TABLE role_audit_log ADD COLUMN actor_pii_scrubbed INTEGER NOT NULL DEFAULT 0',
+  },
+];
+
+function collectExpectedSchemaObjects(): {
+  readonly tables: readonly string[];
+  readonly indexes: readonly string[];
+} {
+  const tables: string[] = [];
+  const indexes: string[] = [];
+
+  for (const statement of CONTROL_DDL_STATEMENTS) {
+    const trimmed = statement.trim();
+    const tableMatch = CREATE_TABLE_PATTERN.exec(trimmed);
+    if (tableMatch?.[1]) {
+      tables.push(tableMatch[1]);
+      continue;
+    }
+    const indexMatch = CREATE_INDEX_PATTERN.exec(trimmed);
+    if (indexMatch?.[1]) {
+      indexes.push(indexMatch[1]);
+    }
+  }
+
+  return { tables, indexes };
+}
+
+const EXPECTED_SCHEMA_OBJECTS = collectExpectedSchemaObjects();
+
+function readRowString(row: Record<string, unknown>, key: string): string | null {
+  const value = row[key];
+  return typeof value === 'string' ? value : null;
+}
+
+async function listTableColumns(client: Client, table: string): Promise<Set<string>> {
+  if (!SAFE_SQL_IDENTIFIER.test(table)) {
+    throw new Error('Invalid SQL identifier for column inspection.');
+  }
+  const result = await client.execute(`PRAGMA table_info(${table})`);
+  const columns = new Set<string>();
+  for (const row of result.rows) {
+    const name = readRowString(row as Record<string, unknown>, 'name');
+    if (name) {
+      columns.add(name.toLowerCase());
+    }
+  }
+  return columns;
+}
+
+/**
+ * Inspects sqlite_master and PRAGMA table_info without modifying the database,
+ * returning any missing additive tables, columns on existing tables, and indexes.
+ */
+export async function planControlSchemaSync(client: Client): Promise<ControlSchemaSyncPlan> {
+  const masterResult = await client.execute(
+    "SELECT type, name FROM sqlite_master WHERE type IN ('table', 'index') AND name IS NOT NULL",
+  );
+
+  const existingTables = new Set<string>();
+  const existingIndexes = new Set<string>();
+
+  for (const row of masterResult.rows) {
+    const record = row as Record<string, unknown>;
+    const type = readRowString(record, 'type');
+    const name = readRowString(record, 'name');
+    if (!name) {
+      continue;
+    }
+    if (type === 'table') {
+      existingTables.add(name.toLowerCase());
+    } else if (type === 'index') {
+      existingIndexes.add(name.toLowerCase());
+    }
+  }
+
+  const missingTables = EXPECTED_SCHEMA_OBJECTS.tables.filter(
+    (table) => !existingTables.has(table.toLowerCase()),
+  );
+  const missingIndexes = EXPECTED_SCHEMA_OBJECTS.indexes.filter(
+    (index) => !existingIndexes.has(index.toLowerCase()),
+  );
+
+  const columnsByTable = new Map<string, Set<string>>();
+  const missingColumns: string[] = [];
+
+  for (const migration of CONTROL_COLUMN_MIGRATIONS) {
+    const normalizedTable = migration.table.toLowerCase();
+    if (!existingTables.has(normalizedTable)) {
+      continue;
+    }
+    let columns = columnsByTable.get(normalizedTable);
+    if (!columns) {
+      columns = await listTableColumns(client, migration.table);
+      columnsByTable.set(normalizedTable, columns);
+    }
+    if (!columns.has(migration.column.toLowerCase())) {
+      missingColumns.push(`${migration.table}.${migration.column}`);
+    }
+  }
+
+  return {
+    missingTables,
+    missingColumns,
+    missingIndexes,
+  };
+}
+
+/**
+ * Applies strictly additive Control Plane DDL statements and column migrations
+ * without dropping or truncating existing tables or rows.
+ */
 export async function ensureControlSchema(client: Client): Promise<void> {
   await client.execute('PRAGMA foreign_keys = ON');
   for (const statement of CONTROL_DDL_STATEMENTS) {
     await client.execute(statement);
+  }
+
+  const columnsByTable = new Map<string, Set<string>>();
+  for (const migration of CONTROL_COLUMN_MIGRATIONS) {
+    const normalizedTable = migration.table.toLowerCase();
+    let columns = columnsByTable.get(normalizedTable);
+    if (!columns) {
+      columns = await listTableColumns(client, migration.table);
+      columnsByTable.set(normalizedTable, columns);
+    }
+    if (!columns.has(migration.column.toLowerCase())) {
+      await client.execute(migration.sql);
+      columns.add(migration.column.toLowerCase());
+    }
   }
 }

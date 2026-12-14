@@ -15,6 +15,7 @@ import {
   createTenantDbRouter,
   type TenantDbDriver,
 } from '#lib/server/db/tenant/router.ts';
+import { RATE_LIMIT_UNAVAILABLE_MESSAGE } from '#lib/server/security/rate-limit.ts';
 import {
   _EXPORT_FILENAME,
   _createAccountExportHandler,
@@ -378,5 +379,48 @@ describe('user data export builder and /account/export route', () => {
     });
     expect(bobOk.status).toBe(200);
     expect(getTenantSpy).toHaveBeenCalledTimes(4);
+  });
+
+  it('GET /account/export returns 503 JSON with Retry-After and no-store headers when rate-limit DB is degraded', async () => {
+    const { controlDb, tenantRouter } = await createExportHarness();
+    const emptyRateLimitClient = createClient({ url: ':memory:' });
+    const missingTableRateLimitDb = createControlDb(emptyRateLimitClient);
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+
+    try {
+      const userId = createEntityId('user');
+      await controlDb.insert(user).values({
+        id: userId,
+        name: 'Degraded Export',
+        email: 'degraded-export@studytree.example',
+      });
+      const getTenantSpy = vi.fn(tenantRouter.getTenantDb);
+
+      const handler = _createAccountExportHandler({
+        controlDb,
+        rateLimitDb: missingTableRateLimitDb,
+        tenantRouter: { getTenantDb: getTenantSpy },
+      });
+
+      const response = await handler({
+        locals: makeAuthLocals(userId, 'Degraded Export', 'degraded-export@studytree.example', [
+          'learner',
+        ]),
+        url: new URL('https://studytree.example/account/export'),
+      });
+
+      expect(response.status).toBe(503);
+      expect(Number(response.headers.get('Retry-After'))).toBeGreaterThan(0);
+      expect(response.headers.get('Cache-Control')).toBe('no-store');
+      expect(response.headers.get('Pragma')).toBe('no-cache');
+      expect(response.headers.get('X-Content-Type-Options')).toBe('nosniff');
+      expect(await response.json()).toEqual({
+        error: RATE_LIMIT_UNAVAILABLE_MESSAGE,
+      });
+      expect(getTenantSpy).not.toHaveBeenCalled();
+    } finally {
+      warnSpy.mockRestore();
+      emptyRateLimitClient.close();
+    }
   });
 });

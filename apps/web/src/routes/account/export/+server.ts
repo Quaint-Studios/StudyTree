@@ -3,7 +3,11 @@ import { buildUserDataExport, type UserDataExportDeps } from '#lib/server/auth/e
 import { requireUser, type GuardEvent } from '#lib/server/auth/guards.ts';
 import { controlDb, type ControlDb } from '#lib/server/db/control/client.ts';
 import { tenantDbRouter } from '#lib/server/db/tenant/router.ts';
-import { RATE_LIMIT_POLICIES, evaluateRateLimit } from '#lib/server/security/rate-limit.ts';
+import {
+  RATE_LIMIT_POLICIES,
+  evaluateRateLimit,
+  resolveRateLimitError,
+} from '#lib/server/security/rate-limit.ts';
 import type { RequestHandler } from './$types';
 
 export const _EXPORT_FILENAME = 'studytree-account-export.json';
@@ -36,10 +40,14 @@ export function _createAccountExportHandler(deps: AccountExportDeps = defaultExp
       { failMode: 'closed', logPrefix: '[AccountExport]' },
     );
     if (!rateLimit.allowed) {
+      const rateLimitError = resolveRateLimitError(
+        rateLimit,
+        'Too many export requests. Please try again later.',
+      );
       return Response.json(
-        { error: 'Too many export requests. Please try again later.' },
+        { error: rateLimitError.message },
         {
-          status: 429,
+          status: rateLimitError.status,
           headers: {
             'Retry-After': String(Math.max(1, Math.ceil(rateLimit.retryAfterSeconds))),
             'Cache-Control': 'no-store',

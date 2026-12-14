@@ -21,7 +21,12 @@ import {
   revokeRole,
 } from '#lib/server/auth/roles.ts';
 import { createControlDb, type ControlDb } from '#lib/server/db/control/client.ts';
-import { ensureControlSchema } from '#lib/server/db/control/ddl.ts';
+import { ensureControlSchema, planControlSchemaSync } from '#lib/server/db/control/ddl.ts';
+import {
+  normalizeDatabaseUrl,
+  parseSyncControlSchemaArgs,
+  runSyncControlSchema,
+} from '../../../../scripts/sync-control-schema.ts';
 import {
   account,
   roleAuditLog,
@@ -928,6 +933,267 @@ describe('Better Auth generateBetterAuthId mapping', () => {
     for (const unknownModel of ['unknown', '__proto__', 'constructor', 'toString']) {
       const fallbackId = generateBetterAuthId(unknownModel);
       expect(uuidPattern.test(fallbackId)).toBe(true);
+    }
+  });
+});
+
+describe('additive Control DB schema sync and legacy upgrades', () => {
+  it('plans and upgrades a legacy Control DB without losing role_audit_log rows and handles lowercase indexes', async () => {
+    const client = createClient({ url: ':memory:' });
+    try {
+      const legacyStatements = [
+        `CREATE TABLE user (
+          id TEXT PRIMARY KEY NOT NULL,
+          name TEXT NOT NULL,
+          email TEXT NOT NULL UNIQUE,
+          email_verified INTEGER NOT NULL DEFAULT 0,
+          image TEXT,
+          created_at INTEGER NOT NULL DEFAULT (cast(unixepoch('subsecond') * 1000 as integer)),
+          updated_at INTEGER NOT NULL DEFAULT (cast(unixepoch('subsecond') * 1000 as integer))
+        )`,
+        `CREATE TABLE session (
+          id TEXT PRIMARY KEY NOT NULL,
+          expires_at INTEGER NOT NULL,
+          token TEXT NOT NULL UNIQUE,
+          created_at INTEGER NOT NULL DEFAULT (cast(unixepoch('subsecond') * 1000 as integer)),
+          updated_at INTEGER NOT NULL DEFAULT (cast(unixepoch('subsecond') * 1000 as integer)),
+          ip_address TEXT,
+          user_agent TEXT,
+          user_id TEXT NOT NULL REFERENCES user(id) ON DELETE CASCADE
+        )`,
+        `CREATE INDEX session_userid_idx ON session (user_id)`,
+        `CREATE TABLE account (
+          id TEXT PRIMARY KEY NOT NULL,
+          account_id TEXT NOT NULL,
+          provider_id TEXT NOT NULL,
+          user_id TEXT NOT NULL REFERENCES user(id) ON DELETE CASCADE,
+          access_token TEXT,
+          refresh_token TEXT,
+          id_token TEXT,
+          access_token_expires_at INTEGER,
+          refresh_token_expires_at INTEGER,
+          scope TEXT,
+          password TEXT,
+          created_at INTEGER NOT NULL DEFAULT (cast(unixepoch('subsecond') * 1000 as integer)),
+          updated_at INTEGER NOT NULL DEFAULT (cast(unixepoch('subsecond') * 1000 as integer))
+        )`,
+        `CREATE INDEX account_userid_idx ON account (user_id)`,
+        `CREATE TABLE verification (
+          id TEXT PRIMARY KEY NOT NULL,
+          identifier TEXT NOT NULL,
+          value TEXT NOT NULL,
+          expires_at INTEGER NOT NULL,
+          created_at INTEGER NOT NULL DEFAULT (cast(unixepoch('subsecond') * 1000 as integer)),
+          updated_at INTEGER NOT NULL DEFAULT (cast(unixepoch('subsecond') * 1000 as integer))
+        )`,
+        `CREATE INDEX verification_identifier_idx ON verification (identifier)`,
+        `CREATE TABLE user_role (
+          user_id TEXT NOT NULL REFERENCES user(id) ON DELETE CASCADE,
+          role TEXT NOT NULL,
+          granted_at INTEGER NOT NULL DEFAULT (cast(unixepoch('subsecond') * 1000 as integer)),
+          granted_by TEXT REFERENCES user(id) ON DELETE SET NULL,
+          PRIMARY KEY (user_id, role)
+        )`,
+        `CREATE INDEX user_role_role_idx ON user_role (role)`,
+        `CREATE INDEX user_role_user_id_idx ON user_role (user_id)`,
+        `CREATE TABLE role_audit_log (
+          id TEXT PRIMARY KEY NOT NULL,
+          target_user_id TEXT REFERENCES user(id) ON DELETE SET NULL,
+          target_email TEXT NOT NULL,
+          target_name TEXT NOT NULL,
+          action TEXT NOT NULL,
+          role TEXT NOT NULL,
+          actor_user_id TEXT REFERENCES user(id) ON DELETE SET NULL,
+          actor_label TEXT NOT NULL,
+          reason TEXT,
+          pii_scrubbed INTEGER NOT NULL DEFAULT 0,
+          created_at INTEGER NOT NULL DEFAULT (cast(unixepoch('subsecond') * 1000 as integer))
+        )`,
+        `CREATE INDEX role_audit_log_created_at_idx ON role_audit_log (created_at)`,
+        `CREATE INDEX role_audit_log_action_idx ON role_audit_log (action)`,
+        `CREATE INDEX role_audit_log_role_idx ON role_audit_log (role)`,
+        `CREATE INDEX role_audit_log_target_user_id_idx ON role_audit_log (target_user_id)`,
+        `CREATE INDEX role_audit_log_target_email_idx ON role_audit_log (target_email)`,
+        `CREATE INDEX role_audit_log_actor_user_id_idx ON role_audit_log (actor_user_id)`,
+        `CREATE TABLE user_tenant (
+          user_id TEXT PRIMARY KEY NOT NULL REFERENCES user(id) ON DELETE CASCADE,
+          tenant_id TEXT NOT NULL UNIQUE,
+          db_name TEXT NOT NULL UNIQUE,
+          db_url TEXT,
+          region TEXT,
+          status TEXT NOT NULL DEFAULT 'active',
+          created_at INTEGER NOT NULL DEFAULT (cast(unixepoch('subsecond') * 1000 as integer)),
+          deleted_at INTEGER
+        )`,
+        `CREATE INDEX user_tenant_status_idx ON user_tenant (status)`,
+      ];
+
+      for (const stmt of legacyStatements) {
+        await client.execute(stmt);
+      }
+
+      const seededRows = [
+        {
+          id: 'aud_01j9x7k0000000000000000001',
+          target_email: 'first@studytree.example',
+          target_name: 'First Learner',
+          action: 'granted',
+          role: 'learner',
+          actor_label: 'Account signup',
+          reason: 'Initial role',
+          pii_scrubbed: 0,
+          created_at: 1_765_000_000_001,
+        },
+        {
+          id: 'aud_01j9x7k0000000000000000002',
+          target_email: 'second@studytree.example',
+          target_name: 'Second Reviewer',
+          action: 'granted',
+          role: 'reviewer',
+          actor_label: 'admin@studytree.example',
+          reason: 'Curriculum review',
+          pii_scrubbed: 0,
+          created_at: 1_765_000_000_002,
+        },
+        {
+          id: 'aud_01j9x7k0000000000000000003',
+          target_email: 'redacted@deleted.invalid',
+          target_name: 'Deleted user',
+          action: 'revoked',
+          role: 'parent',
+          actor_label: 'Self-service',
+          reason: null,
+          pii_scrubbed: 1,
+          created_at: 1_765_000_000_003,
+        },
+      ] as const;
+
+      for (const row of seededRows) {
+        await client.execute({
+          sql: `INSERT INTO role_audit_log (
+            id, target_user_id, target_email, target_name, action, role,
+            actor_user_id, actor_label, reason, pii_scrubbed, created_at
+          ) VALUES (?, NULL, ?, ?, ?, ?, NULL, ?, ?, ?, ?)`,
+          args: [
+            row.id,
+            row.target_email,
+            row.target_name,
+            row.action,
+            row.role,
+            row.actor_label,
+            row.reason,
+            row.pii_scrubbed,
+            row.created_at,
+          ],
+        });
+      }
+
+      const planBefore = await planControlSchemaSync(client);
+      expect(planBefore.missingTables).toEqual(['user_activity', 'rate_limit_bucket']);
+      expect(planBefore.missingColumns).toEqual(['role_audit_log.actor_pii_scrubbed']);
+      expect(planBefore.missingIndexes).toEqual([
+        'role_audit_log_actor_label_idx',
+        'user_activity_last_sign_in_at_idx',
+        'rate_limit_bucket_window_end_at_idx',
+      ]);
+      expect(planBefore.missingIndexes).not.toContain('session_userId_idx');
+      expect(planBefore.missingIndexes).not.toContain('account_userId_idx');
+
+      const dryRunResult = await runSyncControlSchema({ client, dryRun: true });
+      expect(dryRunResult.ok).toBe(true);
+      expect(dryRunResult.exitCode).toBe(0);
+      expect(dryRunResult.applied).toBe(false);
+      expect(dryRunResult.plan).toEqual(planBefore);
+      expect(dryRunResult.remaining).toEqual(planBefore);
+
+      const postDryRunMaster = await client.execute(
+        "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('user_activity', 'rate_limit_bucket')",
+      );
+      expect(postDryRunMaster.rows).toHaveLength(0);
+      const postDryRunCols = await client.execute('PRAGMA table_info(role_audit_log)');
+      expect(postDryRunCols.rows.map((r) => String(r.name))).not.toContain('actor_pii_scrubbed');
+
+      await ensureControlSchema(client);
+
+      const preserved = await client.execute(
+        `SELECT id, target_email, target_name, action, role, actor_label, reason,
+                pii_scrubbed, actor_pii_scrubbed, created_at
+         FROM role_audit_log
+         ORDER BY id ASC`,
+      );
+      expect(preserved.rows).toHaveLength(3);
+      for (let i = 0; i < seededRows.length; i += 1) {
+        const expected = seededRows[i]!;
+        const actual = preserved.rows[i] as Record<string, unknown>;
+        expect(actual.id).toBe(expected.id);
+        expect(actual.target_email).toBe(expected.target_email);
+        expect(actual.target_name).toBe(expected.target_name);
+        expect(actual.action).toBe(expected.action);
+        expect(actual.role).toBe(expected.role);
+        expect(actual.actor_label).toBe(expected.actor_label);
+        expect(actual.reason).toBe(expected.reason);
+        expect(Number(actual.pii_scrubbed)).toBe(expected.pii_scrubbed);
+        expect(Number(actual.actor_pii_scrubbed)).toBe(0);
+        expect(Number(actual.created_at)).toBe(expected.created_at);
+      }
+
+      const planAfter = await planControlSchemaSync(client);
+      expect(planAfter).toEqual({
+        missingTables: [],
+        missingColumns: [],
+        missingIndexes: [],
+      });
+
+      await ensureControlSchema(client);
+
+      const noopSync = await runSyncControlSchema({ client, dryRun: false });
+      expect(noopSync.ok).toBe(true);
+      expect(noopSync.exitCode).toBe(0);
+      expect(noopSync.applied).toBe(false);
+      expect(noopSync.message).toBe('Control schema is already up to date.');
+
+      const stillPreserved = await client.execute('SELECT COUNT(*) AS cnt FROM role_audit_log');
+      expect(Number((stillPreserved.rows[0] as Record<string, unknown>).cnt)).toBe(3);
+    } finally {
+      client.close();
+    }
+  });
+
+  it('validates sync-control-schema CLI arguments without echoing raw flags and normalizes Turso URLs', async () => {
+    expect(parseSyncControlSchemaArgs([])).toEqual({ ok: true, dryRun: false });
+    expect(parseSyncControlSchemaArgs(['--dry-run'])).toEqual({ ok: true, dryRun: true });
+    expect(parseSyncControlSchemaArgs(['--', '--dry-run'])).toEqual({ ok: true, dryRun: true });
+
+    const secretFlag = '--token=super-secret-bearer-value-999';
+    const badArgs = parseSyncControlSchemaArgs([secretFlag]);
+    expect(badArgs.ok).toBe(false);
+    if (!badArgs.ok) {
+      expect(badArgs.error).not.toContain(secretFlag);
+      expect(badArgs.error).not.toContain('super-secret');
+    }
+
+    expect(normalizeDatabaseUrl('turso://control-studytree.turso.io')).toBe(
+      'libsql://control-studytree.turso.io',
+    );
+    expect(normalizeDatabaseUrl('  libsql://control-studytree.turso.io  ')).toBe(
+      'libsql://control-studytree.turso.io',
+    );
+    expect(normalizeDatabaseUrl(undefined)).toBe('file:local.db');
+    expect(normalizeDatabaseUrl('   ')).toBe('file:local.db');
+
+    const freshClient = createClient({ url: ':memory:' });
+    try {
+      const applied = await runSyncControlSchema({ client: freshClient, dryRun: false });
+      expect(applied.ok).toBe(true);
+      expect(applied.exitCode).toBe(0);
+      expect(applied.applied).toBe(true);
+      expect(applied.remaining).toEqual({
+        missingTables: [],
+        missingColumns: [],
+        missingIndexes: [],
+      });
+    } finally {
+      freshClient.close();
     }
   });
 });

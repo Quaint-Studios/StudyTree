@@ -14,10 +14,11 @@ import {
 } from '#lib/server/auth/form-validation.ts';
 import { getLearnerProfile, upsertLearnerProfile } from '#lib/server/auth/profile.ts';
 import { getUserRoles, grantRole, promoteUserToAdminByEmail } from '#lib/server/auth/roles.ts';
-import { createControlDb } from '#lib/server/db/control/client.ts';
+import { createControlDb, type ControlDb } from '#lib/server/db/control/client.ts';
 import { ensureControlSchema } from '#lib/server/db/control/ddl.ts';
 import { account, user, userTenant } from '#lib/server/db/control/schema.ts';
 import { createLocalTenantDriver, createTenantDbRouter } from '#lib/server/db/tenant/router.ts';
+import { RATE_LIMIT_UNAVAILABLE_MESSAGE } from '#lib/server/security/rate-limit.ts';
 import { _createSignupAction as createSignupAction } from './signup/+page.server.ts';
 import {
   _createLoginAction as createLoginAction,
@@ -1244,6 +1245,157 @@ describe('auth, account, and admin rate-limiting abuse resistance', () => {
       }
       expect(Number(adminHeaders['Retry-After'])).toBeGreaterThan(0);
     } finally {
+      client.close();
+    }
+  });
+
+  it('returns truthful 503 with Retry-After and unavailable message on degraded rate-limit DB across /signup, /login, /account, and /admin', async () => {
+    const { client, db, tenantRouter } = await setupEnv();
+    const emptyRateLimitClient = createClient({ url: ':memory:' });
+    const missingTableRateLimitDb: ControlDb = createControlDb(emptyRateLimitClient);
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+
+    try {
+      const signUpSpy = vi.fn(async () => ({ user: { id: createEntityId('user') } }));
+      const signupAction = createSignupAction({
+        controlDb: db,
+        rateLimitDb: missingTableRateLimitDb,
+        tenantRouter,
+        signUpEmail: signUpSpy,
+      });
+
+      const signupHeaders: Record<string, string> = {};
+      const signupRes = await signupAction({
+        request: makeFormRequest([
+          ['displayName', 'Degraded Signup'],
+          ['email', 'degraded-signup@example.org'],
+          ['password', 'strong-pass-123'],
+          ['ageBand', '18_plus'],
+        ]),
+        setHeaders: (h) => Object.assign(signupHeaders, h),
+      });
+      expect(signupRes.status).toBe(503);
+      expect(signupRes.data.formError).toBe(RATE_LIMIT_UNAVAILABLE_MESSAGE);
+      expect(signupRes.data.formError).not.toContain('Too many');
+      expect(Number(signupHeaders['Retry-After'])).toBeGreaterThan(0);
+      expect(signUpSpy).not.toHaveBeenCalled();
+
+      const throwingRateLimitDb = {
+        insert() {
+          throw new Error('SQLITE_BUSY: database is locked');
+        },
+      } as unknown as ControlDb;
+      const signInSpy = vi.fn(async () => ({ ok: true }));
+      const loginAction = createLoginAction({
+        controlDb: db,
+        rateLimitDb: throwingRateLimitDb,
+        signInEmail: signInSpy,
+      });
+
+      const loginHeaders: Record<string, string> = {};
+      const loginRes = await loginAction({
+        request: makeFormRequest([
+          ['email', 'degraded-login@example.org'],
+          ['password', 'strong-pass-123'],
+        ]),
+        setHeaders: (h) => Object.assign(loginHeaders, h),
+      });
+      expect(loginRes.status).toBe(503);
+      expect(loginRes.data.formError).toBe(RATE_LIMIT_UNAVAILABLE_MESSAGE);
+      expect(loginRes.data.formError).not.toContain('Too many');
+      expect(Number(loginHeaders['Retry-After'])).toBeGreaterThan(0);
+      expect(signInSpy).not.toHaveBeenCalled();
+
+      const userId = createEntityId('user');
+      const learnerLocals = makeAuthLocals(userId, 'Maya Degraded', 'maya@example.org', [
+        'learner',
+      ]);
+
+      const updateRoles = createAccountUpdateRolesAction({
+        controlDb: db,
+        rateLimitDb: missingTableRateLimitDb,
+        tenantRouter,
+      });
+      const roleHeaders: Record<string, string> = {};
+      const roleRes = await updateRoles({
+        locals: learnerLocals,
+        url: new URL('https://studytree.example/account'),
+        request: makeFormRequest([['parent', 'on']]),
+        setHeaders: (h) => Object.assign(roleHeaders, h),
+      });
+      expect('status' in roleRes && roleRes.status).toBe(503);
+      if ('data' in roleRes) {
+        expect(roleRes.data.roleError).toBe(RATE_LIMIT_UNAVAILABLE_MESSAGE);
+      }
+      expect(Number(roleHeaders['Retry-After'])).toBeGreaterThan(0);
+
+      const updateLayout = createAccountUpdateLayoutAction({
+        controlDb: db,
+        rateLimitDb: missingTableRateLimitDb,
+        tenantRouter,
+      });
+      const layoutHeaders: Record<string, string> = {};
+      const layoutRes = await updateLayout({
+        locals: learnerLocals,
+        url: new URL('https://studytree.example/account'),
+        request: makeFormRequest([['learnLayout', 'compact']]),
+        cookies: makeCookies().cookies,
+        setHeaders: (h) => Object.assign(layoutHeaders, h),
+      });
+      expect('status' in layoutRes && layoutRes.status).toBe(503);
+      if ('data' in layoutRes) {
+        expect(layoutRes.data.layoutError).toBe(RATE_LIMIT_UNAVAILABLE_MESSAGE);
+      }
+      expect(Number(layoutHeaders['Retry-After'])).toBeGreaterThan(0);
+
+      const verifySpy = vi.fn(async () => true);
+      const deleteAction = createAccountDeleteAction({
+        controlDb: db,
+        rateLimitDb: missingTableRateLimitDb,
+        tenantRouter,
+        verifyPassword: verifySpy,
+      });
+      const deleteHeaders: Record<string, string> = {};
+      const deleteRes = await deleteAction({
+        locals: learnerLocals,
+        url: new URL('https://studytree.example/account'),
+        request: makeFormRequest([['password', 'strong-pass-123']]),
+        cookies: makeCookies().cookies,
+        setHeaders: (h) => Object.assign(deleteHeaders, h),
+      });
+      expect(deleteRes.status).toBe(503);
+      expect(deleteRes.data.deleteError).toBe(RATE_LIMIT_UNAVAILABLE_MESSAGE);
+      expect(Number(deleteHeaders['Retry-After'])).toBeGreaterThan(0);
+      expect(verifySpy).not.toHaveBeenCalled();
+
+      const adminLocals = makeAuthLocals(userId, 'Admin Degraded', 'admin@example.org', [
+        'learner',
+        'admin',
+      ]);
+      const mutateRole = createAdminMutateRoleAction({
+        controlDb: db,
+        rateLimitDb: missingTableRateLimitDb,
+      });
+      const adminHeaders: Record<string, string> = {};
+      const adminRes = await mutateRole({
+        locals: adminLocals,
+        url: new URL('https://studytree.example/admin'),
+        request: makeFormRequest([
+          ['targetUserId', createEntityId('user')],
+          ['role', 'reviewer'],
+          ['action', 'grant'],
+        ]),
+        setHeaders: (h) => Object.assign(adminHeaders, h),
+      });
+      expect('status' in adminRes && adminRes.status).toBe(503);
+      if ('data' in adminRes) {
+        expect(adminRes.data.tone).toBe('error');
+        expect(adminRes.data.message).toBe(RATE_LIMIT_UNAVAILABLE_MESSAGE);
+      }
+      expect(Number(adminHeaders['Retry-After'])).toBeGreaterThan(0);
+    } finally {
+      warnSpy.mockRestore();
+      emptyRateLimitClient.close();
       client.close();
     }
   });

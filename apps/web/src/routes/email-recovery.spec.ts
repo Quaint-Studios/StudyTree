@@ -21,7 +21,7 @@ import {
   stripSessionClientMetadata,
 } from '#lib/server/auth/index.ts';
 import { grantRole } from '#lib/server/auth/roles.ts';
-import { createControlDb } from '#lib/server/db/control/client.ts';
+import { createControlDb, type ControlDb } from '#lib/server/db/control/client.ts';
 import { ensureControlSchema } from '#lib/server/db/control/ddl.ts';
 import {
   account,
@@ -35,6 +35,7 @@ import {
   createMockEmailSender,
   renderAccountDeletedTemplate,
 } from '#lib/server/email/index.ts';
+import { RATE_LIMIT_UNAVAILABLE_MESSAGE } from '#lib/server/security/rate-limit.ts';
 import { isBlockedAuthApiRequest } from '../hooks.server.ts';
 import {
   _createAccountDeleteAction as createAccountDeleteAction,
@@ -988,6 +989,142 @@ describe('email and recovery abuse rate-limiting contracts', () => {
       expect(verifyHeaders['Referrer-Policy']).toBe('no-referrer');
       expect(verifySpy).toHaveBeenCalledTimes(10);
     } finally {
+      client.close();
+    }
+  });
+
+  it('returns truthful 503 with Retry-After on degraded rate-limit DB for /forgot-password (IP and email checks), /reset-password, /verify-email, and /account?/resendVerification', async () => {
+    const { client, db } = await setupEmailAuthEnv();
+    const emptyRateLimitClient = createClient({ url: ':memory:' });
+    const missingTableRateLimitDb: ControlDb = createControlDb(emptyRateLimitClient);
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+
+    try {
+      const resetRequestSpy = vi.fn(async () => ({ ok: true }));
+      const ipDegradedForgot = createForgotPasswordAction({
+        rateLimitDb: missingTableRateLimitDb,
+        requestPasswordReset: resetRequestSpy,
+      });
+
+      const ipOutageHeaders: Record<string, string> = {};
+      const ipOutageRes = await ipDegradedForgot({
+        request: makeFormRequest([['email', 'learner@example.org']], {
+          'cf-connecting-ip': '203.0.113.90',
+        }),
+        setHeaders: (h) => Object.assign(ipOutageHeaders, h),
+      });
+      expect('status' in ipOutageRes && ipOutageRes.status).toBe(503);
+      if ('data' in ipOutageRes && 'formError' in ipOutageRes.data) {
+        expect(ipOutageRes.data.formError).toBe(RATE_LIMIT_UNAVAILABLE_MESSAGE);
+        expect(ipOutageRes.data.email).toBe('learner@example.org');
+      }
+      expect(Number(ipOutageHeaders['Retry-After'])).toBeGreaterThan(0);
+      expect(ipOutageHeaders['Cache-Control']).toBe('no-store');
+      expect(ipOutageHeaders['Referrer-Policy']).toBe('no-referrer');
+      expect(resetRequestSpy).not.toHaveBeenCalled();
+
+      let insertCount = 0;
+      const emailCheckFailingDb = new Proxy(db, {
+        get(target, prop, receiver) {
+          if (prop === 'insert') {
+            return (...args: Parameters<ControlDb['insert']>) => {
+              insertCount += 1;
+              if (insertCount >= 2) {
+                throw new Error('Transient SQLITE_BUSY during email bucket upsert');
+              }
+              return target.insert(...args);
+            };
+          }
+          return Reflect.get(target, prop, receiver);
+        },
+      }) as ControlDb;
+
+      const emailDegradedForgot = createForgotPasswordAction({
+        rateLimitDb: emailCheckFailingDb,
+        requestPasswordReset: resetRequestSpy,
+      });
+      const emailOutageHeaders: Record<string, string> = {};
+      const emailOutageRes = await emailDegradedForgot({
+        request: makeFormRequest([['email', 'learner@example.org']], {
+          'cf-connecting-ip': '203.0.113.91',
+        }),
+        setHeaders: (h) => Object.assign(emailOutageHeaders, h),
+      });
+      expect('status' in emailOutageRes && emailOutageRes.status).toBe(503);
+      if ('data' in emailOutageRes && 'formError' in emailOutageRes.data) {
+        expect(emailOutageRes.data.formError).toBe(RATE_LIMIT_UNAVAILABLE_MESSAGE);
+        expect(emailOutageRes.data.email).toBe('learner@example.org');
+      }
+      expect(Number(emailOutageHeaders['Retry-After'])).toBeGreaterThan(0);
+      expect(emailOutageHeaders['Cache-Control']).toBe('no-store');
+      expect(emailOutageHeaders['Referrer-Policy']).toBe('no-referrer');
+      expect(resetRequestSpy).not.toHaveBeenCalled();
+
+      const resetSpy = vi.fn(async () => ({ ok: true }));
+      const resetDegraded = createResetPasswordAction({
+        rateLimitDb: missingTableRateLimitDb,
+        resetPassword: resetSpy,
+      });
+      const resetHeaders: Record<string, string> = {};
+      const resetRes = await resetDegraded({
+        request: makeFormRequest([
+          ['token', 'some-token'],
+          ['password', 'strong-pass-123'],
+          ['confirmPassword', 'strong-pass-123'],
+        ]),
+        setHeaders: (h) => Object.assign(resetHeaders, h),
+      });
+      expect('status' in resetRes && resetRes.status).toBe(503);
+      if ('data' in resetRes) {
+        expect(resetRes.data.formError).toBe(RATE_LIMIT_UNAVAILABLE_MESSAGE);
+      }
+      expect(Number(resetHeaders['Retry-After'])).toBeGreaterThan(0);
+      expect(resetSpy).not.toHaveBeenCalled();
+
+      const verifySpy = vi.fn(async () => ({ ok: true }));
+      const verifyDegraded = createVerifyEmailAction({
+        rateLimitDb: missingTableRateLimitDb,
+        verifyEmail: verifySpy,
+      });
+      const verifyHeaders: Record<string, string> = {};
+      const verifyRes = await verifyDegraded({
+        request: makeFormRequest([['token', 'some-verify-token']]),
+        setHeaders: (h) => Object.assign(verifyHeaders, h),
+      });
+      expect('status' in verifyRes && verifyRes.status).toBe(503);
+      if ('data' in verifyRes) {
+        expect(verifyRes.data.verifyError).toBe(RATE_LIMIT_UNAVAILABLE_MESSAGE);
+      }
+      expect(Number(verifyHeaders['Retry-After'])).toBeGreaterThan(0);
+      expect(verifySpy).not.toHaveBeenCalled();
+
+      const resendSpy = vi.fn(async () => ({ ok: true }));
+      const resendDegraded = createAccountResendVerificationAction({
+        rateLimitDb: missingTableRateLimitDb,
+        sendVerificationEmail: resendSpy,
+      });
+      const resendHeaders: Record<string, string> = {};
+      const resendRes = await resendDegraded({
+        locals: makeAuthLocals(
+          createEntityId('user'),
+          'Jordan Degraded',
+          'jordan-degraded@example.org',
+          ['learner'],
+          false,
+        ),
+        url: new URL(`${TEST_ORIGIN}/account`),
+        request: new Request(`${TEST_ORIGIN}/account?/resendVerification`, { method: 'POST' }),
+        setHeaders: (h) => Object.assign(resendHeaders, h),
+      });
+      expect('status' in resendRes && resendRes.status).toBe(503);
+      if ('data' in resendRes) {
+        expect(resendRes.data.verifyError).toBe(RATE_LIMIT_UNAVAILABLE_MESSAGE);
+      }
+      expect(Number(resendHeaders['Retry-After'])).toBeGreaterThan(0);
+      expect(resendSpy).not.toHaveBeenCalled();
+    } finally {
+      warnSpy.mockRestore();
+      emptyRateLimitClient.close();
       client.close();
     }
   });

@@ -9,6 +9,7 @@ import {
   RATE_LIMIT_POLICIES,
   applyRetryAfterHeader,
   evaluateRateLimit,
+  resolveRateLimitError,
 } from '#lib/server/security/rate-limit.ts';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -104,9 +105,12 @@ export function _createSetLayoutAction(deps: LearnDeps = defaultLearnDeps) {
       );
       if (!rateLimit.allowed) {
         applyRetryAfterHeader(setHeaders, rateLimit.retryAfterSeconds);
-        return fail(429, {
-          layoutError:
-            'Too many layout changes in a short time. Please wait a few minutes and try again.',
+        const rateLimitError = resolveRateLimitError(
+          rateLimit,
+          'Too many layout changes in a short time. Please wait a few minutes and try again.',
+        );
+        return fail(rateLimitError.status, {
+          layoutError: rateLimitError.message,
         });
       }
     }

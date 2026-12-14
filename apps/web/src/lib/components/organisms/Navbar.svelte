@@ -1,16 +1,29 @@
 <script lang="ts">
+  import { refreshAll } from '$app/navigation';
   import { resolve } from '$app/paths';
   import { page } from '$app/state';
+  import { ChevronDown } from '@lucide/svelte';
   import type { Role } from '#lib/domain/auth/index.ts';
+  import type {
+    ActiveLearnerContext,
+    ChildProfileSummary,
+    FamilySettings,
+  } from '#lib/domain/family/index.ts';
   import BrandMark from '#lib/components/atoms/BrandMark.svelte';
   import Button from '#lib/components/atoms/Button.svelte';
+  import ChildAvatar from '#lib/components/atoms/ChildAvatar.svelte';
   import AccountMenu, { type AccountMenuUser } from '#lib/components/molecules/AccountMenu.svelte';
+  import ExitLockModal from '#lib/components/molecules/ExitLockModal.svelte';
   import NavMenuTrigger from '#lib/components/molecules/NavMenuTrigger.svelte';
 
   type Props = {
     user?: AccountMenuUser | null;
     roles?: readonly Role[];
     isAdmin?: boolean;
+    activeLearner?: ActiveLearnerContext;
+    canAccessFamily?: boolean;
+    familySettings?: FamilySettings;
+    childProfiles?: readonly ChildProfileSummary[];
     isScrolled?: boolean;
     isDrawerOpen?: boolean;
     accountMenuOpen?: boolean;
@@ -24,6 +37,10 @@
     user = null,
     roles = [],
     isAdmin = false,
+    activeLearner,
+    canAccessFamily = false,
+    familySettings,
+    childProfiles = [],
     isScrolled,
     isDrawerOpen = false,
     accountMenuOpen = $bindable(false),
@@ -34,6 +51,8 @@
   }: Props = $props();
 
   let scrollY = $state(0);
+  let exitModalOpen = $state(false);
+  let exitingChildMode = $state(false);
 
   function readPathname(): string {
     try {
@@ -47,11 +66,40 @@
   const isLanding = $derived(currentPath === '/');
   const barScrolled = $derived(isScrolled ?? scrollY > 8);
   const showGetStarted = $derived(isScrolled ?? (!isLanding || scrollY > 180));
+  const activeChild = $derived(activeLearner?.mode === 'child' ? activeLearner.child : null);
+  const isChildMode = $derived(activeChild !== null);
+  const lockMode = $derived(familySettings?.childExitLock ?? 'password');
+  const isChildLocked = $derived(isChildMode && lockMode !== 'none');
+  const showFamilyNav = $derived(canAccessFamily && !isChildMode);
 
   const homeHref = resolve('/');
   const subjectsHref = `${homeHref}#subjects`;
   const howItWorksHref = `${homeHref}#how-it-works`;
   const faqHref = `${homeHref}#faq`;
+
+  async function handleChildPillClick() {
+    if (!activeChild || exitingChildMode) return;
+    if (lockMode === 'none') {
+      exitingChildMode = true;
+      try {
+        const response = await fetch(resolve('/family/switch'), {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ target: 'self' }),
+        });
+        if (response.ok) {
+          await refreshAll();
+        }
+      } catch {
+        // Leave state unchanged if switching fails.
+      } finally {
+        exitingChildMode = false;
+      }
+      return;
+    }
+
+    exitModalOpen = true;
+  }
 </script>
 
 <svelte:window bind:scrollY />
@@ -76,11 +124,22 @@
         >
           Learn
         </a>
-        <!-- eslint-disable svelte/no-navigation-without-resolve -->
-        <a href={subjectsHref} class="nav-link">Subjects</a>
-        <a href={howItWorksHref} class="nav-link">How It Works</a>
-        <a href={faqHref} class="nav-link">FAQ</a>
-        <!-- eslint-enable svelte/no-navigation-without-resolve -->
+        {#if showFamilyNav}
+          <a
+            href={resolve('/family')}
+            class="nav-link"
+            class:nav-link--active={currentPath === '/family' || currentPath.startsWith('/family/')}
+          >
+            Family
+          </a>
+        {/if}
+        {#if !isChildLocked}
+          <!-- eslint-disable svelte/no-navigation-without-resolve -->
+          <a href={subjectsHref} class="nav-link">Subjects</a>
+          <a href={howItWorksHref} class="nav-link">How It Works</a>
+          <a href={faqHref} class="nav-link">FAQ</a>
+          <!-- eslint-enable svelte/no-navigation-without-resolve -->
+        {/if}
       </nav>
 
       <div class="st-nav__mobile-only">
@@ -89,11 +148,27 @@
     </div>
 
     <div class="st-nav__right">
-      {#if user}
+      {#if user && activeChild}
+        <button
+          type="button"
+          class="child-pill"
+          aria-label="Switch learner profile ({activeChild.nickname})"
+          disabled={exitingChildMode}
+          onclick={() => void handleChildPillClick()}
+        >
+          <ChildAvatar icon={activeChild.avatarIcon} color={activeChild.avatarColor} size="sm" />
+          <span class="child-pill__name">{activeChild.nickname}</span>
+          <span class="child-pill__chev" aria-hidden="true">
+            <ChevronDown size={14} strokeWidth={1.85} />
+          </span>
+        </button>
+      {:else if user}
         <AccountMenu
           {user}
           {roles}
           {isAdmin}
+          {canAccessFamily}
+          {childProfiles}
           bind:open={accountMenuOpen}
           onopenchange={onAccountMenuChange}
         />
@@ -120,6 +195,19 @@
     </div>
   </div>
 </header>
+
+{#if user && activeChild}
+  <ExitLockModal
+    open={exitModalOpen}
+    {lockMode}
+    allowSiblingSwitch={familySettings?.allowSiblingSwitch ?? false}
+    siblings={childProfiles}
+    activeChildId={activeChild.id}
+    onClose={() => {
+      exitModalOpen = false;
+    }}
+  />
+{/if}
 
 <style>
   .st-nav {
@@ -269,6 +357,45 @@
 
   .st-nav__mobile-only {
     display: none;
+  }
+
+  .child-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    max-width: 200px;
+    padding: 4px 10px 4px 5px;
+    border-radius: var(--radius-full);
+    border: 1px solid var(--color-border);
+    background-color: var(--color-surface-subtle);
+    color: var(--color-text);
+    font-size: 13.5px;
+    font-weight: 600;
+    transition:
+      background-color var(--transition-fast),
+      border-color var(--transition-fast);
+  }
+
+  .child-pill:hover:not(:disabled) {
+    background-color: var(--color-surface-hover);
+  }
+
+  .child-pill:focus-visible {
+    outline: 2px solid var(--color-brand);
+    outline-offset: 2px;
+  }
+
+  .child-pill__name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .child-pill__chev {
+    display: inline-flex;
+    align-items: center;
+    color: var(--color-text-muted);
+    flex-shrink: 0;
   }
 
   @media (max-width: 899px) {

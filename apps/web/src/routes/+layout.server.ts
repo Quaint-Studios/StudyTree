@@ -9,9 +9,26 @@ import {
   type Role,
 } from '#lib/domain/auth/index.ts';
 import { isAnalyticsAllowedByAccount } from '#lib/domain/analytics/index.ts';
+import {
+  DEFAULT_FAMILY_SETTINGS,
+  type ActiveLearnerContext,
+  type ChildProfileSummary,
+  type FamilySettings,
+} from '#lib/domain/family/index.ts';
 import type { ThemePreference } from '#lib/client/theme.svelte.ts';
 import { getLearnerProfile } from '#lib/server/auth/profile.ts';
-import { tenantDbRouter } from '#lib/server/db/tenant/router.ts';
+import { controlDb as defaultControlDb, type ControlDb } from '#lib/server/db/control/client.ts';
+import {
+  tenantDbRouter as defaultTenantDbRouter,
+  type TenantDbRouter,
+} from '#lib/server/db/tenant/router.ts';
+import {
+  SELF_ACTIVE_LEARNER_CONTEXT,
+  clearActiveProfileCookie,
+  resolveSessionFamilyState,
+} from '#lib/server/family/guard.ts';
+import { ACTIVE_PROFILE_COOKIE } from '#lib/server/family/session.ts';
+import { getParentalConsent, listChildProfiles } from '#lib/server/family/store.ts';
 import type { LayoutServerLoad } from './$types';
 
 export const _THEME_COOKIE = 'st_theme';
@@ -30,10 +47,31 @@ export interface RootLayoutData {
   readonly initialTheme: ThemePreference;
   readonly learnLayout: LearnLayout;
   readonly analyticsAllowedByAccount: boolean;
+  readonly activeLearner: ActiveLearnerContext;
+  readonly canAccessFamily: boolean;
+  readonly familySettings: FamilySettings;
+  readonly childProfiles: readonly ChildProfileSummary[];
+}
+
+export interface LayoutFamilyContext {
+  readonly activeLearner: ActiveLearnerContext;
+  readonly familySettings: FamilySettings;
+  readonly childProfiles: readonly ChildProfileSummary[];
+  readonly shouldClearCookie: boolean;
+  readonly isChildModeLocked?: boolean;
 }
 
 export interface LayoutLoadDeps {
+  readonly controlDb?: ControlDb;
+  readonly tenantRouter?: Pick<TenantDbRouter, 'getTenantDb'>;
+  readonly secret?: string;
   readonly resolveAgeBand?: (userId: string) => Promise<AgeBand | null>;
+  readonly resolveFamilyContext?: (input: {
+    readonly userId: string;
+    readonly sessionId: string | undefined;
+    readonly cookieValue: string | undefined;
+    readonly canAccessFamily: boolean;
+  }) => Promise<LayoutFamilyContext>;
 }
 
 function parseThemeCookie(raw: string | undefined): ThemePreference {
@@ -43,8 +81,25 @@ function parseThemeCookie(raw: string | undefined): ThemePreference {
   return 'system';
 }
 
-async function defaultResolveAgeBand(userId: string): Promise<AgeBand | null> {
-  const tenantDb = await tenantDbRouter.getTenantDb(userId);
+function canExposeSiblingProfiles(
+  canAccessFamily: boolean,
+  activeLearner: ActiveLearnerContext,
+  familySettings: FamilySettings,
+): boolean {
+  if (!canAccessFamily) {
+    return false;
+  }
+  if (activeLearner.mode !== 'child') {
+    return true;
+  }
+  return familySettings.allowSiblingSwitch || familySettings.childExitLock === 'none';
+}
+
+async function defaultResolveAgeBand(
+  tenantRouter: Pick<TenantDbRouter, 'getTenantDb'>,
+  userId: string,
+): Promise<AgeBand | null> {
+  const tenantDb = await tenantRouter.getTenantDb(userId);
   const profile = await getLearnerProfile(tenantDb, userId);
   if (profile && isAgeBand(profile.ageBand)) {
     return profile.ageBand;
@@ -53,14 +108,95 @@ async function defaultResolveAgeBand(userId: string): Promise<AgeBand | null> {
 }
 
 export function _createLayoutLoad(deps?: LayoutLoadDeps) {
-  const resolveAgeBand = deps?.resolveAgeBand ?? defaultResolveAgeBand;
+  const resolvedControlDb = deps?.controlDb ?? defaultControlDb;
+  const resolvedTenantRouter = deps?.tenantRouter ?? defaultTenantDbRouter;
+  const resolveAgeBand =
+    deps?.resolveAgeBand ??
+    ((userId: string) => defaultResolveAgeBand(resolvedTenantRouter, userId));
+
+  const useIsolatedAgeBandStub =
+    Boolean(deps?.resolveAgeBand) &&
+    !deps?.resolveFamilyContext &&
+    !deps?.controlDb &&
+    !deps?.tenantRouter;
+
+  async function resolveDefaultFamilyContext(input: {
+    readonly locals: Pick<App.Locals, 'user' | 'roles'> & Partial<Pick<App.Locals, 'session'>>;
+    readonly cookies: Pick<Cookies, 'get'> & Partial<Pick<Cookies, 'delete'>>;
+    readonly canAccessFamily: boolean;
+  }): Promise<LayoutFamilyContext> {
+    const userId = input.locals.user?.id;
+    if (!userId) {
+      return {
+        activeLearner: SELF_ACTIVE_LEARNER_CONTEXT,
+        familySettings: { ...DEFAULT_FAMILY_SETTINGS },
+        childProfiles: [],
+        shouldClearCookie: false,
+      };
+    }
+
+    const cookieValue = input.cookies.get(ACTIVE_PROFILE_COOKIE);
+    if (!input.canAccessFamily && !cookieValue) {
+      return {
+        activeLearner: SELF_ACTIVE_LEARNER_CONTEXT,
+        familySettings: { ...DEFAULT_FAMILY_SETTINGS },
+        childProfiles: [],
+        shouldClearCookie: false,
+      };
+    }
+
+    if (useIsolatedAgeBandStub && !cookieValue) {
+      return {
+        activeLearner: SELF_ACTIVE_LEARNER_CONTEXT,
+        familySettings: { ...DEFAULT_FAMILY_SETTINGS },
+        childProfiles: [],
+        shouldClearCookie: false,
+      };
+    }
+
+    const state = await resolveSessionFamilyState(
+      {
+        controlDb: resolvedControlDb,
+        tenantRouter: resolvedTenantRouter,
+        secret: deps?.secret,
+      },
+      {
+        locals: input.locals,
+        cookies: input.cookies,
+        loadSettingsWhenSelf: input.canAccessFamily,
+      },
+    );
+
+    let childProfiles: readonly ChildProfileSummary[] = [];
+    if (
+      canExposeSiblingProfiles(input.canAccessFamily, state.activeLearner, state.familySettings)
+    ) {
+      try {
+        const consent = await getParentalConsent(resolvedControlDb, userId);
+        if (consent.status === 'active') {
+          const tenantDb = await resolvedTenantRouter.getTenantDb(userId);
+          childProfiles = await listChildProfiles(tenantDb);
+        }
+      } catch {
+        // Omit child profile list if consent or tenant DB lookup is unavailable.
+      }
+    }
+
+    return {
+      activeLearner: state.activeLearner,
+      familySettings: state.familySettings,
+      childProfiles,
+      shouldClearCookie: state.shouldClearCookie,
+      isChildModeLocked: state.isChildModeLocked,
+    };
+  }
 
   return async ({
     locals,
     cookies,
   }: {
-    locals: Pick<App.Locals, 'user' | 'roles'>;
-    cookies: Pick<Cookies, 'get'>;
+    locals: Pick<App.Locals, 'user' | 'roles'> & Partial<Pick<App.Locals, 'session'>>;
+    cookies: Pick<Cookies, 'get'> & Partial<Pick<Cookies, 'delete'>>;
   }): Promise<RootLayoutData> => {
     const initialTheme = parseThemeCookie(cookies.get(_THEME_COOKIE));
     const rawLayout = cookies.get(_LEARN_LAYOUT_COOKIE);
@@ -74,6 +210,10 @@ export function _createLayoutLoad(deps?: LayoutLoadDeps) {
         initialTheme,
         learnLayout,
         analyticsAllowedByAccount: isAnalyticsAllowedByAccount(null, false),
+        activeLearner: SELF_ACTIVE_LEARNER_CONTEXT,
+        canAccessFamily: false,
+        familySettings: { ...DEFAULT_FAMILY_SETTINGS },
+        childProfiles: [],
       };
     }
 
@@ -88,6 +228,47 @@ export function _createLayoutLoad(deps?: LayoutLoadDeps) {
       // Fail closed when learner profile lookup is unavailable.
     }
 
+    const canAccessFamily = ageBand === '18_plus' && hasRole(roles, 'parent');
+
+    let familyContext: LayoutFamilyContext = {
+      activeLearner: SELF_ACTIVE_LEARNER_CONTEXT,
+      familySettings: { ...DEFAULT_FAMILY_SETTINGS },
+      childProfiles: [],
+      shouldClearCookie: false,
+    };
+    try {
+      familyContext = deps?.resolveFamilyContext
+        ? await deps.resolveFamilyContext({
+            userId: locals.user.id,
+            sessionId: locals.session?.id,
+            cookieValue: cookies.get(ACTIVE_PROFILE_COOKIE),
+            canAccessFamily,
+          })
+        : await resolveDefaultFamilyContext({
+            locals,
+            cookies,
+            canAccessFamily,
+          });
+    } catch {
+      // Fall back to safe self context when family resolution is unavailable.
+    }
+
+    if (familyContext.shouldClearCookie) {
+      clearActiveProfileCookie(cookies);
+    }
+
+    const activeLearner = familyContext.activeLearner;
+    const familySettings = familyContext.familySettings;
+    const childProfiles = canExposeSiblingProfiles(canAccessFamily, activeLearner, familySettings)
+      ? familyContext.childProfiles
+      : [];
+
+    const blockAnalyticsForChild =
+      activeLearner.mode === 'child' || familyContext.isChildModeLocked === true;
+    const analyticsAllowedByAccount = blockAnalyticsForChild
+      ? false
+      : isAnalyticsAllowedByAccount(ageBand, true);
+
     return {
       user: {
         id: locals.user.id,
@@ -98,7 +279,11 @@ export function _createLayoutLoad(deps?: LayoutLoadDeps) {
       isAdmin: hasRole(roles, 'admin'),
       initialTheme,
       learnLayout,
-      analyticsAllowedByAccount: isAnalyticsAllowedByAccount(ageBand, true),
+      analyticsAllowedByAccount,
+      activeLearner,
+      canAccessFamily,
+      familySettings,
+      childProfiles,
     };
   };
 }

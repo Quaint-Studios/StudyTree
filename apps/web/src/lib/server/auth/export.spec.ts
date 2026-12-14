@@ -15,6 +15,12 @@ import {
   createTenantDbRouter,
   type TenantDbDriver,
 } from '#lib/server/db/tenant/router.ts';
+import {
+  confirmParentalConsentByToken,
+  createChildProfile,
+  createOrRefreshPendingParentalConsent,
+  upsertFamilySettings,
+} from '#lib/server/family/store.ts';
 import { recordLessonCompletion } from '#lib/server/progress/store.ts';
 import { RATE_LIMIT_UNAVAILABLE_MESSAGE } from '#lib/server/security/rate-limit.ts';
 import {
@@ -179,8 +185,38 @@ describe('user data export builder and /account/export route', () => {
       guardianConfirmed: false,
       learnLayout: 'compact',
     });
+    const consentRequestedAt = new Date('2026-12-12T10:00:00.000Z');
+    const pendingConsent = await createOrRefreshPendingParentalConsent(
+      controlDb,
+      aliceId,
+      consentRequestedAt,
+    );
+    expect(pendingConsent.ok).toBe(true);
+    const consentConfirmedAt = new Date('2026-12-12T10:05:00.000Z');
+    if (pendingConsent.ok) {
+      await confirmParentalConsentByToken(
+        controlDb,
+        aliceId,
+        pendingConsent.rawToken,
+        consentConfirmedAt,
+      );
+    }
+    await upsertFamilySettings(
+      aliceTenantDb,
+      aliceId,
+      { childExitLock: 'math_check', allowSiblingSwitch: true },
+      consentConfirmedAt,
+    );
+    const createdChild = await createChildProfile(
+      aliceTenantDb,
+      { nickname: 'Mia', avatarIcon: 'sprout', avatarColor: 'sage' },
+      consentConfirmedAt,
+    );
+    expect(createdChild.ok).toBe(true);
+    const childId = createdChild.ok ? createdChild.child.id : 'chd_fallback';
+
     const completedAtSelf = new Date('2026-12-13T09:00:00.000Z');
-    const completedAtAlpha = new Date('2026-12-13T09:05:00.000Z');
+    const completedAtChild = new Date('2026-12-13T09:05:00.000Z');
     await recordLessonCompletion(
       aliceTenantDb,
       {
@@ -197,7 +233,7 @@ describe('user data export builder and /account/export route', () => {
         completionTier: 'developing',
         practiceMode: 'steady',
       },
-      { profileId: 'alpha', now: completedAtAlpha },
+      { profileId: childId, now: completedAtChild },
     );
 
     const payload = await buildUserDataExport({ controlDb, tenantRouter }, aliceId, exportedAt);
@@ -215,17 +251,37 @@ describe('user data export builder and /account/export route', () => {
       ageBand: '18_plus',
       learnLayout: 'compact',
     });
+    expect(payload?.parentalConsent).toEqual({
+      status: 'active',
+      noticeVersion: '2026-04-v1',
+      requestedAt: consentRequestedAt.toISOString(),
+      expiresAt: null,
+      confirmedAt: consentConfirmedAt.toISOString(),
+      followUpSentAt: null,
+    });
+    expect(payload?.familySettings).toEqual({
+      childExitLock: 'math_check',
+      allowSiblingSwitch: true,
+    });
+    expect(payload?.childProfiles).toHaveLength(1);
+    expect(payload?.childProfiles[0]).toMatchObject({
+      id: childId,
+      nickname: 'Mia',
+      avatarIcon: 'sprout',
+      avatarColor: 'sage',
+      ageBand: 'under_13',
+    });
     expect(payload?.lessonProgress).toEqual([
       {
-        profileId: 'alpha',
+        profileId: childId,
         lessonId: 'subitizing',
         status: 'completed',
         sessionsCompleted: 1,
         bestTier: 'developing',
         lastTier: 'developing',
         lastMode: 'steady',
-        lastCompletedAt: completedAtAlpha.toISOString(),
-        updatedAt: completedAtAlpha.toISOString(),
+        lastCompletedAt: completedAtChild.toISOString(),
+        updatedAt: completedAtChild.toISOString(),
       },
       {
         profileId: 'self',
@@ -265,6 +321,7 @@ describe('user data export builder and /account/export route', () => {
       'Internal bootstrap note',
       '"password"',
       '"token"',
+      '"tokenHash"',
       '"ipAddress"',
       '"userAgent"',
       '"image"',

@@ -11,6 +11,12 @@ import {
   createTenantDbRouter,
   type TenantDbDriver,
 } from '#lib/server/db/tenant/router.ts';
+import { ACTIVE_PROFILE_COOKIE, signActiveProfileCookie } from '#lib/server/family/session.ts';
+import {
+  confirmParentalConsentByToken,
+  createChildProfile,
+  createOrRefreshPendingParentalConsent,
+} from '#lib/server/family/store.ts';
 import { listLessonProgress } from '#lib/server/progress/store.ts';
 import { RATE_LIMIT_UNAVAILABLE_MESSAGE } from '#lib/server/security/rate-limit.ts';
 import { _MAX_PROGRESS_PAYLOAD_BYTES, _createRecordProgressHandler } from './+server.ts';
@@ -481,5 +487,90 @@ describe('POST /learn/progress endpoint security and persistence contracts', () 
     expect(warnSpy).toHaveBeenCalledTimes(1);
     expect(JSON.stringify(warnSpy.mock.calls[0])).not.toContain('secret-token');
     expect(warnSpy.mock.calls[0]?.[1]).toEqual({ name: 'Error', code: 'SQLITE_IOERR' });
+  });
+
+  it('routes completion writes to the active child profile cookie isolated from adult self progress', async () => {
+    const { controlDb, tenantRouter } = await createProgressRouteHarness();
+    const userId = createEntityId('user');
+    const now = new Date('2026-12-14T18:00:00.000Z');
+    const secret = 'test-progress-child-cookie-secret';
+
+    await controlDb.insert(user).values({
+      id: userId,
+      name: 'Parent Learner',
+      email: 'parent-progress@studytree.example',
+      emailVerified: true,
+    });
+
+    const pending = await createOrRefreshPendingParentalConsent(controlDb, userId, now);
+    expect(pending.ok).toBe(true);
+    if (!pending.ok) return;
+    await confirmParentalConsentByToken(controlDb, userId, pending.rawToken, now);
+
+    const tenantDb = await tenantRouter.getTenantDb(userId);
+    const childResult = await createChildProfile(
+      tenantDb,
+      { nickname: 'Mia', avatarIcon: 'sprout', avatarColor: 'sage' },
+      now,
+    );
+    expect(childResult.ok).toBe(true);
+    if (!childResult.ok) return;
+
+    const locals = makeAuthLocals(userId);
+    const signedCookie = await signActiveProfileCookie(
+      locals.session!.id,
+      childResult.child.id,
+      secret,
+    );
+
+    const handler = _createRecordProgressHandler({
+      controlDb,
+      tenantRouter,
+      secret,
+      now: () => now,
+    });
+
+    const childResp = await handler({
+      locals,
+      cookies: {
+        get: (name: string) => (name === ACTIVE_PROFILE_COOKIE ? signedCookie : undefined),
+      },
+      request: makeJsonRequest(
+        JSON.stringify({
+          lessonId: 'subitizing',
+          completionTier: 'developing',
+          practiceMode: 'steady',
+        }),
+      ),
+    });
+    expect(childResp.status).toBe(200);
+    const childJson = (await childResp.json()) as {
+      progress: { profileId: string; status: string };
+    };
+    expect(childJson.progress.profileId).toBe(childResult.child.id);
+    expect(childJson.progress.status).toBe('completed');
+
+    const selfResp = await handler({
+      locals,
+      cookies: { get: () => undefined },
+      request: makeJsonRequest(
+        JSON.stringify({
+          lessonId: 'subitizing',
+          completionTier: 'strong',
+          practiceMode: 'flash',
+        }),
+      ),
+    });
+    expect(selfResp.status).toBe(200);
+    const selfJson = (await selfResp.json()) as { progress: { profileId: string; status: string } };
+    expect(selfJson.progress.profileId).toBe(DEFAULT_PROGRESS_PROFILE_ID);
+    expect(selfJson.progress.status).toBe('mastered');
+
+    const childRows = await listLessonProgress(tenantDb, childResult.child.id);
+    const selfRows = await listLessonProgress(tenantDb, DEFAULT_PROGRESS_PROFILE_ID);
+    expect(childRows).toHaveLength(1);
+    expect(childRows[0]?.status).toBe('completed');
+    expect(selfRows).toHaveLength(1);
+    expect(selfRows[0]?.status).toBe('mastered');
   });
 });

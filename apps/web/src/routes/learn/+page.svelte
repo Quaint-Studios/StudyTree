@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { refreshAll } from '$app/navigation';
   import { resolve } from '$app/paths';
   import { BookOpen, Brush, ChevronRight, Compass, FlaskConical, Lock, Pi } from '@lucide/svelte';
   import type { LearnLayout } from '#lib/domain/auth/index.ts';
@@ -14,9 +15,11 @@
   import AlertBanner from '#lib/components/atoms/AlertBanner.svelte';
   import Badge from '#lib/components/atoms/Badge.svelte';
   import Button from '#lib/components/atoms/Button.svelte';
+  import ChildAvatar from '#lib/components/atoms/ChildAvatar.svelte';
   import SeoHead from '#lib/components/atoms/SeoHead.svelte';
   import { OG_IMAGES } from '#lib/domain/seo/metadata.ts';
   import { buildLearnJsonLd } from '#lib/domain/seo/structured-data.ts';
+  import ExitLockModal from '#lib/components/molecules/ExitLockModal.svelte';
   import LessonLaunchCard from '#lib/components/molecules/LessonLaunchCard.svelte';
   import QuickPreferencesPopover from '#lib/components/molecules/QuickPreferencesPopover.svelte';
   import TrackStepCard from '#lib/components/molecules/TrackStepCard.svelte';
@@ -32,10 +35,44 @@
   let layoutOverride = $state<LearnLayout | null>(null);
   let selectedSubjectId = $state<SubjectId>('math');
   let tabEls: (HTMLButtonElement | undefined)[] = $state([]);
+  let exitModalOpen = $state(false);
+  let switchingToParent = $state(false);
 
   const activeSubjects = getActiveSubjects();
   const upcomingSubjects = getUpcomingSubjects();
   const learnJsonLd = buildLearnJsonLd(SUBJECTS);
+
+  const activeChild = $derived(
+    data.activeLearner?.mode === 'child' ? data.activeLearner.child : null,
+  );
+  const isChildMode = $derived(activeChild !== null);
+  const childExitLock = $derived(data.familySettings?.childExitLock ?? 'password');
+  const allowSiblingSwitch = $derived(data.familySettings?.allowSiblingSwitch ?? false);
+  const siblingProfiles = $derived(data.childProfiles ?? []);
+
+  async function handleChildSwitchClick() {
+    if (!activeChild || switchingToParent) return;
+    if (childExitLock === 'none') {
+      switchingToParent = true;
+      try {
+        const response = await fetch(resolve('/family/switch'), {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ target: 'self' }),
+        });
+        if (response.ok) {
+          await refreshAll();
+        }
+      } catch {
+        // Keep current child state if the network request fails.
+      } finally {
+        switchingToParent = false;
+      }
+      return;
+    }
+
+    exitModalOpen = true;
+  }
 
   const serverLayout = $derived<LearnLayout>(
     form?.learnLayout ?? data.initialLayout ?? data.learnLayout ?? 'default',
@@ -141,10 +178,38 @@
 {/snippet}
 
 <section class="learn-page" data-layout={learnLayout} aria-label="Learner Home">
+  {#if activeChild}
+    <section class="child-banner" aria-label="Child profile notice">
+      <div class="child-banner__left">
+        <ChildAvatar icon={activeChild.avatarIcon} color={activeChild.avatarColor} size="md" />
+        <div class="child-banner__copy">
+          <div class="child-banner__title">Learning as {activeChild.nickname}</div>
+          <p class="child-banner__body">
+            Your parent or guardian can see and manage your learning progress.
+          </p>
+        </div>
+      </div>
+
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        disabled={switchingToParent}
+        onclick={() => void handleChildSwitchClick()}
+      >
+        {switchingToParent ? 'Switching...' : 'Switch profile'}
+      </Button>
+    </section>
+  {/if}
+
   <header class="ws-head-row">
     <div class="ws-head">
       <h1 class="ws-title">
-        {data.user ? `Welcome back, ${data.user.name}` : 'Start learning'}
+        {activeChild
+          ? `Welcome back, ${activeChild.nickname}`
+          : data.user
+            ? `Welcome back, ${data.user.name}`
+            : 'Start learning'}
       </h1>
       <p class="ws-sub">What would you like to learn today?</p>
     </div>
@@ -158,7 +223,7 @@
     />
   </header>
 
-  {#if !data.user}
+  {#if !data.user && !isChildMode}
     <AlertBanner
       tone="info"
       title="Exploring as a guest"
@@ -356,6 +421,19 @@
   {/if}
 </section>
 
+{#if activeChild}
+  <ExitLockModal
+    open={exitModalOpen}
+    lockMode={childExitLock}
+    {allowSiblingSwitch}
+    siblings={siblingProfiles}
+    activeChildId={activeChild.id}
+    onClose={() => {
+      exitModalOpen = false;
+    }}
+  />
+{/if}
+
 <style>
   .learn-page {
     width: 100%;
@@ -373,6 +451,47 @@
     align-items: flex-start;
     justify-content: space-between;
     gap: 16px;
+  }
+
+  .child-banner {
+    background-color: var(--color-brand-subtle);
+    border: 1.5px solid var(--color-brand-subtle-border);
+    border-radius: var(--radius-lg);
+    padding: 14px 16px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    flex-wrap: wrap;
+  }
+
+  .child-banner__left {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex: 1 1 260px;
+    min-width: 0;
+  }
+
+  .child-banner__copy {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+
+  .child-banner__title {
+    font-family: var(--font-display);
+    font-size: 16px;
+    font-weight: 700;
+    line-height: 1.25;
+    color: var(--color-text);
+  }
+
+  .child-banner__body {
+    font-size: 13px;
+    line-height: 1.45;
+    color: var(--color-text-secondary);
   }
 
   .ws-head {
@@ -820,7 +939,8 @@
     }
 
     :global(.learn-guest-banner .alert__trailing),
-    :global(.learn-guest-banner .alert__trailing .btn) {
+    :global(.learn-guest-banner .alert__trailing .btn),
+    .child-banner :global(.btn) {
       width: 100%;
     }
   }

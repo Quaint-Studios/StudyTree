@@ -1,0 +1,204 @@
+import { fail, redirect, type Cookies } from '@sveltejs/kit';
+import { hasRole, isAgeBand, normalizeRoles, type AgeBand } from '#lib/domain/auth/index.ts';
+import type { ParentalConsentSummary } from '#lib/domain/family/index.ts';
+import { requireUser, type GuardEvent } from '#lib/server/auth/guards.ts';
+import { getLearnerProfile } from '#lib/server/auth/profile.ts';
+import { controlDb, type ControlDb } from '#lib/server/db/control/client.ts';
+import { tenantDbRouter, type TenantDbRouter } from '#lib/server/db/tenant/router.ts';
+import {
+  CHILD_MODE_LOCKED_MESSAGE,
+  clearActiveProfileCookie,
+  resolveSessionFamilyState,
+} from '#lib/server/family/guard.ts';
+import { confirmParentalConsentByToken, getParentalConsent } from '#lib/server/family/store.ts';
+import { sanitizeErrorForLog } from '#lib/server/logging/sanitize.ts';
+import {
+  RATE_LIMIT_POLICIES,
+  applyRetryAfterHeader,
+  evaluateRateLimit,
+  resolveRateLimitError,
+} from '#lib/server/security/rate-limit.ts';
+import type { Actions, PageServerLoad } from './$types';
+
+const MAX_CONSENT_TOKEN_LENGTH = 256;
+const ADULT_PARENT_REQUIRED_MESSAGE =
+  'Adult parent access is required to confirm parental consent.';
+
+const SENSITIVE_RESPONSE_HEADERS: Record<string, string> = {
+  'Cache-Control': 'no-store',
+  'Referrer-Policy': 'no-referrer',
+};
+
+type OptionalReadDeleteCookies = Pick<Cookies, 'get'> & Partial<Pick<Cookies, 'delete'>>;
+
+export interface FamilyConsentDeps {
+  readonly controlDb: ControlDb;
+  readonly tenantRouter: Pick<TenantDbRouter, 'getTenantDb'>;
+  readonly rateLimitDb?: ControlDb;
+  readonly now?: () => Date;
+  readonly secret?: string;
+}
+
+export interface FamilyConsentPageData {
+  readonly hasToken: boolean;
+  readonly token: string;
+  readonly consentStatus: ParentalConsentSummary['status'];
+}
+
+const defaultFamilyConsentDeps: FamilyConsentDeps = {
+  controlDb,
+  tenantRouter: tenantDbRouter,
+};
+
+function parseConsentToken(raw: unknown): string {
+  if (typeof raw !== 'string') {
+    return '';
+  }
+  const trimmed = raw.trim();
+  if (trimmed.length === 0 || trimmed.length > MAX_CONSENT_TOKEN_LENGTH) {
+    return '';
+  }
+  for (let i = 0; i < trimmed.length; i += 1) {
+    const code = trimmed.charCodeAt(i);
+    if (code <= 0x1f || (code >= 0x7f && code <= 0x9f)) {
+      return '';
+    }
+  }
+  return trimmed;
+}
+
+async function isAdultParent(
+  deps: FamilyConsentDeps,
+  userId: string,
+  roles: readonly string[],
+): Promise<boolean> {
+  const normalizedRoles = normalizeRoles(roles);
+  if (!hasRole(normalizedRoles, 'parent')) {
+    return false;
+  }
+
+  let ageBand: AgeBand | null = null;
+  try {
+    const tenantDb = await deps.tenantRouter.getTenantDb(userId);
+    const profile = await getLearnerProfile(tenantDb, userId);
+    if (profile && isAgeBand(profile.ageBand)) {
+      ageBand = profile.ageBand;
+    }
+  } catch (err) {
+    console.warn(
+      '[FamilyConsent] Failed loading learner profile for adult parent check:',
+      sanitizeErrorForLog(err),
+    );
+  }
+
+  return ageBand === '18_plus';
+}
+
+export function _createFamilyConsentLoad(deps: FamilyConsentDeps = defaultFamilyConsentDeps) {
+  return async (
+    event: GuardEvent & {
+      readonly cookies?: OptionalReadDeleteCookies;
+      readonly setHeaders: (headers: Record<string, string>) => void;
+    },
+  ): Promise<FamilyConsentPageData> => {
+    event.setHeaders(SENSITIVE_RESPONSE_HEADERS);
+    const { user, roles } = requireUser(event);
+
+    const familyState = await resolveSessionFamilyState(deps, {
+      locals: event.locals,
+      cookies: event.cookies,
+    });
+    if (familyState.shouldClearCookie) {
+      clearActiveProfileCookie(event.cookies);
+    }
+    if (familyState.isChildModeLocked) {
+      redirect(303, '/learn');
+    }
+
+    if (!(await isAdultParent(deps, user.id, roles))) {
+      redirect(303, '/account');
+    }
+
+    const token = parseConsentToken(event.url.searchParams.get('token'));
+    const consent = await getParentalConsent(deps.controlDb, user.id);
+
+    return {
+      hasToken: token.length > 0,
+      token,
+      consentStatus: consent.status,
+    };
+  };
+}
+
+export function _createFamilyConsentAction(deps: FamilyConsentDeps = defaultFamilyConsentDeps) {
+  return async (
+    event: GuardEvent & {
+      readonly request: Request;
+      readonly cookies?: OptionalReadDeleteCookies;
+      readonly setHeaders?: (headers: Record<string, string>) => void;
+    },
+  ) => {
+    event.setHeaders?.(SENSITIVE_RESPONSE_HEADERS);
+    const { user, roles } = requireUser(event);
+
+    const familyState = await resolveSessionFamilyState(deps, {
+      locals: event.locals,
+      cookies: event.cookies,
+    });
+    if (familyState.shouldClearCookie) {
+      clearActiveProfileCookie(event.cookies);
+    }
+    if (familyState.isChildModeLocked) {
+      return fail(403, {
+        error: CHILD_MODE_LOCKED_MESSAGE,
+      });
+    }
+
+    const rateLimitDb = deps.rateLimitDb ?? deps.controlDb;
+    const now = deps.now ? deps.now() : new Date();
+    const rateLimit = await evaluateRateLimit(
+      rateLimitDb,
+      [
+        {
+          ...RATE_LIMIT_POLICIES.familyMutations,
+          subject: user.id,
+          now,
+        },
+      ],
+      { failMode: 'closed', logPrefix: '[FamilyConsent]' },
+    );
+    if (!rateLimit.allowed) {
+      applyRetryAfterHeader(event.setHeaders, rateLimit.retryAfterSeconds);
+      const rateLimitError = resolveRateLimitError(
+        rateLimit,
+        'Too many confirmation attempts. Please wait a few minutes and try again.',
+      );
+      return fail(rateLimitError.status, {
+        error: rateLimitError.message,
+      });
+    }
+
+    if (!(await isAdultParent(deps, user.id, roles))) {
+      return fail(403, {
+        error: ADULT_PARENT_REQUIRED_MESSAGE,
+      });
+    }
+
+    const formData = await event.request.formData();
+    const token = parseConsentToken(formData.get('token'));
+    const result = await confirmParentalConsentByToken(deps.controlDb, user.id, token, now);
+    if (!result.ok) {
+      return fail(400, {
+        error: result.message,
+      });
+    }
+
+    redirect(303, '/family?consent=confirmed');
+  };
+}
+
+export const load: PageServerLoad = _createFamilyConsentLoad();
+
+export const actions: Actions = {
+  default: _createFamilyConsentAction(),
+};

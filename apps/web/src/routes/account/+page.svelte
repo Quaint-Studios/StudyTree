@@ -4,6 +4,7 @@
   import { resolve } from '$app/paths';
   import { Download, Shield } from '@lucide/svelte';
   import type { AgeBand, LearnLayout } from '#lib/domain/auth/index.ts';
+  import type { ChildExitLockMode } from '#lib/domain/family/index.ts';
   import { LEARN_LAYOUT_OPTIONS } from '#lib/domain/curriculum/catalog.ts';
   import { setThemePreference, themeState } from '#lib/client/theme.svelte.ts';
   import AlertBanner from '#lib/components/atoms/AlertBanner.svelte';
@@ -61,6 +62,24 @@
       default:
         return 'Protection status pending (analytics disabled)';
     }
+  }
+
+  function formatExitLockLabel(mode: ChildExitLockMode): string {
+    switch (mode) {
+      case 'password':
+        return 'Account password';
+      case 'math_check':
+        return 'Quick parent check';
+      case 'none':
+        return 'One-click switch';
+    }
+  }
+
+  function formatSiblingSwitchLabel(mode: ChildExitLockMode, allowSiblingSwitch: boolean): string {
+    if (mode === 'none') {
+      return 'Allowed (one-click)';
+    }
+    return allowSiblingSwitch ? 'Allowed (parent locked)' : 'Locked (default)';
   }
 
   const protectionStatusLabel = $derived(formatProtectionStatus(data.ageBand));
@@ -271,6 +290,48 @@
       {/if}
     {/if}
   </section>
+
+  {#if data.familySummary}
+    {@const familySummary = data.familySummary}
+    <section class="settings-card" aria-labelledby="family-summary-heading">
+      <div class="family-summary-head">
+        <div class="card-head">
+          <h2 class="card-title" id="family-summary-heading">Family &amp; Child Profiles</h2>
+          <p class="card-desc">
+            Create and manage under-13 learning profiles inside your private database with parental
+            consent and instant deletion controls.
+          </p>
+        </div>
+
+        {#if familySummary.consentStatus === 'active'}
+          <Badge
+            tone="brand-soft"
+            size="sm"
+            label="Consent active | {familySummary.childCount} of {familySummary.maxChildren}"
+          />
+        {:else if familySummary.consentStatus === 'pending'}
+          <Badge tone="warning" size="sm" label="Pending confirmation" />
+        {:else}
+          <Badge tone="neutral" size="sm" label="Not set up yet" />
+        {/if}
+      </div>
+
+      <div class="family-summary-bar">
+        <div class="family-summary-bar__meta">
+          Exit lock: <strong>{formatExitLockLabel(familySummary.childExitLock)}</strong> | Sibling
+          switch:
+          <strong>
+            {formatSiblingSwitchLabel(
+              familySummary.childExitLock,
+              familySummary.allowSiblingSwitch,
+            )}
+          </strong>
+        </div>
+
+        <Button href={resolve('/family')} variant="primary" size="sm">Manage Family</Button>
+      </div>
+    </section>
+  {/if}
 
   <section class="settings-card" aria-labelledby="privacy-heading">
     <div class="card-head">
@@ -611,6 +672,36 @@
     padding-top: 4px;
   }
 
+  .family-summary-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+
+  .family-summary-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    padding: 12px 14px;
+    border-radius: var(--radius-sm);
+    background-color: var(--color-bg);
+    border: 1px solid var(--color-border-subtle);
+  }
+
+  .family-summary-bar__meta {
+    font-size: 13px;
+    line-height: 1.5;
+    color: var(--color-text-secondary);
+  }
+
+  .family-summary-bar__meta strong {
+    color: var(--color-text);
+  }
+
   .privacy-status {
     display: flex;
     align-items: center;
@@ -782,6 +873,7 @@
 
     .verification-form :global(.btn),
     .roles-actions :global(.btn),
+    .family-summary-bar :global(.btn),
     .account-action-row :global(.btn),
     .delete-form__actions :global(.btn) {
       width: 100%;

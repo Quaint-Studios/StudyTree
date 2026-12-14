@@ -5,8 +5,14 @@ import { drizzle } from 'drizzle-orm/libsql';
 import type { ControlDb } from '#lib/server/db/control/client.ts';
 import * as controlSchema from '#lib/server/db/control/schema.ts';
 import type { TenantDbRouter } from '#lib/server/db/tenant/router.ts';
+import { createPlunkEmailSender } from '#lib/server/email/plunk.ts';
+import { renderParentalConsentFollowUpTemplate } from '#lib/server/email/templates.ts';
 import { sanitizeErrorForLog } from '#lib/server/logging/sanitize.ts';
-import { runRetentionPurge, type RetentionPurgeSummary } from '#lib/server/retention/purge.ts';
+import {
+  runRetentionPurge,
+  type RetentionPurgeSummary,
+  type SendParentalConsentFollowUpFn,
+} from '#lib/server/retention/purge.ts';
 import {
   createLocalTenantDropHandler,
   createTenantDropRouter,
@@ -27,6 +33,8 @@ export interface RunRetentionCliOptions {
   readonly db: ControlDb;
   readonly tenantRouter: Pick<TenantDbRouter, 'dropTenantForUser'>;
   readonly now?: Date;
+  readonly sendParentalConsentFollowUp?: SendParentalConsentFollowUpFn;
+  readonly appOrigin?: string;
 }
 
 export interface RunRetentionCliResult {
@@ -93,6 +101,8 @@ export async function runRetentionCli(
     {
       controlDb: options.db,
       tenantRouter: options.tenantRouter,
+      sendParentalConsentFollowUp: options.sendParentalConsentFollowUp,
+      appOrigin: options.appOrigin,
     },
     options.now ?? new Date(),
   );
@@ -104,7 +114,9 @@ export async function runRetentionCli(
     `auditTargetsScrubbed=${summary.auditTargetsScrubbed}, ` +
     `auditActorsScrubbed=${summary.auditActorsScrubbed}, ` +
     `dormantAccountsDeleted=${summary.dormantAccountsDeleted}, ` +
-    `dormantAdminsSkipped=${summary.dormantAdminsSkipped}.`;
+    `dormantAdminsSkipped=${summary.dormantAdminsSkipped}, ` +
+    `expiredParentalConsentsDeleted=${summary.expiredParentalConsentsDeleted}, ` +
+    `parentalConsentFollowUpsSent=${summary.parentalConsentFollowUpsSent}.`;
 
   return {
     ok: true,
@@ -128,6 +140,36 @@ function buildCliTenantDropRouter(
     );
   }
   return createTenantDropRouter(db, createLocalTenantDropHandler());
+}
+
+function buildCliFollowUpSender(
+  env: Readonly<Record<string, string | undefined>>,
+): SendParentalConsentFollowUpFn | undefined {
+  if (env.EMAIL_DRIVER?.trim().toLowerCase() !== 'plunk') {
+    return undefined;
+  }
+  try {
+    const sender = createPlunkEmailSender({
+      baseUrl: env.PLUNK_BASE_URL ?? '',
+      apiKey: env.PLUNK_API_KEY ?? '',
+      defaultFrom: env.EMAIL_FROM?.trim() || undefined,
+    });
+    return async ({ email, displayName, familyUrl }) => {
+      const rendered = renderParentalConsentFollowUpTemplate({ displayName, familyUrl });
+      await sender.send({
+        to: email,
+        subject: rendered.subject,
+        html: rendered.html,
+        text: rendered.text,
+      });
+    };
+  } catch (err) {
+    console.warn(
+      'Plunk credentials unavailable; skipping parental consent follow-up emails.',
+      sanitizeErrorForLog(err),
+    );
+    return undefined;
+  }
 }
 
 function isDirectExecution(): boolean {
@@ -173,6 +215,8 @@ async function main(): Promise<void> {
       db,
       tenantRouter,
       now: parsed.now,
+      sendParentalConsentFollowUp: buildCliFollowUpSender(process.env),
+      appOrigin: process.env.ORIGIN,
     });
     console.log(result.message);
     process.exitCode = result.exitCode;

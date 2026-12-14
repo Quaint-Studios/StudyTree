@@ -214,3 +214,153 @@ export function renderAccountDeletedTemplate(
     text,
   };
 }
+
+export interface ParentalConsentRequestTemplateInput {
+  readonly displayName: string;
+  readonly confirmUrl: string;
+}
+
+export function renderParentalConsentRequestTemplate(
+  input: ParentalConsentRequestTemplateInput,
+): RenderedEmailTemplate {
+  const safeName = sanitizeDisplayName(input.displayName);
+  const safeUrl = validateTemplateActionUrl(input.confirmUrl);
+  const escapedName = escapeHtml(safeName);
+  const escapedUrl = escapeHtml(safeUrl);
+  const subject = 'Confirm parental consent for StudyTree child profiles';
+
+  const bodyHtml = [
+    '<h1 style="margin:0 0 12px 0;font-size:21px;line-height:1.25;color:#111915;">Confirm parental consent</h1>',
+    `<p style="margin:0 0 14px 0;font-size:15px;color:#2C3831;">Hi ${escapedName},</p>`,
+    '<p style="margin:0 0 14px 0;font-size:15px;color:#2C3831;">We received a request from your adult StudyTree account to enable parent-managed child learning profiles.</p>',
+    '<p style="margin:0 0 14px 0;font-size:14px;color:#2C3831;"><strong>Direct Notice Summary:</strong> Child profiles store only a non-email nickname, a preset avatar icon and color, and lesson completion progress inside your isolated account database. StudyTree does not collect child email addresses or birth dates, does not run analytics or advertising on child profiles, and does not share child data with third parties or use it for AI training.</p>',
+    '<p style="margin:0 0 18px 0;font-size:14px;color:#2C3831;">If you are the parent or legal guardian and consent to saving child learning progress under your account, confirm using the link below:</p>',
+    `<p style="margin:0 0 20px 0;"><a href="${escapedUrl}" style="display:inline-block;padding:11px 18px;background-color:#1F6E43;color:#FFFFFF;text-decoration:none;border-radius:8px;font-size:14px;font-weight:600;">Confirm Parental Consent</a></p>`,
+    '<p style="margin:0 0 10px 0;font-size:13px;color:#55635B;">Or copy and paste this link into your browser:</p>',
+    `<p style="margin:0 0 16px 0;font-size:13px;word-break:break-all;color:#1F6E43;"><a href="${escapedUrl}" style="color:#1F6E43;">${escapedUrl}</a></p>`,
+    '<p style="margin:0 0 10px 0;font-size:13px;color:#55635B;">This confirmation link expires in 72 hours. If you do not confirm within 72 hours, the pending consent request is automatically deleted and no child profile data is collected.</p>',
+    '<p style="margin:0 0 10px 0;font-size:13px;color:#55635B;">After confirming, you can review, export, or delete any child profile, or revoke consent and erase all child profile data at any time from your StudyTree Family settings.</p>',
+    '<p style="margin:0;font-size:13px;color:#55635B;">If you did not request this or have privacy questions, contact Quaint Studios LLC at <a href="mailto:privacy@studytree.org" style="color:#1F6E43;">privacy@studytree.org</a> or +1 (813) 773-3339.</p>',
+  ].join('\n');
+
+  const text = [
+    `Hi ${safeName},`,
+    '',
+    'We received a request from your adult StudyTree account to enable parent-managed child learning profiles.',
+    '',
+    'Direct Notice Summary:',
+    'Child profiles store only a non-email nickname, a preset avatar icon and color, and lesson completion progress inside your isolated account database. StudyTree does not collect child email addresses or birth dates, does not run analytics or advertising on child profiles, and does not share child data with third parties or use it for AI training.',
+    '',
+    'If you are the parent or legal guardian and consent to saving child learning progress under your account, confirm using the link below:',
+    safeUrl,
+    '',
+    'This confirmation link expires in 72 hours. If you do not confirm within 72 hours, the pending consent request is automatically deleted and no child profile data is collected.',
+    'After confirming, you can review, export, or delete any child profile, or revoke consent and erase all child profile data at any time from your StudyTree Family settings.',
+    'If you did not request this or have privacy questions, contact Quaint Studios LLC at privacy@studytree.org or +1 (813) 773-3339.',
+    '',
+    'This is a transactional account notice from StudyTree.',
+    CANONICAL_POSTAL_FOOTER,
+  ].join('\n');
+
+  return {
+    subject,
+    html: wrapTransactionalHtml(subject, bodyHtml),
+    text,
+  };
+}
+
+export interface ParentalConsentFollowUpTemplateInput {
+  readonly displayName: string;
+  readonly familyUrl: string;
+}
+
+export function renderParentalConsentFollowUpTemplate(
+  input: ParentalConsentFollowUpTemplateInput,
+): RenderedEmailTemplate {
+  const safeName = sanitizeDisplayName(input.displayName);
+  const safeUrl = validateTemplateActionUrl(input.familyUrl);
+  const escapedName = escapeHtml(safeName);
+  const escapedUrl = escapeHtml(safeUrl);
+  const subject = 'Confirmation of your StudyTree parental consent';
+
+  const bodyHtml = [
+    '<h1 style="margin:0 0 12px 0;font-size:21px;line-height:1.25;color:#111915;">Parental consent confirmation notice</h1>',
+    `<p style="margin:0 0 14px 0;font-size:15px;color:#2C3831;">Hi ${escapedName},</p>`,
+    '<p style="margin:0 0 14px 0;font-size:15px;color:#2C3831;">This follow-up notice confirms that parental consent for parent-managed child profiles is active on your StudyTree account.</p>',
+    '<p style="margin:0 0 14px 0;font-size:14px;color:#2C3831;">Child profiles store only a non-email nickname, a preset avatar, and lesson completion progress in your isolated database, with analytics and third-party sharing disabled.</p>',
+    '<p style="margin:0 0 18px 0;font-size:14px;color:#2C3831;">You can review, export, or delete any child profile, or revoke parental consent and erase all child profile data at any time in your Family settings:</p>',
+    `<p style="margin:0 0 20px 0;"><a href="${escapedUrl}" style="display:inline-block;padding:11px 18px;background-color:#1F6E43;color:#FFFFFF;text-decoration:none;border-radius:8px;font-size:14px;font-weight:600;">Manage Family Settings</a></p>`,
+    '<p style="margin:0 0 10px 0;font-size:13px;color:#55635B;">Or copy and paste this link into your browser:</p>',
+    `<p style="margin:0 0 16px 0;font-size:13px;word-break:break-all;color:#1F6E43;"><a href="${escapedUrl}" style="color:#1F6E43;">${escapedUrl}</a></p>`,
+    '<p style="margin:0;font-size:13px;color:#55635B;">If you did not authorize parental consent or want immediate help revoking consent, contact Quaint Studios LLC at <a href="mailto:privacy@studytree.org" style="color:#1F6E43;">privacy@studytree.org</a> or +1 (813) 773-3339.</p>',
+  ].join('\n');
+
+  const text = [
+    `Hi ${safeName},`,
+    '',
+    'This follow-up notice confirms that parental consent for parent-managed child profiles is active on your StudyTree account.',
+    'Child profiles store only a non-email nickname, a preset avatar, and lesson completion progress in your isolated database, with analytics and third-party sharing disabled.',
+    '',
+    'You can review, export, or delete any child profile, or revoke parental consent and erase all child profile data at any time in your Family settings:',
+    safeUrl,
+    '',
+    'If you did not authorize parental consent or want immediate help revoking consent, contact Quaint Studios LLC at privacy@studytree.org or +1 (813) 773-3339.',
+    '',
+    'This is a transactional account notice from StudyTree.',
+    CANONICAL_POSTAL_FOOTER,
+  ].join('\n');
+
+  return {
+    subject,
+    html: wrapTransactionalHtml(subject, bodyHtml),
+    text,
+  };
+}
+
+export interface ChildProfileAddedTemplateInput {
+  readonly displayName: string;
+  readonly childNickname: string;
+  readonly familyUrl: string;
+}
+
+export function renderChildProfileAddedTemplate(
+  input: ChildProfileAddedTemplateInput,
+): RenderedEmailTemplate {
+  const safeName = sanitizeDisplayName(input.displayName);
+  const safeNickname = sanitizeDisplayName(input.childNickname).slice(0, 32);
+  const safeUrl = validateTemplateActionUrl(input.familyUrl);
+  const escapedName = escapeHtml(safeName);
+  const escapedNickname = escapeHtml(safeNickname);
+  const escapedUrl = escapeHtml(safeUrl);
+  const subject = 'A child learning profile was added to your StudyTree account';
+
+  const bodyHtml = [
+    '<h1 style="margin:0 0 12px 0;font-size:21px;line-height:1.25;color:#111915;">Child learning profile added</h1>',
+    `<p style="margin:0 0 14px 0;font-size:15px;color:#2C3831;">Hi ${escapedName},</p>`,
+    `<p style="margin:0 0 14px 0;font-size:15px;color:#2C3831;">This notice confirms that the child learning profile <strong>${escapedNickname}</strong> was added to your StudyTree family account.</p>`,
+    '<p style="margin:0 0 18px 0;font-size:14px;color:#2C3831;">Only the nickname, preset avatar, and lesson completion progress are saved in your isolated account database. You can review, export, or delete this profile at any time:</p>',
+    `<p style="margin:0 0 20px 0;"><a href="${escapedUrl}" style="display:inline-block;padding:11px 18px;background-color:#1F6E43;color:#FFFFFF;text-decoration:none;border-radius:8px;font-size:14px;font-weight:600;">Open Family Settings</a></p>`,
+    '<p style="margin:0 0 10px 0;font-size:13px;color:#55635B;">Or copy and paste this link into your browser:</p>',
+    `<p style="margin:0 0 16px 0;font-size:13px;word-break:break-all;color:#1F6E43;"><a href="${escapedUrl}" style="color:#1F6E43;">${escapedUrl}</a></p>`,
+    '<p style="margin:0;font-size:13px;color:#55635B;">If you did not add this profile, sign in to remove it or contact Quaint Studios LLC at <a href="mailto:privacy@studytree.org" style="color:#1F6E43;">privacy@studytree.org</a> or +1 (813) 773-3339.</p>',
+  ].join('\n');
+
+  const text = [
+    `Hi ${safeName},`,
+    '',
+    `This notice confirms that the child learning profile "${safeNickname}" was added to your StudyTree family account.`,
+    'Only the nickname, preset avatar, and lesson completion progress are saved in your isolated account database. You can review, export, or delete this profile at any time:',
+    safeUrl,
+    '',
+    'If you did not add this profile, sign in to remove it or contact Quaint Studios LLC at privacy@studytree.org or +1 (813) 773-3339.',
+    '',
+    'This is a transactional account notice from StudyTree.',
+    CANONICAL_POSTAL_FOOTER,
+  ].join('\n');
+
+  return {
+    subject,
+    html: wrapTransactionalHtml(subject, bodyHtml),
+    text,
+  };
+}

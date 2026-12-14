@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { render } from 'svelte/server';
 import { describe, expect, it } from 'vitest';
 import type { Role } from '#lib/domain/auth/index.ts';
@@ -5,6 +6,12 @@ import {
   SUBITIZING_DEFAULT_SPEC,
   type SubitizingLessonSpec,
 } from '#lib/domain/exercises/subitizing/index.ts';
+import {
+  DEFAULT_FAMILY_SETTINGS,
+  type ActiveLearnerContext,
+  type ChildProfileSummary,
+} from '#lib/domain/family/index.ts';
+import { DEFAULT_PROGRESS_PROFILE_ID } from '#lib/domain/progress/index.ts';
 import { OG_IMAGES } from '#lib/domain/seo/metadata.ts';
 import {
   CC_BY_SA_4_URL,
@@ -16,6 +23,12 @@ import {
 import SubitizingLesson from '#lib/components/organisms/SubitizingLesson.svelte';
 import SubitizingPage from './+page.svelte';
 
+const selfActiveLearner: ActiveLearnerContext = {
+  mode: 'self',
+  profileId: DEFAULT_PROGRESS_PROFILE_ID,
+  child: null,
+};
+
 const guestPageData = {
   user: null,
   roles: [] as Role[],
@@ -23,6 +36,10 @@ const guestPageData = {
   initialTheme: 'system' as const,
   learnLayout: 'default' as const,
   analyticsAllowedByAccount: true,
+  activeLearner: selfActiveLearner,
+  canAccessFamily: false,
+  familySettings: DEFAULT_FAMILY_SETTINGS,
+  childProfiles: [] as ChildProfileSummary[],
 };
 
 describe('/learn/math/subitizing SSR contracts', () => {
@@ -156,5 +173,46 @@ describe('/learn/math/subitizing SSR contracts', () => {
     expect(body).toContain('role="img"');
     expect(body).toContain('1 of 1');
     expect(body).toContain('Show Dots');
+  });
+
+  it('keeps active rounds distraction-free in child mode and wires calm child completion footer copy', () => {
+    const miaChild: ChildProfileSummary = {
+      id: 'chd_0123456789abcdef0123456789abcdef',
+      nickname: 'Mia',
+      avatarIcon: 'sprout',
+      avatarColor: 'sage',
+      ageBand: 'under_13',
+      createdAt: '2026-12-14T10:00:00.000Z',
+      updatedAt: '2026-12-14T10:00:00.000Z',
+    };
+
+    const { body } = render(SubitizingPage, {
+      props: {
+        data: {
+          ...guestPageData,
+          user: { id: 'usr_parent', name: 'Jordan Parent', email: 'parent@studytree.example' },
+          roles: ['learner', 'parent'] as Role[],
+          analyticsAllowedByAccount: false,
+          canAccessFamily: true,
+          activeLearner: {
+            mode: 'child',
+            profileId: miaChild.id,
+            child: miaChild,
+          },
+        },
+      },
+    });
+
+    expect(body).toContain('Ready to see how many?');
+    expect(body).toContain('Show Dots');
+    expect(body).not.toContain('Child profile notice');
+    expect(body).not.toContain('Create a free account anytime');
+
+    const lessonSource = readFileSync(
+      new URL('../../../../lib/components/organisms/SubitizingLesson.svelte', import.meta.url),
+      'utf8',
+    );
+    expect(lessonSource).toContain("Saved to {activeChildName}'s profile.");
+    expect(lessonSource).toContain('Your parent or guardian can see your');
   });
 });

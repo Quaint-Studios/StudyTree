@@ -114,6 +114,20 @@ export const CONTROL_DDL_STATEMENTS: readonly string[] = [
 		window_end_at INTEGER NOT NULL
 	)`,
   `CREATE INDEX IF NOT EXISTS rate_limit_bucket_window_end_at_idx ON rate_limit_bucket (window_end_at)`,
+  `CREATE TABLE IF NOT EXISTS parental_consent (
+		user_id TEXT PRIMARY KEY NOT NULL REFERENCES user(id) ON DELETE CASCADE,
+		status TEXT NOT NULL,
+		notice_version TEXT NOT NULL,
+		token_hash TEXT,
+		requested_at INTEGER NOT NULL,
+		expires_at INTEGER,
+		confirmed_at INTEGER,
+		follow_up_due_at INTEGER,
+		follow_up_sent_at INTEGER,
+		updated_at INTEGER NOT NULL
+	)`,
+  `CREATE INDEX IF NOT EXISTS parental_consent_status_expires_idx ON parental_consent (status, expires_at)`,
+  `CREATE INDEX IF NOT EXISTS parental_consent_followup_idx ON parental_consent (status, follow_up_sent_at, follow_up_due_at)`,
 ];
 
 export const CONTROL_COLUMN_MIGRATIONS: readonly ControlColumnMigration[] = [

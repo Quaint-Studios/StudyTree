@@ -1,4 +1,4 @@
-import { fail } from '@sveltejs/kit';
+import { fail, redirect, type Cookies } from '@sveltejs/kit';
 import { eq } from 'drizzle-orm';
 import { ROLE_LABELS } from '#lib/components/atoms/badge.ts';
 import {
@@ -11,6 +11,12 @@ import { requireCapability, type GuardEvent } from '#lib/server/auth/guards.ts';
 import { grantRole, revokeRole } from '#lib/server/auth/roles.ts';
 import { controlDb, type ControlDb } from '#lib/server/db/control/client.ts';
 import { user } from '#lib/server/db/control/schema.ts';
+import { tenantDbRouter, type TenantDbRouter } from '#lib/server/db/tenant/router.ts';
+import {
+  CHILD_MODE_LOCKED_MESSAGE,
+  clearActiveProfileCookie,
+  resolveSessionFamilyState,
+} from '#lib/server/family/guard.ts';
 import {
   RATE_LIMIT_POLICIES,
   applyRetryAfterHeader,
@@ -19,19 +25,52 @@ import {
 } from '#lib/server/security/rate-limit.ts';
 import type { Actions, PageServerLoad } from './$types';
 
+type OptionalReadDeleteCookies = Pick<Cookies, 'get'> & Partial<Pick<Cookies, 'delete'>>;
+
 export interface AdminDeps {
   readonly controlDb: ControlDb;
+  readonly tenantRouter?: Pick<TenantDbRouter, 'getTenantDb'>;
   readonly rateLimitDb?: ControlDb;
   readonly now?: () => Date;
+  readonly secret?: string;
 }
 
 const defaultAdminDeps: AdminDeps = {
   controlDb,
+  tenantRouter: tenantDbRouter,
 };
 
+async function isAdminChildModeLocked(
+  deps: AdminDeps,
+  event: {
+    readonly locals: App.Locals;
+    readonly cookies?: OptionalReadDeleteCookies;
+  },
+): Promise<boolean> {
+  const familyState = await resolveSessionFamilyState(
+    {
+      controlDb: deps.controlDb,
+      tenantRouter: deps.tenantRouter ?? tenantDbRouter,
+      secret: deps.secret,
+    },
+    {
+      locals: event.locals,
+      cookies: event.cookies,
+    },
+  );
+  if (familyState.shouldClearCookie) {
+    clearActiveProfileCookie(event.cookies);
+  }
+  return familyState.isChildModeLocked;
+}
+
 export function _createAdminLoad(deps: AdminDeps = defaultAdminDeps) {
-  return async (event: GuardEvent) => {
+  return async (event: GuardEvent & { readonly cookies?: OptionalReadDeleteCookies }) => {
     requireCapability(event, 'admin:roles');
+    if (await isAdminChildModeLocked(deps, event)) {
+      redirect(303, '/learn');
+    }
+
     const params = parseAdminListParams(event.url.searchParams);
 
     const [accountsPage, auditPage] = await Promise.all([
@@ -62,10 +101,18 @@ export function _createAdminMutateRoleAction(deps: AdminDeps = defaultAdminDeps)
   return async (
     event: GuardEvent & {
       request: Request;
+      cookies?: OptionalReadDeleteCookies;
       setHeaders?: (headers: Record<string, string>) => void;
     },
   ) => {
     const { user: actor } = requireCapability(event, 'admin:roles');
+    if (await isAdminChildModeLocked(deps, event)) {
+      return fail(403, {
+        tone: 'error' as const,
+        message: CHILD_MODE_LOCKED_MESSAGE,
+      });
+    }
+
     const rateLimitDb = deps.rateLimitDb ?? deps.controlDb;
     const now = deps.now ? deps.now() : new Date();
     const rateLimit = await evaluateRateLimit(

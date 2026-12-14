@@ -31,12 +31,19 @@
 
   type Props = {
     isGuest?: boolean;
+    activeChildName?: string | null;
     initialSeed?: number;
     spec?: SubitizingLessonSpec;
     exitHref?: ExitRoute;
   };
 
-  let { isGuest = true, initialSeed, spec, exitHref = '/learn' }: Props = $props();
+  let {
+    isGuest = true,
+    activeChildName = null,
+    initialSeed,
+    spec,
+    exitHref = '/learn',
+  }: Props = $props();
 
   let lessonState = $state<SubitizingState>(
     untrack(() => initSubitizing({ spec, seed: initialSeed }).state),
@@ -613,7 +620,12 @@
                 <Check size={14} strokeWidth={2.25} />
               </span>
               <span class="complete-sync__text complete-sync__text--saved">
-                Progress saved to your account.
+                {#if activeChildName}
+                  Saved to {activeChildName}'s profile. Your parent or guardian can see your
+                  progress.
+                {:else}
+                  Progress saved to your account.
+                {/if}
               </span>
             {:else if progressSyncStatus === 'error'}
               <span class="complete-sync__text">Could not save progress right now.</span>

@@ -16,6 +16,7 @@ import {
 import { createControlDb, type ControlDb } from '#lib/server/db/control/client.ts';
 import { ensureControlSchema } from '#lib/server/db/control/ddl.ts';
 import {
+  parentalConsent,
   rateLimitBucket,
   roleAuditLog,
   session,
@@ -23,6 +24,12 @@ import {
   userTenant,
   verification,
 } from '#lib/server/db/control/schema.ts';
+import {
+  PARENTAL_CONSENT_FOLLOWUP_DELAY_MS,
+  PARENTAL_CONSENT_TTL_MS,
+  confirmParentalConsentByToken,
+  createOrRefreshPendingParentalConsent,
+} from '#lib/server/family/store.ts';
 import {
   createLocalTenantDriver,
   createTenantDbRouter,
@@ -263,6 +270,8 @@ describe('retention purge boundaries and dormant account rules', () => {
       auditActorsScrubbed: 1,
       dormantAccountsDeleted: 1,
       dormantAdminsSkipped: 1,
+      expiredParentalConsentsDeleted: 0,
+      parentalConsentFollowUpsSent: 0,
     });
 
     const remainingBuckets = await controlDb.select().from(rateLimitBucket);
@@ -488,6 +497,8 @@ describe('tenant drop safety, scheduled worker env resilience, and operator CLIs
       auditActorsScrubbed: 0,
       dormantAccountsDeleted: 0,
       dormantAdminsSkipped: 0,
+      expiredParentalConsentsDeleted: 0,
+      parentalConsentFollowUpsSent: 0,
     });
 
     const localUrlResult = await handleScheduledRetention(
@@ -506,6 +517,8 @@ describe('tenant drop safety, scheduled worker env resilience, and operator CLIs
       auditActorsScrubbed: 0,
       dormantAccountsDeleted: 0,
       dormantAdminsSkipped: 0,
+      expiredParentalConsentsDeleted: 0,
+      parentalConsentFollowUpsSent: 0,
     });
 
     const logged = JSON.stringify(warnSpy.mock.calls);
@@ -596,5 +609,139 @@ describe('tenant drop safety, scheduled worker env resilience, and operator CLIs
     expect(retentionResult.message).toContain('sessionsDeleted=0');
     expect(retentionResult.message).toContain('rateLimitBucketsDeleted=0');
     expect(retentionResult.message).toContain('dormantAdminsSkipped=0');
+    expect(retentionResult.message).toContain('expiredParentalConsentsDeleted=0');
+    expect(retentionResult.message).toContain('parentalConsentFollowUpsSent=0');
+  });
+
+  it('purges pending consents older than 72h, preserves fresh pending consents, and sends 12h delayed follow-ups exactly once', async () => {
+    const { controlDb, tenantRouter } = await createRetentionHarness();
+    const runAt = new Date('2027-03-10T04:00:00.000Z');
+    const runAtMs = runAt.getTime();
+
+    const expiredPendingId = createEntityId('user');
+    const freshPendingId = createEntityId('user');
+    const dueActiveId = createEntityId('user');
+    const futureActiveId = createEntityId('user');
+
+    await controlDb.insert(user).values([
+      {
+        id: expiredPendingId,
+        name: 'Expired Parent',
+        email: 'expired-parent@studytree.example',
+        createdAt: new Date(runAtMs - 10 * DAY_MS),
+      },
+      {
+        id: freshPendingId,
+        name: 'Fresh Parent',
+        email: 'fresh-parent@studytree.example',
+        createdAt: new Date(runAtMs - 10 * DAY_MS),
+      },
+      {
+        id: dueActiveId,
+        name: 'Due Followup Parent',
+        email: 'due-parent@studytree.example',
+        createdAt: new Date(runAtMs - 10 * DAY_MS),
+      },
+      {
+        id: futureActiveId,
+        name: 'Future Followup Parent',
+        email: 'future-parent@studytree.example',
+        createdAt: new Date(runAtMs - 10 * DAY_MS),
+      },
+    ]);
+
+    await createOrRefreshPendingParentalConsent(
+      controlDb,
+      expiredPendingId,
+      new Date(runAtMs - PARENTAL_CONSENT_TTL_MS - MINUTE_MS),
+    );
+    await createOrRefreshPendingParentalConsent(
+      controlDb,
+      freshPendingId,
+      new Date(runAtMs - HOUR_MS),
+    );
+
+    const duePending = await createOrRefreshPendingParentalConsent(
+      controlDb,
+      dueActiveId,
+      new Date(runAtMs - PARENTAL_CONSENT_FOLLOWUP_DELAY_MS - 2 * HOUR_MS),
+    );
+    expect(duePending.ok).toBe(true);
+    if (duePending.ok) {
+      await confirmParentalConsentByToken(
+        controlDb,
+        dueActiveId,
+        duePending.rawToken,
+        new Date(runAtMs - PARENTAL_CONSENT_FOLLOWUP_DELAY_MS - MINUTE_MS),
+      );
+    }
+
+    const futurePending = await createOrRefreshPendingParentalConsent(
+      controlDb,
+      futureActiveId,
+      new Date(runAtMs - 2 * HOUR_MS),
+    );
+    expect(futurePending.ok).toBe(true);
+    if (futurePending.ok) {
+      await confirmParentalConsentByToken(
+        controlDb,
+        futureActiveId,
+        futurePending.rawToken,
+        new Date(runAtMs - HOUR_MS),
+      );
+    }
+
+    const sentFollowUps: Array<{ userId: string; email: string; familyUrl: string }> = [];
+    const firstSummary = await runRetentionPurge(
+      {
+        controlDb,
+        tenantRouter,
+        appOrigin: 'https://studytree.org',
+        sendParentalConsentFollowUp: async (payload) => {
+          sentFollowUps.push({
+            userId: payload.userId,
+            email: payload.email,
+            familyUrl: payload.familyUrl,
+          });
+        },
+      },
+      runAt,
+    );
+
+    expect(firstSummary.expiredParentalConsentsDeleted).toBe(1);
+    expect(firstSummary.parentalConsentFollowUpsSent).toBe(1);
+    expect(sentFollowUps).toEqual([
+      {
+        userId: dueActiveId,
+        email: 'due-parent@studytree.example',
+        familyUrl: 'https://studytree.org/family',
+      },
+    ]);
+
+    const remainingConsents = await controlDb.select().from(parentalConsent);
+    expect(remainingConsents.map((row) => row.userId).sort()).toEqual(
+      [freshPendingId, dueActiveId, futureActiveId].sort(),
+    );
+    const dueRow = remainingConsents.find((row) => row.userId === dueActiveId);
+    expect(dueRow?.followUpSentAt?.getTime()).toBe(runAtMs);
+
+    const secondSummary = await runRetentionPurge(
+      {
+        controlDb,
+        tenantRouter,
+        appOrigin: 'https://studytree.org',
+        sendParentalConsentFollowUp: async (payload) => {
+          sentFollowUps.push({
+            userId: payload.userId,
+            email: payload.email,
+            familyUrl: payload.familyUrl,
+          });
+        },
+      },
+      new Date(runAtMs + HOUR_MS),
+    );
+    expect(secondSummary.expiredParentalConsentsDeleted).toBe(0);
+    expect(secondSummary.parentalConsentFollowUpsSent).toBe(0);
+    expect(sentFollowUps).toHaveLength(1);
   });
 });

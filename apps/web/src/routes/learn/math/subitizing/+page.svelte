@@ -12,6 +12,9 @@
   let { data }: Props = $props();
 
   const subitizingJsonLd = buildSubitizingJsonLd();
+  const activeChildName = $derived(
+    data.activeLearner?.mode === 'child' ? (data.activeLearner.child?.nickname ?? null) : null,
+  );
 </script>
 
 <SeoHead
@@ -23,4 +26,4 @@
   jsonLd={subitizingJsonLd}
 />
 
-<SubitizingLesson isGuest={!data.user} />
+<SubitizingLesson isGuest={!data.user} {activeChildName} />

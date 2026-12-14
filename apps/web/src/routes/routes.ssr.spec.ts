@@ -3,6 +3,14 @@ import { render } from 'svelte/server';
 import { describe, expect, it } from 'vitest';
 import type { Role } from '#lib/domain/auth/index.ts';
 import { LANDING_FAQS, SUBJECTS } from '#lib/domain/curriculum/catalog.ts';
+import {
+  DEFAULT_FAMILY_SETTINGS,
+  EMPTY_PARENTAL_CONSENT_SUMMARY,
+  MAX_CHILD_PROFILES,
+  type ActiveLearnerContext,
+  type ChildProfileSummary,
+} from '#lib/domain/family/index.ts';
+import { DEFAULT_PROGRESS_PROFILE_ID } from '#lib/domain/progress/index.ts';
 import { OG_IMAGES } from '#lib/domain/seo/metadata.ts';
 import {
   CC_BY_SA_4_URL,
@@ -21,6 +29,8 @@ import SignupPage from './signup/+page.svelte';
 import LoginPage from './login/+page.svelte';
 import AccountPage from './account/+page.svelte';
 import AdminPage from './admin/+page.svelte';
+import FamilyPage from './family/+page.svelte';
+import FamilyConsentPage from './family/consent/+page.svelte';
 import ForgotPasswordPage from './forgot-password/+page.svelte';
 import ResetPasswordPage from './reset-password/+page.svelte';
 import VerifyEmailPage from './verify-email/+page.svelte';
@@ -31,6 +41,19 @@ const SITE_MANIFEST_SOURCE = readFileSync(
   'utf8',
 );
 
+const selfActiveLearner: ActiveLearnerContext = {
+  mode: 'self',
+  profileId: DEFAULT_PROGRESS_PROFILE_ID,
+  child: null,
+};
+
+const baseFamilyLayoutFields = {
+  activeLearner: selfActiveLearner,
+  canAccessFamily: false,
+  familySettings: DEFAULT_FAMILY_SETTINGS,
+  childProfiles: [] as ChildProfileSummary[],
+};
+
 const guestLayoutData = {
   user: null,
   roles: [] as Role[],
@@ -38,6 +61,7 @@ const guestLayoutData = {
   initialTheme: 'system' as const,
   learnLayout: 'default' as const,
   analyticsAllowedByAccount: true,
+  ...baseFamilyLayoutFields,
 };
 
 const adminFixtureData = {
@@ -47,6 +71,7 @@ const adminFixtureData = {
   initialTheme: 'system' as const,
   learnLayout: 'default' as const,
   analyticsAllowedByAccount: true,
+  ...baseFamilyLayoutFields,
   params: {
     tab: 'accounts' as const,
     q: '',
@@ -424,12 +449,26 @@ describe('auth and workspace route SSR privacy and UI contracts', () => {
           ageBand: '18_plus',
           isAdult: true,
           analyticsAllowedByAccount: true,
+          ...baseFamilyLayoutFields,
+          canAccessFamily: true,
+          familySummary: {
+            consentStatus: 'active',
+            childCount: 2,
+            maxChildren: MAX_CHILD_PROFILES,
+            childExitLock: 'password',
+            allowSiblingSwitch: false,
+            emailVerified: true,
+          },
         },
         form: null,
       },
     });
 
     expect(adultLearnerRender.body).toContain('Account Settings');
+    expect(adultLearnerRender.body).toContain('Family &amp; Child Profiles');
+    expect(adultLearnerRender.body).toContain('Consent active | 2 of 6');
+    expect(adultLearnerRender.body).toContain('href="/family"');
+    expect(adultLearnerRender.body).toContain('Manage Family');
     expect(adultLearnerRender.body).toContain('Email verification');
     expect(adultLearnerRender.body).toContain('Not verified yet');
     expect(adultLearnerRender.body).toContain('action="?/resendVerification"');
@@ -462,6 +501,8 @@ describe('auth and workspace route SSR privacy and UI contracts', () => {
           ageBand: '18_plus',
           isAdult: true,
           analyticsAllowedByAccount: true,
+          ...baseFamilyLayoutFields,
+          familySummary: null,
           lastSignInAt: '2026-12-12T10:00:00.000Z',
         },
         form: {
@@ -507,6 +548,8 @@ describe('auth and workspace route SSR privacy and UI contracts', () => {
             ageBand: tier.ageBand,
             isAdult: false,
             analyticsAllowedByAccount: false,
+            ...baseFamilyLayoutFields,
+            familySummary: null,
           },
           form: null,
         },
@@ -532,6 +575,8 @@ describe('auth and workspace route SSR privacy and UI contracts', () => {
           ageBand: '18_plus',
           isAdult: true,
           analyticsAllowedByAccount: true,
+          ...baseFamilyLayoutFields,
+          familySummary: null,
         },
         form: null,
       },
@@ -540,6 +585,7 @@ describe('auth and workspace route SSR privacy and UI contracts', () => {
     expect(adminRender.body).toContain(
       'Reviewer, Moderator, and Admin roles are assigned by an administrator.',
     );
+    expect(adminRender.body).not.toContain('Manage Family');
 
     const verifiedRender = render(AccountPage, {
       props: {
@@ -557,6 +603,8 @@ describe('auth and workspace route SSR privacy and UI contracts', () => {
           ageBand: '18_plus',
           isAdult: true,
           analyticsAllowedByAccount: true,
+          ...baseFamilyLayoutFields,
+          familySummary: null,
         },
         form: null,
       },
@@ -577,6 +625,8 @@ describe('auth and workspace route SSR privacy and UI contracts', () => {
           ageBand: '18_plus',
           isAdult: true,
           analyticsAllowedByAccount: true,
+          ...baseFamilyLayoutFields,
+          familySummary: null,
         },
         form: {
           layoutError:
@@ -602,6 +652,135 @@ describe('auth and workspace route SSR privacy and UI contracts', () => {
     expect(body).toContain('Audit History');
     expect(body).toContain('10 / page');
     expect(body).not.toContain('<select');
+  });
+
+  it('/family and /family/consent render Direct Notice, active dashboard with calm badges, and token-safe confirmation', () => {
+    const parentBase = {
+      user: { id: 'usr_parent', name: 'Jordan Parent', email: 'parent@studytree.example' },
+      roles: ['learner', 'parent'] as Role[],
+      isAdmin: false,
+      initialTheme: 'system' as const,
+      learnLayout: 'default' as const,
+      analyticsAllowedByAccount: true,
+      activeLearner: selfActiveLearner,
+      canAccessFamily: true,
+      familySettings: DEFAULT_FAMILY_SETTINGS,
+      childProfiles: [] as ChildProfileSummary[],
+    };
+
+    const directNotice = render(FamilyPage, {
+      props: {
+        data: {
+          ...parentBase,
+          emailVerified: true,
+          parentEmail: 'parent@studytree.example',
+          consent: EMPTY_PARENTAL_CONSENT_SUMMARY,
+          children: [],
+          maxChildren: MAX_CHILD_PROFILES,
+          consentConfirmedBanner: false,
+        },
+        form: null,
+      },
+    });
+    expect(directNotice.body).toContain('Parental Consent Notice');
+    expect(directNotice.body).toContain('COPPA Direct Notice');
+    expect(directNotice.body).toContain('+1 (813) 773-3339');
+    expect(directNotice.body).toContain('privacy@studytree.org');
+    expect(directNotice.body).toContain('action="?/requestConsent"');
+
+    const activeDashboard = render(FamilyPage, {
+      props: {
+        data: {
+          ...parentBase,
+          emailVerified: true,
+          parentEmail: 'parent@studytree.example',
+          consent: {
+            status: 'active',
+            noticeVersion: '2026-04-v1',
+            requestedAt: '2026-12-14T08:00:00.000Z',
+            expiresAt: null,
+            confirmedAt: '2026-12-14T08:05:00.000Z',
+            followUpSentAt: null,
+          },
+          children: [
+            {
+              id: 'chd_0123456789abcdef0123456789abcdef',
+              nickname: 'Mia',
+              avatarIcon: 'sprout',
+              avatarColor: 'sage',
+              ageBand: 'under_13',
+              createdAt: '2026-12-14T08:10:00.000Z',
+              updatedAt: '2026-12-14T08:10:00.000Z',
+              lessonProgressById: {
+                subitizing: {
+                  profileId: 'chd_0123456789abcdef0123456789abcdef',
+                  lessonId: 'subitizing',
+                  status: 'mastered',
+                  sessionsCompleted: 2,
+                  bestTier: 'strong',
+                  lastTier: 'strong',
+                  lastMode: 'flash',
+                  lastCompletedAt: '2026-12-14T09:00:00.000Z',
+                  updatedAt: '2026-12-14T09:00:00.000Z',
+                },
+              },
+            },
+            {
+              id: 'chd_fedcba9876543210fedcba9876543210',
+              nickname: 'Leo',
+              avatarIcon: 'star',
+              avatarColor: 'sky',
+              ageBand: 'under_13',
+              createdAt: '2026-12-14T08:15:00.000Z',
+              updatedAt: '2026-12-14T08:15:00.000Z',
+              lessonProgressById: {},
+            },
+          ],
+          maxChildren: MAX_CHILD_PROFILES,
+          consentConfirmedBanner: true,
+        },
+        form: null,
+      },
+    });
+    expect(activeDashboard.body).toContain('Parental consent confirmed');
+    expect(activeDashboard.body).toContain('Practice as Mia');
+    expect(activeDashboard.body).toContain('Practice as Leo');
+    expect(activeDashboard.body).toContain('Completed');
+    expect(activeDashboard.body).toContain('Not started yet');
+    expect(activeDashboard.body).toContain('Export JSON');
+    expect(activeDashboard.body).toContain('Preview behavior');
+    expect(activeDashboard.body).toContain(
+      'Allow switching between child profiles without parent check',
+    );
+    expect(activeDashboard.body).not.toMatch(/\b\d+\s*%/);
+    expect(activeDashboard.body).not.toMatch(/\b\d+\s*\/\s*\d+\b/);
+
+    const secretConsentToken = 'tok_coppa_confirm_secret_999';
+    const consentConfirm = render(FamilyConsentPage, {
+      props: {
+        data: {
+          ...parentBase,
+          hasToken: true,
+          token: secretConsentToken,
+          consentStatus: 'pending',
+        },
+        form: null,
+      },
+    });
+    expect(consentConfirm.body).toContain('Confirm parental consent');
+    expect(consentConfirm.body).toContain('method="POST"');
+    expect(consentConfirm.body).toContain('name="token"');
+    expect(consentConfirm.head).not.toContain(secretConsentToken);
+    assertUniqueHeadMetadata(consentConfirm.head, {
+      canonical: 'https://studytree.org/family/consent',
+      robots: 'noindex, nofollow',
+      imageUrl: OG_IMAGES.general.url,
+    });
+    assertUniqueHeadMetadata(activeDashboard.head, {
+      canonical: 'https://studytree.org/family',
+      robots: 'noindex, nofollow',
+      imageUrl: OG_IMAGES.general.url,
+    });
   });
 });
 
@@ -660,6 +839,8 @@ describe('site-wide SSR SEO, privacy, manifest, and structured data contracts', 
       ageBand: '13_to_17' as const,
       isAdult: false,
       analyticsAllowedByAccount: false,
+      ...baseFamilyLayoutFields,
+      familySummary: null,
     };
 
     const routeRenders = {

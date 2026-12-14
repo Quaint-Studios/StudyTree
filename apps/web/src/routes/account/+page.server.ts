@@ -1,6 +1,5 @@
 import { fail, redirect, type Cookies } from '@sveltejs/kit';
 import { verifyPassword } from 'better-auth/crypto';
-import { and, eq } from 'drizzle-orm';
 import {
   hasRole,
   isAgeBand,
@@ -9,6 +8,13 @@ import {
   type LearnLayout,
   type Role,
 } from '#lib/domain/auth/index.ts';
+import {
+  DEFAULT_FAMILY_SETTINGS,
+  EMPTY_PARENTAL_CONSENT_SUMMARY,
+  MAX_CHILD_PROFILES,
+  type ChildExitLockMode,
+  type ParentalConsentSummary,
+} from '#lib/domain/family/index.ts';
 import { auth } from '#lib/server/auth/index.ts';
 import { getUserLastSignInAt } from '#lib/server/auth/activity.ts';
 import {
@@ -21,9 +27,19 @@ import { requireUser, type GuardEvent } from '#lib/server/auth/guards.ts';
 import { getLearnerProfile, updateLearnerLayout } from '#lib/server/auth/profile.ts';
 import { eraseUserAccount, getUserRoles, grantRole, revokeRole } from '#lib/server/auth/roles.ts';
 import { controlDb, type ControlDb } from '#lib/server/db/control/client.ts';
-import { account } from '#lib/server/db/control/schema.ts';
 import { tenantDbRouter, type TenantDbRouter } from '#lib/server/db/tenant/router.ts';
 import { emailSender, renderAccountDeletedTemplate } from '#lib/server/email/index.ts';
+import {
+  CHILD_MODE_LOCKED_MESSAGE,
+  clearActiveProfileCookie,
+  resolveSessionFamilyState,
+  verifyParentPassword,
+} from '#lib/server/family/guard.ts';
+import {
+  getFamilySettings,
+  getParentalConsent,
+  listChildProfiles,
+} from '#lib/server/family/store.ts';
 import { sanitizeErrorForLog } from '#lib/server/logging/sanitize.ts';
 import {
   RATE_LIMIT_POLICIES,
@@ -40,11 +56,14 @@ const SESSION_COOKIE_NAMES = [
   '__Secure-better-auth.session_token',
 ] as const;
 
+type OptionalReadDeleteCookies = Pick<Cookies, 'get'> & Partial<Pick<Cookies, 'delete'>>;
+
 export interface AccountDeps {
   readonly controlDb: ControlDb;
   readonly rateLimitDb?: ControlDb;
   readonly now?: () => Date;
   readonly tenantRouter: TenantDbRouter;
+  readonly secret?: string;
   readonly signOut?: (headers: Headers) => Promise<unknown>;
   readonly verifyPassword?: (input: { hash: string; password: string }) => Promise<boolean>;
   readonly sendVerificationEmail?: (input: { email: string; headers: Headers }) => Promise<unknown>;
@@ -80,6 +99,15 @@ const defaultAccountDeps: AccountDeps = {
   sendAccountDeletedEmail: sendDefaultAccountDeletedEmail,
 };
 
+export interface AccountFamilySummary {
+  readonly consentStatus: ParentalConsentSummary['status'];
+  readonly childCount: number;
+  readonly maxChildren: number;
+  readonly childExitLock: ChildExitLockMode;
+  readonly allowSiblingSwitch: boolean;
+  readonly emailVerified: boolean;
+}
+
 export interface AccountPageData {
   readonly account: {
     readonly name: string;
@@ -92,17 +120,42 @@ export interface AccountPageData {
   readonly ageBand: AgeBand | null;
   readonly isAdult: boolean;
   readonly lastSignInAt?: string | null;
+  readonly familySummary: AccountFamilySummary | null;
+}
+
+async function checkChildModeLock(
+  deps: Pick<AccountDeps, 'controlDb' | 'secret'> & {
+    readonly tenantRouter?: Pick<TenantDbRouter, 'getTenantDb'>;
+  },
+  event: {
+    readonly locals: App.Locals;
+    readonly cookies?: OptionalReadDeleteCookies;
+  },
+): Promise<boolean> {
+  const familyState = await resolveSessionFamilyState(deps, {
+    locals: event.locals,
+    cookies: event.cookies,
+  });
+  if (familyState.shouldClearCookie) {
+    clearActiveProfileCookie(event.cookies);
+  }
+  return familyState.isChildModeLocked;
 }
 
 export function _createAccountLoad(deps: AccountDeps = defaultAccountDeps) {
   return async (event: GuardEvent & { cookies: Cookies }): Promise<AccountPageData> => {
     const { user, roles } = requireUser(event);
+    if (await checkChildModeLock(deps, event)) {
+      redirect(303, '/learn');
+    }
+
     const cookieLayout = event.cookies.get(_LEARN_LAYOUT_COOKIE);
     let learnLayout: LearnLayout = isLearnLayout(cookieLayout) ? cookieLayout : 'default';
     let ageBand: AgeBand | null = null;
+    let tenantDb: Awaited<ReturnType<TenantDbRouter['getTenantDb']>> | null = null;
 
     try {
-      const tenantDb = await deps.tenantRouter.getTenantDb(user.id);
+      tenantDb = await deps.tenantRouter.getTenantDb(user.id);
       const profile = await getLearnerProfile(tenantDb, user.id);
       if (profile) {
         if (isLearnLayout(profile.learnLayout)) {
@@ -124,6 +177,54 @@ export function _createAccountLoad(deps: AccountDeps = defaultAccountDeps) {
       // Omit last sign-in timestamp if control plane activity query fails.
     }
 
+    let familySummary: AccountFamilySummary | null = null;
+    if (ageBand === '18_plus' && hasRole(roles, 'parent')) {
+      let consent: ParentalConsentSummary = { ...EMPTY_PARENTAL_CONSENT_SUMMARY };
+      let childCount = 0;
+      let settings = { ...DEFAULT_FAMILY_SETTINGS };
+
+      try {
+        consent = await getParentalConsent(deps.controlDb, user.id);
+      } catch (err) {
+        console.warn(
+          '[Account] Failed loading parental consent summary:',
+          sanitizeErrorForLog(err),
+        );
+      }
+
+      if (tenantDb) {
+        const [childrenResult, settingsResult] = await Promise.allSettled([
+          listChildProfiles(tenantDb),
+          getFamilySettings(tenantDb, user.id),
+        ]);
+        if (childrenResult.status === 'fulfilled') {
+          childCount = childrenResult.value.length;
+        } else {
+          console.warn(
+            '[Account] Failed loading child profiles for summary:',
+            sanitizeErrorForLog(childrenResult.reason),
+          );
+        }
+        if (settingsResult.status === 'fulfilled') {
+          settings = settingsResult.value;
+        } else {
+          console.warn(
+            '[Account] Failed loading family settings for summary:',
+            sanitizeErrorForLog(settingsResult.reason),
+          );
+        }
+      }
+
+      familySummary = {
+        consentStatus: consent.status,
+        childCount,
+        maxChildren: MAX_CHILD_PROFILES,
+        childExitLock: settings.childExitLock,
+        allowSiblingSwitch: settings.allowSiblingSwitch,
+        emailVerified: Boolean(user.emailVerified),
+      };
+    }
+
     return {
       account: {
         name: user.name,
@@ -136,6 +237,7 @@ export function _createAccountLoad(deps: AccountDeps = defaultAccountDeps) {
       ageBand,
       isAdult: ageBand === '18_plus',
       lastSignInAt,
+      familySummary,
     };
   };
 }
@@ -144,10 +246,17 @@ export function _createAccountUpdateRolesAction(deps: AccountDeps = defaultAccou
   return async (
     event: GuardEvent & {
       request: Request;
+      cookies?: OptionalReadDeleteCookies;
       setHeaders?: (headers: Record<string, string>) => void;
     },
   ) => {
     const { user } = requireUser(event);
+    if (await checkChildModeLock(deps, event)) {
+      return fail(403, {
+        roleError: CHILD_MODE_LOCKED_MESSAGE,
+      });
+    }
+
     const rateLimitDb = deps.rateLimitDb ?? deps.controlDb;
     const now = deps.now ? deps.now() : new Date();
     const rateLimit = await evaluateRateLimit(
@@ -251,6 +360,12 @@ export function _createAccountUpdateLayoutAction(deps: AccountDeps = defaultAcco
     },
   ) => {
     const { user } = requireUser(event);
+    if (await checkChildModeLock(deps, event)) {
+      return fail(403, {
+        layoutError: CHILD_MODE_LOCKED_MESSAGE,
+      });
+    }
+
     const rateLimitDb = deps.rateLimitDb ?? deps.controlDb;
     const now = deps.now ? deps.now() : new Date();
     const rateLimit = await evaluateRateLimit(
@@ -304,17 +419,34 @@ export function _createAccountUpdateLayoutAction(deps: AccountDeps = defaultAcco
 }
 
 export function _createAccountResendVerificationAction(
-  deps: Pick<AccountDeps, 'sendVerificationEmail' | 'rateLimitDb' | 'now'> & {
+  deps: Pick<AccountDeps, 'sendVerificationEmail' | 'rateLimitDb' | 'now' | 'secret'> & {
     readonly controlDb?: ControlDb;
+    readonly tenantRouter?: Pick<TenantDbRouter, 'getTenantDb'>;
   } = defaultAccountDeps,
 ) {
   return async (
     event: GuardEvent & {
       request: Request;
+      cookies?: OptionalReadDeleteCookies;
       setHeaders?: (headers: Record<string, string>) => void;
     },
   ) => {
     const { user } = requireUser(event);
+    if (
+      await checkChildModeLock(
+        {
+          controlDb: deps.controlDb ?? controlDb,
+          tenantRouter: deps.tenantRouter ?? tenantDbRouter,
+          secret: deps.secret,
+        },
+        event,
+      )
+    ) {
+      return fail(403, {
+        verifyError: CHILD_MODE_LOCKED_MESSAGE,
+      });
+    }
+
     if (user.emailVerified) {
       return {
         verifyMessage: 'Your email address is already verified.',
@@ -385,6 +517,12 @@ export function _createAccountDeleteAction(deps: AccountDeps = defaultAccountDep
     },
   ) => {
     const { user } = requireUser(event);
+    if (await checkChildModeLock(deps, event)) {
+      return fail(403, {
+        deleteError: CHILD_MODE_LOCKED_MESSAGE,
+      });
+    }
+
     const deletedEmail = user.email;
     const deletedName = user.name;
     const formData = await event.request.formData();
@@ -426,28 +564,12 @@ export function _createAccountDeleteAction(deps: AccountDeps = defaultAccountDep
       });
     }
 
-    const [credentialAccount] = await deps.controlDb
-      .select({ password: account.password })
-      .from(account)
-      .where(and(eq(account.userId, user.id), eq(account.providerId, 'credential')))
-      .limit(1);
-
-    if (!credentialAccount?.password) {
-      return fail(400, {
-        deleteError: 'Incorrect password. Your account was not deleted.',
-      });
-    }
-
-    const verify = deps.verifyPassword ?? verifyPassword;
-    let passwordValid: boolean;
-    try {
-      passwordValid = await verify({
-        hash: credentialAccount.password,
-        password: rawPassword,
-      });
-    } catch {
-      passwordValid = false;
-    }
+    const passwordValid = await verifyParentPassword(
+      deps.controlDb,
+      user.id,
+      rawPassword,
+      deps.verifyPassword ?? verifyPassword,
+    );
 
     if (!passwordValid) {
       return fail(400, {
@@ -500,6 +622,7 @@ export function _createAccountDeleteAction(deps: AccountDeps = defaultAccountDep
     for (const cookieName of SESSION_COOKIE_NAMES) {
       event.cookies.delete(cookieName, { path: '/' });
     }
+    clearActiveProfileCookie(event.cookies);
 
     redirect(303, '/?accountDeleted=1');
   };

@@ -1,10 +1,15 @@
 import { fail, type Cookies } from '@sveltejs/kit';
 import { isLearnLayout, normalizeRoles, type LearnLayout } from '#lib/domain/auth/index.ts';
-import type { LessonProgressSummary } from '#lib/domain/progress/index.ts';
+import {
+  DEFAULT_PROGRESS_PROFILE_ID,
+  type LessonProgressSummary,
+} from '#lib/domain/progress/index.ts';
 import { parseLearnLayoutForm } from '#lib/server/auth/form-validation.ts';
 import { getLearnerProfile, updateLearnerLayout } from '#lib/server/auth/profile.ts';
 import { controlDb, type ControlDb } from '#lib/server/db/control/client.ts';
 import { tenantDbRouter, type TenantDbRouter } from '#lib/server/db/tenant/router.ts';
+import { clearActiveProfileCookie } from '#lib/server/family/guard.ts';
+import { ACTIVE_PROFILE_COOKIE, resolveActiveLearnerContext } from '#lib/server/family/session.ts';
 import { sanitizeErrorForLog } from '#lib/server/logging/sanitize.ts';
 import { listLessonProgress } from '#lib/server/progress/store.ts';
 import {
@@ -24,6 +29,7 @@ export interface LearnDeps {
   readonly controlDb?: ControlDb;
   readonly rateLimitDb?: ControlDb;
   readonly now?: () => Date;
+  readonly secret?: string;
 }
 
 const defaultLearnDeps: LearnDeps = {
@@ -36,8 +42,8 @@ export function _createLearnLoad(deps: LearnDeps = defaultLearnDeps) {
     locals,
     cookies,
   }: {
-    locals: Pick<App.Locals, 'user' | 'roles'>;
-    cookies: Pick<Cookies, 'get'>;
+    locals: Pick<App.Locals, 'user' | 'roles'> & Partial<Pick<App.Locals, 'session'>>;
+    cookies: Pick<Cookies, 'get'> & Partial<Pick<Cookies, 'delete'>>;
   }) => {
     const cookieLayout = cookies.get(_LEARN_LAYOUT_COOKIE);
     let initialLayout: LearnLayout = isLearnLayout(cookieLayout) ? cookieLayout : 'default';
@@ -46,9 +52,30 @@ export function _createLearnLoad(deps: LearnDeps = defaultLearnDeps) {
     if (locals.user) {
       try {
         const tenantDb = await deps.tenantRouter.getTenantDb(locals.user.id);
+        let activeProfileId: string = DEFAULT_PROGRESS_PROFILE_ID;
+        const activeProfileCookie = cookies.get(ACTIVE_PROFILE_COOKIE);
+        if (activeProfileCookie && locals.session?.id) {
+          const resolved = await resolveActiveLearnerContext(
+            {
+              controlDb: deps.controlDb ?? controlDb,
+              tenantRouter: { getTenantDb: async () => tenantDb },
+              secret: deps.secret,
+            },
+            {
+              userId: locals.user.id,
+              sessionId: locals.session.id,
+              cookieValue: activeProfileCookie,
+            },
+          );
+          if (resolved.shouldClearCookie) {
+            clearActiveProfileCookie(cookies);
+          }
+          activeProfileId = resolved.context.profileId;
+        }
+
         const [profileResult, progressResult] = await Promise.allSettled([
           getLearnerProfile(tenantDb, locals.user.id),
-          listLessonProgress(tenantDb),
+          listLessonProgress(tenantDb, activeProfileId),
         ]);
         if (profileResult.status === 'fulfilled') {
           const profile = profileResult.value;

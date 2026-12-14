@@ -104,6 +104,10 @@
       user={data.user}
       roles={data.roles}
       isAdmin={data.isAdmin}
+      activeLearner={data.activeLearner}
+      canAccessFamily={data.canAccessFamily}
+      familySettings={data.familySettings}
+      childProfiles={data.childProfiles}
       {isDrawerOpen}
       bind:accountMenuOpen={isAccountMenuOpen}
       bind:menuButtonEl
@@ -114,6 +118,9 @@
       isOpen={isDrawerOpen}
       onClose={() => (isDrawerOpen = false)}
       returnFocusTo={menuButtonEl ?? null}
+      activeLearner={data.activeLearner}
+      canAccessFamily={data.canAccessFamily}
+      familySettings={data.familySettings}
     />
 
     <main class="main-content">

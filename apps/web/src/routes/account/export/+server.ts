@@ -1,8 +1,13 @@
-import { error } from '@sveltejs/kit';
+import { error, type Cookies } from '@sveltejs/kit';
 import { buildUserDataExport, type UserDataExportDeps } from '#lib/server/auth/export.ts';
 import { requireUser, type GuardEvent } from '#lib/server/auth/guards.ts';
 import { controlDb, type ControlDb } from '#lib/server/db/control/client.ts';
 import { tenantDbRouter } from '#lib/server/db/tenant/router.ts';
+import {
+  CHILD_MODE_LOCKED_MESSAGE,
+  clearActiveProfileCookie,
+  resolveSessionFamilyState,
+} from '#lib/server/family/guard.ts';
 import {
   RATE_LIMIT_POLICIES,
   evaluateRateLimit,
@@ -12,9 +17,16 @@ import type { RequestHandler } from './$types';
 
 export const _EXPORT_FILENAME = 'studytree-account-export.json';
 
+const PRIVATE_EXPORT_HEADERS = {
+  'Cache-Control': 'no-store',
+  Pragma: 'no-cache',
+  'X-Content-Type-Options': 'nosniff',
+} as const;
+
 export interface AccountExportDeps extends UserDataExportDeps {
   readonly rateLimitDb?: ControlDb;
   readonly now?: () => Date;
+  readonly secret?: string;
 }
 
 const defaultExportDeps: AccountExportDeps = {
@@ -23,8 +35,29 @@ const defaultExportDeps: AccountExportDeps = {
 };
 
 export function _createAccountExportHandler(deps: AccountExportDeps = defaultExportDeps) {
-  return async (event: GuardEvent): Promise<Response> => {
+  return async (
+    event: GuardEvent & {
+      readonly cookies?: Pick<Cookies, 'get'> & Partial<Pick<Cookies, 'delete'>>;
+    },
+  ): Promise<Response> => {
     const { user } = requireUser(event);
+
+    const familyState = await resolveSessionFamilyState(deps, {
+      locals: event.locals,
+      cookies: event.cookies,
+    });
+    if (familyState.shouldClearCookie) {
+      clearActiveProfileCookie(event.cookies);
+    }
+    if (familyState.isChildModeLocked) {
+      return Response.json(
+        { error: CHILD_MODE_LOCKED_MESSAGE },
+        {
+          status: 403,
+          headers: PRIVATE_EXPORT_HEADERS,
+        },
+      );
+    }
 
     const rateLimitDb = deps.rateLimitDb ?? deps.controlDb;
     const now = deps.now ? deps.now() : new Date();
@@ -50,9 +83,7 @@ export function _createAccountExportHandler(deps: AccountExportDeps = defaultExp
           status: rateLimitError.status,
           headers: {
             'Retry-After': String(Math.max(1, Math.ceil(rateLimit.retryAfterSeconds))),
-            'Cache-Control': 'no-store',
-            Pragma: 'no-cache',
-            'X-Content-Type-Options': 'nosniff',
+            ...PRIVATE_EXPORT_HEADERS,
           },
         },
       );
@@ -69,9 +100,7 @@ export function _createAccountExportHandler(deps: AccountExportDeps = defaultExp
       headers: {
         'Content-Type': 'application/json; charset=utf-8',
         'Content-Disposition': `attachment; filename="${_EXPORT_FILENAME}"`,
-        'Cache-Control': 'no-store',
-        Pragma: 'no-cache',
-        'X-Content-Type-Options': 'nosniff',
+        ...PRIVATE_EXPORT_HEADERS,
       },
     });
   };

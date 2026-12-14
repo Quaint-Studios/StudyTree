@@ -44,6 +44,12 @@ import {
   type TenantDbDriver,
 } from '#lib/server/db/tenant/router.ts';
 import { ensureTenantSchema } from '#lib/server/db/tenant/ddl.ts';
+import {
+  createChildProfile,
+  getFamilySettings,
+  listChildProfiles,
+  upsertFamilySettings,
+} from '#lib/server/family/store.ts';
 import { listLessonProgress, recordLessonCompletion } from '#lib/server/progress/store.ts';
 
 interface TestHarness {
@@ -1101,12 +1107,18 @@ describe('additive Control DB schema sync and legacy upgrades', () => {
       }
 
       const planBefore = await planControlSchemaSync(client);
-      expect(planBefore.missingTables).toEqual(['user_activity', 'rate_limit_bucket']);
+      expect(planBefore.missingTables).toEqual([
+        'user_activity',
+        'rate_limit_bucket',
+        'parental_consent',
+      ]);
       expect(planBefore.missingColumns).toEqual(['role_audit_log.actor_pii_scrubbed']);
       expect(planBefore.missingIndexes).toEqual([
         'role_audit_log_actor_label_idx',
         'user_activity_last_sign_in_at_idx',
         'rate_limit_bucket_window_end_at_idx',
+        'parental_consent_status_expires_idx',
+        'parental_consent_followup_idx',
       ]);
       expect(planBefore.missingIndexes).not.toContain('session_userId_idx');
       expect(planBefore.missingIndexes).not.toContain('account_userId_idx');
@@ -1119,7 +1131,7 @@ describe('additive Control DB schema sync and legacy upgrades', () => {
       expect(dryRunResult.remaining).toEqual(planBefore);
 
       const postDryRunMaster = await client.execute(
-        "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('user_activity', 'rate_limit_bucket')",
+        "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('user_activity', 'rate_limit_bucket', 'parental_consent')",
       );
       expect(postDryRunMaster.rows).toHaveLength(0);
       const postDryRunCols = await client.execute('PRAGMA table_info(role_audit_log)');
@@ -1250,6 +1262,23 @@ describe('additive Control DB schema sync and legacy upgrades', () => {
       });
       expect(recorded.status).toBe('mastered');
       expect(await listLessonProgress(tenantDb)).toHaveLength(1);
+
+      const childCreated = await createChildProfile(tenantDb, {
+        nickname: 'Sam',
+        avatarIcon: 'sprout',
+        avatarColor: 'sage',
+      });
+      expect(childCreated.ok).toBe(true);
+      expect(await listChildProfiles(tenantDb)).toHaveLength(1);
+
+      await upsertFamilySettings(tenantDb, legacyUserId, {
+        childExitLock: 'math_check',
+        allowSiblingSwitch: true,
+      });
+      expect(await getFamilySettings(tenantDb, legacyUserId)).toEqual({
+        childExitLock: 'math_check',
+        allowSiblingSwitch: true,
+      });
     } finally {
       legacyClient.close();
     }
@@ -1265,7 +1294,17 @@ describe('additive Control DB schema sync and legacy upgrades', () => {
       completionTier: 'graduate',
       practiceMode: 'steady',
     });
+    await createChildProfile(tenant.db, {
+      nickname: 'Nora',
+      avatarIcon: 'star',
+      avatarColor: 'sky',
+    });
+    await upsertFamilySettings(tenant.db, doomedUser.id, {
+      childExitLock: 'password',
+      allowSiblingSwitch: false,
+    });
     expect(await listLessonProgress(await tenantRouter.getTenantDb(doomedUser.id))).toHaveLength(1);
+    expect(await listChildProfiles(await tenantRouter.getTenantDb(doomedUser.id))).toHaveLength(1);
 
     const dropped = await tenantRouter.dropTenantForUser(doomedUser.id);
     expect(dropped).toBe(true);

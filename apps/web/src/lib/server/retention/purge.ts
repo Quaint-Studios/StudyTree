@@ -1,4 +1,4 @@
-import { and, asc, eq, lt, sql } from 'drizzle-orm';
+import { and, asc, eq, isNotNull, isNull, lt, lte, sql } from 'drizzle-orm';
 import {
   GDPR_REDACTED_ACTOR_LABEL,
   GDPR_REDACTED_EMAIL,
@@ -8,6 +8,7 @@ import {
 } from '#lib/server/auth/roles.ts';
 import type { ControlDb } from '#lib/server/db/control/client.ts';
 import {
+  parentalConsent,
   rateLimitBucket,
   roleAuditLog,
   session,
@@ -16,17 +17,32 @@ import {
   verification,
 } from '#lib/server/db/control/schema.ts';
 import type { TenantDbRouter } from '#lib/server/db/tenant/router.ts';
+import { sanitizeErrorForLog } from '#lib/server/logging/sanitize.ts';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+const DEFAULT_APP_ORIGIN = 'https://studytree.org';
 
 export const SESSION_RETENTION_GRACE_MS = 7 * DAY_MS;
 export const VERIFICATION_RETENTION_GRACE_MS = DAY_MS;
 export const AUDIT_PII_RETENTION_MS = 365 * DAY_MS;
 export const INACTIVE_ACCOUNT_RETENTION_MS = 730 * DAY_MS;
 
+export interface ParentalConsentFollowUpPayload {
+  readonly userId: string;
+  readonly email: string;
+  readonly displayName: string;
+  readonly familyUrl: string;
+}
+
+export type SendParentalConsentFollowUpFn = (
+  payload: ParentalConsentFollowUpPayload,
+) => Promise<void>;
+
 export interface RetentionPurgeDeps {
   readonly controlDb: ControlDb;
   readonly tenantRouter: Pick<TenantDbRouter, 'dropTenantForUser'>;
+  readonly sendParentalConsentFollowUp?: SendParentalConsentFollowUpFn;
+  readonly appOrigin?: string;
 }
 
 export interface RetentionPurgeOptions {
@@ -41,6 +57,26 @@ export interface RetentionPurgeSummary {
   readonly auditActorsScrubbed: number;
   readonly dormantAccountsDeleted: number;
   readonly dormantAdminsSkipped: number;
+  readonly expiredParentalConsentsDeleted: number;
+  readonly parentalConsentFollowUpsSent: number;
+}
+
+function resolveFamilyUrl(rawOrigin: string | undefined): string {
+  const trimmed = (rawOrigin ?? '').trim();
+  if (trimmed.length > 0) {
+    try {
+      const parsed = new URL(trimmed);
+      const isLocalHttp =
+        parsed.protocol === 'http:' &&
+        (parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1');
+      if (parsed.protocol === 'https:' || isLocalHttp) {
+        return `${parsed.origin}/family`;
+      }
+    } catch {
+      // Fall back to canonical StudyTree origin when ORIGIN is malformed.
+    }
+  }
+  return `${DEFAULT_APP_ORIGIN}/family`;
 }
 
 /**
@@ -48,8 +84,10 @@ export interface RetentionPurgeSummary {
  * - Removes expired session rows older than the post-expiry grace window.
  * - Removes expired verification tokens older than the post-expiry grace window.
  * - Removes expired rate-limit bucket windows.
+ * - Removes unconfirmed pending parental consent requests past their 72-hour expiration.
  * - Independently scrubs target PII and actor PII from aged role_audit_log rows.
  * - Erases dormant user accounts past the inactivity threshold while skipping the sole active admin.
+ * - Dispatches due delayed confirmatory parental consent follow-up emails when a sender is provided.
  * Returns aggregate counts only, with zero personal data.
  */
 export async function runRetentionPurge(
@@ -77,6 +115,17 @@ export async function runRetentionPurge(
     .delete(rateLimitBucket)
     .where(lt(rateLimitBucket.windowEndAt, now))
     .returning({ bucketKey: rateLimitBucket.bucketKey });
+
+  const deletedExpiredConsents = await deps.controlDb
+    .delete(parentalConsent)
+    .where(
+      and(
+        eq(parentalConsent.status, 'pending'),
+        isNotNull(parentalConsent.expiresAt),
+        lt(parentalConsent.expiresAt, now),
+      ),
+    )
+    .returning({ userId: parentalConsent.userId });
 
   const scrubbedTargets = await deps.controlDb
     .update(roleAuditLog)
@@ -130,6 +179,59 @@ export async function runRetentionPurge(
     }
   }
 
+  let parentalConsentFollowUpsSent = 0;
+
+  if (deps.sendParentalConsentFollowUp) {
+    const familyUrl = resolveFamilyUrl(deps.appOrigin);
+    const dueFollowUps = await deps.controlDb
+      .select({
+        userId: parentalConsent.userId,
+        email: user.email,
+        displayName: user.name,
+      })
+      .from(parentalConsent)
+      .innerJoin(user, eq(user.id, parentalConsent.userId))
+      .where(
+        and(
+          eq(parentalConsent.status, 'active'),
+          isNull(parentalConsent.followUpSentAt),
+          isNotNull(parentalConsent.followUpDueAt),
+          lte(parentalConsent.followUpDueAt, now),
+        ),
+      )
+      .orderBy(asc(parentalConsent.followUpDueAt), asc(parentalConsent.userId));
+
+    for (const candidate of dueFollowUps) {
+      try {
+        await deps.sendParentalConsentFollowUp({
+          userId: candidate.userId,
+          email: candidate.email,
+          displayName: candidate.displayName,
+          familyUrl,
+        });
+        await deps.controlDb
+          .update(parentalConsent)
+          .set({
+            followUpSentAt: now,
+            updatedAt: now,
+          })
+          .where(
+            and(
+              eq(parentalConsent.userId, candidate.userId),
+              eq(parentalConsent.status, 'active'),
+              isNull(parentalConsent.followUpSentAt),
+            ),
+          );
+        parentalConsentFollowUpsSent += 1;
+      } catch (err) {
+        console.warn(
+          '[RetentionPurge] Parental consent follow-up email failed:',
+          sanitizeErrorForLog(err),
+        );
+      }
+    }
+  }
+
   return {
     sessionsDeleted: deletedSessions.length,
     verificationsDeleted: deletedVerifications.length,
@@ -138,5 +240,7 @@ export async function runRetentionPurge(
     auditActorsScrubbed: scrubbedActors.length,
     dormantAccountsDeleted,
     dormantAdminsSkipped,
+    expiredParentalConsentsDeleted: deletedExpiredConsents.length,
+    parentalConsentFollowUpsSent,
   };
 }

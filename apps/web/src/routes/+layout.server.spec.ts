@@ -1,10 +1,18 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { AgeBand } from '#lib/domain/auth/index.ts';
+import { DEFAULT_FAMILY_SETTINGS, type ChildProfileSummary } from '#lib/domain/family/index.ts';
+import { DEFAULT_PROGRESS_PROFILE_ID } from '#lib/domain/progress/index.ts';
+import { ACTIVE_PROFILE_COOKIE } from '#lib/server/family/session.ts';
 import { _createLayoutLoad, _LEARN_LAYOUT_COOKIE, _THEME_COOKIE } from './+layout.server.ts';
 
 function makeCookies(values: Record<string, string | undefined>) {
+  const deleted: string[] = [];
   return {
     get: (name: string) => values[name],
+    delete: (name: string) => {
+      deleted.push(name);
+    },
+    deleted,
   };
 }
 
@@ -40,6 +48,14 @@ describe('root layout server load', () => {
       initialTheme: 'system',
       learnLayout: 'default',
       analyticsAllowedByAccount: true,
+      activeLearner: {
+        mode: 'self',
+        profileId: DEFAULT_PROGRESS_PROFILE_ID,
+        child: null,
+      },
+      canAccessFamily: false,
+      familySettings: DEFAULT_FAMILY_SETTINGS,
+      childProfiles: [],
     });
     expect('ageBand' in result).toBe(false);
     expect(resolveAgeBand).not.toHaveBeenCalled();
@@ -149,5 +165,90 @@ describe('root layout server load', () => {
       expect('ageBand' in result, testCase.label).toBe(false);
       expect(resolveAgeBand).toHaveBeenCalledTimes(1);
     }
+  });
+
+  it('hard-blocks analytics in child mode for 18_plus parents, hides siblings when locked with sibling switch off, and clears stale cookies', async () => {
+    const mia: ChildProfileSummary = {
+      id: 'chd_0123456789abcdef0123456789abcdef',
+      nickname: 'Mia',
+      avatarIcon: 'sprout',
+      avatarColor: 'sage',
+      ageBand: 'under_13',
+      createdAt: '2026-12-14T00:00:00.000Z',
+      updatedAt: '2026-12-14T00:00:00.000Z',
+    };
+    const leo: ChildProfileSummary = {
+      id: 'chd_fedcba9876543210fedcba9876543210',
+      nickname: 'Leo',
+      avatarIcon: 'star',
+      avatarColor: 'sky',
+      ageBand: 'under_13',
+      createdAt: '2026-12-14T00:01:00.000Z',
+      updatedAt: '2026-12-14T00:01:00.000Z',
+    };
+
+    const lockedLoad = _createLayoutLoad({
+      resolveAgeBand: async () => '18_plus',
+      resolveFamilyContext: async () => ({
+        activeLearner: { mode: 'child', profileId: mia.id, child: mia },
+        familySettings: { childExitLock: 'password', allowSiblingSwitch: false },
+        childProfiles: [mia, leo],
+        shouldClearCookie: false,
+        isChildModeLocked: true,
+      }),
+    });
+
+    const lockedResult = await lockedLoad({
+      locals: {
+        user: makeSessionUser(),
+        roles: ['learner', 'parent'],
+      },
+      cookies: makeCookies({ [ACTIVE_PROFILE_COOKIE]: 'v1.signed.cookie' }),
+    });
+    expect(lockedResult.canAccessFamily).toBe(true);
+    expect(lockedResult.analyticsAllowedByAccount).toBe(false);
+    expect(lockedResult.activeLearner).toEqual({ mode: 'child', profileId: mia.id, child: mia });
+    expect(lockedResult.childProfiles).toEqual([]);
+
+    const siblingAllowedLoad = _createLayoutLoad({
+      resolveAgeBand: async () => '18_plus',
+      resolveFamilyContext: async () => ({
+        activeLearner: { mode: 'child', profileId: mia.id, child: mia },
+        familySettings: { childExitLock: 'math_check', allowSiblingSwitch: true },
+        childProfiles: [mia, leo],
+        shouldClearCookie: false,
+        isChildModeLocked: true,
+      }),
+    });
+    const siblingAllowedResult = await siblingAllowedLoad({
+      locals: {
+        user: makeSessionUser(),
+        roles: ['learner', 'parent'],
+      },
+      cookies: makeCookies({ [ACTIVE_PROFILE_COOKIE]: 'v1.signed.cookie' }),
+    });
+    expect(siblingAllowedResult.analyticsAllowedByAccount).toBe(false);
+    expect(siblingAllowedResult.childProfiles).toEqual([mia, leo]);
+
+    const staleCookies = makeCookies({ [ACTIVE_PROFILE_COOKIE]: 'v1.stale.cookie' });
+    const staleLoad = _createLayoutLoad({
+      resolveAgeBand: async () => '18_plus',
+      resolveFamilyContext: async () => ({
+        activeLearner: { mode: 'self', profileId: DEFAULT_PROGRESS_PROFILE_ID, child: null },
+        familySettings: DEFAULT_FAMILY_SETTINGS,
+        childProfiles: [],
+        shouldClearCookie: true,
+        isChildModeLocked: false,
+      }),
+    });
+    const staleResult = await staleLoad({
+      locals: {
+        user: makeSessionUser(),
+        roles: ['learner', 'parent'],
+      },
+      cookies: staleCookies,
+    });
+    expect(staleCookies.deleted).toEqual([ACTIVE_PROFILE_COOKIE]);
+    expect(staleResult.analyticsAllowedByAccount).toBe(true);
   });
 });

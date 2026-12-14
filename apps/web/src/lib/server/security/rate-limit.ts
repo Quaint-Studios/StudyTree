@@ -172,6 +172,30 @@ export const RATE_LIMIT_POLICIES = {
     limit: 30,
     windowMs: 5 * MINUTE_MS,
   },
+  familyConsentEmailBurst: {
+    scope: 'family_consent_email_burst',
+    subjectKind: 'user',
+    limit: 1,
+    windowMs: 60 * SECOND_MS,
+  },
+  familyConsentEmailWindow: {
+    scope: 'family_consent_email_window',
+    subjectKind: 'user',
+    limit: 3,
+    windowMs: 15 * MINUTE_MS,
+  },
+  familyMutations: {
+    scope: 'family_mutations',
+    subjectKind: 'user',
+    limit: 20,
+    windowMs: 5 * MINUTE_MS,
+  },
+  familyUnlock: {
+    scope: 'family_unlock',
+    subjectKind: 'user',
+    limit: 10,
+    windowMs: 15 * MINUTE_MS,
+  },
 } as const satisfies Record<string, RateLimitPolicy>;
 
 function resolveHmacSecret(secretOverride?: string): string {

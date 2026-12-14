@@ -1,5 +1,11 @@
 import { desc, eq, or } from 'drizzle-orm';
 import type { AgeBand, LearnLayout, Role } from '#lib/domain/auth/index.ts';
+import {
+  DEFAULT_FAMILY_SETTINGS,
+  type ChildProfileSummary,
+  type FamilySettings,
+  type ParentalConsentSummary,
+} from '#lib/domain/family/index.ts';
 import type {
   LessonCompletionTier,
   LessonPracticeMode,
@@ -16,6 +22,11 @@ import {
   type RoleAuditAction,
 } from '#lib/server/db/control/schema.ts';
 import type { TenantDbRouter } from '#lib/server/db/tenant/router.ts';
+import {
+  getFamilySettings,
+  getParentalConsent,
+  listChildProfiles,
+} from '#lib/server/family/store.ts';
 import { sanitizeErrorForLog } from '#lib/server/logging/sanitize.ts';
 import { listAllLessonProgress } from '#lib/server/progress/store.ts';
 
@@ -74,6 +85,9 @@ export interface UserDataExport {
   readonly account: UserDataExportAccount;
   readonly roles: readonly Role[];
   readonly learnerProfile: UserDataExportLearnerProfile | null;
+  readonly parentalConsent: ParentalConsentSummary;
+  readonly familySettings: FamilySettings;
+  readonly childProfiles: readonly ChildProfileSummary[];
   readonly lessonProgress: readonly UserDataExportLessonProgress[];
   readonly sessions: readonly UserDataExportSession[];
   readonly auditLog: readonly UserDataExportAuditEntry[];
@@ -106,9 +120,10 @@ export async function buildUserDataExport(
     return null;
   }
 
-  const [lastSignInAt, roles, sessionRows, auditRows] = await Promise.all([
+  const [lastSignInAt, roles, parentalConsentSummary, sessionRows, auditRows] = await Promise.all([
     getUserLastSignInAt(deps.controlDb, userId),
     getUserRoles(deps.controlDb, userId),
+    getParentalConsent(deps.controlDb, userId),
     deps.controlDb
       .select({
         id: session.id,
@@ -134,13 +149,18 @@ export async function buildUserDataExport(
   ]);
 
   let learnerProfileExport: UserDataExportLearnerProfile | null = null;
+  let familySettingsExport: FamilySettings = { ...DEFAULT_FAMILY_SETTINGS };
+  let childProfilesExport: readonly ChildProfileSummary[] = [];
   let lessonProgressExport: readonly UserDataExportLessonProgress[] = [];
   try {
     const tenantDb = await deps.tenantRouter.getTenantDb(userId);
-    const [profileResult, progressResult] = await Promise.allSettled([
-      getLearnerProfile(tenantDb, userId),
-      listAllLessonProgress(tenantDb),
-    ]);
+    const [profileResult, progressResult, settingsResult, childrenResult] =
+      await Promise.allSettled([
+        getLearnerProfile(tenantDb, userId),
+        listAllLessonProgress(tenantDb),
+        getFamilySettings(tenantDb, userId),
+        listChildProfiles(tenantDb),
+      ]);
     if (profileResult.status === 'fulfilled') {
       const profile = profileResult.value;
       if (profile) {
@@ -165,6 +185,22 @@ export async function buildUserDataExport(
         sanitizeErrorForLog(progressResult.reason),
       );
     }
+    if (settingsResult.status === 'fulfilled') {
+      familySettingsExport = settingsResult.value;
+    } else {
+      console.warn(
+        '[AccountExport] Failed loading family settings from tenant DB:',
+        sanitizeErrorForLog(settingsResult.reason),
+      );
+    }
+    if (childrenResult.status === 'fulfilled') {
+      childProfilesExport = childrenResult.value;
+    } else {
+      console.warn(
+        '[AccountExport] Failed loading child profiles from tenant DB:',
+        sanitizeErrorForLog(childrenResult.reason),
+      );
+    }
   } catch (err) {
     console.warn(
       '[AccountExport] Failed loading tenant data from tenant DB:',
@@ -185,6 +221,9 @@ export async function buildUserDataExport(
     },
     roles,
     learnerProfile: learnerProfileExport,
+    parentalConsent: parentalConsentSummary,
+    familySettings: familySettingsExport,
+    childProfiles: childProfilesExport,
     lessonProgress: lessonProgressExport,
     sessions: sessionRows.map((row) => ({
       id: row.id,

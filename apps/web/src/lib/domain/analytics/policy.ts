@@ -19,6 +19,7 @@ export const CHILD_DIRECTED_ROUTE_PREFIXES: readonly string[] = ['/learn/math/su
 export const PRIVATE_ROUTE_PREFIXES: readonly string[] = [
   '/account',
   '/admin',
+  '/family',
   '/logout',
   '/verify-email',
   '/forgot-password',

@@ -1,7 +1,18 @@
 <script lang="ts">
   import { afterNavigate } from '$app/navigation';
   import { resolve } from '$app/paths';
-  import { BookOpen, Brush, Code, Compass, FlaskConical, NotebookPen, Pi, X } from '@lucide/svelte';
+  import {
+    BookOpen,
+    Brush,
+    Code,
+    Compass,
+    FlaskConical,
+    NotebookPen,
+    Pi,
+    Users,
+    X,
+  } from '@lucide/svelte';
+  import type { ActiveLearnerContext, FamilySettings } from '#lib/domain/family/index.ts';
   import { DRAWER_CURRICULUM_ITEMS, OPEN_SOURCE_REPO_URL } from '#lib/domain/curriculum/catalog.ts';
   import Badge from '#lib/components/atoms/Badge.svelte';
   import BrandMark from '#lib/components/atoms/BrandMark.svelte';
@@ -11,12 +22,29 @@
     isOpen?: boolean;
     onClose?: () => void;
     returnFocusTo?: HTMLElement | null;
+    activeLearner?: ActiveLearnerContext;
+    canAccessFamily?: boolean;
+    familySettings?: FamilySettings;
     class?: string;
   };
 
-  let { isOpen = false, onClose, returnFocusTo = null, class: className = '' }: Props = $props();
+  let {
+    isOpen = false,
+    onClose,
+    returnFocusTo = null,
+    activeLearner,
+    canAccessFamily = false,
+    familySettings,
+    class: className = '',
+  }: Props = $props();
 
   let closeButtonEl: HTMLButtonElement | undefined = $state();
+
+  const isChildMode = $derived(activeLearner?.mode === 'child' && activeLearner.child !== null);
+  const isChildLocked = $derived(
+    isChildMode && (familySettings?.childExitLock ?? 'password') !== 'none',
+  );
+  const showFamilySection = $derived(canAccessFamily && !isChildMode && !isChildLocked);
 
   const homeHref = resolve('/');
   const learnHref = resolve('/learn');
@@ -147,6 +175,22 @@
         {/each}
       </div>
     </div>
+
+    {#if showFamilySection}
+      <div class="drawer__section">
+        <div class="drawer__sec-title">Family</div>
+        <div class="drawer__list">
+          <a href={resolve('/family')} class="drawer__link" onclick={handleNavClick}>
+            <span class="drawer__link-left">
+              <span class="drawer__link-icon drawer__link-icon--active" aria-hidden="true">
+                <Users size={17} strokeWidth={1.75} />
+              </span>
+              <span>Family &amp; Child Profiles</span>
+            </span>
+          </a>
+        </div>
+      </div>
+    {/if}
 
     <div class="drawer__section">
       <div class="drawer__sec-title">About &amp; Community</div>

@@ -1,5 +1,6 @@
 import { render } from 'svelte/server';
 import { describe, expect, it } from 'vitest';
+import type { ChildProfileSummary } from '#lib/domain/family/index.ts';
 import Navbar from '#lib/components/organisms/Navbar.svelte';
 
 describe('Navbar organism (Node SSR)', () => {
@@ -25,5 +26,50 @@ describe('Navbar organism (Node SSR)', () => {
     });
 
     expect(body).toContain('st-nav custom-shell-nav');
+  });
+
+  it('shows Family link for adult parents and swaps AccountMenu for child pill while hiding parent links in locked child mode', () => {
+    const parentUser = { name: 'Jordan Parent', email: 'parent@studytree.example' };
+    const mia: ChildProfileSummary = {
+      id: 'chd_0123456789abcdef0123456789abcdef',
+      nickname: 'Mia',
+      avatarIcon: 'sprout',
+      avatarColor: 'sage',
+      ageBand: 'under_13',
+      createdAt: '2026-12-14T10:00:00.000Z',
+      updatedAt: '2026-12-14T10:00:00.000Z',
+    };
+
+    const parentNav = render(Navbar, {
+      props: {
+        user: parentUser,
+        roles: ['learner', 'parent'],
+        canAccessFamily: true,
+        activeLearner: { mode: 'self', profileId: 'self', child: null },
+        familySettings: { childExitLock: 'password', allowSiblingSwitch: false },
+        childProfiles: [mia],
+      },
+    });
+    expect(parentNav.body).toContain('href="/family"');
+    expect(parentNav.body).toContain('Family');
+    expect(parentNav.body).toContain('aria-label="Open account menu"');
+    expect(parentNav.body).not.toContain('child-pill');
+
+    const childNav = render(Navbar, {
+      props: {
+        user: parentUser,
+        roles: ['learner', 'parent'],
+        canAccessFamily: true,
+        activeLearner: { mode: 'child', profileId: mia.id, child: mia },
+        familySettings: { childExitLock: 'password', allowSiblingSwitch: false },
+        childProfiles: [],
+      },
+    });
+    expect(childNav.body).toContain('child-pill');
+    expect(childNav.body).toContain('aria-label="Switch learner profile (Mia)"');
+    expect(childNav.body).toContain('Mia');
+    expect(childNav.body).not.toContain('href="/family"');
+    expect(childNav.body).not.toContain('aria-label="Open account menu"');
+    expect(childNav.body).not.toContain('Subjects');
   });
 });

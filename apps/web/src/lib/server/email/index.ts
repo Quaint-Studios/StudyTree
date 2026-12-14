@@ -25,9 +25,15 @@ export {
 export {
   CANONICAL_POSTAL_FOOTER,
   renderAccountDeletedTemplate,
+  renderChildProfileAddedTemplate,
+  renderParentalConsentFollowUpTemplate,
+  renderParentalConsentRequestTemplate,
   renderPasswordResetTemplate,
   renderVerifyEmailTemplate,
   type AccountDeletedTemplateInput,
+  type ChildProfileAddedTemplateInput,
+  type ParentalConsentFollowUpTemplateInput,
+  type ParentalConsentRequestTemplateInput,
   type PasswordResetTemplateInput,
   type VerifyEmailTemplateInput,
 } from './templates.ts';

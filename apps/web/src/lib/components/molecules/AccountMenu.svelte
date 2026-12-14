@@ -1,12 +1,14 @@
 <script lang="ts">
-  import { afterNavigate } from '$app/navigation';
+  import { afterNavigate, goto, refreshAll } from '$app/navigation';
   import { resolve } from '$app/paths';
   import { page } from '$app/state';
-  import { BookOpen, ChevronDown, LogOut, Settings, Shield } from '@lucide/svelte';
+  import { BookOpen, ChevronDown, LogOut, Settings, Shield, Users } from '@lucide/svelte';
   import type { Role } from '#lib/domain/auth/index.ts';
+  import type { ChildProfileSummary } from '#lib/domain/family/index.ts';
   import Avatar from '#lib/components/atoms/Avatar.svelte';
   import Badge from '#lib/components/atoms/Badge.svelte';
   import { ROLE_BADGE_TONES, ROLE_LABELS } from '#lib/components/atoms/badge.ts';
+  import ChildAvatar from '#lib/components/atoms/ChildAvatar.svelte';
 
   export interface AccountMenuUser {
     readonly name: string;
@@ -17,6 +19,8 @@
     user: AccountMenuUser;
     roles: readonly Role[];
     isAdmin?: boolean;
+    canAccessFamily?: boolean;
+    childProfiles?: readonly ChildProfileSummary[];
     open?: boolean;
     onopenchange?: (open: boolean) => void;
     class?: string;
@@ -26,6 +30,8 @@
     user,
     roles,
     isAdmin,
+    canAccessFamily = false,
+    childProfiles = [],
     open = $bindable(false),
     onopenchange,
     class: className = '',
@@ -33,6 +39,8 @@
 
   let wrapEl: HTMLDivElement | undefined = $state();
   let triggerEl: HTMLButtonElement | undefined = $state();
+  let switchingChildId = $state<string | null>(null);
+  let switchError = $state<string | null>(null);
 
   function readPathname(): string {
     try {
@@ -48,9 +56,48 @@
   function setOpen(next: boolean, returnFocus = false) {
     if (open === next) return;
     open = next;
+    if (!next) {
+      switchError = null;
+    }
     onopenchange?.(next);
     if (!next && returnFocus) {
       triggerEl?.focus();
+    }
+  }
+
+  async function handleSwitchChild(childId: string) {
+    if (switchingChildId !== null) return;
+    switchingChildId = childId;
+    switchError = null;
+
+    try {
+      const response = await fetch(resolve('/family/switch'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ target: 'child', childId }),
+      });
+
+      if (!response.ok) {
+        let message = 'Could not switch profile right now.';
+        try {
+          const payload = (await response.json()) as { error?: unknown };
+          if (typeof payload.error === 'string' && payload.error.trim().length > 0) {
+            message = payload.error;
+          }
+        } catch {
+          // Keep fallback message when response body cannot be parsed.
+        }
+        switchError = message;
+        return;
+      }
+
+      setOpen(false);
+      await goto(resolve('/learn'));
+      await refreshAll();
+    } catch {
+      switchError = 'Could not switch profile right now.';
+    } finally {
+      switchingChildId = null;
     }
   }
 
@@ -115,6 +162,29 @@
         {/if}
       </div>
 
+      {#if canAccessFamily && childProfiles.length > 0}
+        <div class="am-children">
+          <div class="am-section-label">Switch learner profile</div>
+          {#if switchError}
+            <p class="am-switch-error" role="alert">{switchError}</p>
+          {/if}
+          {#each childProfiles as child (child.id)}
+            <button
+              type="button"
+              role="menuitem"
+              class="am-item am-item--child"
+              disabled={switchingChildId !== null}
+              onclick={() => void handleSwitchChild(child.id)}
+            >
+              <ChildAvatar icon={child.avatarIcon} color={child.avatarColor} size="sm" />
+              <span class="am-item__name">
+                {switchingChildId === child.id ? 'Switching...' : child.nickname}
+              </span>
+            </button>
+          {/each}
+        </div>
+      {/if}
+
       <div class="am-list">
         <a
           href={resolve('/learn')}
@@ -128,6 +198,21 @@
           </span>
           <span>Learner Home</span>
         </a>
+
+        {#if canAccessFamily}
+          <a
+            href={resolve('/family')}
+            role="menuitem"
+            class="am-item"
+            class:am-item--current={currentPath === '/family' || currentPath.startsWith('/family/')}
+            onclick={() => setOpen(false)}
+          >
+            <span class="am-item__icon" aria-hidden="true">
+              <Users size={16} strokeWidth={1.75} />
+            </span>
+            <span>Manage Family</span>
+          </a>
+        {/if}
 
         <a
           href={resolve('/account')}
@@ -275,6 +360,40 @@
     display: flex;
     flex-wrap: wrap;
     gap: 6px;
+  }
+
+  .am-children {
+    padding: 8px 6px;
+    border-bottom: 1px solid var(--color-border-subtle);
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .am-section-label {
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--color-text-muted);
+    padding: 2px 10px 4px;
+  }
+
+  .am-switch-error {
+    padding: 4px 10px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--color-error-fg);
+  }
+
+  .am-item--child {
+    height: 42px;
+  }
+
+  .am-item__name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .am-list {

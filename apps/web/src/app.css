@@ -102,6 +102,26 @@
   --color-neutral-fg: #57544d;
   --color-neutral-dot: #757168;
 
+  /* Child Profile Avatar Palette (Calm Light) */
+  --av-sage-bg: #eaf6e3;
+  --av-sage-bd: #bfe2ae;
+  --av-sage-fg: #275c11;
+  --av-sky-bg: #e7f4fc;
+  --av-sky-bd: #b5dcf5;
+  --av-sky-fg: #114d78;
+  --av-amber-bg: #fef6df;
+  --av-amber-bd: #f5d887;
+  --av-amber-fg: #7c4a07;
+  --av-lavender-bg: #f2ecfc;
+  --av-lavender-bd: #d4c3f4;
+  --av-lavender-fg: #4c2782;
+  --av-teal-bg: #e5f6f4;
+  --av-teal-bd: #a9dfd8;
+  --av-teal-fg: #115852;
+  --av-coral-bg: #fdeee9;
+  --av-coral-bd: #f5c3b2;
+  --av-coral-fg: #8c3018;
+
   /* Study Veil & Interactive Manipulative Tokens (Warm Birch Light) */
   --veil-bg: rgba(245, 246, 248, 0.84);
   --manip-a-top: #76d947;
@@ -338,6 +358,26 @@
   --color-neutral-fg: #e3e0d8;
   --color-neutral-dot: #918d84;
 
+  /* Child Profile Avatar Palette (Calm Dark) */
+  --av-sage-bg: #182913;
+  --av-sage-bd: #2e5222;
+  --av-sage-fg: #9ae478;
+  --av-sky-bg: #122534;
+  --av-sky-bd: #244b69;
+  --av-sky-fg: #88ccf8;
+  --av-amber-bg: #2b210f;
+  --av-amber-bd: #5a4319;
+  --av-amber-fg: #f8cc68;
+  --av-lavender-bg: #221933;
+  --av-lavender-bd: #46326b;
+  --av-lavender-fg: #cab2f9;
+  --av-teal-bg: #112927;
+  --av-teal-bd: #22544f;
+  --av-teal-fg: #7de2d7;
+  --av-coral-bg: #2f1a14;
+  --av-coral-bd: #623326;
+  --av-coral-fg: #f8ab93;
+
   /* Study Veil & Interactive Manipulative Tokens (Matte Graphite-Slate Dark) */
   --veil-bg: rgba(21, 24, 32, 0.94);
   --manip-a-top: #8fe864;
@@ -527,6 +567,25 @@
     --color-neutral-border: #3f3c34;
     --color-neutral-fg: #e3e0d8;
     --color-neutral-dot: #918d84;
+
+    --av-sage-bg: #182913;
+    --av-sage-bd: #2e5222;
+    --av-sage-fg: #9ae478;
+    --av-sky-bg: #122534;
+    --av-sky-bd: #244b69;
+    --av-sky-fg: #88ccf8;
+    --av-amber-bg: #2b210f;
+    --av-amber-bd: #5a4319;
+    --av-amber-fg: #f8cc68;
+    --av-lavender-bg: #221933;
+    --av-lavender-bd: #46326b;
+    --av-lavender-fg: #cab2f9;
+    --av-teal-bg: #112927;
+    --av-teal-bd: #22544f;
+    --av-teal-fg: #7de2d7;
+    --av-coral-bg: #2f1a14;
+    --av-coral-bd: #623326;
+    --av-coral-fg: #f8ab93;
 
     --veil-bg: rgba(21, 24, 32, 0.94);
     --manip-a-top: #8fe864;

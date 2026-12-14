@@ -1,9 +1,12 @@
+import type { Cookies } from '@sveltejs/kit';
 import {
   DEFAULT_PROGRESS_PROFILE_ID,
   parseRecordLessonCompletionPayload,
 } from '#lib/domain/progress/index.ts';
 import { controlDb, type ControlDb } from '#lib/server/db/control/client.ts';
 import { tenantDbRouter, type TenantDbRouter } from '#lib/server/db/tenant/router.ts';
+import { clearActiveProfileCookie } from '#lib/server/family/guard.ts';
+import { ACTIVE_PROFILE_COOKIE, resolveActiveLearnerContext } from '#lib/server/family/session.ts';
 import { sanitizeErrorForLog } from '#lib/server/logging/sanitize.ts';
 import { recordLessonCompletion } from '#lib/server/progress/store.ts';
 import {
@@ -27,11 +30,13 @@ export interface RecordProgressDeps {
   readonly controlDb?: ControlDb;
   readonly rateLimitDb?: ControlDb;
   readonly now?: () => Date;
+  readonly secret?: string;
 }
 
 export interface RecordProgressEvent {
   readonly locals: Pick<App.Locals, 'user' | 'session'>;
   readonly request: Request;
+  readonly cookies?: Pick<Cookies, 'get'> & Partial<Pick<Cookies, 'delete'>>;
 }
 
 const defaultRecordProgressDeps: RecordProgressDeps = {
@@ -53,7 +58,7 @@ function exceedsDeclaredContentLength(request: Request): boolean {
 }
 
 export function _createRecordProgressHandler(deps: RecordProgressDeps = defaultRecordProgressDeps) {
-  return async ({ locals, request }: RecordProgressEvent): Promise<Response> => {
+  return async ({ locals, request, cookies }: RecordProgressEvent): Promise<Response> => {
     if (!locals.user || !locals.session) {
       return Response.json(
         { error: 'Authentication required.' },
@@ -127,8 +132,34 @@ export function _createRecordProgressHandler(deps: RecordProgressDeps = defaultR
 
     try {
       const tenantDb = await deps.tenantRouter.getTenantDb(locals.user.id);
+      let activeProfileId: string = DEFAULT_PROGRESS_PROFILE_ID;
+      const activeProfileCookie = cookies?.get(ACTIVE_PROFILE_COOKIE);
+      if (activeProfileCookie) {
+        const resolved = await resolveActiveLearnerContext(
+          {
+            controlDb: deps.controlDb ?? controlDb,
+            tenantRouter: { getTenantDb: async () => tenantDb },
+            secret: deps.secret,
+          },
+          {
+            userId: locals.user.id,
+            sessionId: locals.session.id,
+            cookieValue: activeProfileCookie,
+          },
+        );
+        if (resolved.shouldClearCookie) {
+          clearActiveProfileCookie(cookies);
+        } else if (resolved.context.mode === 'self') {
+          return Response.json(
+            { error: 'Unable to save lesson progress right now.' },
+            { status: 500, headers: BASE_HEADERS },
+          );
+        }
+        activeProfileId = resolved.context.profileId;
+      }
+
       const progress = await recordLessonCompletion(tenantDb, validated.data, {
-        profileId: DEFAULT_PROGRESS_PROFILE_ID,
+        profileId: activeProfileId,
         now,
       });
       return Response.json({ progress }, { status: 200, headers: BASE_HEADERS });

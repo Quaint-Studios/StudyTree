@@ -1,6 +1,7 @@
 import { relations, sql } from 'drizzle-orm';
 import { index, integer, primaryKey, sqliteTable, text } from 'drizzle-orm/sqlite-core';
 import { ROLES, type Role } from '#lib/domain/auth/index.ts';
+import { PARENTAL_CONSENT_STATUSES, type ParentalConsentStatus } from '#lib/domain/family/index.ts';
 import { createEntityId } from '#lib/domain/ids/index.ts';
 import { user } from './auth.schema.ts';
 
@@ -108,6 +109,34 @@ export const rateLimitBucket = sqliteTable(
   (table) => [index('rate_limit_bucket_window_end_at_idx').on(table.windowEndAt)],
 );
 
+export const parentalConsent = sqliteTable(
+  'parental_consent',
+  {
+    userId: text('user_id')
+      .primaryKey()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    status: text('status', { enum: PARENTAL_CONSENT_STATUSES })
+      .$type<ParentalConsentStatus>()
+      .notNull(),
+    noticeVersion: text('notice_version').notNull(),
+    tokenHash: text('token_hash'),
+    requestedAt: integer('requested_at', { mode: 'timestamp_ms' }).notNull(),
+    expiresAt: integer('expires_at', { mode: 'timestamp_ms' }),
+    confirmedAt: integer('confirmed_at', { mode: 'timestamp_ms' }),
+    followUpDueAt: integer('follow_up_due_at', { mode: 'timestamp_ms' }),
+    followUpSentAt: integer('follow_up_sent_at', { mode: 'timestamp_ms' }),
+    updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull(),
+  },
+  (table) => [
+    index('parental_consent_status_expires_idx').on(table.status, table.expiresAt),
+    index('parental_consent_followup_idx').on(
+      table.status,
+      table.followUpSentAt,
+      table.followUpDueAt,
+    ),
+  ],
+);
+
 export const userRoleRelations = relations(userRole, ({ one }) => ({
   user: one(user, {
     fields: [userRole.userId],
@@ -133,8 +162,17 @@ export const userActivityRelations = relations(userActivity, ({ one }) => ({
   }),
 }));
 
+export const parentalConsentRelations = relations(parentalConsent, ({ one }) => ({
+  user: one(user, {
+    fields: [parentalConsent.userId],
+    references: [user.id],
+  }),
+}));
+
 export type UserRoleRow = typeof userRole.$inferSelect;
 export type RoleAuditLogRow = typeof roleAuditLog.$inferSelect;
 export type UserTenantRow = typeof userTenant.$inferSelect;
 export type UserActivityRow = typeof userActivity.$inferSelect;
 export type RateLimitBucketRow = typeof rateLimitBucket.$inferSelect;
+export type ParentalConsentRow = typeof parentalConsent.$inferSelect;
+export type NewParentalConsentRow = typeof parentalConsent.$inferInsert;

@@ -7,6 +7,14 @@ import {
   type LearnLayout,
 } from '#lib/domain/auth/index.ts';
 import {
+  CHILD_AVATAR_COLORS,
+  CHILD_AVATAR_ICONS,
+  CHILD_EXIT_LOCK_MODES,
+  type ChildAvatarColor,
+  type ChildAvatarIcon,
+  type ChildExitLockMode,
+} from '#lib/domain/family/index.ts';
+import {
   LESSON_COMPLETION_TIERS,
   LESSON_PRACTICE_MODES,
   LESSON_PROGRESS_STATUSES,
@@ -71,7 +79,41 @@ export const lessonProgress = sqliteTable(
   ],
 );
 
+export const childProfile = sqliteTable('child_profile', {
+  id: text('id').primaryKey(),
+  nickname: text('nickname').notNull(),
+  avatarIcon: text('avatar_icon', { enum: CHILD_AVATAR_ICONS }).$type<ChildAvatarIcon>().notNull(),
+  avatarColor: text('avatar_color', { enum: CHILD_AVATAR_COLORS })
+    .$type<ChildAvatarColor>()
+    .notNull(),
+  ageBand: text('age_band').default('under_13').notNull(),
+  createdAt: integer('created_at', { mode: 'timestamp_ms' })
+    .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)
+    .notNull(),
+  updatedAt: integer('updated_at', { mode: 'timestamp_ms' })
+    .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)
+    .$onUpdate(() => /* @__PURE__ */ new Date())
+    .notNull(),
+});
+
+export const familySettings = sqliteTable('family_settings', {
+  userId: text('user_id').primaryKey(),
+  childExitLock: text('child_exit_lock', { enum: CHILD_EXIT_LOCK_MODES })
+    .$type<ChildExitLockMode>()
+    .default('password')
+    .notNull(),
+  allowSiblingSwitch: integer('allow_sibling_switch', { mode: 'boolean' }).default(false).notNull(),
+  updatedAt: integer('updated_at', { mode: 'timestamp_ms' })
+    .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)
+    .$onUpdate(() => /* @__PURE__ */ new Date())
+    .notNull(),
+});
+
 export type LearnerProfileRow = typeof learnerProfile.$inferSelect;
 export type NewLearnerProfileRow = typeof learnerProfile.$inferInsert;
 export type LessonProgressRow = typeof lessonProgress.$inferSelect;
 export type NewLessonProgressRow = typeof lessonProgress.$inferInsert;
+export type ChildProfileRow = typeof childProfile.$inferSelect;
+export type NewChildProfileRow = typeof childProfile.$inferInsert;
+export type FamilySettingsRow = typeof familySettings.$inferSelect;
+export type NewFamilySettingsRow = typeof familySettings.$inferInsert;

@@ -2,7 +2,15 @@ import { render } from 'svelte/server';
 import { describe, expect, it } from 'vitest';
 import type { Role } from '#lib/domain/auth/index.ts';
 import { STAGE_1_MATH_LESSONS, SUBJECTS } from '#lib/domain/curriculum/catalog.ts';
-import type { LessonProgressSummary } from '#lib/domain/progress/index.ts';
+import {
+  DEFAULT_FAMILY_SETTINGS,
+  type ActiveLearnerContext,
+  type ChildProfileSummary,
+} from '#lib/domain/family/index.ts';
+import {
+  DEFAULT_PROGRESS_PROFILE_ID,
+  type LessonProgressSummary,
+} from '#lib/domain/progress/index.ts';
 import { OG_IMAGES } from '#lib/domain/seo/metadata.ts';
 import {
   ORGANIZATION_EMAIL,
@@ -17,6 +25,12 @@ import LearnPage from './+page.svelte';
 
 const SUBITIZING_REVIEW_URL = 'https://github.com/Quaint-Studios/StudyTree/issues/1';
 
+const selfActiveLearner: ActiveLearnerContext = {
+  mode: 'self',
+  profileId: DEFAULT_PROGRESS_PROFILE_ID,
+  child: null,
+};
+
 const baseGuestData = {
   user: null,
   roles: [] as Role[],
@@ -26,6 +40,10 @@ const baseGuestData = {
   learnLayout: 'default' as const,
   lessonProgressById: {} as Record<string, LessonProgressSummary>,
   analyticsAllowedByAccount: true,
+  activeLearner: selfActiveLearner,
+  canAccessFamily: false,
+  familySettings: DEFAULT_FAMILY_SETTINGS,
+  childProfiles: [] as ChildProfileSummary[],
 };
 
 const masteredSubitizingProgress: LessonProgressSummary = {
@@ -348,5 +366,45 @@ describe('/learn molecules and 3-layout SSR contracts', () => {
     expect(trackPracticed.body).toContain('Practice Again');
     expect(trackPracticed.body).toContain('>01<');
     expect(trackPracticed.body).not.toContain('track-item--completed');
+  });
+
+  it('/learn renders child-mode parental visibility banner and hides guest banner without numeric scores', () => {
+    const miaChild: ChildProfileSummary = {
+      id: 'chd_0123456789abcdef0123456789abcdef',
+      nickname: 'Mia',
+      avatarIcon: 'sprout',
+      avatarColor: 'sage',
+      ageBand: 'under_13',
+      createdAt: '2026-12-14T10:00:00.000Z',
+      updatedAt: '2026-12-14T10:00:00.000Z',
+    };
+
+    const { body } = render(LearnPage, {
+      props: {
+        data: {
+          ...baseGuestData,
+          user: { id: 'usr_parent', name: 'Jordan Parent', email: 'parent@studytree.example' },
+          roles: ['learner', 'parent'] as Role[],
+          analyticsAllowedByAccount: false,
+          canAccessFamily: true,
+          activeLearner: {
+            mode: 'child',
+            profileId: miaChild.id,
+            child: miaChild,
+          },
+          familySettings: { childExitLock: 'password', allowSiblingSwitch: false },
+          childProfiles: [],
+        },
+        form: null,
+      },
+    });
+
+    expect(body).toContain('aria-label="Child profile notice"');
+    expect(body).toContain('Learning as Mia');
+    expect(body).toContain('Your parent or guardian can see and manage your learning progress.');
+    expect(body).toContain('Switch profile');
+    expect(body).toContain('Welcome back, Mia');
+    expect(body).not.toContain('Exploring as a guest');
+    expect(body).not.toMatch(/\b\d+\s*%/);
   });
 });

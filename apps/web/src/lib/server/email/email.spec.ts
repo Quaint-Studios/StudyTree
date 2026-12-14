@@ -7,6 +7,9 @@ import {
   createMockEmailSender,
   createPlunkEmailSender,
   renderAccountDeletedTemplate,
+  renderChildProfileAddedTemplate,
+  renderParentalConsentFollowUpTemplate,
+  renderParentalConsentRequestTemplate,
   renderPasswordResetTemplate,
   renderVerifyEmailTemplate,
   resolveEmailSender,
@@ -380,6 +383,55 @@ describe('transactional email templates XSS defense and CAN-SPAM purity', () => 
       expect(() =>
         renderPasswordResetTemplate({ displayName: 'Maya', resetUrl: badUrl }),
       ).toThrow();
+      expect(() =>
+        renderParentalConsentRequestTemplate({ displayName: 'Maya', confirmUrl: badUrl }),
+      ).toThrow();
+      expect(() =>
+        renderParentalConsentFollowUpTemplate({ displayName: 'Maya', familyUrl: badUrl }),
+      ).toThrow();
+      expect(() =>
+        renderChildProfileAddedTemplate({
+          displayName: 'Maya',
+          childNickname: 'Sam',
+          familyUrl: badUrl,
+        }),
+      ).toThrow();
+    }
+  });
+
+  it('renders all 3 parental consent and family receipt templates safely with phone, Tampa footer, zero pixels, and HTML escaping', () => {
+    const hostileName = '"><script>alert(1)</script>&\'';
+    const hostileChild = '<img src=x onerror=alert(1)>';
+
+    const requestTpl = renderParentalConsentRequestTemplate({
+      displayName: hostileName,
+      confirmUrl: 'https://studytree.org/family/consent?token=abc123',
+    });
+    const followUpTpl = renderParentalConsentFollowUpTemplate({
+      displayName: hostileName,
+      familyUrl: 'https://studytree.org/family',
+    });
+    const addedTpl = renderChildProfileAddedTemplate({
+      displayName: hostileName,
+      childNickname: hostileChild,
+      familyUrl: 'https://studytree.org/family',
+    });
+
+    expect(requestTpl.html).toContain('+1 (813) 773-3339');
+    expect(requestTpl.text).toContain('+1 (813) 773-3339');
+    expect(requestTpl.html).toContain('https://studytree.org/family/consent?token=abc123');
+    expect(addedTpl.html).toContain('&lt;img src=x onerror=alert(1)&gt;');
+
+    for (const tpl of [requestTpl, followUpTpl, addedTpl]) {
+      expect(tpl.html).not.toContain('<script');
+      expect(tpl.html).not.toMatch(/<img\b/i);
+      expect(tpl.html).not.toMatch(/<[^>]*\bonerror=/i);
+      expect(tpl.html).toContain(CANONICAL_POSTAL_FOOTER);
+      expect(tpl.text).toContain(CANONICAL_POSTAL_FOOTER);
+      expect(tpl.html).toContain('transactional account notice');
+      expect(tpl.text).toContain('transactional account notice');
+      expect(tpl.html).not.toMatch(/\b(donate|subscribe|newsletter|promo|discount|sale)\b/i);
+      expect(tpl.text).not.toMatch(/\b(donate|subscribe|newsletter|promo|discount|sale)\b/i);
     }
   });
 });

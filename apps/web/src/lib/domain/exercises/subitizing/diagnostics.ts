@@ -34,9 +34,13 @@ export function classifyAttempt(input: ClassifyAttemptInput): DiagnosticCode | n
   const target = round.targetCount;
   const correct = answeredCount === target;
 
-  // Repeated peeks or high latency on small sets in Flash mode indicate serial counting.
+  // Repeated peeks, or high latency paired with a peek or miss on small Flash sets,
+  // indicate serial counting rather than post-flash motor response latency.
   if (!usedSteadyMode && target >= 2 && target <= 4) {
-    if (peekCount >= SERIAL_COUNTING_PEEK_THRESHOLD || latencyMs >= SERIAL_COUNTING_LATENCY_MS) {
+    const repeatedPeeks = peekCount >= SERIAL_COUNTING_PEEK_THRESHOLD;
+    const slowWithPeekOrMiss =
+      latencyMs >= SERIAL_COUNTING_LATENCY_MS && (peekCount >= 1 || !correct);
+    if (repeatedPeeks || slowWithPeekOrMiss) {
       return 'serial-counting-regression';
     }
   }

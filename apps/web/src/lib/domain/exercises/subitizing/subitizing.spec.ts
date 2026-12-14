@@ -366,10 +366,34 @@ describe('Subitizing misconception diagnostics', () => {
       }),
     ).toBe('serial-counting-regression');
 
+    // Zero-peek correct post-flash responses never trigger serial-counting remediation.
     expect(
       classifyAttempt({
         round: scatterThree,
         answeredCount: 3,
+        peekCount: 0,
+        latencyMs: 8000,
+        usedSteadyMode: false,
+        priorAttempts: [],
+      }),
+    ).toBeNull();
+
+    // High latency paired with a peek or an incorrect answer still classifies as serial counting.
+    expect(
+      classifyAttempt({
+        round: scatterThree,
+        answeredCount: 3,
+        peekCount: 1,
+        latencyMs: 4500,
+        usedSteadyMode: false,
+        priorAttempts: [],
+      }),
+    ).toBe('serial-counting-regression');
+
+    expect(
+      classifyAttempt({
+        round: scatterThree,
+        answeredCount: 2,
         peekCount: 0,
         latencyMs: 4500,
         usedSteadyMode: false,

@@ -313,4 +313,36 @@ describe('Subitizing Curriculum Eval: 100-seed MVU reachability and determinism'
 
     expect(sessionsCompleted).toBe(100);
   });
+
+  it('avoids false serial-counting remediation for accurate slow-motor learners across 100 seeds', () => {
+    for (let seed = 1; seed <= 100; seed += 1) {
+      let { state } = initSubitizing({ seed });
+      let guardSteps = 0;
+
+      while (state.phase !== 'complete') {
+        guardSteps += 1;
+        if (guardSteps > 20) {
+          throw new Error(`Unexpected step count on slow-motor seed ${seed}`);
+        }
+
+        if (state.phase === 'ready') {
+          ({ state } = updateSubitizing(state, { type: 'StartFlash' }));
+          ({ state } = updateSubitizing(state, { type: 'FlashElapsed' }));
+        }
+
+        const round = getCurrentRound(state);
+        ({ state } = updateSubitizing(state, {
+          type: 'SubmitAnswer',
+          answer: round.targetCount,
+          latencyMs: 6000,
+        }));
+        ({ state } = updateSubitizing(state, { type: 'AdvanceRound' }));
+      }
+
+      expect(state.remediationCount).toBe(0);
+      expect(state.rounds).toHaveLength(8);
+      expect(state.completionTier).toBe('strong');
+      expect(state.attempts.every((a) => a.diagnosticCode === null)).toBe(true);
+    }
+  });
 });

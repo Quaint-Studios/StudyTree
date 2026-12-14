@@ -111,7 +111,8 @@
         <a class="auth-card__link" href={resolve('/signup')}>Create an account</a>
       </div>
       <p class="auth-card__support">
-        Need help with your account? Email
+        Need help with your account?<br />
+        Email
         <a class="auth-card__support-link" href="mailto:contact@studytree.org">
           contact@studytree.org
         </a>

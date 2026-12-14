@@ -204,6 +204,10 @@ describe('press kit data invariants', () => {
       PRESS_CHANNEL_BANNERS,
     });
 
+    expect(PRESS_BOILERPLATE_LONG).toContain('StudyTree\u2122');
+    expect(PRESS_BOILERPLATE_LONG).toContain('CC0 1.0');
     expect(serialized).not.toContain('Awaiting R2 Upload');
+    expect(serialized).not.toMatch(/\bor tracking\b/i);
+    expect(serialized).not.toMatch(/guardian confirmation for learners under 13/i);
   });
 });

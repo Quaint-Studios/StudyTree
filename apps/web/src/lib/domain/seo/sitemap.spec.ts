@@ -17,11 +17,17 @@ describe('SEO sitemap domain helpers', () => {
     expect(xml).toContain('<loc>https://studytree.org/learn</loc>');
     expect(xml).toContain('<loc>https://studytree.org/learn/math/subitizing</loc>');
     expect(xml).toContain('<loc>https://studytree.org/press</loc>');
+    expect(xml).toContain('<loc>https://studytree.org/privacy</loc>');
+    expect(xml).toContain('<loc>https://studytree.org/terms</loc>');
     expect(xml).not.toContain('/admin');
     expect(xml).not.toContain('/account');
+    expect(xml).not.toContain('/family');
     expect(xml).not.toContain('/logout');
     expect(xml).not.toContain('/login');
     expect(xml).not.toContain('/signup');
+    expect(xml).not.toContain('/verify-email');
+    expect(xml).not.toContain('/forgot-password');
+    expect(xml).not.toContain('/reset-password');
     expect(PUBLIC_AUTH_SCREENSHOT_ROUTES).toEqual(['/login', '/signup']);
   });
 
@@ -78,6 +84,8 @@ describe('SEO sitemap domain helpers', () => {
       '/learn',
       '/learn/math/subitizing',
       '/press',
+      '/privacy',
+      '/terms',
     ]);
 
     const mixedXml = [

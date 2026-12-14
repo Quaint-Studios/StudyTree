@@ -225,21 +225,23 @@ export function renderParentalConsentRequestTemplate(
 ): RenderedEmailTemplate {
   const safeName = sanitizeDisplayName(input.displayName);
   const safeUrl = validateTemplateActionUrl(input.confirmUrl);
+  const privacyUrl = `${new URL(safeUrl).origin}/privacy`;
   const escapedName = escapeHtml(safeName);
   const escapedUrl = escapeHtml(safeUrl);
+  const escapedPrivacyUrl = escapeHtml(privacyUrl);
   const subject = 'Confirm parental consent for StudyTree child profiles';
 
   const bodyHtml = [
     '<h1 style="margin:0 0 12px 0;font-size:21px;line-height:1.25;color:#111915;">Confirm parental consent</h1>',
     `<p style="margin:0 0 14px 0;font-size:15px;color:#2C3831;">Hi ${escapedName},</p>`,
     '<p style="margin:0 0 14px 0;font-size:15px;color:#2C3831;">We received a request from your adult StudyTree account to enable parent-managed child learning profiles.</p>',
-    '<p style="margin:0 0 14px 0;font-size:14px;color:#2C3831;"><strong>Direct Notice Summary:</strong> Child profiles store only a non-email nickname, a preset avatar icon and color, and lesson completion progress inside your isolated account database. StudyTree does not collect child email addresses or birth dates, does not run analytics or advertising on child profiles, and does not share child data with third parties or use it for AI training.</p>',
-    '<p style="margin:0 0 18px 0;font-size:14px;color:#2C3831;">If you are the parent or legal guardian and consent to saving child learning progress under your account, confirm using the link below:</p>',
+    `<p style="margin:0 0 14px 0;font-size:14px;color:#2C3831;"><strong>Direct Notice Summary:</strong> Child profiles store only a non-email nickname, a preset avatar icon and color, and lesson completion progress inside your isolated account database. StudyTree does not collect child email addresses or birth dates, does not run analytics or advertising on child profiles, and does not share child data with third parties or use it for AI training. Review our full <a href="${escapedPrivacyUrl}" style="color:#1F6E43;text-decoration:underline;">Privacy Policy</a> (<a href="${escapedPrivacyUrl}" style="color:#1F6E43;">${escapedPrivacyUrl}</a>) for complete children&#39;s privacy and data retention details.</p>`,
+    '<p style="margin:0 0 18px 0;font-size:14px;color:#2C3831;">If you are the parent or legal guardian and consent to saving child learning progress under your account, confirm using the verification link below:</p>',
     `<p style="margin:0 0 20px 0;"><a href="${escapedUrl}" style="display:inline-block;padding:11px 18px;background-color:#1F6E43;color:#FFFFFF;text-decoration:none;border-radius:8px;font-size:14px;font-weight:600;">Confirm Parental Consent</a></p>`,
-    '<p style="margin:0 0 10px 0;font-size:13px;color:#55635B;">Or copy and paste this link into your browser:</p>',
+    '<p style="margin:0 0 10px 0;font-size:13px;color:#55635B;">Or copy and paste this verification link into your browser:</p>',
     `<p style="margin:0 0 16px 0;font-size:13px;word-break:break-all;color:#1F6E43;"><a href="${escapedUrl}" style="color:#1F6E43;">${escapedUrl}</a></p>`,
-    '<p style="margin:0 0 10px 0;font-size:13px;color:#55635B;">This confirmation link expires in 72 hours. If you do not confirm within 72 hours, the pending consent request is automatically deleted and no child profile data is collected.</p>',
-    '<p style="margin:0 0 10px 0;font-size:13px;color:#55635B;">After confirming, you can review, export, or delete any child profile, or revoke consent and erase all child profile data at any time from your StudyTree Family settings.</p>',
+    '<p style="margin:0 0 10px 0;font-size:13px;color:#55635B;">This verification link is valid for 72 hours. If you do not confirm within 72 hours, unconfirmed requests are deleted automatically within 96 hours and no child profile data is collected.</p>',
+    '<p style="margin:0 0 10px 0;font-size:13px;color:#55635B;">After you confirm, we send a delayed follow-up notice 12 to 36 hours later, and you can review, export, or delete any child profile or revoke consent and erase all child profile data at any time from your StudyTree Family settings.</p>',
     '<p style="margin:0;font-size:13px;color:#55635B;">If you did not request this or have privacy questions, contact Quaint Studios LLC at <a href="mailto:privacy@studytree.org" style="color:#1F6E43;">privacy@studytree.org</a> or +1 (813) 773-3339.</p>',
   ].join('\n');
 
@@ -250,12 +252,13 @@ export function renderParentalConsentRequestTemplate(
     '',
     'Direct Notice Summary:',
     'Child profiles store only a non-email nickname, a preset avatar icon and color, and lesson completion progress inside your isolated account database. StudyTree does not collect child email addresses or birth dates, does not run analytics or advertising on child profiles, and does not share child data with third parties or use it for AI training.',
+    `Privacy Policy: ${privacyUrl}`,
     '',
-    'If you are the parent or legal guardian and consent to saving child learning progress under your account, confirm using the link below:',
+    'If you are the parent or legal guardian and consent to saving child learning progress under your account, confirm using the verification link below:',
     safeUrl,
     '',
-    'This confirmation link expires in 72 hours. If you do not confirm within 72 hours, the pending consent request is automatically deleted and no child profile data is collected.',
-    'After confirming, you can review, export, or delete any child profile, or revoke consent and erase all child profile data at any time from your StudyTree Family settings.',
+    'This verification link is valid for 72 hours. If you do not confirm within 72 hours, unconfirmed requests are deleted automatically within 96 hours and no child profile data is collected.',
+    'After you confirm, we send a delayed follow-up notice 12 to 36 hours later, and you can review, export, or delete any child profile or revoke consent and erase all child profile data at any time from your StudyTree Family settings.',
     'If you did not request this or have privacy questions, contact Quaint Studios LLC at privacy@studytree.org or +1 (813) 773-3339.',
     '',
     'This is a transactional account notice from StudyTree.',

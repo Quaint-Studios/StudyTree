@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { page } from '$app/state';
   import {
     DEVELOPMENTAL_STAGES,
     LANDING_FAQS,
@@ -6,6 +7,7 @@
   } from '#lib/domain/curriculum/catalog.ts';
   import { OG_IMAGES } from '#lib/domain/seo/metadata.ts';
   import { buildLandingJsonLd } from '#lib/domain/seo/structured-data.ts';
+  import AlertBanner from '#lib/components/atoms/AlertBanner.svelte';
   import SeoHead from '#lib/components/atoms/SeoHead.svelte';
   import FaqCard from '#lib/components/molecules/FaqCard.svelte';
   import PillarCard from '#lib/components/molecules/PillarCard.svelte';
@@ -13,7 +15,17 @@
   import HeroSection from '#lib/components/organisms/HeroSection.svelte';
   import SubjectOverview from '#lib/components/organisms/SubjectOverview.svelte';
 
+  function hasAccountDeletedParam(): boolean {
+    try {
+      return page.url.searchParams.get('accountDeleted') === '1';
+    } catch {
+      return false;
+    }
+  }
+
   const landingJsonLd = buildLandingJsonLd(LANDING_FAQS);
+  let accountDeletedDismissed = $state(false);
+  const showAccountDeletedBanner = $derived(!accountDeletedDismissed && hasAccountDeletedParam());
 </script>
 
 <SeoHead
@@ -26,7 +38,23 @@
 />
 
 <div class="landing-page">
-  <HeroSection />
+  <div class="landing-top">
+    {#if showAccountDeletedBanner}
+      <div class="landing-notice">
+        <AlertBanner
+          tone="info"
+          title="Account deleted"
+          message="Your account and saved learning data have been deleted."
+          dismissible
+          ondismiss={() => {
+            accountDeletedDismissed = true;
+          }}
+        />
+      </div>
+    {/if}
+
+    <HeroSection />
+  </div>
 
   <section class="l-sec" id="how-it-works" aria-labelledby="how-heading">
     <div class="l-sec__head">
@@ -86,6 +114,19 @@
     flex-direction: column;
     align-items: center;
     gap: 88px;
+  }
+
+  .landing-top {
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 24px;
+  }
+
+  .landing-notice {
+    width: 100%;
+    max-width: 780px;
   }
 
   .l-sec {

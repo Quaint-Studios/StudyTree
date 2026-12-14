@@ -23,6 +23,8 @@
   const isLoginActive = $derived(currentPath === '/login');
   const isSignupActive = $derived(currentPath === '/signup');
   const isPressActive = $derived(currentPath === '/press');
+  const isPrivacyActive = $derived(currentPath === '/privacy');
+  const isTermsActive = $derived(currentPath === '/terms');
 </script>
 
 <footer class="st-footer" aria-label="Site footer">
@@ -94,9 +96,31 @@
       </nav>
     </div>
 
-    <div class="st-footer__legal">
-      Code: GNU AGPLv3 | Curriculum: CC BY-SA 4.0 | StudyTree&trade; name and mark reserved by
-      Quaint Studios LLC.
+    <div class="st-footer__utility">
+      <p class="st-footer__attribution">
+        Code: GNU AGPLv3 | Curriculum: CC BY-SA 4.0 | StudyTree&trade; name and mark reserved by
+        Quaint Studios LLC.
+      </p>
+      <nav class="st-footer__utility-nav" aria-label="Legal and contact links">
+        <a
+          href={resolve('/privacy')}
+          class="st-footer__utility-link"
+          class:st-footer__link--active={isPrivacyActive}
+          aria-current={isPrivacyActive ? 'page' : undefined}
+        >
+          Privacy
+        </a>
+        <a
+          href={resolve('/terms')}
+          class="st-footer__utility-link"
+          class:st-footer__link--active={isTermsActive}
+          aria-current={isTermsActive ? 'page' : undefined}
+        >
+          Terms
+        </a>
+        <!-- eslint-disable-next-line svelte/no-navigation-without-resolve -->
+        <a href="mailto:contact@studytree.org" class="st-footer__utility-link">Contact</a>
+      </nav>
     </div>
   </div>
 </footer>
@@ -182,12 +206,81 @@
     border-radius: 4px;
   }
 
-  .st-footer__legal {
+  .st-footer__utility {
     padding-top: 18px;
     border-top: 1px solid var(--color-border-subtle);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px 28px;
+    flex-wrap: wrap;
+  }
+
+  .st-footer__attribution {
     font-size: 12.5px;
     line-height: 1.6;
     color: var(--color-text-muted);
+  }
+
+  .st-footer__utility-nav {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 20px;
+    flex-shrink: 0;
+  }
+
+  .st-footer__utility-link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 32px;
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--color-text-secondary);
+    white-space: nowrap;
+    text-decoration: underline;
+    text-decoration-color: transparent;
+    text-underline-offset: 4px;
+    transition:
+      color 140ms ease,
+      text-decoration-color 140ms ease;
+  }
+
+  .st-footer__utility-link:hover {
+    color: var(--color-text);
+    text-decoration-color: var(--color-border);
+  }
+
+  .st-footer__utility-link.st-footer__link--active {
+    color: var(--color-text);
+    font-weight: 600;
+    text-decoration-color: var(--color-brand);
+  }
+
+  .st-footer__utility-link:focus-visible {
+    outline: 2px solid var(--color-brand);
+    outline-offset: 3px;
+    border-radius: 4px;
+  }
+
+  @media (max-width: 768px) {
+    .st-footer__utility {
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 8px;
+      padding-top: 12px;
+    }
+
+    .st-footer__utility-nav {
+      order: -1;
+      gap: 4px 22px;
+    }
+
+    .st-footer__utility-link {
+      min-height: 44px;
+      min-width: 44px;
+      padding: 0 4px;
+    }
   }
 
   @media (max-width: 640px) {
@@ -201,10 +294,24 @@
       grid-template-columns: repeat(2, minmax(0, 1fr));
       gap: 16px;
     }
+
+    .st-footer__utility {
+      padding-top: 10px;
+    }
+
+    .st-footer__utility-nav {
+      width: 100%;
+      gap: 0 18px;
+    }
+
+    .st-footer__utility-link {
+      font-size: 13.5px;
+    }
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .st-footer__link {
+    .st-footer__link,
+    .st-footer__utility-link {
       transition: none;
     }
   }

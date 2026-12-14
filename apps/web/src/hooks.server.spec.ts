@@ -19,7 +19,7 @@ vi.mock('@sveltejs/kit/hooks', () => ({
     },
 }));
 
-import { handle, isBlockedAuthApiRequest } from './hooks.server.ts';
+import { applyBaselineSecurityHeaders, handle, isBlockedAuthApiRequest } from './hooks.server.ts';
 
 describe('isBlockedAuthApiRequest path and method lockdown', () => {
   it('blocks direct HTTP mutations, reads, case variants, slashes, traversal, and percent-encoding on /api/auth', () => {
@@ -119,8 +119,74 @@ describe('isBlockedAuthApiRequest path and method lockdown', () => {
 
       expect(response.status).toBe(403);
       expect(response.headers.get('cache-control')).toBe('no-store');
+      expect(response.headers.get('x-content-type-options')).toBe('nosniff');
+      expect(response.headers.get('x-frame-options')).toBe('DENY');
+      expect(response.headers.get('permissions-policy')).toBe(
+        'camera=(), microphone=(), geolocation=()',
+      );
+      expect(response.headers.get('referrer-policy')).toBe('strict-origin-when-cross-origin');
+      expect(response.headers.get('strict-transport-security')).toBe(
+        'max-age=31536000; includeSubDomains',
+      );
       expect(await response.json()).toEqual({ error: 'Forbidden' });
       expect(resolve).not.toHaveBeenCalled();
     }
+  });
+});
+
+describe('applyBaselineSecurityHeaders global response hardening', () => {
+  it('applies baseline headers and HSTS on https without overwriting stricter route headers', () => {
+    const base = new Response('ok', { status: 200 });
+    const securedHttps = applyBaselineSecurityHeaders(base, 'https:');
+
+    expect(securedHttps.headers.get('x-content-type-options')).toBe('nosniff');
+    expect(securedHttps.headers.get('x-frame-options')).toBe('DENY');
+    expect(securedHttps.headers.get('permissions-policy')).toBe(
+      'camera=(), microphone=(), geolocation=()',
+    );
+    expect(securedHttps.headers.get('referrer-policy')).toBe('strict-origin-when-cross-origin');
+    expect(securedHttps.headers.get('strict-transport-security')).toBe(
+      'max-age=31536000; includeSubDomains',
+    );
+
+    const tokenRouteResponse = new Response('token-page', {
+      status: 200,
+      headers: {
+        'Cache-Control': 'no-store',
+        'Referrer-Policy': 'no-referrer',
+      },
+    });
+    const preserved = applyBaselineSecurityHeaders(tokenRouteResponse, 'https:');
+    expect(preserved.headers.get('referrer-policy')).toBe('no-referrer');
+    expect(preserved.headers.get('cache-control')).toBe('no-store');
+    expect(preserved.headers.get('x-content-type-options')).toBe('nosniff');
+    expect(preserved.headers.get('x-frame-options')).toBe('DENY');
+    expect(preserved.headers.get('strict-transport-security')).toBe(
+      'max-age=31536000; includeSubDomains',
+    );
+  });
+
+  it('omits HSTS on non-HTTPS origins and clones responses with immutable headers safely', async () => {
+    const httpResponse = applyBaselineSecurityHeaders(
+      new Response('local', { status: 200 }),
+      'http:',
+    );
+    expect(httpResponse.headers.get('x-content-type-options')).toBe('nosniff');
+    expect(httpResponse.headers.get('x-frame-options')).toBe('DENY');
+    expect(httpResponse.headers.get('permissions-policy')).toBe(
+      'camera=(), microphone=(), geolocation=()',
+    );
+    expect(httpResponse.headers.get('referrer-policy')).toBe('strict-origin-when-cross-origin');
+    expect(httpResponse.headers.get('strict-transport-security')).toBeNull();
+
+    const immutableResponse = Response.redirect('https://studytree.org/learn', 303);
+    const cloned = applyBaselineSecurityHeaders(immutableResponse, 'https:');
+    expect(cloned.status).toBe(303);
+    expect(cloned.headers.get('location')).toBe('https://studytree.org/learn');
+    expect(cloned.headers.get('x-content-type-options')).toBe('nosniff');
+    expect(cloned.headers.get('x-frame-options')).toBe('DENY');
+    expect(cloned.headers.get('strict-transport-security')).toBe(
+      'max-age=31536000; includeSubDomains',
+    );
   });
 });

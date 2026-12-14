@@ -105,6 +105,15 @@ describe('app shell SSR contracts', () => {
     expect(body).toContain('href="/press"');
     expect(body).toContain('Press');
 
+    // Bottom legal and contact utility strip
+    expect(body).toContain('aria-label="Legal and contact links"');
+    expect(body).toContain('href="/privacy"');
+    expect(body).toContain('Privacy');
+    expect(body).toContain('href="/terms"');
+    expect(body).toContain('Terms');
+    expect(body).toContain('href="mailto:contact@studytree.org"');
+    expect(body).toContain('Contact');
+
     // Owned external links preserve origin referrer for traffic attribution while blocking window.opener
     const blankLinks = [...body.matchAll(/<a\b[^>]*target="_blank"[^>]*>/g)];
     expect(blankLinks.length).toBeGreaterThan(0);

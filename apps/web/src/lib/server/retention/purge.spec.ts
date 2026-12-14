@@ -1,7 +1,12 @@
+import { existsSync } from 'node:fs';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { createClient, type Client } from '@libsql/client/node';
 import { eq } from 'drizzle-orm';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createEntityId } from '#lib/domain/ids/index.ts';
+import { createEntityId, toTenantDbName } from '#lib/domain/ids/index.ts';
 import { recordUserSignIn } from '#lib/server/auth/activity.ts';
 import { upsertLearnerProfile } from '#lib/server/auth/profile.ts';
 import {
@@ -32,9 +37,13 @@ import {
 } from '#lib/server/family/store.ts';
 import {
   createLocalTenantDriver,
+  createTenantDb,
   createTenantDbRouter,
   type TenantDbDriver,
 } from '#lib/server/db/tenant/router.ts';
+import { ensureTenantSchema } from '#lib/server/db/tenant/ddl.ts';
+import { createChildProfile, upsertFamilySettings } from '#lib/server/family/store.ts';
+import { recordLessonCompletion } from '#lib/server/progress/store.ts';
 import {
   AUDIT_PII_RETENTION_MS,
   INACTIVE_ACCOUNT_RETENTION_MS,
@@ -483,6 +492,77 @@ describe('tenant drop safety, scheduled worker env resilience, and operator CLIs
       .from(userTenant)
       .where(eq(userTenant.userId, userId));
     expect(afterTursoFail.status).toBe('active');
+  });
+
+  it('drops all 4 tenant tables cleanly when local tenant drop purges a populated tenant database', async () => {
+    const tempDir = await mkdtemp(join(tmpdir(), 'studytree-tenant-drop-'));
+    const tenantId = createEntityId('tenant');
+    const dbName = toTenantDbName(tenantId);
+    const dbPath = join(tempDir, `${dbName}.db`);
+    const fileUrl = pathToFileURL(dbPath).href;
+    const ownerUserId = createEntityId('user');
+    let heldClient: Client | null = null;
+
+    try {
+      const seedClient = createClient({ url: fileUrl });
+      await ensureTenantSchema(seedClient);
+      const tenantDb = createTenantDb(seedClient);
+
+      await upsertLearnerProfile(tenantDb, {
+        userId: ownerUserId,
+        ageBand: '18_plus',
+        guardianConfirmed: false,
+        learnLayout: 'default',
+      });
+      await upsertFamilySettings(tenantDb, ownerUserId, {
+        childExitLock: 'password',
+        allowSiblingSwitch: false,
+      });
+      const childRes = await createChildProfile(tenantDb, {
+        nickname: 'Sam',
+        avatarIcon: 'sprout',
+        avatarColor: 'sage',
+      });
+      expect(childRes.ok).toBe(true);
+      if (childRes.ok) {
+        await recordLessonCompletion(
+          tenantDb,
+          {
+            lessonId: 'subitizing',
+            completionTier: 'strong',
+            practiceMode: 'flash',
+          },
+          { profileId: childRes.child.id },
+        );
+      }
+      seedClient.close();
+
+      // Hold a secondary handle on Windows so the fallback table-purge path executes;
+      // on POSIX, local drop unlinks the file directly.
+      if (process.platform === 'win32') {
+        heldClient = createClient({ url: fileUrl });
+        await heldClient.execute('SELECT count(*) FROM child_profile');
+      }
+
+      const localHandler = createLocalTenantDropHandler({ baseDir: tempDir });
+      await localHandler.drop(dbName, fileUrl);
+
+      if (existsSync(dbPath)) {
+        const inspectClient = heldClient ?? createClient({ url: fileUrl });
+        const tables = await inspectClient.execute(
+          "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('learner_profile', 'lesson_progress', 'child_profile', 'family_settings')",
+        );
+        expect(tables.rows).toHaveLength(0);
+        if (!heldClient) {
+          inspectClient.close();
+        }
+      } else {
+        expect(existsSync(dbPath)).toBe(false);
+      }
+    } finally {
+      heldClient?.close();
+      await rm(tempDir, { recursive: true, force: true }).catch(() => undefined);
+    }
   });
 
   it('handleScheduledRetention handles missing or unsupported DATABASE_URL safely without crashing or leaking secrets', async () => {

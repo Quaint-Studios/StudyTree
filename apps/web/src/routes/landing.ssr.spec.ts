@@ -1,6 +1,14 @@
 import { render } from 'svelte/server';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { LANDING_FAQS } from '#lib/domain/curriculum/catalog.ts';
+
+const mockedPage = vi.hoisted(() => ({
+  url: new URL('https://studytree.org/'),
+}));
+
+vi.mock('$app/state', () => ({
+  page: mockedPage,
+}));
 import { OG_IMAGES } from '#lib/domain/seo/metadata.ts';
 import {
   ORGANIZATION_EMAIL,
@@ -13,6 +21,7 @@ import LandingPage from './+page.svelte';
 
 describe('landing page SSR contracts', () => {
   it('renders Hero, Study-surface 3-card showcase, pillars, subjects, stages, and FAQ in canonical order', () => {
+    mockedPage.url = new URL('https://studytree.org/');
     const { body, head } = render(LandingPage);
 
     expect(head).toContain(
@@ -104,6 +113,13 @@ describe('landing page SSR contracts', () => {
     expect(body).toContain('aria-expanded="true"');
     expect(body).toContain('aria-controls="faq-panel-faq-free"');
 
+    const normalizedBody = body.replace(/\s+/g, ' ');
+    expect(normalizedBody).not.toContain('certified sources');
+    expect(normalizedBody).toContain(
+      'peer-reviewed educational research and open curriculum standards',
+    );
+    expect(normalizedBody).not.toContain('Your account and saved learning data have been deleted.');
+
     // Verify canonical vertical section order
     const howIdx = body.indexOf('id="how-it-works"');
     const subjectsIdx = body.indexOf('id="subjects"');
@@ -113,5 +129,18 @@ describe('landing page SSR contracts', () => {
     expect(subjectsIdx).toBeGreaterThan(howIdx);
     expect(stagesIdx).toBeGreaterThan(subjectsIdx);
     expect(faqIdx).toBeGreaterThan(stagesIdx);
+  });
+
+  it('displays a dismissible account-deleted banner only when accountDeleted=1 is present', () => {
+    mockedPage.url = new URL('https://studytree.org/?accountDeleted=1');
+    const deletedRender = render(LandingPage);
+    expect(deletedRender.body).toContain('Account deleted');
+    expect(deletedRender.body).toContain('Your account and saved learning data have been deleted.');
+
+    mockedPage.url = new URL('https://studytree.org/?accountDeleted=yes');
+    const nonMatchingRender = render(LandingPage);
+    expect(nonMatchingRender.body).not.toContain(
+      'Your account and saved learning data have been deleted.',
+    );
   });
 });

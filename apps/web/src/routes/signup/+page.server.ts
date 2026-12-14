@@ -74,8 +74,16 @@ export function _createSignupAction(deps: SignupDeps = defaultSignupDeps) {
       });
     }
 
-    const { displayName, email, password, ageBand, guardianConfirmed, optInRoles, redirectTo } =
-      parsed.data;
+    const {
+      displayName,
+      email,
+      password,
+      ageBand,
+      guardianConfirmed,
+      termsAccepted,
+      optInRoles,
+      redirectTo,
+    } = parsed.data;
 
     const rateLimitDb = deps.rateLimitDb ?? deps.controlDb;
     const now = deps.now ? deps.now() : new Date();
@@ -106,6 +114,7 @@ export function _createSignupAction(deps: SignupDeps = defaultSignupDeps) {
           email,
           ageBand,
           guardianConfirmed,
+          termsAccepted,
           parent: optInRoles.includes('parent'),
           instructor: optInRoles.includes('instructor'),
           redirectTo,
@@ -133,6 +142,7 @@ export function _createSignupAction(deps: SignupDeps = defaultSignupDeps) {
           email,
           ageBand,
           guardianConfirmed,
+          termsAccepted,
           parent: optInRoles.includes('parent'),
           instructor: optInRoles.includes('instructor'),
           redirectTo,

@@ -10,6 +10,7 @@ import type { Role } from '#lib/domain/auth/index.ts';
 import { getUserLastSignInAt, recordUserSignIn } from '#lib/server/auth/activity.ts';
 import {
   ADULT_ONLY_ROLES_MESSAGE,
+  TERMS_ACCEPTANCE_REQUIRED_MESSAGE,
   UNDER_13_SIGNUP_BLOCKED_MESSAGE,
 } from '#lib/server/auth/form-validation.ts';
 import { getLearnerProfile, upsertLearnerProfile } from '#lib/server/auth/profile.ts';
@@ -255,6 +256,7 @@ describe('route server actions & loaders integration', () => {
             ['email', 'maya@studytree.example'],
             ['password', 'strong-pass-123'],
             ['ageBand', '18_plus'],
+            ['termsAccepted', 'on'],
             ['guardianConfirmed', 'on'],
             ['parent', 'on'],
             ['redirectTo', 'https://untrusted.example/evil'],
@@ -298,6 +300,7 @@ describe('route server actions & loaders integration', () => {
             ['email', 'jordan@studytree.example'],
             ['password', 'strong-pass-123'],
             ['ageBand', '13_to_17'],
+            ['termsAccepted', 'on'],
           ]),
         }),
       );
@@ -310,6 +313,48 @@ describe('route server actions & loaders integration', () => {
       const profile = await getLearnerProfile(tenantDb, createdUserId);
       expect(profile?.ageBand).toBe('13_to_17');
       expect(profile?.guardianConfirmed).toBe(false);
+    } finally {
+      client.close();
+    }
+  });
+
+  it('signup rejects missing termsAccepted with 400, preserves form values, and creates zero auth or tenant records', async () => {
+    const { client, db, tenantRouter } = await setupEnv();
+    try {
+      const signUpEmail = vi.fn(async () => ({ user: { id: createEntityId('user') } }));
+      const provisionSpy = vi.fn(tenantRouter.provisionTenantForUser);
+      const action = createSignupAction({
+        controlDb: db,
+        tenantRouter: { ...tenantRouter, provisionTenantForUser: provisionSpy },
+        signUpEmail,
+      });
+
+      const res = await action({
+        request: makeFormRequest([
+          ['displayName', 'Maya Chen'],
+          ['email', 'maya-no-terms@studytree.example'],
+          ['password', 'strong-pass-123'],
+          ['ageBand', '18_plus'],
+          ['parent', 'on'],
+          ['redirectTo', '/account'],
+        ]),
+      });
+
+      expect(res.status).toBe(400);
+      expect(res.data.errors.termsAccepted).toBe(TERMS_ACCEPTANCE_REQUIRED_MESSAGE);
+      expect(res.data.values).toEqual({
+        displayName: 'Maya Chen',
+        email: 'maya-no-terms@studytree.example',
+        ageBand: '18_plus',
+        guardianConfirmed: false,
+        termsAccepted: false,
+        parent: true,
+        instructor: false,
+        redirectTo: '/account',
+      });
+      expect(signUpEmail).not.toHaveBeenCalled();
+      expect(provisionSpy).not.toHaveBeenCalled();
+      expect(await db.select().from(user)).toEqual([]);
     } finally {
       client.close();
     }
@@ -389,7 +434,7 @@ describe('route server actions & loaders integration', () => {
     }
   });
 
-  it('logout is strictly POST-only (GET redirects without calling signOut)', async () => {
+  it('logout is strictly POST-only (GET redirects without calling signOut) and clears st_active_profile on POST', async () => {
     const getThrown = await catchRedirectOrError(() => logoutLoad({} as never));
     expect(getThrown.status).toBe(303);
     expect(getThrown.location).toBe('/');
@@ -400,10 +445,17 @@ describe('route server actions & loaders integration', () => {
         signedOut = true;
       },
     });
+    const { cookies, store } = makeCookies();
+    store.set('st_active_profile', 'signed-child-session-cookie');
+
     const postThrown = await catchRedirectOrError(() =>
-      postAction({ request: new Request('https://studytree.example/logout', { method: 'POST' }) }),
+      postAction({
+        request: new Request('https://studytree.example/logout', { method: 'POST' }),
+        cookies,
+      }),
     );
     expect(signedOut).toBe(true);
+    expect(store.has('st_active_profile')).toBe(false);
     expect(postThrown.status).toBe(303);
     expect(postThrown.location).toBe('/');
   });
@@ -895,6 +947,7 @@ describe('route server actions & loaders integration', () => {
             ['email', 'sam-resilient@studytree.example'],
             ['password', 'strong-pass-123'],
             ['ageBand', '18_plus'],
+            ['termsAccepted', 'on'],
           ]),
         }),
       );
@@ -956,6 +1009,7 @@ describe('auth, account, and admin rate-limiting abuse resistance', () => {
                 ['email', `adult-${i}@example.org`],
                 ['password', 'strong-pass-123'],
                 ['ageBand', '18_plus'],
+                ['termsAccepted', 'on'],
               ],
               {
                 'cf-connecting-ip': '203.0.113.51',
@@ -977,6 +1031,7 @@ describe('auth, account, and admin rate-limiting abuse resistance', () => {
             ['email', 'adult-6@example.org'],
             ['password', 'strong-pass-123'],
             ['ageBand', '18_plus'],
+            ['termsAccepted', 'on'],
           ],
           {
             'cf-connecting-ip': '203.0.113.51',
@@ -1271,6 +1326,7 @@ describe('auth, account, and admin rate-limiting abuse resistance', () => {
           ['email', 'degraded-signup@example.org'],
           ['password', 'strong-pass-123'],
           ['ageBand', '18_plus'],
+          ['termsAccepted', 'on'],
         ]),
         setHeaders: (h) => Object.assign(signupHeaders, h),
       });

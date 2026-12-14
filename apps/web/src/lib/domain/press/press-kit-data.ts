@@ -225,12 +225,12 @@ export const PRESS_TABS: readonly PressTabDefinition[] = [
 ] as const;
 
 export const PRESS_BOILERPLATE_SHORT =
-  'StudyTree is a free, open-source learning platform covering mathematics, science, reading, languages, music, and art from early childhood through graduate study. Every course connects through explicit prerequisites so learners can trace and repair missing fundamentals. Everything stays free to use with zero ads, paywalls, or tracking.';
+  'StudyTree is a free, open-source learning platform building interactive tracks across mathematics, science, reading, languages, music, and art from early childhood through graduate study. Its curriculum connects lessons through explicit prerequisites so learners can trace and repair missing fundamentals, with zero ads, paywalls, or behavioral tracking.';
 
 export const PRESS_BOILERPLATE_LONG_PARAGRAPHS: readonly string[] = [
-  'StudyTree is a free, open-source educational platform built to take learners from early childhood foundations through graduate-level study inside one structured roadmap. Subjects include mathematics, science, reading and literacy, languages, visual arts, and music.',
-  'Lessons use interactive visual models and cognitive-science sequencing to build understanding step by step. Every topic links directly to its prerequisites. When an advanced concept stops making sense, StudyTree traces back to the earlier skill that needs review so learners can fill the gap and move forward.',
-  'Learners can try lessons right away as guests with no account required, or create a free account to save progress across devices and turn on optional Parent or Instructor tools. StudyTree runs with no paywalls, subscriptions, ad tracking, or social feeds. Platform source code is licensed under GNU AGPLv3, and curriculum materials are licensed under CC BY-SA 4.0. The StudyTree name and brand mark are held by Quaint Studios LLC.',
+  'StudyTree is a free, open-source educational platform built to take learners from early childhood foundations through graduate-level study inside one structured roadmap. Its curriculum spans mathematics, science, reading and literacy, languages, visual arts, and music, expanding stage by stage in the open.',
+  'Lessons use interactive visual models and cognitive-science sequencing to build understanding step by step. Topics are designed around explicit prerequisites so that when an advanced concept stops making sense, learners can trace back to the earlier skill that needs review and move forward with confidence.',
+  'Learners of any age can practice right away as guests with no account required. Adults and eligible teens can create a free account to save progress across devices and manage optional parent-supervised child profiles. StudyTree runs with zero paywalls, subscriptions, behavioral tracking, or social feeds. Platform source code is licensed under GNU AGPLv3, curriculum materials are licensed under CC BY-SA 4.0 (with lesson code samples under CC0 1.0), and the StudyTree\u2122 name and brand mark are held by Quaint Studios LLC.',
 ] as const;
 
 export const PRESS_BOILERPLATE_LONG = PRESS_BOILERPLATE_LONG_PARAGRAPHS.join('\n\n');
@@ -255,7 +255,7 @@ export const PRESS_FACTS: readonly PressFact[] = [
   {
     id: 'entity',
     label: 'Legal entity',
-    value: 'Quaint Studios LLC (holds the StudyTree(TM) name and brand mark)',
+    value: 'Quaint Studios LLC (holds the StudyTree\u2122 name and brand mark)',
   },
   {
     id: 'pricing',
@@ -265,7 +265,8 @@ export const PRESS_FACTS: readonly PressFact[] = [
   {
     id: 'licenses',
     label: 'Open licenses',
-    value: 'Platform code: GNU AGPLv3. Curriculum content: CC BY-SA 4.0.',
+    value:
+      'Platform code: GNU AGPLv3. Curriculum content: CC BY-SA 4.0 (sample lesson code: CC0-1.0).',
   },
   {
     id: 'scope',
@@ -282,7 +283,7 @@ export const PRESS_FACTS: readonly PressFact[] = [
     id: 'privacy',
     label: 'Youth privacy',
     value:
-      'Guest learning with no account required; minimal data collection; guardian confirmation for learners under 13; zero ad tracking or social feeds.',
+      'Anonymous guest practice with no account required; optional parent-managed child profiles with verifiable parental consent and zero child analytics; zero ad tracking or social feeds.',
   },
   {
     id: 'stack',

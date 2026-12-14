@@ -1,6 +1,11 @@
 User-agent: *
 Disallow: /admin
 Disallow: /account
+Disallow: /family
 Disallow: /logout
+Disallow: /verify-email
+Disallow: /forgot-password
+Disallow: /reset-password
+Disallow: /api/
 
 Sitemap: https://studytree.org/sitemap.xml

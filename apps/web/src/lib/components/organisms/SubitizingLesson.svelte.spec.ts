@@ -160,7 +160,11 @@ describe('SubitizingLesson organism', () => {
       .element(page.getByText('You spotted small groups and parts at a glance.'))
       .toBeVisible();
     await expect
-      .element(page.getByText('Create a free account anytime to save your progress.'))
+      .element(
+        page.getByText(
+          'Parents and learners 13+ can create a free account to save progress across devices.',
+        ),
+      )
       .toBeVisible();
     await expect.element(page.getByRole('button', { name: 'Practice Again' })).toBeVisible();
     await expect.element(page.getByRole('link', { name: 'Back to Learn' })).toBeVisible();
@@ -191,7 +195,11 @@ describe('SubitizingLesson organism', () => {
       .toBeVisible();
     await expect.element(page.getByRole('heading', { name: 'Nice work!' })).not.toBeInTheDocument();
     await expect
-      .element(page.getByText('Create a free account anytime to save your progress.'))
+      .element(
+        page.getByText(
+          'Parents and learners 13+ can create a free account to save progress across devices.',
+        ),
+      )
       .not.toBeInTheDocument();
 
     await page.getByRole('button', { name: 'Try Steady View' }).click();

@@ -1,5 +1,6 @@
-import { redirect } from '@sveltejs/kit';
+import { redirect, type Cookies } from '@sveltejs/kit';
 import { auth } from '#lib/server/auth/index.ts';
+import { clearActiveProfileCookie } from '#lib/server/family/guard.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 export interface LogoutDeps {
@@ -18,12 +19,19 @@ export const load: PageServerLoad = () => {
 };
 
 export function _createLogoutAction(deps: LogoutDeps = defaultLogoutDeps) {
-  return async ({ request }: { request: Request }) => {
+  return async ({
+    request,
+    cookies,
+  }: {
+    request: Request;
+    cookies?: Partial<Pick<Cookies, 'delete'>>;
+  }) => {
     try {
       await deps.signOut(request.headers);
     } catch {
       // Ignore sign-out errors when session is already expired or missing.
     }
+    clearActiveProfileCookie(cookies);
     redirect(303, '/');
   };
 }

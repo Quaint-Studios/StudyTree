@@ -139,6 +139,7 @@ export interface ParsedPressKitArgs {
   readonly allowRemoteAuth: boolean;
   readonly cpuOnly: boolean;
   readonly force: boolean;
+  readonly archive: boolean;
   readonly concurrency: number;
   readonly formats: readonly PressImageOutput[];
   readonly videoFormats: readonly PressVideoFormat[];
@@ -163,6 +164,7 @@ export interface PressKitConfigFile {
   readonly allowRemoteAuth?: boolean;
   readonly cpuOnly?: boolean;
   readonly force?: boolean;
+  readonly archive?: boolean;
   readonly concurrency?: number;
   readonly formats?: readonly PressImageOutput[];
   readonly videoFormats?: readonly PressVideoFormat[];
@@ -616,6 +618,7 @@ const ALLOWED_CONFIG_KEYS = new Set<string>([
   'allowRemoteAuth',
   'cpuOnly',
   'force',
+  'archive',
   'concurrency',
   'formats',
   'videoFormats',
@@ -1158,6 +1161,7 @@ export function parsePressKitArgs(
   let allowRemoteAuth = false;
   let cpuOnly = false;
   let force = false;
+  let archive = true;
   let concurrency = DEFAULT_PRESS_CONCURRENCY;
   let formats: readonly PressImageOutput[] = [...PRESS_IMAGE_OUTPUTS];
   let videoFormats: readonly PressVideoFormat[] = [...PRESS_VIDEO_FORMATS];
@@ -1195,6 +1199,10 @@ export function parsePressKitArgs(
     }
     if (token === '--force') {
       force = true;
+      continue;
+    }
+    if (token === '--no-archive') {
+      archive = false;
       continue;
     }
 
@@ -1355,6 +1363,7 @@ export function parsePressKitArgs(
     allowRemoteAuth,
     cpuOnly,
     force,
+    archive,
     concurrency,
     formats,
     videoFormats,
@@ -1412,6 +1421,7 @@ export function validatePressKitConfig(raw: unknown): PressKitConfigValidationRe
     allowRemoteAuth?: boolean;
     cpuOnly?: boolean;
     force?: boolean;
+    archive?: boolean;
     concurrency?: number;
     formats?: readonly PressImageOutput[];
     videoFormats?: readonly PressVideoFormat[];
@@ -1452,7 +1462,13 @@ export function validatePressKitConfig(raw: unknown): PressKitConfigValidationRe
     config.matrix = raw.matrix as PressMatrixMode;
   }
 
-  for (const boolKey of ['includeAuth', 'allowRemoteAuth', 'cpuOnly', 'force'] as const) {
+  for (const boolKey of [
+    'includeAuth',
+    'allowRemoteAuth',
+    'cpuOnly',
+    'force',
+    'archive',
+  ] as const) {
     if (boolKey in raw) {
       if (typeof raw[boolKey] !== 'boolean') {
         return { ok: false, error: `Config field "${boolKey}" must be a boolean.` };
@@ -1698,4 +1714,54 @@ export function getPlannedPrimaryAssetKeys(plan: PressKitBuildPlan): readonly st
   }
 
   return [...keys].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+}
+
+export const PRESS_ARCHIVE_DIR_NAME = 'press-kit-archives';
+export const PRESS_ARCHIVE_PREFIX = 'studytree-press-kit-v';
+const PRESS_ARCHIVE_FILENAME_PATTERN = /^studytree-press-kit-v([1-9]\d*)\.zip$/;
+
+export interface PressArchivePlan {
+  readonly shouldWrite: boolean;
+  readonly version: number;
+  readonly filename: string;
+  readonly latestFilename: string | null;
+}
+
+/**
+ * Computes the next incremental versioned archive filename (v1, v2, ...) from
+ * existing files in the archive folder, skipping duplicate snapshots when zero
+ * assets changed and an archive already exists (unless force is true).
+ */
+export function planNextArchiveFilename(
+  existingFilenames: readonly string[],
+  options: { readonly changedCount: number; readonly force?: boolean },
+): PressArchivePlan {
+  let maxVersion = 0;
+  for (const name of existingFilenames) {
+    const match = PRESS_ARCHIVE_FILENAME_PATTERN.exec(name);
+    if (!match) continue;
+    const parsed = Number(match[1]);
+    if (Number.isSafeInteger(parsed) && parsed > maxVersion) {
+      maxVersion = parsed;
+    }
+  }
+
+  const latestFilename = maxVersion > 0 ? `${PRESS_ARCHIVE_PREFIX}${maxVersion}.zip` : null;
+  const force = Boolean(options.force);
+  if (maxVersion > 0 && options.changedCount === 0 && !force) {
+    return {
+      shouldWrite: false,
+      version: maxVersion,
+      filename: `${PRESS_ARCHIVE_PREFIX}${maxVersion}.zip`,
+      latestFilename,
+    };
+  }
+
+  const nextVersion = maxVersion + 1;
+  return {
+    shouldWrite: true,
+    version: nextVersion,
+    filename: `${PRESS_ARCHIVE_PREFIX}${nextVersion}.zip`,
+    latestFilename,
+  };
 }

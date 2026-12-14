@@ -16,7 +16,8 @@
   <div class="subjects-section__header">
     <h2 id="subjects-heading" class="subjects-section__title">Curriculum Subjects</h2>
     <p class="subjects-section__subtitle">
-      Explore structured learning tracks built from certified sources and educational research.
+      Explore structured learning tracks built from peer-reviewed educational research and open
+      curriculum standards.
     </p>
   </div>
 

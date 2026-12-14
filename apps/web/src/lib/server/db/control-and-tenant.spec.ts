@@ -431,12 +431,26 @@ describe('per-user tenant DB isolation and GDPR right-to-erasure', () => {
       reason: 'Bob leads math review',
     });
 
-    await controlDb.insert(verification).values({
-      id: createEntityId('verification'),
-      identifier: adminA.email,
-      value: 'reset-token-secret',
-      expiresAt: new Date(Date.now() + 3_600_000),
-    });
+    await controlDb.insert(verification).values([
+      {
+        id: createEntityId('verification'),
+        identifier: adminA.email,
+        value: 'email-keyed-token-secret',
+        expiresAt: new Date(Date.now() + 3_600_000),
+      },
+      {
+        id: createEntityId('verification'),
+        identifier: 'reset-password:tok_active_reset_123',
+        value: adminA.id,
+        expiresAt: new Date(Date.now() + 3_600_000),
+      },
+      {
+        id: createEntityId('verification'),
+        identifier: 'reset-password:tok_bob_keep_456',
+        value: adminB.id,
+        expiresAt: new Date(Date.now() + 3_600_000),
+      },
+    ]);
 
     const erased = await eraseUserAccount(controlDb, tenantRouter, adminA.id);
     expect(erased).toEqual({ ok: true, userId: adminA.id, tenantDropped: true });
@@ -445,6 +459,12 @@ describe('per-user tenant DB isolation and GDPR right-to-erasure', () => {
     expect(
       await controlDb.select().from(verification).where(eq(verification.identifier, adminA.email)),
     ).toHaveLength(0);
+    expect(
+      await controlDb.select().from(verification).where(eq(verification.value, adminA.id)),
+    ).toHaveLength(0);
+    expect(
+      await controlDb.select().from(verification).where(eq(verification.value, adminB.id)),
+    ).toHaveLength(1);
     expect(
       await controlDb.select().from(userRole).where(eq(userRole.userId, adminA.id)),
     ).toHaveLength(0);

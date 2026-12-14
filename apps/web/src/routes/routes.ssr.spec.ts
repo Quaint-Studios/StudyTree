@@ -25,6 +25,8 @@ import LandingPage from './+page.svelte';
 import LearnPage from './learn/+page.svelte';
 import SubitizingPage from './learn/math/subitizing/+page.svelte';
 import PressPage from './press/+page.svelte';
+import PrivacyPage from './privacy/+page.svelte';
+import TermsPage from './terms/+page.svelte';
 import SignupPage from './signup/+page.svelte';
 import LoginPage from './login/+page.svelte';
 import AccountPage from './account/+page.svelte';
@@ -34,12 +36,19 @@ import FamilyConsentPage from './family/consent/+page.svelte';
 import ForgotPasswordPage from './forgot-password/+page.svelte';
 import ResetPasswordPage from './reset-password/+page.svelte';
 import VerifyEmailPage from './verify-email/+page.svelte';
+import Footer from '#lib/components/organisms/Footer.svelte';
 
 const APP_HTML_SOURCE = readFileSync(new URL('../app.html', import.meta.url), 'utf8');
 const SITE_MANIFEST_SOURCE = readFileSync(
   new URL('../../static/site.webmanifest', import.meta.url),
   'utf8',
 );
+const ROBOTS_TXT_SOURCE = readFileSync(new URL('../../static/robots.txt', import.meta.url), 'utf8');
+const PRIVACY_PAGE_SOURCE = readFileSync(
+  new URL('./privacy/+page.svelte', import.meta.url),
+  'utf8',
+);
+const TERMS_PAGE_SOURCE = readFileSync(new URL('./terms/+page.svelte', import.meta.url), 'utf8');
 
 const selfActiveLearner: ActiveLearnerContext = {
   mode: 'self',
@@ -215,6 +224,10 @@ describe('auth and workspace route SSR privacy and UI contracts', () => {
     expect(initial.body).toContain('Under 13');
     expect(initial.body).toContain('13 to 17');
     expect(initial.body).toContain('18 or older');
+    expect(initial.body).toContain('id="signup-terms-accepted"');
+    expect(initial.body).toContain('name="termsAccepted"');
+    expect(initial.body).toContain('href="/terms"');
+    expect(initial.body).toContain('href="/privacy"');
     expect(initial.body).not.toContain('Optional extra roles');
     expect(initial.body).not.toContain('guardianConfirmed');
     expect(initial.body).not.toMatch(/\bAdmin\b|\bReviewer\b|\bModerator\b/);
@@ -233,6 +246,7 @@ describe('auth and workspace route SSR privacy and UI contracts', () => {
             email: '',
             ageBand: 'under_13',
             guardianConfirmed: false,
+            termsAccepted: false,
             parent: false,
             instructor: false,
             redirectTo: '/learn',
@@ -243,9 +257,11 @@ describe('auth and workspace route SSR privacy and UI contracts', () => {
 
     expect(under13.body).toContain('Practice free without an account');
     expect(under13.body).toContain('Start practicing as a guest');
+    expect(under13.body).toContain('set up a child learning profile in Family Settings.');
     expect(under13.body).not.toContain('name="displayName"');
     expect(under13.body).not.toContain('name="email"');
     expect(under13.body).not.toContain('name="password"');
+    expect(under13.body).not.toContain('name="termsAccepted"');
     expect(under13.body).not.toContain('Create Account');
     expect(under13.body).not.toContain('Optional extra roles');
 
@@ -253,13 +269,17 @@ describe('auth and workspace route SSR privacy and UI contracts', () => {
       props: {
         data: { ...guestLayoutData, redirectTo: '/learn' },
         form: {
-          errors: {},
+          errors: {
+            termsAccepted:
+              'Please agree to the Terms of Service and acknowledge the Privacy Policy to create an account.',
+          },
           formError: undefined,
           values: {
             displayName: 'Jordan',
             email: 'jordan@studytree.example',
             ageBand: '13_to_17',
             guardianConfirmed: false,
+            termsAccepted: false,
             parent: false,
             instructor: false,
             redirectTo: '/learn',
@@ -270,6 +290,9 @@ describe('auth and workspace route SSR privacy and UI contracts', () => {
 
     expect(teen.body).toContain('Teen accounts keep analytics off automatically');
     expect(teen.body).toContain('name="displayName"');
+    expect(teen.body).toContain('name="termsAccepted"');
+    expect(teen.body).toContain('please review these with a parent or guardian');
+    expect(teen.body).toContain('id="signup-terms-error"');
     expect(teen.body).not.toContain('Optional extra roles');
 
     const adult = render(SignupPage, {
@@ -283,6 +306,7 @@ describe('auth and workspace route SSR privacy and UI contracts', () => {
             email: 'maya@studytree.example',
             ageBand: '18_plus',
             guardianConfirmed: false,
+            termsAccepted: true,
             parent: true,
             instructor: false,
             redirectTo: '/learn',
@@ -295,6 +319,9 @@ describe('auth and workspace route SSR privacy and UI contracts', () => {
     expect(adult.body).toContain('Optional extra roles');
     expect(adult.body).toContain('Parent');
     expect(adult.body).toContain('Instructor');
+    expect(adult.body).toContain(
+      'Opt in early for upcoming educator tools for classrooms and study groups (in development).',
+    );
     expect(adult.body).not.toMatch(/\bAdmin\b|\bReviewer\b|\bModerator\b/);
   });
 
@@ -682,10 +709,20 @@ describe('auth and workspace route SSR privacy and UI contracts', () => {
         form: null,
       },
     });
-    expect(directNotice.body).toContain('Parental Consent Notice');
-    expect(directNotice.body).toContain('COPPA Direct Notice');
-    expect(directNotice.body).toContain('+1 (813) 773-3339');
-    expect(directNotice.body).toContain('privacy@studytree.org');
+    const normalizedNotice = directNotice.body.replace(/\s+/g, ' ');
+    expect(normalizedNotice).toContain('Parental Consent Notice');
+    expect(normalizedNotice).toContain('COPPA Direct Notice');
+    expect(directNotice.body).toContain('href="/privacy"');
+    expect(normalizedNotice).toContain(
+      '5004 E Fowler Ave, Ste C #349, Tampa, FL 33617, United States',
+    );
+    expect(normalizedNotice).toContain('verification link');
+    expect(normalizedNotice).toContain('valid for 72 hours');
+    expect(normalizedNotice).toContain('within 96 hours');
+    expect(normalizedNotice).toContain('12 to 36 hours');
+    expect(normalizedNotice.toLowerCase()).not.toContain('one-click');
+    expect(normalizedNotice).toContain('+1 (813) 773-3339');
+    expect(normalizedNotice).toContain('privacy@studytree.org');
     expect(directNotice.body).toContain('action="?/requestConsent"');
 
     const activeDashboard = render(FamilyPage, {
@@ -782,6 +819,119 @@ describe('auth and workspace route SSR privacy and UI contracts', () => {
       imageUrl: OG_IMAGES.general.url,
     });
   });
+  it('/privacy, /terms, Footer, and robots.txt satisfy legal disclosures, safe external link rules, and crawl boundaries', () => {
+    const privacy = render(PrivacyPage);
+    const normalizedPrivacy = privacy.body.replace(/\s+/g, ' ');
+    expect(normalizedPrivacy).toContain('Privacy Policy');
+    expect(normalizedPrivacy).toContain('Effective date: December 14, 2026');
+    expect(normalizedPrivacy).toContain('Last updated: December 14, 2026');
+    expect(normalizedPrivacy).toContain(
+      '5004 E Fowler Ave, Ste C #349, Tampa, FL 33617, United States',
+    );
+    expect(normalizedPrivacy).toContain('+1 (813) 773-3339');
+    expect(privacy.body).toContain('mailto:privacy@studytree.org');
+    expect(privacy.body).toContain('mailto:contact@studytree.org');
+    expect(normalizedPrivacy).toContain('7 to 8 days after expiration');
+    expect(normalizedPrivacy).toContain('24 to 48 hours after expiration');
+    expect(normalizedPrivacy).toContain('72 to 96 hours');
+    expect(normalizedPrivacy).toContain('12 to 36 hours');
+    expect(normalizedPrivacy).toContain('10 days');
+    expect(normalizedPrivacy).toContain('5 days');
+    expect(normalizedPrivacy).toContain('\u00a7');
+    expect(privacy.body).toContain('href="https://ico.org.uk"');
+    expect(privacy.body).toMatch(
+      /<a\b[^>]*href="https:\/\/ico\.org\.uk"[^>]*rel="noopener noreferrer"[^>]*>/,
+    );
+    expect(privacy.body).not.toMatch(/<code[^>]*>privacy@studytree\.org<\/code>/);
+    expect(privacy.body).not.toMatch(/<code[^>]*>contact@studytree\.org<\/code>/);
+    expect(privacy.body).not.toMatch(/<code[^>]*>\+1 \(813\) 773-3339<\/code>/);
+    for (const leaked of [
+      '10 tables',
+      '4 tables',
+      'user_tenant',
+      'rate_limit_bucket',
+      'role_audit_log',
+      'learner_profile',
+      'child_profile',
+      'family_settings',
+      'parental_consent',
+      'user_role',
+      'user_activity',
+      'lesson_progress',
+      'unused profile image',
+      'OAuth token columns',
+      'Workers Free tier',
+      'Turso Developer plan',
+      '03:00 UTC',
+      'PARAGLIDE_LOCALE',
+      '11 non-identifying',
+      'full HTTP blocking',
+      'SSRF-hardened',
+      'scrypt',
+      'pii_scrubbed',
+      'ON DELETE CASCADE',
+      'struggle',
+    ]) {
+      expect(normalizedPrivacy, `privacy should omit "${leaked}"`).not.toContain(leaked);
+    }
+    expect(privacy.body).not.toMatch(/\b18_plus\b|\b13_to_17\b|\bunder_13\b/);
+    expect(privacy.body).not.toMatch(/\(R\)|&reg;/i);
+    expect(PRIVACY_PAGE_SOURCE).not.toContain('{@html');
+
+    const terms = render(TermsPage);
+    const normalizedTerms = terms.body.replace(/\s+/g, ' ');
+    expect(normalizedTerms).toContain('Terms of Service');
+    expect(normalizedTerms).toContain('Effective date: December 14, 2026');
+    expect(normalizedTerms).toContain('Last updated: December 14, 2026');
+    expect(normalizedTerms).toContain(
+      '5004 E Fowler Ave, Ste C #349, Tampa, FL 33617, United States',
+    );
+    expect(normalizedTerms).toContain('+1 (813) 773-3339');
+    expect(terms.body).toContain('mailto:privacy@studytree.org');
+    expect(terms.body).toContain('mailto:contact@studytree.org');
+    expect(normalizedTerms).toContain(
+      '1. Open Licenses, Brand Boundaries, and Open-License Precedence',
+    );
+    expect(normalizedTerms).toContain('StudyTree\u2122');
+    expect(normalizedTerms).toContain('\u00a7');
+    expect(normalizedTerms).toContain('Open-License Precedence Clause');
+    expect(normalizedTerms).toContain('Hillsborough County (Tampa), Florida');
+    expect(normalizedTerms).toContain('no mandatory arbitration clause');
+    expect(normalizedTerms).toContain(
+      'We aim to resolve concerns directly and in good faith before either party turns to formal litigation, and these Terms do not impose mandatory arbitration.',
+    );
+    expect(normalizedTerms).not.toContain('like reasonable people');
+    expect(normalizedTerms).toContain('AS IS');
+    expect(normalizedTerms).toContain('AS AVAILABLE');
+    expect(normalizedTerms).toContain('OUR TOTAL AGGREGATE LIABILITY WILL NOT EXCEED $100 USD.');
+    expect(terms.body).toMatch(/<div[^>]*class="legal-conspicuous[^"]*"[\s\S]*<strong\b/);
+    expect(terms.body).not.toMatch(/<code[^>]*>contact@studytree\.org<\/code>/);
+    expect(terms.body).not.toMatch(/<code[^>]*>privacy@studytree\.org<\/code>/);
+    expect(terms.body).not.toMatch(/\(R\)|&reg;/i);
+    expect(TERMS_PAGE_SOURCE).not.toContain('{@html');
+
+    const footer = render(Footer);
+    expect(footer.body).toContain('Open Source');
+    expect(footer.body).toContain('href="/privacy"');
+    expect(footer.body).toContain('href="/terms"');
+    expect(footer.body).toContain('href="mailto:contact@studytree.org"');
+    expect(footer.body).toContain('Privacy');
+    expect(footer.body).toContain('Terms');
+    expect(footer.body).toContain('Contact');
+
+    for (const disallowedPath of [
+      '/admin',
+      '/account',
+      '/family',
+      '/logout',
+      '/verify-email',
+      '/forgot-password',
+      '/reset-password',
+      '/api/',
+    ]) {
+      expect(ROBOTS_TXT_SOURCE).toContain(`Disallow: ${disallowedPath}`);
+    }
+  });
 });
 
 describe('site-wide SSR SEO, privacy, manifest, and structured data contracts', () => {
@@ -828,7 +978,7 @@ describe('site-wide SSR SEO, privacy, manifest, and structured data contracts', 
     );
   });
 
-  it('enforces unique head metadata, exact robots directives, and valid JSON-LD across all 11 routes', () => {
+  it('enforces unique head metadata, exact robots directives, and valid JSON-LD across all 13 routes', () => {
     const accountFixtureData = {
       user: { id: 'usr_maya', name: 'Maya Chen', email: 'maya@studytree.example' },
       initialTheme: 'system' as const,
@@ -857,6 +1007,8 @@ describe('site-wide SSR SEO, privacy, manifest, and structured data contracts', 
       }).head,
       subitizing: render(SubitizingPage, { props: { data: guestLayoutData } }).head,
       press: render(PressPage).head,
+      privacy: render(PrivacyPage).head,
+      terms: render(TermsPage).head,
       login: render(LoginPage, {
         props: { data: { ...guestLayoutData, redirectTo: '/learn' }, form: null },
       }).head,
@@ -902,6 +1054,16 @@ describe('site-wide SSR SEO, privacy, manifest, and structured data contracts', 
       canonical: 'https://studytree.org/press',
       robots: 'index, follow',
       imageUrl: OG_IMAGES.press.url,
+    });
+    assertUniqueHeadMetadata(routeRenders.privacy, {
+      canonical: 'https://studytree.org/privacy',
+      robots: 'index, follow',
+      imageUrl: OG_IMAGES.general.url,
+    });
+    assertUniqueHeadMetadata(routeRenders.terms, {
+      canonical: 'https://studytree.org/terms',
+      robots: 'index, follow',
+      imageUrl: OG_IMAGES.general.url,
     });
     assertUniqueHeadMetadata(routeRenders.login, {
       canonical: 'https://studytree.org/login',
@@ -969,6 +1131,8 @@ describe('site-wide SSR SEO, privacy, manifest, and structured data contracts', 
     const pressWebPage = pressGraph.find((node) => node['@type'] === 'WebPage');
     expect(pressWebPage?.['url']).toBe('https://studytree.org/press');
 
+    expect(extractJsonLdScripts(routeRenders.privacy)).toHaveLength(0);
+    expect(extractJsonLdScripts(routeRenders.terms)).toHaveLength(0);
     expect(extractJsonLdScripts(routeRenders.login)).toHaveLength(0);
     expect(extractJsonLdScripts(routeRenders.signup)).toHaveLength(0);
     expect(extractJsonLdScripts(routeRenders.account)).toHaveLength(0);

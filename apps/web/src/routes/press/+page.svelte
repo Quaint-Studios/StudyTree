@@ -68,6 +68,14 @@
   const FOUNDER_MAILTO = `mailto:${PRESS_CONTACT.founderEmail}`;
   const pressJsonLd = buildPressJsonLd();
 
+  function countWords(text: string): number {
+    const trimmed = text.trim();
+    return trimmed.length === 0 ? 0 : trimmed.split(/\s+/).length;
+  }
+
+  const SHORT_BOILERPLATE_WORD_COUNT = countWords(PRESS_BOILERPLATE_SHORT);
+  const LONG_BOILERPLATE_WORD_COUNT = countWords(PRESS_BOILERPLATE_LONG);
+
   const FIVE_FRAME_SLOTS: readonly FiveFrameSlot[] = (['A', 'A', 'A', 'B', 'B'] as const).map(
     (group, index) => {
       const wx = CELL_X0 + index * (CELL_SIZE + CELL_GAP);
@@ -727,7 +735,9 @@
         <div class="bp-grid">
           <article class="bp-card">
             <div class="bp-card__top">
-              <h3 class="bp-card__label">Short description (49 words)</h3>
+              <h3 class="bp-card__label">
+                Short description ({SHORT_BOILERPLATE_WORD_COUNT} words)
+              </h3>
               <Button
                 variant={copiedKey === 'bp-short' ? 'selected' : 'outline'}
                 size="xs"
@@ -755,7 +765,9 @@
 
           <article class="bp-card">
             <div class="bp-card__top">
-              <h3 class="bp-card__label">Full boilerplate (151 words)</h3>
+              <h3 class="bp-card__label">
+                Full boilerplate ({LONG_BOILERPLATE_WORD_COUNT} words)
+              </h3>
               <Button
                 variant={copiedKey === 'bp-long' ? 'selected' : 'outline'}
                 size="xs"

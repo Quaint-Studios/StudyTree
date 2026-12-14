@@ -13,6 +13,7 @@ import {
   isLocalOrigin,
   isValidSmartPair,
   parsePressKitArgs,
+  planNextArchiveFilename,
   validatePressKitConfig,
 } from '#lib/domain/media/press-kit-plan.ts';
 
@@ -273,6 +274,65 @@ describe('press-kit-plan CLI parser and security guards', () => {
     expect(validatePressKitConfig({ url: 'https://studytree.org', includeAuth: true }).ok).toBe(
       false,
     );
+  });
+
+  it('defaults archive to true, accepts --no-archive, and plans incremental vN archive filenames', () => {
+    const defaultArgs = parsePressKitArgs([]);
+    expect(defaultArgs.ok).toBe(true);
+    if (defaultArgs.ok) {
+      expect(defaultArgs.archive).toBe(true);
+    }
+
+    const noArchiveArgs = parsePressKitArgs(['--no-archive']);
+    expect(noArchiveArgs.ok).toBe(true);
+    if (noArchiveArgs.ok) {
+      expect(noArchiveArgs.archive).toBe(false);
+    }
+
+    expect(
+      planNextArchiveFilename(['studytree-screenshots-v1.zip', 'notes.txt'], {
+        changedCount: 0,
+      }),
+    ).toEqual({
+      shouldWrite: true,
+      version: 1,
+      filename: 'studytree-press-kit-v1.zip',
+      latestFilename: null,
+    });
+
+    expect(
+      planNextArchiveFilename(['studytree-press-kit-v1.zip', 'studytree-press-kit-v2.zip'], {
+        changedCount: 0,
+      }),
+    ).toEqual({
+      shouldWrite: false,
+      version: 2,
+      filename: 'studytree-press-kit-v2.zip',
+      latestFilename: 'studytree-press-kit-v2.zip',
+    });
+
+    expect(
+      planNextArchiveFilename(['studytree-press-kit-v1.zip', 'studytree-press-kit-v2.zip'], {
+        changedCount: 3,
+      }),
+    ).toEqual({
+      shouldWrite: true,
+      version: 3,
+      filename: 'studytree-press-kit-v3.zip',
+      latestFilename: 'studytree-press-kit-v2.zip',
+    });
+
+    expect(
+      planNextArchiveFilename(['studytree-press-kit-v2.zip'], {
+        changedCount: 0,
+        force: true,
+      }),
+    ).toEqual({
+      shouldWrite: true,
+      version: 3,
+      filename: 'studytree-press-kit-v3.zip',
+      latestFilename: 'studytree-press-kit-v2.zip',
+    });
   });
 });
 

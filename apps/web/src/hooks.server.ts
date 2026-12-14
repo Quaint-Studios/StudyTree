@@ -60,6 +60,54 @@ export function isBlockedAuthApiRequest(pathname: string, method = ''): boolean 
   return normalizedPath === '/api/auth' || normalizedPath.startsWith('/api/auth/');
 }
 
+const BASELINE_SECURITY_HEADERS: ReadonlyArray<readonly [string, string]> = [
+  ['X-Content-Type-Options', 'nosniff'],
+  ['X-Frame-Options', 'DENY'],
+  ['Permissions-Policy', 'camera=(), microphone=(), geolocation=()'],
+  ['Referrer-Policy', 'strict-origin-when-cross-origin'],
+];
+
+const HSTS_HEADER_VALUE = 'max-age=31536000; includeSubDomains';
+
+/**
+ * Applies baseline HTTP security headers without overwriting stricter route-specific headers.
+ * Clones the response cleanly when the incoming Headers instance is immutable.
+ */
+export function applyBaselineSecurityHeaders(response: Response, protocol: string): Response {
+  const additions: Array<readonly [string, string]> = [];
+
+  for (const [name, value] of BASELINE_SECURITY_HEADERS) {
+    if (!response.headers.has(name)) {
+      additions.push([name, value]);
+    }
+  }
+
+  if (protocol.toLowerCase() === 'https:' && !response.headers.has('Strict-Transport-Security')) {
+    additions.push(['Strict-Transport-Security', HSTS_HEADER_VALUE]);
+  }
+
+  if (additions.length === 0) {
+    return response;
+  }
+
+  try {
+    for (const [name, value] of additions) {
+      response.headers.set(name, value);
+    }
+    return response;
+  } catch {
+    const headers = new Headers(response.headers);
+    for (const [name, value] of additions) {
+      headers.set(name, value);
+    }
+    return new Response(response.body, {
+      status: response.status,
+      statusText: response.statusText,
+      headers,
+    });
+  }
+}
+
 const handleParaglide: Handle = ({ event, resolve }) =>
   paraglideMiddleware(event.request, ({ request, locale }) =>
     resolve(
@@ -75,14 +123,17 @@ const handleParaglide: Handle = ({ event, resolve }) =>
 
 const handleBetterAuth: Handle = async ({ event, resolve }) => {
   if (isBlockedAuthApiRequest(event.url.pathname, event.request.method)) {
-    return Response.json(
-      { error: 'Forbidden' },
-      {
-        status: 403,
-        headers: {
-          'Cache-Control': 'no-store',
+    return applyBaselineSecurityHeaders(
+      Response.json(
+        { error: 'Forbidden' },
+        {
+          status: 403,
+          headers: {
+            'Cache-Control': 'no-store',
+          },
         },
-      },
+      ),
+      event.url.protocol,
     );
   }
 
@@ -104,7 +155,8 @@ const handleBetterAuth: Handle = async ({ event, resolve }) => {
     );
   }
 
-  return svelteKitHandler({ event, resolve, auth, building });
+  const response = await svelteKitHandler({ event, resolve, auth, building });
+  return applyBaselineSecurityHeaders(response, event.url.protocol);
 };
 
 export const handle: Handle = sequence(handleParaglide, handleBetterAuth);

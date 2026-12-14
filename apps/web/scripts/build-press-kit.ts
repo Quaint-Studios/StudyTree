@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { dirname, isAbsolute, relative, resolve } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { fileURLToPath } from 'node:url';
@@ -8,12 +8,14 @@ import {
   DEFAULT_PRESS_CONCURRENCY,
   MAX_PRESS_CONCURRENCY,
   MIN_PRESS_CONCURRENCY,
+  PRESS_ARCHIVE_DIR_NAME,
   PRESS_VIEWPORTS,
   buildPressKitManifest,
   buildPressKitPlan,
   isLocalOrigin,
   isValidHttpUrl,
   parsePressKitArgs,
+  planNextArchiveFilename,
   validatePressKitConfig,
   type BrowserPreference,
   type ParsedPressKitArgs,
@@ -87,6 +89,7 @@ interface EffectiveBuildOptions {
   readonly allowRemoteAuth: boolean;
   readonly cpuOnly: boolean;
   readonly force: boolean;
+  readonly archive: boolean;
   readonly concurrency: number;
   readonly browser: BrowserPreference;
   readonly plan: PressKitBuildPlan;
@@ -98,6 +101,13 @@ interface GeneratedArtifactRecord {
   readonly fromCache: boolean;
 }
 
+interface IncrementalArchiveResult {
+  readonly status: 'created' | 'skipped' | 'disabled';
+  readonly path: string | null;
+  readonly version: number;
+  readonly bytes: number;
+}
+
 interface BuildPressKitSummary {
   readonly outDir: string;
   readonly totalItems: number;
@@ -106,6 +116,7 @@ interface BuildPressKitSummary {
   readonly totalBytes: number;
   readonly elapsedSeconds: number;
   readonly ffmpeg: FfmpegCapabilities;
+  readonly archive: IncrementalArchiveResult;
 }
 
 function getDefaultOutDir(): string {
@@ -116,6 +127,11 @@ function getDefaultOutDir(): string {
 function getWorkspaceRoot(): string {
   const scriptDir = dirname(fileURLToPath(import.meta.url));
   return resolve(scriptDir, '..');
+}
+
+function getDefaultArchiveDir(): string {
+  const scriptDir = dirname(fileURLToPath(import.meta.url));
+  return resolve(scriptDir, '..', '..', '..', '..', PRESS_ARCHIVE_DIR_NAME);
 }
 
 function hasControlChars(value: string): boolean {
@@ -183,6 +199,7 @@ function printHelp(): void {
     '  --allow-remote-auth        Allow --include-auth against a non-localhost origin',
     '  --cpu-only                 Skip GPU encoder probing and use libx264 directly',
     '  --force                    Ignore incremental hash cache and rebuild everything',
+    '  --no-archive               Skip writing an incremental ZIP snapshot in ../press-kit-archives/',
     '  --interactive, -i          Run interactive configuration prompts',
     '  --help, -h                 Show this help message',
   ];
@@ -1977,8 +1994,9 @@ export async function runPressKitBuild(
       }
     }
 
+    let manifestPath: string | null = null;
     if (options.plan.imageOutputs.includes('r2-manifest')) {
-      const manifestPath = resolveR2OutputPath(options.outDir, options.plan.manifestR2Key);
+      manifestPath = resolveR2OutputPath(options.outDir, options.plan.manifestR2Key);
       const manifest = buildPressKitManifest({
         generatedAt: new Date().toISOString(),
         mode: options.mode,
@@ -1990,33 +2008,98 @@ export async function runPressKitBuild(
     }
 
     await saveBuildCache(cachePath, cache);
+
+    let generatedCount = 0;
+    let cachedCount = 0;
+    let totalBytes = 0;
+    for (const rec of allRecords) {
+      if (rec.fromCache) {
+        cachedCount += 1;
+      } else {
+        generatedCount += 1;
+      }
+      totalBytes += rec.item.bytes;
+    }
+
+    let archiveResult: IncrementalArchiveResult = {
+      status: 'disabled',
+      path: null,
+      version: 0,
+      bytes: 0,
+    };
+
+    if (options.archive) {
+      const archiveDir = getDefaultArchiveDir();
+      let existingNames: string[] = [];
+      try {
+        existingNames = await readdir(archiveDir);
+      } catch {
+        existingNames = [];
+      }
+
+      const archivePlan = planNextArchiveFilename(existingNames, {
+        changedCount: generatedCount,
+        force: options.force,
+      });
+      const archivePath = resolve(archiveDir, archivePlan.filename);
+
+      if (!archivePlan.shouldWrite) {
+        archiveResult = {
+          status: 'skipped',
+          path: archivePath,
+          version: archivePlan.version,
+          bytes: 0,
+        };
+      } else {
+        const archiveEntries: ZipEntry[] = [
+          { name: 'README.txt', data: buildMasterBundleReadme() },
+        ];
+        const sortedRecords = [...allRecords].sort((a, b) =>
+          a.item.r2Key < b.item.r2Key ? -1 : a.item.r2Key > b.item.r2Key ? 1 : 0,
+        );
+        for (const rec of sortedRecords) {
+          if (rec.item.format === 'zip') continue;
+          archiveEntries.push({
+            name: rec.item.r2Key,
+            data: await readFile(rec.outputPath),
+          });
+        }
+        if (manifestPath) {
+          archiveEntries.push({
+            name: options.plan.manifestR2Key,
+            data: await readFile(manifestPath),
+          });
+        }
+
+        await mkdir(archiveDir, { recursive: true });
+        const zipBuffer = createZipBuffer(archiveEntries);
+        const tmpArchivePath = resolve(archiveDir, `.tmp-${archivePlan.filename}-${Date.now()}`);
+        await writeFile(tmpArchivePath, zipBuffer);
+        await rename(tmpArchivePath, archivePath);
+        archiveResult = {
+          status: 'created',
+          path: archivePath,
+          version: archivePlan.version,
+          bytes: zipBuffer.byteLength,
+        };
+      }
+    }
+
+    const elapsedSeconds = Number(((Date.now() - startedAt) / 1000).toFixed(2));
+    return {
+      outDir: options.outDir,
+      totalItems: allRecords.length,
+      generatedCount,
+      cachedCount,
+      totalBytes,
+      elapsedSeconds,
+      ffmpeg: ffmpegCaps,
+      archive: archiveResult,
+    };
   } finally {
     await browser.close();
     await rm(tmpDir, { recursive: true, force: true }).catch(() => undefined);
   }
-
-  let generatedCount = 0;
-  let cachedCount = 0;
-  let totalBytes = 0;
-  for (const rec of allRecords) {
-    if (rec.fromCache) {
-      cachedCount += 1;
-    } else {
-      generatedCount += 1;
-    }
-    totalBytes += rec.item.bytes;
-  }
-
-  const elapsedSeconds = Number(((Date.now() - startedAt) / 1000).toFixed(2));
-  return {
-    outDir: options.outDir,
-    totalItems: allRecords.length,
-    generatedCount,
-    cachedCount,
-    totalBytes,
-    elapsedSeconds,
-    ffmpeg: ffmpegCaps,
-  };
 }
 
 function mergeArgsAndConfig(
@@ -2044,6 +2127,9 @@ function mergeArgsAndConfig(
     ? parsed.cpuOnly
     : (config?.cpuOnly ?? parsed.cpuOnly);
   const force = explicitFlags.has('--force') ? parsed.force : (config?.force ?? parsed.force);
+  const archive = explicitFlags.has('--no-archive')
+    ? parsed.archive
+    : (config?.archive ?? parsed.archive);
   const concurrency = explicitFlags.has('--concurrency')
     ? parsed.concurrency
     : (config?.concurrency ?? parsed.concurrency ?? DEFAULT_PRESS_CONCURRENCY);
@@ -2086,6 +2172,7 @@ function mergeArgsAndConfig(
     allowRemoteAuth,
     cpuOnly,
     force,
+    archive,
     concurrency,
     browser,
     plan,
@@ -2130,6 +2217,16 @@ async function main(argv: readonly string[]): Promise<void> {
   console.log(
     `  Encoder:   ${summary.ffmpeg.available ? summary.ffmpeg.videoEncoder : 'unavailable'}`,
   );
+  if (summary.archive.status === 'created' && summary.archive.path) {
+    const archiveMb = (summary.archive.bytes / (1024 * 1024)).toFixed(2);
+    console.log(
+      `  Archive:   ${summary.archive.path} (v${summary.archive.version}, ${archiveMb} MB)`,
+    );
+  } else if (summary.archive.status === 'skipped' && summary.archive.path) {
+    console.log(`  Archive:   skipped (no changes; latest: ${summary.archive.path})`);
+  } else {
+    console.log('  Archive:   disabled (--no-archive)');
+  }
   console.log(`  Elapsed:   ${summary.elapsedSeconds}s`);
   console.log('\nUpload to Cloudflare R2 (safe additive default):');
   console.log(

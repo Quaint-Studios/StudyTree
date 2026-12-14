@@ -23,6 +23,8 @@ export const UNDER_13_SIGNUP_BLOCKED_MESSAGE =
   'Learners under 13 can practice all lessons free without an account. Parents and guardians can create an adult account instead.';
 export const ADULT_ONLY_ROLES_MESSAGE =
   'Parent and instructor roles are available only for adult accounts (18 and older).';
+export const TERMS_ACCEPTANCE_REQUIRED_MESSAGE =
+  'Please agree to the Terms of Service and acknowledge the Privacy Policy to create an account.';
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -89,6 +91,7 @@ export interface ParsedSignupData {
   readonly password: string;
   readonly ageBand: Exclude<AgeBand, 'under_13'>;
   readonly guardianConfirmed: boolean;
+  readonly termsAccepted: boolean;
   readonly optInRoles: readonly SelfAssignableRole[];
   readonly redirectTo: string;
 }
@@ -98,6 +101,7 @@ export interface SignupFormValues {
   readonly email: string;
   readonly ageBand: string;
   readonly guardianConfirmed: boolean;
+  readonly termsAccepted: boolean;
   readonly parent: boolean;
   readonly instructor: boolean;
   readonly redirectTo: string;
@@ -128,6 +132,7 @@ export function parseSignupForm(formData: FormData): ParseSignupResult {
   const wantsParent = hasTruthyCheckbox(formData, 'parent') || roleEntries.includes('parent');
   const wantsInstructor =
     hasTruthyCheckbox(formData, 'instructor') || roleEntries.includes('instructor');
+  const termsAccepted = formData.get('termsAccepted') === 'on';
   const isAdult = rawAgeBand === '18_plus';
 
   const values: SignupFormValues = {
@@ -135,6 +140,7 @@ export function parseSignupForm(formData: FormData): ParseSignupResult {
     email: rawEmail.trim().slice(0, MAX_EMAIL_LENGTH),
     ageBand: isAgeBand(rawAgeBand) ? rawAgeBand : '',
     guardianConfirmed: false,
+    termsAccepted,
     parent: isAdult && wantsParent,
     instructor: isAdult && wantsInstructor,
     redirectTo,
@@ -188,6 +194,10 @@ export function parseSignupForm(formData: FormData): ParseSignupResult {
     errors.roles = ADULT_ONLY_ROLES_MESSAGE;
   }
 
+  if (rawAgeBand !== 'under_13' && !termsAccepted) {
+    errors.termsAccepted = TERMS_ACCEPTANCE_REQUIRED_MESSAGE;
+  }
+
   if (Object.keys(errors).length > 0) {
     return {
       ok: false,
@@ -209,6 +219,7 @@ export function parseSignupForm(formData: FormData): ParseSignupResult {
       password: rawPassword,
       ageBand: rawAgeBand as Exclude<AgeBand, 'under_13'>,
       guardianConfirmed: false,
+      termsAccepted,
       optInRoles,
       redirectTo,
     },

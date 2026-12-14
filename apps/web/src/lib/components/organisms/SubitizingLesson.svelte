@@ -610,7 +610,9 @@
         </div>
 
         {#if isGuest}
-          <p class="complete-guest">Create a free account anytime to save your progress.</p>
+          <p class="complete-guest">
+            Parents and learners 13+ can create a free account to save progress across devices.
+          </p>
         {:else if progressSyncStatus !== 'idle'}
           <div class="complete-sync" role="status" aria-live="polite">
             {#if progressSyncStatus === 'saving'}

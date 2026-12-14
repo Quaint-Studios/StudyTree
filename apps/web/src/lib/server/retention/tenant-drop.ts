@@ -9,6 +9,9 @@ const DEFAULT_LOCAL_TENANTS_DIR = '.local-tenants';
 const TURSO_SLUG_PATTERN = /^[a-z0-9][a-z0-9-]{0,62}$/i;
 const REMOTE_URL_SCHEME_PATTERN = /^(?:libsql|turso|https?|wss?):\/\//i;
 const TENANT_PURGE_SQL = [
+  'DROP TABLE IF EXISTS child_profile;',
+  'DROP TABLE IF EXISTS family_settings;',
+  'DROP TABLE IF EXISTS lesson_progress;',
   'DROP TABLE IF EXISTS learner_profile;',
   'PRAGMA wal_checkpoint(TRUNCATE);',
   'PRAGMA journal_mode = DELETE;',

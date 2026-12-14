@@ -257,16 +257,19 @@
           tracking, third-party data sharing, or analytics while a child profile is active.
         </li>
         <li>
-          <strong>How Email-Plus verification works:</strong> We email a one-click confirmation link
-          to <strong>{data.parentEmail}</strong>, followed by a delayed confirmation notice
-          reminding you how to review, export, or delete any child profile at any time. Unconfirmed
-          requests expire and are automatically purged within 72 hours.
+          <strong>How Email-Plus verification works:</strong> We email a verification link to
+          <strong>{data.parentEmail}</strong> (valid for 72 hours; unconfirmed requests are deleted automatically
+          within 96 hours). After you confirm, we send a follow-up notice 12 to 36 hours later summarizing
+          how to review, export, or delete child profiles at any time.
         </li>
         <li>
-          <strong>Your rights &amp; contact:</strong> Review, export, or delete any child profile or
-          revoke family consent anytime on <code>/family</code>, by emailing
+          <strong>Your rights, Privacy Policy &amp; contact:</strong> Read our full
+          <a class="inline-link" href={resolve('/privacy')}>Privacy Policy</a> for complete
+          children's privacy and retention details. You can review, export, or delete any child
+          profile or revoke family consent anytime on <code>/family</code>, by emailing
           <a class="inline-link" href="mailto:privacy@studytree.org">privacy@studytree.org</a>, or
-          by leaving a message at <code>+1 (813) 773-3339</code> (Quaint Studios LLC, Tampa, FL).
+          by leaving a message at <code>+1 (813) 773-3339</code> (Quaint Studios LLC, 5004 E Fowler Ave,
+          Ste C #349, Tampa, FL 33617, United States).
         </li>
       </ul>
 
@@ -333,7 +336,7 @@
 
       <AlertBanner
         tone="info"
-        message="Open the link in your email to activate child profiles. If not confirmed within 72 hours, this pending consent request is automatically deleted."
+        message="Open the verification link in your email to activate child profiles. Verification links expire after 72 hours, and unconfirmed requests are deleted automatically within 96 hours."
       />
 
       {#if resendConsentError}
@@ -1048,6 +1051,16 @@
     color: var(--color-brand-subtle-fg);
     text-decoration: underline;
     text-underline-offset: 3px;
+  }
+
+  .inline-link:hover {
+    opacity: 0.85;
+  }
+
+  .inline-link:focus-visible {
+    outline: 2px solid var(--color-brand);
+    outline-offset: 2px;
+    border-radius: 3px;
   }
 
   .notice-list {

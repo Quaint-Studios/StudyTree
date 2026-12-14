@@ -420,7 +420,26 @@ describe('transactional email templates XSS defense and CAN-SPAM purity', () => 
     expect(requestTpl.html).toContain('+1 (813) 773-3339');
     expect(requestTpl.text).toContain('+1 (813) 773-3339');
     expect(requestTpl.html).toContain('https://studytree.org/family/consent?token=abc123');
+    expect(requestTpl.html).toContain('href="https://studytree.org/privacy"');
+    expect(requestTpl.text).toContain('https://studytree.org/privacy');
+    expect(requestTpl.html).toContain('verification link');
+    expect(requestTpl.text).toContain('verification link');
+    expect(requestTpl.html.toLowerCase()).not.toContain('one-click');
+    expect(requestTpl.text.toLowerCase()).not.toContain('one-click');
+    expect(requestTpl.html).toContain('valid for 72 hours');
+    expect(requestTpl.text).toContain('valid for 72 hours');
+    expect(requestTpl.html).toContain('within 96 hours');
+    expect(requestTpl.text).toContain('within 96 hours');
+    expect(requestTpl.html).toContain('12 to 36 hours');
+    expect(requestTpl.text).toContain('12 to 36 hours');
     expect(addedTpl.html).toContain('&lt;img src=x onerror=alert(1)&gt;');
+
+    const previewRequestTpl = renderParentalConsentRequestTemplate({
+      displayName: 'Jordan',
+      confirmUrl: 'https://preview.studytree.org/family/consent?token=xyz789',
+    });
+    expect(previewRequestTpl.html).toContain('href="https://preview.studytree.org/privacy"');
+    expect(previewRequestTpl.text).toContain('https://preview.studytree.org/privacy');
 
     for (const tpl of [requestTpl, followUpTpl, addedTpl]) {
       expect(tpl.html).not.toContain('<script');

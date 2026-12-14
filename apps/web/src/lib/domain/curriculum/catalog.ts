@@ -92,7 +92,7 @@ export const SUBJECTS: readonly CurriculumSubject[] = [
     icon: 'pi',
     status: 'active',
     statusLabel: 'In Progress',
-    stages: 'Pre-K to Advanced Level (73 courses)',
+    stages: 'Pre-K to Advanced Level (73 planned courses; Stage 1 live)',
     previewCourses: ['Number Sense', 'Algebra I & II', 'Calculus', 'Linear Algebra', 'Topology'],
     href: '/learn',
     trackTitle: 'Foundations of Mathematics',
@@ -285,8 +285,8 @@ export const LANDING_PILLARS: readonly LandingPillar[] = [
     tag: 'Troubleshooting',
     title: 'Stuck on a hard topic? Find what you missed.',
     description:
-      'When advanced material feels impossible, an earlier concept usually fell through the cracks. StudyTree backtracks to spot the exact gap holding you up so you can fix it and keep moving.',
-    highlight: 'Pinpoint the missing step instantly',
+      'When harder material feels out of reach, an earlier concept usually needs review. StudyTree is built around a prerequisite-tree roadmap so upcoming lessons and stages link back to the foundational skills they depend on.',
+    highlight: 'Prerequisite-tree roadmap across stages',
   },
   {
     id: 'stages',
@@ -319,19 +319,19 @@ export const LANDING_FAQS: readonly LandingFaq[] = [
     id: 'faq-account',
     question: 'Do I need an account to start learning?',
     answer:
-      'No. You can try lessons right away as a guest. Create a free account anytime if you want to save progress or enable Parent or Instructor tools.',
+      'No. You can try lessons right away as a guest. Older learners and adults can create a free account to save progress across devices, use Parent family tools for child learning profiles, or opt in early to upcoming Instructor tools.',
   },
   {
     id: 'faq-stuck',
     question: 'What happens if I get stuck on an advanced topic?',
     answer:
-      'Every topic links back to its prerequisites. When something feels hard, StudyTree helps trace back to the exact earlier concept that needs review.',
+      'StudyTree is designed as a prerequisite tree. As new lessons and stages roll out beyond Stage 1, topics will link back to their earlier prerequisites so you can review the foundational concepts you need.',
   },
   {
     id: 'faq-safe',
     question: 'Is StudyTree safe for younger learners?',
     answer:
-      'Yes. Accounts require minimal information, avoid ad tracking and social feeds, and support privacy-first initials avatars.',
+      'Yes. Learners under 13 can practice all lessons free as anonymous guests with no account required, or parents can set up parent-managed child learning profiles with preset botanical avatars and zero child analytics. Older learner accounts stay minimal with privacy-first initials avatars and no ad tracking or social feeds.',
   },
 ] as const;
 

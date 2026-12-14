@@ -152,7 +152,8 @@
       </Button>
 
       <p class="age-band__guest-note">
-        Parents and guardians can select <strong>18 or older</strong> above to create an adult account.
+        Parents and guardians can select <strong>18 or older</strong> above to create an adult account
+        and set up a child learning profile in Family Settings.
       </p>
     </div>
   {:else if value === '13_to_17'}

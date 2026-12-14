@@ -550,7 +550,12 @@ export async function eraseUserAccount(
 
     await tx
       .delete(verification)
-      .where(sql`lower(trim(${verification.identifier})) = ${normalizedUserEmail}`);
+      .where(
+        or(
+          sql`lower(trim(${verification.identifier})) = ${normalizedUserEmail}`,
+          eq(verification.value, userId),
+        ),
+      );
 
     await tx.delete(user).where(eq(user.id, userId));
 

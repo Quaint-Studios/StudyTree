@@ -91,7 +91,11 @@ describe('press page SSR contracts', () => {
     expect(body).toContain('id="press-panel-kit"');
     expect(body).toContain('role="tabpanel"');
 
-    // Approved short and full boilerplates
+    // Approved short and full boilerplates with dynamic word counts
+    const shortWords = PRESS_BOILERPLATE_SHORT.trim().split(/\s+/).length;
+    const longWords = PRESS_BOILERPLATE_LONG_PARAGRAPHS.join('\n\n').trim().split(/\s+/).length;
+    expect(body).toContain(`Short description (${shortWords} words)`);
+    expect(body).toContain(`Full boilerplate (${longWords} words)`);
     expect(body).toContain(PRESS_BOILERPLATE_SHORT);
     for (const paragraph of PRESS_BOILERPLATE_LONG_PARAGRAPHS) {
       expect(body).toContain(paragraph);

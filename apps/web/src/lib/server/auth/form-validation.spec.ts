@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   ADULT_ONLY_ROLES_MESSAGE,
+  TERMS_ACCEPTANCE_REQUIRED_MESSAGE,
   UNDER_13_SIGNUP_BLOCKED_MESSAGE,
   parseAccountRolesForm,
   parseAdminMutationForm,
@@ -24,6 +25,7 @@ describe('parseSignupForm adversarial validation', () => {
       ['email', '  Maya@Example.org '],
       ['password', 'strong-pass-123'],
       ['ageBand', '18_plus'],
+      ['termsAccepted', 'on'],
       ['parent', 'on'],
       ['instructor', 'on'],
       ['redirectTo', 'https://untrusted.example/phish'],
@@ -38,6 +40,7 @@ describe('parseSignupForm adversarial validation', () => {
       expect(res.data.optInRoles).toEqual(['parent', 'instructor']);
       expect(res.data.redirectTo).toBe('/learn');
       expect(res.data.guardianConfirmed).toBe(false);
+      expect(res.data.termsAccepted).toBe(true);
     }
   });
 
@@ -150,6 +153,7 @@ describe('parseSignupForm adversarial validation', () => {
         ['email', 'jordan@studytree.example'],
         ['password', 'strong-pass-123'],
         ['ageBand', '13_to_17'],
+        ['termsAccepted', 'on'],
         ['guardianConfirmed', 'on'],
       ]),
     );
@@ -157,7 +161,64 @@ describe('parseSignupForm adversarial validation', () => {
     if (validTeen.ok) {
       expect(validTeen.data.ageBand).toBe('13_to_17');
       expect(validTeen.data.guardianConfirmed).toBe(false);
+      expect(validTeen.data.termsAccepted).toBe(true);
       expect(validTeen.data.optInRoles).toEqual([]);
+    }
+  });
+
+  it('requires explicit termsAccepted=on for adult and teen signups and preserves form values on 400', () => {
+    const missingTermsCases: readonly [string, string][][] = [
+      [],
+      [['termsAccepted', '']],
+      [['termsAccepted', 'false']],
+      [['termsAccepted', 'true']],
+      [['termsAccepted', '1']],
+    ];
+
+    for (const band of ['18_plus', '13_to_17'] as const) {
+      for (const extra of missingTermsCases) {
+        const res = parseSignupForm(
+          toFormData([
+            ['displayName', 'Maya Chen'],
+            ['email', 'maya@studytree.example'],
+            ['password', 'strong-pass-123'],
+            ['ageBand', band],
+            ...(band === '18_plus' ? [['parent', 'on'] as [string, string]] : []),
+            ['redirectTo', '/account'],
+            ...extra,
+          ]),
+        );
+
+        expect(res.ok).toBe(false);
+        if (!res.ok) {
+          expect(res.status).toBe(400);
+          expect(res.errors.termsAccepted).toBe(TERMS_ACCEPTANCE_REQUIRED_MESSAGE);
+          expect(res.values).toEqual({
+            displayName: 'Maya Chen',
+            email: 'maya@studytree.example',
+            ageBand: band,
+            guardianConfirmed: false,
+            termsAccepted: false,
+            parent: band === '18_plus',
+            instructor: false,
+            redirectTo: '/account',
+          });
+        }
+      }
+    }
+
+    const under13MissingTerms = parseSignupForm(
+      toFormData([
+        ['displayName', 'Sam'],
+        ['email', 'sam@family.example'],
+        ['password', 'strong-pass-123'],
+        ['ageBand', 'under_13'],
+      ]),
+    );
+    expect(under13MissingTerms.ok).toBe(false);
+    if (!under13MissingTerms.ok) {
+      expect(under13MissingTerms.errors.ageBand).toBe(UNDER_13_SIGNUP_BLOCKED_MESSAGE);
+      expect(under13MissingTerms.errors.termsAccepted).toBeUndefined();
     }
   });
 

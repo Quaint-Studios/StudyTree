@@ -252,7 +252,7 @@
           <RoleOptionCard
             role="instructor"
             title="Instructor"
-            description="Organize lessons, review tracks, and guide learners in a classroom or study group."
+            description="Opt in early for upcoming educator tools for classrooms and study groups (in development)."
             bind:checked={instructorChecked}
           />
         </div>
@@ -374,8 +374,8 @@
       <div class="account-action-row__body">
         <h3 class="account-action-row__title">Download your data</h3>
         <p class="account-action-row__desc">
-          Download a JSON copy of your account, profile, saved lesson progress, roles, sessions, and
-          audit history.
+          Download a JSON copy of your account, saved lesson progress, family settings and child
+          profiles (if enabled), roles, sessions, and audit history.
         </p>
       </div>
       <Button

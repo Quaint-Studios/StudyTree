@@ -126,9 +126,9 @@ describe('createPlunkEmailSender transport security and header validation', () =
     expect(fetchSpy).toHaveBeenCalledTimes(1);
 
     const [url, init] = fetchSpy.mock.calls[0]!;
-    expect(url).toBe('https://mail.studytree.org/api/v1/send');
+    expect(url).toBe('https://mail.studytree.org/v1/send');
     expect(init?.method).toBe('POST');
-    expect(init?.redirect).toBe('error');
+    expect(init?.redirect).toBe('manual');
     expect(init?.signal).toBeInstanceOf(AbortSignal);
     expect(init?.headers).toEqual({
       Authorization: 'Bearer sk_live_test_key_123',
@@ -145,6 +145,35 @@ describe('createPlunkEmailSender transport security and header validation', () =
       name: DEFAULT_EMAIL_FROM_NAME,
       subscribed: false,
     });
+  });
+
+  it('rejects 3xx redirect responses fail-closed without following redirects', async () => {
+    const fetchSpy = vi.fn<typeof fetch>().mockResolvedValue(
+      new Response(null, {
+        status: 302,
+        headers: { location: 'http://127.0.0.1/internal' },
+      }),
+    );
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const sender = createPlunkEmailSender({
+        baseUrl: 'https://mail.studytree.org',
+        apiKey: 'sk_live_test_key_123',
+        fetchImpl: fetchSpy,
+      });
+
+      await expect(
+        sender.send({
+          to: 'learner@example.org',
+          subject: 'Verify your StudyTree email address',
+          html: '<p>Hello</p>',
+          text: 'Hello',
+        }),
+      ).rejects.toMatchObject({ code: 'EMAIL_HTTP_ERROR' });
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+    } finally {
+      errorSpy.mockRestore();
+    }
   });
 
   it('rejects CRLF, newline, null-byte, and address delimiter injections across all header fields', async () => {

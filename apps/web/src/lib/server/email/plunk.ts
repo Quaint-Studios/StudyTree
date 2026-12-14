@@ -422,8 +422,42 @@ function extractSafeMessageId(payload: unknown): string | undefined {
   return trimmed;
 }
 
+type NetworkFailureReason =
+  'timeout' | 'aborted' | 'illegal_invocation' | 'redirect_error' | 'tls_or_dns' | 'network_error';
+
+function classifyNetworkFailureReason(err: unknown): NetworkFailureReason {
+  if (!(err instanceof Error)) {
+    return 'network_error';
+  }
+  const name = err.name.toLowerCase();
+  const message = err.message.toLowerCase();
+  if (name === 'timeouterror' || message.includes('timed out') || message.includes('timeout')) {
+    return 'timeout';
+  }
+  if (name === 'aborterror' || message.includes('abort')) {
+    return 'aborted';
+  }
+  if (message.includes('illegal invocation')) {
+    return 'illegal_invocation';
+  }
+  if (message.includes('redirect')) {
+    return 'redirect_error';
+  }
+  if (
+    message.includes('tls') ||
+    message.includes('ssl') ||
+    message.includes('cert') ||
+    message.includes('dns') ||
+    message.includes('enotfound') ||
+    message.includes('connection')
+  ) {
+    return 'tls_or_dns';
+  }
+  return 'network_error';
+}
+
 /**
- * Creates a transactional email sender targeting Self-Hosted Plunk's /api/v1/send endpoint.
+ * Creates a transactional email sender targeting Self-Hosted Plunk's /v1/send endpoint.
  * Never logs recipient addresses, verification tokens, or API keys.
  */
 export function createPlunkEmailSender(config: PlunkEmailConfig): EmailSender {
@@ -442,14 +476,15 @@ export function createPlunkEmailSender(config: PlunkEmailConfig): EmailSender {
     'sender name',
     MAX_FROM_NAME_LENGTH,
   );
-  const fetchImpl = config.fetchImpl ?? globalThis.fetch;
+  const fetchImpl: typeof fetch =
+    config.fetchImpl ?? ((input, init) => globalThis.fetch(input, init));
   const timeoutMs =
     typeof config.timeoutMs === 'number' &&
     Number.isFinite(config.timeoutMs) &&
     config.timeoutMs > 0
       ? config.timeoutMs
       : DEFAULT_TIMEOUT_MS;
-  const endpoint = `${origin}/api/v1/send`;
+  const endpoint = `${origin}/v1/send`;
 
   return {
     driver: 'plunk',
@@ -473,7 +508,7 @@ export function createPlunkEmailSender(config: PlunkEmailConfig): EmailSender {
             name: validated.fromName,
             subscribed: false,
           }),
-          redirect: 'error',
+          redirect: 'manual',
           signal: AbortSignal.timeout(timeoutMs),
         });
       } catch (err) {
@@ -484,11 +519,16 @@ export function createPlunkEmailSender(config: PlunkEmailConfig): EmailSender {
         console.error('[Email] Transactional email network failure.', {
           ...sanitizeErrorForLog(err),
           deliveryCode: deliveryError.code,
+          reason: classifyNetworkFailureReason(err),
         });
         throw deliveryError;
       }
 
-      if (!response.ok) {
+      if (
+        response.type === 'opaqueredirect' ||
+        (response.status >= 300 && response.status < 400) ||
+        !response.ok
+      ) {
         const deliveryError = new EmailDeliveryError(
           'EMAIL_HTTP_ERROR',
           'Transactional email provider rejected the request.',

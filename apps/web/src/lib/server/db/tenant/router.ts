@@ -284,7 +284,8 @@ export function createTursoTenantDriver(config: TursoTenantDriverConfig): Tenant
   const apiToken = config.apiToken.trim();
   const tenantAuthToken = config.tenantAuthToken.trim();
   const apiBaseUrl = (config.apiBaseUrl ?? DEFAULT_TURSO_API_BASE_URL).replace(/\/+$/, '');
-  const fetchImpl = config.fetchImpl ?? globalThis.fetch;
+  const fetchImpl: typeof fetch =
+    config.fetchImpl ?? ((input, init) => globalThis.fetch(input, init));
 
   if (!org || !TURSO_SLUG_PATTERN.test(org)) {
     throw new Error('Invalid Turso organization slug.');

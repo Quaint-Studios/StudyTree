@@ -100,6 +100,7 @@ export async function runRetentionCli(
   const message =
     `Retention purge completed: sessionsDeleted=${summary.sessionsDeleted}, ` +
     `verificationsDeleted=${summary.verificationsDeleted}, ` +
+    `rateLimitBucketsDeleted=${summary.rateLimitBucketsDeleted}, ` +
     `auditTargetsScrubbed=${summary.auditTargetsScrubbed}, ` +
     `auditActorsScrubbed=${summary.auditActorsScrubbed}, ` +
     `dormantAccountsDeleted=${summary.dormantAccountsDeleted}, ` +

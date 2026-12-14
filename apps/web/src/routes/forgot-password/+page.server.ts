@@ -1,7 +1,14 @@
 import { fail } from '@sveltejs/kit';
 import { auth } from '#lib/server/auth/index.ts';
 import { parseForgotPasswordForm } from '#lib/server/auth/form-validation.ts';
+import { controlDb, type ControlDb } from '#lib/server/db/control/client.ts';
 import { sanitizeErrorForLog } from '#lib/server/logging/sanitize.ts';
+import {
+  RATE_LIMIT_POLICIES,
+  applyRetryAfterHeader,
+  evaluateRateLimit,
+  extractClientRateLimitSubject,
+} from '#lib/server/security/rate-limit.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 export const _FORGOT_PASSWORD_GENERIC_MESSAGE =
@@ -13,10 +20,14 @@ const SENSITIVE_RESPONSE_HEADERS: Record<string, string> = {
 };
 
 export interface ForgotPasswordDeps {
+  readonly controlDb?: ControlDb;
+  readonly rateLimitDb?: ControlDb;
+  readonly now?: () => Date;
   readonly requestPasswordReset: (input: { email: string; headers: Headers }) => Promise<unknown>;
 }
 
 const defaultForgotPasswordDeps: ForgotPasswordDeps = {
+  controlDb,
   requestPasswordReset: ({ email, headers }) =>
     auth.api.requestPasswordReset({
       body: { email },
@@ -35,9 +46,11 @@ export function _createForgotPasswordAction(deps: ForgotPasswordDeps = defaultFo
   return async ({
     request,
     setHeaders,
+    getClientAddress,
   }: {
     request: Request;
     setHeaders?: (headers: Record<string, string>) => void;
+    getClientAddress?: () => string;
   }) => {
     setHeaders?.(SENSITIVE_RESPONSE_HEADERS);
     const formData = await request.formData();
@@ -48,6 +61,54 @@ export function _createForgotPasswordAction(deps: ForgotPasswordDeps = defaultFo
         emailError: parsed.emailError,
         email: parsed.email,
       });
+    }
+
+    const rateLimitDb = deps.rateLimitDb ?? deps.controlDb;
+    const now = deps.now ? deps.now() : new Date();
+    const clientIp = extractClientRateLimitSubject(request, getClientAddress);
+
+    const ipRateLimit = await evaluateRateLimit(
+      rateLimitDb,
+      [
+        {
+          ...RATE_LIMIT_POLICIES.forgotPasswordIp,
+          subject: clientIp,
+          now,
+        },
+      ],
+      { failMode: 'closed', logPrefix: '[ForgotPassword]' },
+    );
+    if (!ipRateLimit.allowed) {
+      applyRetryAfterHeader(setHeaders, ipRateLimit.retryAfterSeconds);
+      return fail(429, {
+        formError: 'Too many requests. Please wait a few minutes and try again.',
+        email: parsed.data.email,
+      });
+    }
+
+    // Per-email cooldowns silently suppress sending while returning the identical
+    // neutral response so attackers cannot enumerate accounts via per-email 429s.
+    const emailRateLimit = await evaluateRateLimit(
+      rateLimitDb,
+      [
+        {
+          ...RATE_LIMIT_POLICIES.forgotPasswordEmailBurst,
+          subject: parsed.data.email,
+          now,
+        },
+        {
+          ...RATE_LIMIT_POLICIES.forgotPasswordEmailWindow,
+          subject: parsed.data.email,
+          now,
+        },
+      ],
+      { failMode: 'closed', logPrefix: '[ForgotPassword]' },
+    );
+    if (!emailRateLimit.allowed) {
+      return {
+        submitted: true,
+        message: _FORGOT_PASSWORD_GENERIC_MESSAGE,
+      };
     }
 
     try {

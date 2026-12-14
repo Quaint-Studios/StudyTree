@@ -1,20 +1,55 @@
 import { error } from '@sveltejs/kit';
 import { buildUserDataExport, type UserDataExportDeps } from '#lib/server/auth/export.ts';
 import { requireUser, type GuardEvent } from '#lib/server/auth/guards.ts';
-import { controlDb } from '#lib/server/db/control/client.ts';
+import { controlDb, type ControlDb } from '#lib/server/db/control/client.ts';
 import { tenantDbRouter } from '#lib/server/db/tenant/router.ts';
+import { RATE_LIMIT_POLICIES, evaluateRateLimit } from '#lib/server/security/rate-limit.ts';
 import type { RequestHandler } from './$types';
 
 export const _EXPORT_FILENAME = 'studytree-account-export.json';
 
-const defaultExportDeps: UserDataExportDeps = {
+export interface AccountExportDeps extends UserDataExportDeps {
+  readonly rateLimitDb?: ControlDb;
+  readonly now?: () => Date;
+}
+
+const defaultExportDeps: AccountExportDeps = {
   controlDb,
   tenantRouter: tenantDbRouter,
 };
 
-export function _createAccountExportHandler(deps: UserDataExportDeps = defaultExportDeps) {
+export function _createAccountExportHandler(deps: AccountExportDeps = defaultExportDeps) {
   return async (event: GuardEvent): Promise<Response> => {
     const { user } = requireUser(event);
+
+    const rateLimitDb = deps.rateLimitDb ?? deps.controlDb;
+    const now = deps.now ? deps.now() : new Date();
+    const rateLimit = await evaluateRateLimit(
+      rateLimitDb,
+      [
+        {
+          ...RATE_LIMIT_POLICIES.accountExport,
+          subject: user.id,
+          now,
+        },
+      ],
+      { failMode: 'closed', logPrefix: '[AccountExport]' },
+    );
+    if (!rateLimit.allowed) {
+      return Response.json(
+        { error: 'Too many export requests. Please try again later.' },
+        {
+          status: 429,
+          headers: {
+            'Retry-After': String(Math.max(1, Math.ceil(rateLimit.retryAfterSeconds))),
+            'Cache-Control': 'no-store',
+            Pragma: 'no-cache',
+            'X-Content-Type-Options': 'nosniff',
+          },
+        },
+      );
+    }
+
     const payload = await buildUserDataExport(deps, user.id);
 
     if (!payload) {

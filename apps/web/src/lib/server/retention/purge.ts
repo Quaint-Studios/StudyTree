@@ -8,6 +8,7 @@ import {
 } from '#lib/server/auth/roles.ts';
 import type { ControlDb } from '#lib/server/db/control/client.ts';
 import {
+  rateLimitBucket,
   roleAuditLog,
   session,
   user,
@@ -35,6 +36,7 @@ export interface RetentionPurgeOptions {
 export interface RetentionPurgeSummary {
   readonly sessionsDeleted: number;
   readonly verificationsDeleted: number;
+  readonly rateLimitBucketsDeleted: number;
   readonly auditTargetsScrubbed: number;
   readonly auditActorsScrubbed: number;
   readonly dormantAccountsDeleted: number;
@@ -45,6 +47,7 @@ export interface RetentionPurgeSummary {
  * Executes the scheduled retention purge across Control Plane and isolated Tenant databases:
  * - Removes expired session rows older than the post-expiry grace window.
  * - Removes expired verification tokens older than the post-expiry grace window.
+ * - Removes expired rate-limit bucket windows.
  * - Independently scrubs target PII and actor PII from aged role_audit_log rows.
  * - Erases dormant user accounts past the inactivity threshold while skipping the sole active admin.
  * Returns aggregate counts only, with zero personal data.
@@ -69,6 +72,11 @@ export async function runRetentionPurge(
     .delete(verification)
     .where(lt(verification.expiresAt, verificationCutoff))
     .returning({ id: verification.id });
+
+  const deletedRateLimitBuckets = await deps.controlDb
+    .delete(rateLimitBucket)
+    .where(lt(rateLimitBucket.windowEndAt, now))
+    .returning({ bucketKey: rateLimitBucket.bucketKey });
 
   const scrubbedTargets = await deps.controlDb
     .update(roleAuditLog)
@@ -125,6 +133,7 @@ export async function runRetentionPurge(
   return {
     sessionsDeleted: deletedSessions.length,
     verificationsDeleted: deletedVerifications.length,
+    rateLimitBucketsDeleted: deletedRateLimitBuckets.length,
     auditTargetsScrubbed: scrubbedTargets.length,
     auditActorsScrubbed: scrubbedActors.length,
     dormantAccountsDeleted,

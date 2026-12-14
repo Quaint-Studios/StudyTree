@@ -11,10 +11,17 @@ import { requireCapability, type GuardEvent } from '#lib/server/auth/guards.ts';
 import { grantRole, revokeRole } from '#lib/server/auth/roles.ts';
 import { controlDb, type ControlDb } from '#lib/server/db/control/client.ts';
 import { user } from '#lib/server/db/control/schema.ts';
+import {
+  RATE_LIMIT_POLICIES,
+  applyRetryAfterHeader,
+  evaluateRateLimit,
+} from '#lib/server/security/rate-limit.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 export interface AdminDeps {
   readonly controlDb: ControlDb;
+  readonly rateLimitDb?: ControlDb;
+  readonly now?: () => Date;
 }
 
 const defaultAdminDeps: AdminDeps = {
@@ -51,8 +58,34 @@ export function _createAdminLoad(deps: AdminDeps = defaultAdminDeps) {
 }
 
 export function _createAdminMutateRoleAction(deps: AdminDeps = defaultAdminDeps) {
-  return async (event: GuardEvent & { request: Request }) => {
+  return async (
+    event: GuardEvent & {
+      request: Request;
+      setHeaders?: (headers: Record<string, string>) => void;
+    },
+  ) => {
     const { user: actor } = requireCapability(event, 'admin:roles');
+    const rateLimitDb = deps.rateLimitDb ?? deps.controlDb;
+    const now = deps.now ? deps.now() : new Date();
+    const rateLimit = await evaluateRateLimit(
+      rateLimitDb,
+      [
+        {
+          ...RATE_LIMIT_POLICIES.adminMutations,
+          subject: actor.id,
+          now,
+        },
+      ],
+      { failMode: 'closed', logPrefix: '[Admin]' },
+    );
+    if (!rateLimit.allowed) {
+      applyRetryAfterHeader(event.setHeaders, rateLimit.retryAfterSeconds);
+      return fail(429, {
+        tone: 'error' as const,
+        message: 'Too many role changes in a short time. Please wait a few minutes and try again.',
+      });
+    }
+
     const formData = await event.request.formData();
     const parsed = parseAdminMutationForm(formData);
 

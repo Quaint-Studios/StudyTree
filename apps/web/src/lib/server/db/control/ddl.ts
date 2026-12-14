@@ -92,6 +92,12 @@ export const CONTROL_DDL_STATEMENTS: readonly string[] = [
 		last_sign_in_at INTEGER NOT NULL
 	)`,
   `CREATE INDEX IF NOT EXISTS user_activity_last_sign_in_at_idx ON user_activity (last_sign_in_at)`,
+  `CREATE TABLE IF NOT EXISTS rate_limit_bucket (
+		bucket_key TEXT PRIMARY KEY NOT NULL,
+		count INTEGER NOT NULL,
+		window_end_at INTEGER NOT NULL
+	)`,
+  `CREATE INDEX IF NOT EXISTS rate_limit_bucket_window_end_at_idx ON rate_limit_bucket (window_end_at)`,
 ];
 
 export async function ensureControlSchema(client: Client): Promise<void> {

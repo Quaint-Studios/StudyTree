@@ -98,6 +98,16 @@ export const userActivity = sqliteTable(
   (table) => [index('user_activity_last_sign_in_at_idx').on(table.lastSignInAt)],
 );
 
+export const rateLimitBucket = sqliteTable(
+  'rate_limit_bucket',
+  {
+    bucketKey: text('bucket_key').primaryKey(),
+    count: integer('count').notNull(),
+    windowEndAt: integer('window_end_at', { mode: 'timestamp_ms' }).notNull(),
+  },
+  (table) => [index('rate_limit_bucket_window_end_at_idx').on(table.windowEndAt)],
+);
+
 export const userRoleRelations = relations(userRole, ({ one }) => ({
   user: one(user, {
     fields: [userRole.userId],
@@ -127,3 +137,4 @@ export type UserRoleRow = typeof userRole.$inferSelect;
 export type RoleAuditLogRow = typeof roleAuditLog.$inferSelect;
 export type UserTenantRow = typeof userTenant.$inferSelect;
 export type UserActivityRow = typeof userActivity.$inferSelect;
+export type RateLimitBucketRow = typeof rateLimitBucket.$inferSelect;

@@ -25,6 +25,11 @@ import { account } from '#lib/server/db/control/schema.ts';
 import { tenantDbRouter, type TenantDbRouter } from '#lib/server/db/tenant/router.ts';
 import { emailSender, renderAccountDeletedTemplate } from '#lib/server/email/index.ts';
 import { sanitizeErrorForLog } from '#lib/server/logging/sanitize.ts';
+import {
+  RATE_LIMIT_POLICIES,
+  applyRetryAfterHeader,
+  evaluateRateLimit,
+} from '#lib/server/security/rate-limit.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 export const _LEARN_LAYOUT_COOKIE = 'st_learn_layout';
@@ -36,6 +41,8 @@ const SESSION_COOKIE_NAMES = [
 
 export interface AccountDeps {
   readonly controlDb: ControlDb;
+  readonly rateLimitDb?: ControlDb;
+  readonly now?: () => Date;
   readonly tenantRouter: TenantDbRouter;
   readonly signOut?: (headers: Headers) => Promise<unknown>;
   readonly verifyPassword?: (input: { hash: string; password: string }) => Promise<boolean>;
@@ -133,8 +140,34 @@ export function _createAccountLoad(deps: AccountDeps = defaultAccountDeps) {
 }
 
 export function _createAccountUpdateRolesAction(deps: AccountDeps = defaultAccountDeps) {
-  return async (event: GuardEvent & { request: Request }) => {
+  return async (
+    event: GuardEvent & {
+      request: Request;
+      setHeaders?: (headers: Record<string, string>) => void;
+    },
+  ) => {
     const { user } = requireUser(event);
+    const rateLimitDb = deps.rateLimitDb ?? deps.controlDb;
+    const now = deps.now ? deps.now() : new Date();
+    const rateLimit = await evaluateRateLimit(
+      rateLimitDb,
+      [
+        {
+          ...RATE_LIMIT_POLICIES.accountMutations,
+          subject: user.id,
+          now,
+        },
+      ],
+      { failMode: 'closed', logPrefix: '[Account]' },
+    );
+    if (!rateLimit.allowed) {
+      applyRetryAfterHeader(event.setHeaders, rateLimit.retryAfterSeconds);
+      return fail(429, {
+        roleError:
+          'Too many role changes in a short time. Please wait a few minutes and try again.',
+      });
+    }
+
     const formData = await event.request.formData();
     const parsed = parseAccountRolesForm(formData);
 
@@ -206,8 +239,35 @@ export function _createAccountUpdateRolesAction(deps: AccountDeps = defaultAccou
 }
 
 export function _createAccountUpdateLayoutAction(deps: AccountDeps = defaultAccountDeps) {
-  return async (event: GuardEvent & { request: Request; cookies: Cookies }) => {
+  return async (
+    event: GuardEvent & {
+      request: Request;
+      cookies: Cookies;
+      setHeaders?: (headers: Record<string, string>) => void;
+    },
+  ) => {
     const { user } = requireUser(event);
+    const rateLimitDb = deps.rateLimitDb ?? deps.controlDb;
+    const now = deps.now ? deps.now() : new Date();
+    const rateLimit = await evaluateRateLimit(
+      rateLimitDb,
+      [
+        {
+          ...RATE_LIMIT_POLICIES.accountMutations,
+          subject: user.id,
+          now,
+        },
+      ],
+      { failMode: 'closed', logPrefix: '[Account]' },
+    );
+    if (!rateLimit.allowed) {
+      applyRetryAfterHeader(event.setHeaders, rateLimit.retryAfterSeconds);
+      return fail(429, {
+        layoutError:
+          'Too many layout changes in a short time. Please wait a few minutes and try again.',
+      });
+    }
+
     const formData = await event.request.formData();
     const parsed = parseLearnLayoutForm(formData);
 
@@ -237,14 +297,46 @@ export function _createAccountUpdateLayoutAction(deps: AccountDeps = defaultAcco
 }
 
 export function _createAccountResendVerificationAction(
-  deps: Pick<AccountDeps, 'sendVerificationEmail'> = defaultAccountDeps,
+  deps: Pick<AccountDeps, 'sendVerificationEmail' | 'rateLimitDb' | 'now'> & {
+    readonly controlDb?: ControlDb;
+  } = defaultAccountDeps,
 ) {
-  return async (event: GuardEvent & { request: Request }) => {
+  return async (
+    event: GuardEvent & {
+      request: Request;
+      setHeaders?: (headers: Record<string, string>) => void;
+    },
+  ) => {
     const { user } = requireUser(event);
     if (user.emailVerified) {
       return {
         verifyMessage: 'Your email address is already verified.',
       };
+    }
+
+    const rateLimitDb = deps.rateLimitDb ?? deps.controlDb;
+    const now = deps.now ? deps.now() : new Date();
+    const rateLimit = await evaluateRateLimit(
+      rateLimitDb,
+      [
+        {
+          ...RATE_LIMIT_POLICIES.resendVerificationBurst,
+          subject: user.id,
+          now,
+        },
+        {
+          ...RATE_LIMIT_POLICIES.resendVerificationWindow,
+          subject: user.id,
+          now,
+        },
+      ],
+      { failMode: 'closed', logPrefix: '[Account]' },
+    );
+    if (!rateLimit.allowed) {
+      applyRetryAfterHeader(event.setHeaders, rateLimit.retryAfterSeconds);
+      return fail(429, {
+        verifyError: 'Please wait a moment before requesting another verification email.',
+      });
     }
 
     const sendVerification =
@@ -274,7 +366,13 @@ export function _createAccountResendVerificationAction(
 }
 
 export function _createAccountDeleteAction(deps: AccountDeps = defaultAccountDeps) {
-  return async (event: GuardEvent & { request: Request; cookies: Cookies }) => {
+  return async (
+    event: GuardEvent & {
+      request: Request;
+      cookies: Cookies;
+      setHeaders?: (headers: Record<string, string>) => void;
+    },
+  ) => {
     const { user } = requireUser(event);
     const deletedEmail = user.email;
     const deletedName = user.name;
@@ -290,6 +388,26 @@ export function _createAccountDeleteAction(deps: AccountDeps = defaultAccountDep
     if (rawPassword.length > MAX_PASSWORD_LENGTH || rawPassword.includes('\0')) {
       return fail(400, {
         deleteError: 'Incorrect password. Your account was not deleted.',
+      });
+    }
+
+    const rateLimitDb = deps.rateLimitDb ?? deps.controlDb;
+    const now = deps.now ? deps.now() : new Date();
+    const rateLimit = await evaluateRateLimit(
+      rateLimitDb,
+      [
+        {
+          ...RATE_LIMIT_POLICIES.deleteAccount,
+          subject: user.id,
+          now,
+        },
+      ],
+      { failMode: 'closed', logPrefix: '[Account]' },
+    );
+    if (!rateLimit.allowed) {
+      applyRetryAfterHeader(event.setHeaders, rateLimit.retryAfterSeconds);
+      return fail(429, {
+        deleteError: 'Too many deletion attempts. Please wait a few minutes and try again.',
       });
     }
 

@@ -26,6 +26,7 @@ export interface ScheduledRetentionController {
 const ZERO_RETENTION_SUMMARY: RetentionPurgeSummary = {
   sessionsDeleted: 0,
   verificationsDeleted: 0,
+  rateLimitBucketsDeleted: 0,
   auditTargetsScrubbed: 0,
   auditActorsScrubbed: 0,
   dormantAccountsDeleted: 0,

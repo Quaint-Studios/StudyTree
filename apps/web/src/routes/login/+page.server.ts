@@ -5,10 +5,18 @@ import { recordUserSignIn } from '#lib/server/auth/activity.ts';
 import { parseLoginForm } from '#lib/server/auth/form-validation.ts';
 import { controlDb, type ControlDb } from '#lib/server/db/control/client.ts';
 import { sanitizeErrorForLog } from '#lib/server/logging/sanitize.ts';
+import {
+  RATE_LIMIT_POLICIES,
+  applyRetryAfterHeader,
+  evaluateRateLimit,
+  extractClientRateLimitSubject,
+} from '#lib/server/security/rate-limit.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 export interface LoginDeps {
   readonly controlDb?: ControlDb;
+  readonly rateLimitDb?: ControlDb;
+  readonly now?: () => Date;
   readonly signInEmail: (input: {
     email: string;
     password: string;
@@ -57,7 +65,15 @@ export function _createLoginLoad() {
 }
 
 export function _createLoginAction(deps: LoginDeps = defaultLoginDeps) {
-  return async ({ request }: { request: Request }) => {
+  return async ({
+    request,
+    setHeaders,
+    getClientAddress,
+  }: {
+    request: Request;
+    setHeaders?: (headers: Record<string, string>) => void;
+    getClientAddress?: () => string;
+  }) => {
     const formData = await request.formData();
     const parsed = parseLoginForm(formData);
 
@@ -69,6 +85,34 @@ export function _createLoginAction(deps: LoginDeps = defaultLoginDeps) {
     }
 
     const { email, password, redirectTo } = parsed.data;
+
+    const rateLimitDb = deps.rateLimitDb ?? deps.controlDb;
+    const now = deps.now ? deps.now() : new Date();
+    const clientIp = extractClientRateLimitSubject(request, getClientAddress);
+    const rateLimit = await evaluateRateLimit(
+      rateLimitDb,
+      [
+        {
+          ...RATE_LIMIT_POLICIES.loginIp,
+          subject: clientIp,
+          now,
+        },
+        {
+          ...RATE_LIMIT_POLICIES.loginEmail,
+          subject: email,
+          now,
+        },
+      ],
+      { failMode: 'closed', logPrefix: '[Login]' },
+    );
+    if (!rateLimit.allowed) {
+      applyRetryAfterHeader(setHeaders, rateLimit.retryAfterSeconds);
+      return fail(429, {
+        formError: 'Too many sign-in attempts. Please wait a few minutes and try again.',
+        email,
+        values: { email, redirectTo },
+      });
+    }
 
     let signInResult: unknown;
     try {

@@ -1,6 +1,13 @@
 import { fail, redirect } from '@sveltejs/kit';
 import { auth } from '#lib/server/auth/index.ts';
 import { parseAuthActionToken, parseResetPasswordForm } from '#lib/server/auth/form-validation.ts';
+import { controlDb, type ControlDb } from '#lib/server/db/control/client.ts';
+import {
+  RATE_LIMIT_POLICIES,
+  applyRetryAfterHeader,
+  evaluateRateLimit,
+  extractClientRateLimitSubject,
+} from '#lib/server/security/rate-limit.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 const INVALID_RESET_LINK_MESSAGE =
@@ -12,6 +19,9 @@ const SENSITIVE_RESPONSE_HEADERS: Record<string, string> = {
 };
 
 export interface ResetPasswordDeps {
+  readonly controlDb?: ControlDb;
+  readonly rateLimitDb?: ControlDb;
+  readonly now?: () => Date;
   readonly resetPassword: (input: {
     token: string;
     newPassword: string;
@@ -20,6 +30,7 @@ export interface ResetPasswordDeps {
 }
 
 const defaultResetPasswordDeps: ResetPasswordDeps = {
+  controlDb,
   resetPassword: ({ token, newPassword, headers }) =>
     auth.api.resetPassword({
       body: { token, newPassword },
@@ -53,11 +64,37 @@ export function _createResetPasswordAction(deps: ResetPasswordDeps = defaultRese
   return async ({
     request,
     setHeaders,
+    getClientAddress,
   }: {
     request: Request;
     setHeaders?: (headers: Record<string, string>) => void;
+    getClientAddress?: () => string;
   }) => {
     setHeaders?.(SENSITIVE_RESPONSE_HEADERS);
+
+    const rateLimitDb = deps.rateLimitDb ?? deps.controlDb;
+    const now = deps.now ? deps.now() : new Date();
+    const clientIp = extractClientRateLimitSubject(request, getClientAddress);
+    const rateLimit = await evaluateRateLimit(
+      rateLimitDb,
+      [
+        {
+          ...RATE_LIMIT_POLICIES.resetPassword,
+          subject: clientIp,
+          now,
+        },
+      ],
+      { failMode: 'closed', logPrefix: '[ResetPassword]' },
+    );
+    if (!rateLimit.allowed) {
+      applyRetryAfterHeader(setHeaders, rateLimit.retryAfterSeconds);
+      const emptyErrors: Record<string, string> = {};
+      return fail(429, {
+        formError: 'Too many password reset attempts. Please wait a few minutes and try again.',
+        errors: emptyErrors,
+      });
+    }
+
     const formData = await request.formData();
     const parsed = parseResetPasswordForm(formData);
 

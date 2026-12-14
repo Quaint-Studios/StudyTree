@@ -8,10 +8,18 @@ import { grantRole } from '#lib/server/auth/roles.ts';
 import { controlDb, type ControlDb } from '#lib/server/db/control/client.ts';
 import { tenantDbRouter, type TenantDbRouter } from '#lib/server/db/tenant/router.ts';
 import { sanitizeErrorForLog } from '#lib/server/logging/sanitize.ts';
+import {
+  RATE_LIMIT_POLICIES,
+  applyRetryAfterHeader,
+  evaluateRateLimit,
+  extractClientRateLimitSubject,
+} from '#lib/server/security/rate-limit.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 export interface SignupDeps {
   readonly controlDb: ControlDb;
+  readonly rateLimitDb?: ControlDb;
+  readonly now?: () => Date;
   readonly tenantRouter: TenantDbRouter;
   readonly signUpEmail: (input: {
     name: string;
@@ -45,7 +53,15 @@ export function _createSignupLoad() {
 }
 
 export function _createSignupAction(deps: SignupDeps = defaultSignupDeps) {
-  return async ({ request }: { request: Request }) => {
+  return async ({
+    request,
+    setHeaders,
+    getClientAddress,
+  }: {
+    request: Request;
+    setHeaders?: (headers: Record<string, string>) => void;
+    getClientAddress?: () => string;
+  }) => {
     const formData = await request.formData();
     const parsed = parseSignupForm(formData);
 
@@ -59,6 +75,38 @@ export function _createSignupAction(deps: SignupDeps = defaultSignupDeps) {
 
     const { displayName, email, password, ageBand, guardianConfirmed, optInRoles, redirectTo } =
       parsed.data;
+
+    const rateLimitDb = deps.rateLimitDb ?? deps.controlDb;
+    const now = deps.now ? deps.now() : new Date();
+    const clientIp = extractClientRateLimitSubject(request, getClientAddress);
+    const rateLimit = await evaluateRateLimit(
+      rateLimitDb,
+      [
+        {
+          ...RATE_LIMIT_POLICIES.signup,
+          subject: clientIp,
+          now,
+        },
+      ],
+      { failMode: 'closed', logPrefix: '[Signup]' },
+    );
+    if (!rateLimit.allowed) {
+      applyRetryAfterHeader(setHeaders, rateLimit.retryAfterSeconds);
+      const emptyErrors: Record<string, string> = {};
+      return fail(429, {
+        errors: emptyErrors,
+        formError: 'Too many signup attempts. Please wait a while and try again.',
+        values: {
+          displayName,
+          email,
+          ageBand,
+          guardianConfirmed,
+          parent: optInRoles.includes('parent'),
+          instructor: optInRoles.includes('instructor'),
+          redirectTo,
+        },
+      });
+    }
 
     let userId: string;
     try {

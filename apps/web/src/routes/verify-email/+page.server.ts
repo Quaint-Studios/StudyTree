@@ -1,6 +1,13 @@
 import { fail } from '@sveltejs/kit';
 import { auth } from '#lib/server/auth/index.ts';
 import { parseAuthActionToken } from '#lib/server/auth/form-validation.ts';
+import { controlDb, type ControlDb } from '#lib/server/db/control/client.ts';
+import {
+  RATE_LIMIT_POLICIES,
+  applyRetryAfterHeader,
+  evaluateRateLimit,
+  extractClientRateLimitSubject,
+} from '#lib/server/security/rate-limit.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 const INVALID_VERIFICATION_LINK_MESSAGE =
@@ -12,10 +19,14 @@ const SENSITIVE_RESPONSE_HEADERS: Record<string, string> = {
 };
 
 export interface VerifyEmailDeps {
+  readonly controlDb?: ControlDb;
+  readonly rateLimitDb?: ControlDb;
+  readonly now?: () => Date;
   readonly verifyEmail: (input: { token: string; headers: Headers }) => Promise<unknown>;
 }
 
 const defaultVerifyEmailDeps: VerifyEmailDeps = {
+  controlDb,
   verifyEmail: ({ token, headers }) =>
     auth.api.verifyEmail({
       query: { token },
@@ -53,11 +64,35 @@ export function _createVerifyEmailAction(deps: VerifyEmailDeps = defaultVerifyEm
   return async ({
     request,
     setHeaders,
+    getClientAddress,
   }: {
     request: Request;
     setHeaders?: (headers: Record<string, string>) => void;
+    getClientAddress?: () => string;
   }) => {
     setHeaders?.(SENSITIVE_RESPONSE_HEADERS);
+
+    const rateLimitDb = deps.rateLimitDb ?? deps.controlDb;
+    const now = deps.now ? deps.now() : new Date();
+    const clientIp = extractClientRateLimitSubject(request, getClientAddress);
+    const rateLimit = await evaluateRateLimit(
+      rateLimitDb,
+      [
+        {
+          ...RATE_LIMIT_POLICIES.verifyEmail,
+          subject: clientIp,
+          now,
+        },
+      ],
+      { failMode: 'closed', logPrefix: '[VerifyEmail]' },
+    );
+    if (!rateLimit.allowed) {
+      applyRetryAfterHeader(setHeaders, rateLimit.retryAfterSeconds);
+      return fail(429, {
+        verifyError: 'Too many verification attempts. Please wait a few minutes and try again.',
+      });
+    }
+
     const formData = await request.formData();
     const token = parseAuthActionToken(formData.get('token'));
 

@@ -768,3 +768,227 @@ describe('/account verification resend and non-blocking account deletion email',
     }
   });
 });
+
+describe('email and recovery abuse rate-limiting contracts', () => {
+  it('throttles spam-clicking /account?/resendVerification with 1/60s burst and 3/15m window without burning window budget on rapid clicks', async () => {
+    const { client, db } = await setupEmailAuthEnv();
+    try {
+      const uid = createEntityId('user');
+      let nowMs = Date.parse('2026-12-14T14:00:00.000Z');
+      const sendSpy = vi.fn(async () => ({ ok: true }));
+
+      const resendAction = createAccountResendVerificationAction({
+        rateLimitDb: db,
+        now: () => new Date(nowMs),
+        sendVerificationEmail: sendSpy,
+      });
+
+      const locals = makeAuthLocals(uid, 'Jordan Lee', 'jordan@example.org', ['learner'], false);
+      const runResend = () => {
+        const headers: Record<string, string> = {};
+        return resendAction({
+          locals,
+          url: new URL(`${TEST_ORIGIN}/account`),
+          request: new Request(`${TEST_ORIGIN}/account?/resendVerification`, { method: 'POST' }),
+          setHeaders: (h) => Object.assign(headers, h),
+        }).then((result) => ({ result, headers }));
+      };
+
+      const first = await runResend();
+      expect(first.result).toEqual({
+        verifyMessage: 'Verification email sent. Check your inbox for the link.',
+      });
+      expect(sendSpy).toHaveBeenCalledTimes(1);
+
+      nowMs += 5_000;
+      const burstDenied = await runResend();
+      expect('status' in burstDenied.result && burstDenied.result.status).toBe(429);
+      expect(Number(burstDenied.headers['Retry-After'])).toBeGreaterThanOrEqual(50);
+      expect(sendSpy).toHaveBeenCalledTimes(1);
+
+      nowMs += 60_000;
+      const second = await runResend();
+      expect(second.result).toEqual({
+        verifyMessage: 'Verification email sent. Check your inbox for the link.',
+      });
+      expect(sendSpy).toHaveBeenCalledTimes(2);
+
+      nowMs += 65_000;
+      const third = await runResend();
+      expect(third.result).toEqual({
+        verifyMessage: 'Verification email sent. Check your inbox for the link.',
+      });
+      expect(sendSpy).toHaveBeenCalledTimes(3);
+
+      nowMs += 65_000;
+      const windowDenied = await runResend();
+      expect('status' in windowDenied.result && windowDenied.result.status).toBe(429);
+      expect(Number(windowDenied.headers['Retry-After'])).toBeGreaterThan(600);
+      expect(sendSpy).toHaveBeenCalledTimes(3);
+    } finally {
+      client.close();
+    }
+  });
+
+  it('silently suppresses per-email spam on /forgot-password while returning 429 with sensitive headers on IP limit', async () => {
+    const { client, db } = await setupEmailAuthEnv();
+    try {
+      let nowMs = Date.parse('2026-12-14T15:00:00.000Z');
+      const resetSpy = vi.fn(async () => ({ ok: true }));
+      const forgotAction = createForgotPasswordAction({
+        rateLimitDb: db,
+        now: () => new Date(nowMs),
+        requestPasswordReset: resetSpy,
+      });
+
+      const expectedNeutral = {
+        submitted: true,
+        message: _FORGOT_PASSWORD_GENERIC_MESSAGE,
+      };
+
+      const submit = async (email: string, cfIp: string, spoofedXff: string) => {
+        const headers: Record<string, string> = {};
+        const result = await forgotAction({
+          request: makeFormRequest([['email', email]], {
+            'cf-connecting-ip': cfIp,
+            'x-forwarded-for': spoofedXff,
+          }),
+          setHeaders: (h) => Object.assign(headers, h),
+        });
+        return { result, headers };
+      };
+
+      const first = await submit('victim@example.org', '203.0.113.70', '198.51.100.1');
+      expect(first.result).toEqual(expectedNeutral);
+      expect(resetSpy).toHaveBeenCalledTimes(1);
+
+      nowMs += 10_000;
+      const burstSuppressed = await submit('VICTIM@EXAMPLE.ORG', '203.0.113.70', '198.51.100.2');
+      expect(burstSuppressed.result).toEqual(expectedNeutral);
+      expect(burstSuppressed.headers['Retry-After']).toBeUndefined();
+      expect(resetSpy).toHaveBeenCalledTimes(1);
+
+      nowMs += 60_000;
+      const second = await submit('victim@example.org', '203.0.113.70', '198.51.100.3');
+      expect(second.result).toEqual(expectedNeutral);
+      expect(resetSpy).toHaveBeenCalledTimes(2);
+
+      nowMs += 65_000;
+      const third = await submit('victim@example.org', '203.0.113.70', '198.51.100.4');
+      expect(third.result).toEqual(expectedNeutral);
+      expect(resetSpy).toHaveBeenCalledTimes(3);
+
+      nowMs += 65_000;
+      const windowSuppressed = await submit('victim@example.org', '203.0.113.70', '198.51.100.5');
+      expect(windowSuppressed.result).toEqual(expectedNeutral);
+      expect(windowSuppressed.headers['Retry-After']).toBeUndefined();
+      expect(resetSpy).toHaveBeenCalledTimes(3);
+
+      nowMs += 65_000;
+      const ipBlocked = await submit('other@example.org', '203.0.113.70', '198.51.100.6');
+      expect('status' in ipBlocked.result && ipBlocked.result.status).toBe(429);
+      if ('data' in ipBlocked.result) {
+        expect(
+          'formError' in ipBlocked.result.data ? ipBlocked.result.data.formError : '',
+        ).toContain('Too many requests');
+        expect(ipBlocked.result.data.email).toBe('other@example.org');
+      }
+      expect(Number(ipBlocked.headers['Retry-After'])).toBeGreaterThan(0);
+      expect(ipBlocked.headers['Cache-Control']).toBe('no-store');
+      expect(ipBlocked.headers['Referrer-Policy']).toBe('no-referrer');
+      expect(resetSpy).toHaveBeenCalledTimes(3);
+    } finally {
+      client.close();
+    }
+  });
+
+  it('enforces 10/15m IP rate limits on /reset-password and /verify-email before invoking Better Auth', async () => {
+    const { client, db } = await setupEmailAuthEnv();
+    try {
+      const now = new Date('2026-12-14T16:00:00.000Z');
+      const resetSpy = vi.fn(async () => {
+        throw new Error('Invalid token');
+      });
+      const verifySpy = vi.fn(async () => {
+        throw new Error('Invalid token');
+      });
+
+      const resetAction = createResetPasswordAction({
+        rateLimitDb: db,
+        now: () => now,
+        resetPassword: resetSpy,
+      });
+      const verifyAction = createVerifyEmailAction({
+        rateLimitDb: db,
+        now: () => now,
+        verifyEmail: verifySpy,
+      });
+
+      for (let i = 0; i < 10; i += 1) {
+        const res = await resetAction({
+          request: makeFormRequest(
+            [
+              ['token', `bad-token-${i}`],
+              ['password', 'strong-pass-123'],
+              ['confirmPassword', 'strong-pass-123'],
+            ],
+            {
+              'cf-connecting-ip': '203.0.113.88',
+              'x-forwarded-for': `198.51.100.${i + 1}`,
+            },
+          ),
+        });
+        expect('status' in res && res.status).toBe(400);
+      }
+      expect(resetSpy).toHaveBeenCalledTimes(10);
+
+      const resetHeaders: Record<string, string> = {};
+      const resetBlocked = await resetAction({
+        request: makeFormRequest(
+          [
+            ['token', 'valid-looking-token'],
+            ['password', 'strong-pass-123'],
+            ['confirmPassword', 'strong-pass-123'],
+          ],
+          {
+            'cf-connecting-ip': '203.0.113.88',
+            'x-forwarded-for': '198.51.100.250',
+          },
+        ),
+        setHeaders: (h) => Object.assign(resetHeaders, h),
+      });
+      expect('status' in resetBlocked && resetBlocked.status).toBe(429);
+      expect(Number(resetHeaders['Retry-After'])).toBeGreaterThan(0);
+      expect(resetHeaders['Cache-Control']).toBe('no-store');
+      expect(resetHeaders['Referrer-Policy']).toBe('no-referrer');
+      expect(resetSpy).toHaveBeenCalledTimes(10);
+
+      for (let i = 0; i < 10; i += 1) {
+        const res = await verifyAction({
+          request: makeFormRequest([['token', `bad-verify-${i}`]], {
+            'cf-connecting-ip': '203.0.113.89',
+            'x-forwarded-for': `198.51.100.${i + 1}`,
+          }),
+        });
+        expect('status' in res && res.status).toBe(400);
+      }
+      expect(verifySpy).toHaveBeenCalledTimes(10);
+
+      const verifyHeaders: Record<string, string> = {};
+      const verifyBlocked = await verifyAction({
+        request: makeFormRequest([['token', 'another-token']], {
+          'cf-connecting-ip': '203.0.113.89',
+          'x-forwarded-for': '198.51.100.251',
+        }),
+        setHeaders: (h) => Object.assign(verifyHeaders, h),
+      });
+      expect('status' in verifyBlocked && verifyBlocked.status).toBe(429);
+      expect(Number(verifyHeaders['Retry-After'])).toBeGreaterThan(0);
+      expect(verifyHeaders['Cache-Control']).toBe('no-store');
+      expect(verifyHeaders['Referrer-Policy']).toBe('no-referrer');
+      expect(verifySpy).toHaveBeenCalledTimes(10);
+    } finally {
+      client.close();
+    }
+  });
+});

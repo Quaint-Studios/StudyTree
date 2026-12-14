@@ -16,6 +16,7 @@ import {
 import { createControlDb, type ControlDb } from '#lib/server/db/control/client.ts';
 import { ensureControlSchema } from '#lib/server/db/control/ddl.ts';
 import {
+  rateLimitBucket,
   roleAuditLog,
   session,
   user,
@@ -234,16 +235,41 @@ describe('retention purge boundaries and dormant account rules', () => {
       },
     ]);
 
+    await controlDb.insert(rateLimitBucket).values([
+      {
+        bucketKey: 'rl:login_ip:expired0001',
+        count: 5,
+        windowEndAt: new Date(nowMs - MINUTE_MS),
+      },
+      {
+        bucketKey: 'rl:login_ip:boundary0002',
+        count: 2,
+        windowEndAt: new Date(nowMs),
+      },
+      {
+        bucketKey: 'rl:login_ip:active0003',
+        count: 1,
+        windowEndAt: new Date(nowMs + 10 * MINUTE_MS),
+      },
+    ]);
+
     const summary = await runRetentionPurge({ controlDb, tenantRouter }, now);
 
     expect(summary).toEqual({
       sessionsDeleted: 1,
       verificationsDeleted: 1,
+      rateLimitBucketsDeleted: 1,
       auditTargetsScrubbed: 1,
       auditActorsScrubbed: 1,
       dormantAccountsDeleted: 1,
       dormantAdminsSkipped: 1,
     });
+
+    const remainingBuckets = await controlDb.select().from(rateLimitBucket);
+    expect(remainingBuckets.map((r) => r.bucketKey).sort()).toEqual([
+      'rl:login_ip:active0003',
+      'rl:login_ip:boundary0002',
+    ]);
 
     const remainingSessions = await controlDb.select().from(session);
     expect(remainingSessions.map((r) => r.id).sort()).toEqual(
@@ -457,6 +483,7 @@ describe('tenant drop safety, scheduled worker env resilience, and operator CLIs
     expect(missingResult).toEqual({
       sessionsDeleted: 0,
       verificationsDeleted: 0,
+      rateLimitBucketsDeleted: 0,
       auditTargetsScrubbed: 0,
       auditActorsScrubbed: 0,
       dormantAccountsDeleted: 0,
@@ -474,6 +501,7 @@ describe('tenant drop safety, scheduled worker env resilience, and operator CLIs
     expect(localUrlResult).toEqual({
       sessionsDeleted: 0,
       verificationsDeleted: 0,
+      rateLimitBucketsDeleted: 0,
       auditTargetsScrubbed: 0,
       auditActorsScrubbed: 0,
       dormantAccountsDeleted: 0,
@@ -566,6 +594,7 @@ describe('tenant drop safety, scheduled worker env resilience, and operator CLIs
     expect(retentionResult.ok).toBe(true);
     expect(retentionResult.exitCode).toBe(0);
     expect(retentionResult.message).toContain('sessionsDeleted=0');
+    expect(retentionResult.message).toContain('rateLimitBucketsDeleted=0');
     expect(retentionResult.message).toContain('dormantAdminsSkipped=0');
   });
 });

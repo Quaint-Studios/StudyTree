@@ -325,4 +325,58 @@ describe('user data export builder and /account/export route', () => {
     );
     expect(missingUserThrown.status).toBe(404);
   });
+
+  it('GET /account/export enforces 3/15m per-user rate limit with 429 JSON, Retry-After, and no-store headers', async () => {
+    const { controlDb, tenantRouter } = await createExportHarness();
+    const aliceId = createEntityId('user');
+    const bobId = createEntityId('user');
+    await controlDb.insert(user).values([
+      { id: aliceId, name: 'Alice Export', email: 'alice-export@studytree.example' },
+      { id: bobId, name: 'Bob Export', email: 'bob-export@studytree.example' },
+    ]);
+    await tenantRouter.provisionTenantForUser(aliceId);
+    await tenantRouter.provisionTenantForUser(bobId);
+
+    const getTenantSpy = vi.fn(tenantRouter.getTenantDb);
+    const now = new Date('2026-12-14T21:00:00.000Z');
+    const handler = _createAccountExportHandler({
+      controlDb,
+      rateLimitDb: controlDb,
+      now: () => now,
+      tenantRouter: { getTenantDb: getTenantSpy },
+    });
+
+    const aliceLocals = makeAuthLocals(aliceId, 'Alice Export', 'alice-export@studytree.example', [
+      'learner',
+    ]);
+    for (let i = 0; i < 3; i += 1) {
+      const ok = await handler({
+        locals: aliceLocals,
+        url: new URL('https://studytree.example/account/export'),
+      });
+      expect(ok.status).toBe(200);
+    }
+    expect(getTenantSpy).toHaveBeenCalledTimes(3);
+
+    const limited = await handler({
+      locals: aliceLocals,
+      url: new URL('https://studytree.example/account/export'),
+    });
+    expect(limited.status).toBe(429);
+    expect(Number(limited.headers.get('Retry-After'))).toBeGreaterThan(0);
+    expect(limited.headers.get('Cache-Control')).toBe('no-store');
+    expect(limited.headers.get('Pragma')).toBe('no-cache');
+    expect(limited.headers.get('X-Content-Type-Options')).toBe('nosniff');
+    expect(await limited.json()).toEqual({
+      error: 'Too many export requests. Please try again later.',
+    });
+    expect(getTenantSpy).toHaveBeenCalledTimes(3);
+
+    const bobOk = await handler({
+      locals: makeAuthLocals(bobId, 'Bob Export', 'bob-export@studytree.example', ['learner']),
+      url: new URL('https://studytree.example/account/export'),
+    });
+    expect(bobOk.status).toBe(200);
+    expect(getTenantSpy).toHaveBeenCalledTimes(4);
+  });
 });

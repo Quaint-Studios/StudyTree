@@ -155,6 +155,10 @@
       </p>
     </div>
 
+    {#if form?.layoutError}
+      <AlertBanner tone="error" compact message={form.layoutError} />
+    {/if}
+
     <form
       method="POST"
       action="?/updateLayout"

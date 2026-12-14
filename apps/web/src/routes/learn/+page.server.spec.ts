@@ -3,6 +3,8 @@ import { isActionFailure, type Cookies } from '@sveltejs/kit';
 import { describe, expect, it, vi } from 'vitest';
 import { isAnalyticsAllowedByAccount } from '#lib/domain/analytics/index.ts';
 import { getLearnerProfile, upsertLearnerProfile } from '#lib/server/auth/profile.ts';
+import { createControlDb } from '#lib/server/db/control/client.ts';
+import { ensureControlSchema } from '#lib/server/db/control/ddl.ts';
 import { ensureTenantSchema } from '#lib/server/db/tenant/ddl.ts';
 import { createTenantDb, type TenantDbRouter } from '#lib/server/db/tenant/router.ts';
 import { _createLearnLoad, _createSetLayoutAction, _LEARN_LAYOUT_COOKIE } from './+page.server.ts';
@@ -258,6 +260,64 @@ describe('/learn server load and setLayout action', () => {
       }
     } finally {
       client.close();
+    }
+  });
+
+  it('rate-limits signed-in /learn?/setLayout after 20 requests in 5 minutes while exempting guests', async () => {
+    const { client: tenantClient, router } = await createInMemoryTenantRouter();
+    const controlClient = createClient({ url: ':memory:' });
+    await ensureControlSchema(controlClient);
+    const controlDb = createControlDb(controlClient);
+    const now = new Date('2026-12-14T22:00:00.000Z');
+    const getTenantSpy = vi.fn(router.getTenantDb);
+
+    const setLayout = _createSetLayoutAction({
+      tenantRouter: { ...router, getTenantDb: getTenantSpy },
+      rateLimitDb: controlDb,
+      now: () => now,
+    });
+
+    try {
+      for (let i = 0; i < 25; i += 1) {
+        const guestRes = await setLayout({
+          locals: { user: undefined },
+          request: makeLayoutRequest(i % 2 === 0 ? 'compact' : 'browse'),
+          cookies: makeCookies(),
+        });
+        expect(isActionFailure(guestRes)).toBe(false);
+      }
+      expect(getTenantSpy).not.toHaveBeenCalled();
+
+      for (let i = 0; i < 20; i += 1) {
+        const okRes = await setLayout({
+          locals: { user: sampleUser },
+          request: makeLayoutRequest(i % 2 === 0 ? 'compact' : 'browse'),
+          cookies: makeCookies(),
+        });
+        expect(isActionFailure(okRes)).toBe(false);
+      }
+      expect(getTenantSpy).toHaveBeenCalledTimes(20);
+
+      const limitedCookies = makeCookies();
+      const headers: Record<string, string> = {};
+      const limitedRes = await setLayout({
+        locals: { user: sampleUser },
+        request: makeLayoutRequest('default'),
+        cookies: limitedCookies,
+        setHeaders: (h) => Object.assign(headers, h),
+      });
+      expect(isActionFailure(limitedRes)).toBe(true);
+      if (isActionFailure(limitedRes)) {
+        expect(limitedRes.status).toBe(429);
+        const data = limitedRes.data as unknown as { layoutError?: string };
+        expect(data.layoutError).toContain('Too many layout changes');
+      }
+      expect(Number(headers['Retry-After'])).toBeGreaterThan(0);
+      expect(limitedCookies.getSetCall(_LEARN_LAYOUT_COOKIE)).toBeUndefined();
+      expect(getTenantSpy).toHaveBeenCalledTimes(20);
+    } finally {
+      controlClient.close();
+      tenantClient.close();
     }
   });
 });

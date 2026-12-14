@@ -42,7 +42,9 @@
       </p>
     </header>
 
-    {#if form?.submitted}
+    {#if form?.formError}
+      <AlertBanner tone="error" compact message={form.formError} />
+    {:else if form?.submitted}
       <AlertBanner
         tone="success"
         message={form.message ??

@@ -48,10 +48,17 @@ async function setupEnv() {
   return { client, db, tenantRouter };
 }
 
-function makeFormRequest(entries: readonly [string, string][]): Request {
+function makeFormRequest(
+  entries: readonly [string, string][],
+  extraHeaders: Record<string, string> = {},
+): Request {
   const fd = new FormData();
   for (const [k, v] of entries) fd.append(k, v);
-  return new Request('https://studytree.example/action', { method: 'POST', body: fd });
+  return new Request('https://studytree.example/action', {
+    method: 'POST',
+    headers: extraHeaders,
+    body: fd,
+  });
 }
 
 function makeCookies(): { cookies: Cookies; store: Map<string, string> } {
@@ -897,6 +904,346 @@ describe('route server actions & loaders integration', () => {
       expect(JSON.stringify(warnSpy.mock.calls)).not.toContain('sam-resilient@studytree.example');
     } finally {
       warnSpy.mockRestore();
+      client.close();
+    }
+  });
+});
+
+describe('auth, account, and admin rate-limiting abuse resistance', () => {
+  it('/signup rate-limits on the 6th valid signup per IP before signUpEmail or tenant provisioning, ignoring spoofed XFF', async () => {
+    const { client, db, tenantRouter } = await setupEnv();
+    try {
+      const now = new Date('2026-12-14T17:00:00.000Z');
+      const signUpEmail = vi.fn(async ({ name, email }: { name: string; email: string }) => {
+        const id = createEntityId('user');
+        await db.insert(user).values({ id, name, email });
+        return { user: { id } };
+      });
+      const provisionSpy = vi.fn(tenantRouter.provisionTenantForUser);
+      const trackedRouter = { ...tenantRouter, provisionTenantForUser: provisionSpy };
+
+      const action = createSignupAction({
+        controlDb: db,
+        rateLimitDb: db,
+        now: () => now,
+        tenantRouter: trackedRouter,
+        signUpEmail,
+      });
+
+      for (let i = 0; i < 3; i += 1) {
+        const invalidRes = await action({
+          request: makeFormRequest(
+            [
+              ['displayName', 'Kid'],
+              ['email', `kid${i}@example.org`],
+              ['password', 'strong-pass-123'],
+              ['ageBand', 'under_13'],
+            ],
+            { 'cf-connecting-ip': '203.0.113.51' },
+          ),
+        });
+        expect(invalidRes.status).toBe(400);
+      }
+      expect(signUpEmail).toHaveBeenCalledTimes(0);
+
+      for (let i = 0; i < 5; i += 1) {
+        const thrown = await catchRedirectOrError(() =>
+          action({
+            request: makeFormRequest(
+              [
+                ['displayName', `Adult ${i}`],
+                ['email', `adult-${i}@example.org`],
+                ['password', 'strong-pass-123'],
+                ['ageBand', '18_plus'],
+              ],
+              {
+                'cf-connecting-ip': '203.0.113.51',
+                'x-forwarded-for': `198.51.100.${i + 1}`,
+              },
+            ),
+          }),
+        );
+        expect(thrown.status).toBe(303);
+      }
+      expect(signUpEmail).toHaveBeenCalledTimes(5);
+      expect(provisionSpy).toHaveBeenCalledTimes(5);
+
+      const headers: Record<string, string> = {};
+      const blocked = await action({
+        request: makeFormRequest(
+          [
+            ['displayName', 'Adult Six'],
+            ['email', 'adult-6@example.org'],
+            ['password', 'strong-pass-123'],
+            ['ageBand', '18_plus'],
+          ],
+          {
+            'cf-connecting-ip': '203.0.113.51',
+            'x-forwarded-for': '198.51.100.200',
+          },
+        ),
+        setHeaders: (h) => Object.assign(headers, h),
+      });
+      expect(blocked.status).toBe(429);
+      expect(blocked.data.formError).toContain('Too many signup attempts');
+      expect(Number(headers['Retry-After'])).toBeGreaterThan(0);
+      expect(signUpEmail).toHaveBeenCalledTimes(5);
+      expect(provisionSpy).toHaveBeenCalledTimes(5);
+    } finally {
+      client.close();
+    }
+  });
+
+  it('/login returns identical neutral 429 messages for IP and email limits before calling signInEmail', async () => {
+    const { client, db } = await setupEnv();
+    try {
+      const now = new Date('2026-12-14T18:00:00.000Z');
+      const signInSpy = vi.fn(async () => {
+        throw new Error('Bad credentials');
+      });
+
+      const loginAction = createLoginAction({
+        controlDb: db,
+        rateLimitDb: db,
+        now: () => now,
+        signInEmail: signInSpy,
+      });
+
+      for (let i = 0; i < 8; i += 1) {
+        const res = await loginAction({
+          request: makeFormRequest(
+            [
+              ['email', i % 2 === 0 ? 'target@example.org' : 'TARGET@EXAMPLE.ORG'],
+              ['password', `guess-${i}`],
+            ],
+            { 'cf-connecting-ip': `203.0.113.${i + 1}` },
+          ),
+        });
+        expect(res.status).toBe(400);
+      }
+      expect(signInSpy).toHaveBeenCalledTimes(8);
+
+      const emailHeaders: Record<string, string> = {};
+      const emailLimited = await loginAction({
+        request: makeFormRequest(
+          [
+            ['email', 'target@example.org'],
+            ['password', 'guess-9'],
+          ],
+          { 'cf-connecting-ip': '203.0.113.99' },
+        ),
+        setHeaders: (h) => Object.assign(emailHeaders, h),
+      });
+      expect(emailLimited.status).toBe(429);
+      expect(Number(emailHeaders['Retry-After'])).toBeGreaterThan(0);
+      expect(signInSpy).toHaveBeenCalledTimes(8);
+
+      for (let i = 0; i < 15; i += 1) {
+        const res = await loginAction({
+          request: makeFormRequest(
+            [
+              ['email', `sprayed-${i}@example.org`],
+              ['password', 'guess-pass'],
+            ],
+            { 'cf-connecting-ip': '203.0.113.200' },
+          ),
+        });
+        expect(res.status).toBe(400);
+      }
+      expect(signInSpy).toHaveBeenCalledTimes(23);
+
+      const ipHeaders: Record<string, string> = {};
+      const ipLimited = await loginAction({
+        request: makeFormRequest(
+          [
+            ['email', 'fresh-victim@example.org'],
+            ['password', 'guess-pass'],
+          ],
+          { 'cf-connecting-ip': '203.0.113.200' },
+        ),
+        setHeaders: (h) => Object.assign(ipHeaders, h),
+      });
+      expect(ipLimited.status).toBe(429);
+      expect(Number(ipHeaders['Retry-After'])).toBeGreaterThan(0);
+      expect(ipLimited.data.formError).toBe(emailLimited.data.formError);
+      expect(signInSpy).toHaveBeenCalledTimes(23);
+    } finally {
+      client.close();
+    }
+  });
+
+  it('/account?/deleteAccount returns 429 on the 6th bad password before running scrypt verifyPassword', async () => {
+    const { client, db, tenantRouter } = await setupEnv();
+    try {
+      const now = new Date('2026-12-14T19:00:00.000Z');
+      const uid = createEntityId('user');
+      await db.insert(user).values({ id: uid, name: 'Maya Lock', email: 'maya-lock@example.org' });
+      await db.insert(account).values({
+        id: createEntityId('account'),
+        userId: uid,
+        accountId: uid,
+        providerId: 'credential',
+        password: 'stored-scrypt-hash',
+      });
+
+      const verifySpy = vi.fn(async () => false);
+      const deleteAction = createAccountDeleteAction({
+        controlDb: db,
+        rateLimitDb: db,
+        now: () => now,
+        tenantRouter,
+        verifyPassword: verifySpy,
+      });
+
+      const locals = makeAuthLocals(uid, 'Maya Lock', 'maya-lock@example.org', ['learner']);
+      for (let i = 0; i < 5; i += 1) {
+        const res = await deleteAction({
+          locals,
+          url: new URL('https://studytree.example/account'),
+          request: makeFormRequest([['password', `wrong-${i}`]]),
+          cookies: makeCookies().cookies,
+        });
+        expect(res.status).toBe(400);
+      }
+      expect(verifySpy).toHaveBeenCalledTimes(5);
+
+      const headers: Record<string, string> = {};
+      const blocked = await deleteAction({
+        locals,
+        url: new URL('https://studytree.example/account'),
+        request: makeFormRequest([['password', 'sixth-attempt']]),
+        cookies: makeCookies().cookies,
+        setHeaders: (h) => Object.assign(headers, h),
+      });
+      expect(blocked.status).toBe(429);
+      expect(blocked.data.deleteError).toContain('Too many deletion attempts');
+      expect(Number(headers['Retry-After'])).toBeGreaterThan(0);
+      expect(verifySpy).toHaveBeenCalledTimes(5);
+    } finally {
+      client.close();
+    }
+  });
+
+  it('enforces shared 20/5m account mutation limits and 30/5m admin mutation limits with Retry-After', async () => {
+    const { client, db, tenantRouter } = await setupEnv();
+    try {
+      const now = new Date('2026-12-14T20:00:00.000Z');
+      const adminId = createEntityId('user');
+      const learnerId = createEntityId('user');
+      await db.insert(user).values([
+        { id: adminId, name: 'Admin Rate', email: 'admin-rate@example.org' },
+        { id: learnerId, name: 'Learner Rate', email: 'learner-rate@example.org' },
+      ]);
+      await grantRole(db, {
+        targetUserId: adminId,
+        role: 'admin',
+        actorUserId: null,
+        actorLabel: 'System seed',
+      });
+      const { db: tenantDb } = await tenantRouter.provisionTenantForUser(learnerId);
+      await upsertLearnerProfile(tenantDb, {
+        userId: learnerId,
+        ageBand: '18_plus',
+        guardianConfirmed: false,
+        learnLayout: 'default',
+      });
+
+      const updateRoles = createAccountUpdateRolesAction({
+        controlDb: db,
+        rateLimitDb: db,
+        now: () => now,
+        tenantRouter,
+      });
+      const updateLayout = createAccountUpdateLayoutAction({
+        controlDb: db,
+        rateLimitDb: db,
+        now: () => now,
+        tenantRouter,
+      });
+      const learnerLocals = makeAuthLocals(learnerId, 'Learner Rate', 'learner-rate@example.org', [
+        'learner',
+      ]);
+
+      for (let i = 0; i < 10; i += 1) {
+        const r = await updateRoles({
+          locals: learnerLocals,
+          url: new URL('https://studytree.example/account'),
+          request: makeFormRequest(i % 2 === 0 ? [['parent', 'on']] : []),
+        });
+        expect('rolesSaved' in r && r.rolesSaved).toBe(true);
+      }
+      for (let i = 0; i < 10; i += 1) {
+        const l = await updateLayout({
+          locals: learnerLocals,
+          url: new URL('https://studytree.example/account'),
+          request: makeFormRequest([['learnLayout', i % 2 === 0 ? 'compact' : 'browse']]),
+          cookies: makeCookies().cookies,
+        });
+        expect('layoutSaved' in l && l.layoutSaved).toBe(true);
+      }
+
+      const roleHeaders: Record<string, string> = {};
+      const blockedRole = await updateRoles({
+        locals: learnerLocals,
+        url: new URL('https://studytree.example/account'),
+        request: makeFormRequest([['parent', 'on']]),
+        setHeaders: (h) => Object.assign(roleHeaders, h),
+      });
+      expect('status' in blockedRole && blockedRole.status).toBe(429);
+      expect(Number(roleHeaders['Retry-After'])).toBeGreaterThan(0);
+
+      const layoutHeaders: Record<string, string> = {};
+      const blockedLayout = await updateLayout({
+        locals: learnerLocals,
+        url: new URL('https://studytree.example/account'),
+        request: makeFormRequest([['learnLayout', 'default']]),
+        cookies: makeCookies().cookies,
+        setHeaders: (h) => Object.assign(layoutHeaders, h),
+      });
+      expect('status' in blockedLayout && blockedLayout.status).toBe(429);
+      expect(Number(layoutHeaders['Retry-After'])).toBeGreaterThan(0);
+
+      const mutateRole = createAdminMutateRoleAction({
+        controlDb: db,
+        rateLimitDb: db,
+        now: () => now,
+      });
+      const adminLocals = makeAuthLocals(adminId, 'Admin Rate', 'admin-rate@example.org', [
+        'learner',
+        'admin',
+      ]);
+
+      for (let i = 0; i < 30; i += 1) {
+        const res = await mutateRole({
+          locals: adminLocals,
+          url: new URL('https://studytree.example/admin'),
+          request: makeFormRequest([
+            ['targetUserId', learnerId],
+            ['role', 'reviewer'],
+            ['action', i % 2 === 0 ? 'grant' : 'revoke'],
+          ]),
+        });
+        expect('tone' in res && res.tone).toBe('success');
+      }
+
+      const adminHeaders: Record<string, string> = {};
+      const blockedAdmin = await mutateRole({
+        locals: adminLocals,
+        url: new URL('https://studytree.example/admin'),
+        request: makeFormRequest([
+          ['targetUserId', learnerId],
+          ['role', 'reviewer'],
+          ['action', 'grant'],
+        ]),
+        setHeaders: (h) => Object.assign(adminHeaders, h),
+      });
+      expect('status' in blockedAdmin && blockedAdmin.status).toBe(429);
+      if ('data' in blockedAdmin) {
+        expect(blockedAdmin.data.tone).toBe('error');
+        expect(blockedAdmin.data.message).toContain('Too many role changes');
+      }
+      expect(Number(adminHeaders['Retry-After'])).toBeGreaterThan(0);
+    } finally {
       client.close();
     }
   });

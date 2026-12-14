@@ -290,8 +290,22 @@ describe('auth and workspace route SSR privacy and UI contracts', () => {
     expect(body).toContain('Forgot password?');
     expect(body).toContain('href="/forgot-password"');
     expect(body).toContain('Need help with your account?');
+    expect(body).toMatch(/Need help with your account\?<br\s*\/?>\s*Email/);
     expect(body).toContain('mailto:contact@studytree.org');
     expect(body).toContain('mailto:privacy@studytree.org');
+
+    const rateLimitedLogin = render(LoginPage, {
+      props: {
+        data: { ...guestLayoutData, redirectTo: '/learn', passwordReset: false },
+        form: {
+          formError: 'Too many sign-in attempts. Please wait a few minutes and try again.',
+          values: { email: 'maya@studytree.example', redirectTo: '/learn' },
+        },
+      },
+    });
+    expect(rateLimitedLogin.body).toContain(
+      'Too many sign-in attempts. Please wait a few minutes and try again.',
+    );
 
     const resetSuccess = render(LoginPage, {
       props: {
@@ -325,6 +339,19 @@ describe('auth and workspace route SSR privacy and UI contracts', () => {
     expect(forgotSubmitted.body).toContain(
       'If an account exists for that email, we sent a password reset link.',
     );
+
+    const forgotRateLimited = render(ForgotPasswordPage, {
+      props: {
+        form: {
+          formError: 'Too many requests. Please wait a few minutes and try again.',
+          email: 'maya@studytree.example',
+        },
+      },
+    });
+    expect(forgotRateLimited.body).toContain(
+      'Too many requests. Please wait a few minutes and try again.',
+    );
+    expect(forgotRateLimited.body).toContain('value="maya@studytree.example"');
 
     const secretResetToken = 'tok_sensitive_reset_value_999';
     const resetWithToken = render(ResetPasswordPage, {
@@ -537,6 +564,29 @@ describe('auth and workspace route SSR privacy and UI contracts', () => {
     expect(verifiedRender.body).toContain('Verified');
     expect(verifiedRender.body).not.toContain('Not verified yet');
     expect(verifiedRender.body).not.toContain('action="?/resendVerification"');
+
+    const accountRateLimitedRender = render(AccountPage, {
+      props: {
+        data: {
+          user: { id: 'usr_maya', name: 'Maya Chen', email: 'maya@studytree.example' },
+          initialTheme: 'system',
+          account: { name: 'Maya Chen', email: 'maya@studytree.example', emailVerified: false },
+          roles: ['learner'],
+          isAdmin: false,
+          learnLayout: 'default',
+          ageBand: '18_plus',
+          isAdult: true,
+          analyticsAllowedByAccount: true,
+        },
+        form: {
+          layoutError:
+            'Too many layout changes in a short time. Please wait a few minutes and try again.',
+        },
+      },
+    });
+    expect(accountRateLimitedRender.body).toContain(
+      'Too many layout changes in a short time. Please wait a few minutes and try again.',
+    );
   });
 
   it('/admin renders tabbed Accounts & Audit History, custom Select, sticky Pagination, and zero native <select>', () => {

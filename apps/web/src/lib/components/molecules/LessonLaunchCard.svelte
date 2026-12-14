@@ -1,12 +1,22 @@
 <script lang="ts">
   import { resolve } from '$app/paths';
-  import { BookOpen, Brush, Compass, FlaskConical, Lock, Pi, Play } from '@lucide/svelte';
+  import {
+    BookOpen,
+    Brush,
+    Compass,
+    FlaskConical,
+    Lock,
+    Pi,
+    Play,
+    RotateCcw,
+  } from '@lucide/svelte';
   import {
     getSafeReviewUrl,
     type CurriculumLesson,
     type SubjectIconKey,
     type SubjectId,
   } from '#lib/domain/curriculum/catalog.ts';
+  import type { LessonProgressSummary } from '#lib/domain/progress/index.ts';
   import Badge from '#lib/components/atoms/Badge.svelte';
   import Button from '#lib/components/atoms/Button.svelte';
   import { analytics } from '#lib/client/analytics.ts';
@@ -16,11 +26,20 @@
     variant?: 'banner' | 'split' | 'centered';
     icon?: SubjectIconKey;
     href?: string;
+    progress?: LessonProgressSummary | null;
     onStart?: (lesson: CurriculumLesson) => void;
     class?: string;
   };
 
-  let { lesson, variant = 'banner', icon, href, onStart, class: className = '' }: Props = $props();
+  let {
+    lesson,
+    variant = 'banner',
+    icon,
+    href,
+    progress = null,
+    onStart,
+    class: className = '',
+  }: Props = $props();
 
   const SUBJECT_ICONS: Readonly<Record<SubjectId, SubjectIconKey>> = {
     math: 'pi',
@@ -31,6 +50,11 @@
   };
 
   const isReady = $derived(lesson.status === 'ready');
+  const hasProgress = $derived(isReady && progress !== null);
+  const progressBadgeLabel = $derived(
+    hasProgress && progress ? (progress.status === 'mastered' ? 'Completed' : 'Practiced') : null,
+  );
+  const actionLabel = $derived(hasProgress ? 'Practice Again' : 'Start Lesson');
   const safeReviewUrl = $derived(getSafeReviewUrl(lesson));
   const resolvedIcon = $derived<SubjectIconKey>(icon ?? SUBJECT_ICONS[lesson.subjectId] ?? 'pi');
   const learnPath = resolve('/learn');
@@ -74,13 +98,21 @@
           onStart(lesson);
         }}
       >
-        <Play size={playSize} strokeWidth={1.75} aria-hidden="true" />
-        <span>Start Lesson</span>
+        {#if hasProgress}
+          <RotateCcw size={playSize} strokeWidth={1.75} aria-hidden="true" />
+        {:else}
+          <Play size={playSize} strokeWidth={1.75} aria-hidden="true" />
+        {/if}
+        <span>{actionLabel}</span>
       </Button>
     {:else}
       <Button variant="primary" size={ctaSize} href={actionHref} onclick={trackLessonLaunch}>
-        <Play size={playSize} strokeWidth={1.75} aria-hidden="true" />
-        <span>Start Lesson</span>
+        {#if hasProgress}
+          <RotateCcw size={playSize} strokeWidth={1.75} aria-hidden="true" />
+        {:else}
+          <Play size={playSize} strokeWidth={1.75} aria-hidden="true" />
+        {/if}
+        <span>{actionLabel}</span>
       </Button>
     {/if}
   {:else}
@@ -123,8 +155,11 @@
       >
         {@render subjectGlyph()}
       </span>
-      {#if !isReady || safeReviewUrl}
+      {#if !isReady || safeReviewUrl || progressBadgeLabel}
         <div class="launch-split__badges">
+          {#if progressBadgeLabel}
+            <Badge tone="brand-soft" size="sm" label={progressBadgeLabel} />
+          {/if}
           {#if safeReviewUrl}
             {@render reviewPill()}
           {/if}
@@ -159,6 +194,9 @@
     <div class="launch-meta">{lesson.meta}</div>
     <div class="launch-head launch-head--centered">
       <h3 class="launch-title">{lesson.title}</h3>
+      {#if progressBadgeLabel}
+        <Badge tone="brand-soft" size="sm" label={progressBadgeLabel} />
+      {/if}
       {#if !isReady}
         <Badge tone="neutral" size="sm" label={lesson.statusLabel} />
       {/if}
@@ -185,6 +223,9 @@
         <div class="launch-meta">{lesson.meta}</div>
         <div class="launch-head">
           <h3 class="launch-title">{lesson.title}</h3>
+          {#if progressBadgeLabel}
+            <Badge tone="brand-soft" size="sm" label={progressBadgeLabel} />
+          {/if}
           {#if !isReady}
             <Badge tone="neutral" size="sm" label={lesson.statusLabel} />
           {/if}

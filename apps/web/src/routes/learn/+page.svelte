@@ -118,7 +118,12 @@
   {#if featuredLesson}
     <section class="ws-sec" aria-labelledby="start-here-heading">
       <h2 class="ws-sec__title" id="start-here-heading">Start here</h2>
-      <LessonLaunchCard lesson={featuredLesson} variant="banner" icon={currentSubject.icon} />
+      <LessonLaunchCard
+        lesson={featuredLesson}
+        variant="banner"
+        icon={currentSubject.icon}
+        progress={data.lessonProgressById?.[featuredLesson.id] ?? null}
+      />
     </section>
   {/if}
 {/snippet}
@@ -131,7 +136,7 @@
       </h2>
       <span class="ws-sec__meta">{currentSubject.stages}</span>
     </div>
-    <TrackStepCard steps={trackLessons} />
+    <TrackStepCard steps={trackLessons} progressByLessonId={data.lessonProgressById ?? {}} />
   </section>
 {/snippet}
 

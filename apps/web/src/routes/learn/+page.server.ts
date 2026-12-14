@@ -1,10 +1,12 @@
 import { fail, type Cookies } from '@sveltejs/kit';
 import { isLearnLayout, normalizeRoles, type LearnLayout } from '#lib/domain/auth/index.ts';
+import type { LessonProgressSummary } from '#lib/domain/progress/index.ts';
 import { parseLearnLayoutForm } from '#lib/server/auth/form-validation.ts';
 import { getLearnerProfile, updateLearnerLayout } from '#lib/server/auth/profile.ts';
 import { controlDb, type ControlDb } from '#lib/server/db/control/client.ts';
 import { tenantDbRouter, type TenantDbRouter } from '#lib/server/db/tenant/router.ts';
 import { sanitizeErrorForLog } from '#lib/server/logging/sanitize.ts';
+import { listLessonProgress } from '#lib/server/progress/store.ts';
 import {
   RATE_LIMIT_POLICIES,
   applyRetryAfterHeader,
@@ -39,16 +41,41 @@ export function _createLearnLoad(deps: LearnDeps = defaultLearnDeps) {
   }) => {
     const cookieLayout = cookies.get(_LEARN_LAYOUT_COOKIE);
     let initialLayout: LearnLayout = isLearnLayout(cookieLayout) ? cookieLayout : 'default';
+    const lessonProgressById: Record<string, LessonProgressSummary> = {};
 
     if (locals.user) {
       try {
         const tenantDb = await deps.tenantRouter.getTenantDb(locals.user.id);
-        const profile = await getLearnerProfile(tenantDb, locals.user.id);
-        if (profile && isLearnLayout(profile.learnLayout)) {
-          initialLayout = profile.learnLayout;
+        const [profileResult, progressResult] = await Promise.allSettled([
+          getLearnerProfile(tenantDb, locals.user.id),
+          listLessonProgress(tenantDb),
+        ]);
+        if (profileResult.status === 'fulfilled') {
+          const profile = profileResult.value;
+          if (profile && isLearnLayout(profile.learnLayout)) {
+            initialLayout = profile.learnLayout;
+          }
+        } else {
+          console.warn(
+            '[Learn] Failed loading learner profile from tenant DB:',
+            sanitizeErrorForLog(profileResult.reason),
+          );
         }
-      } catch {
-        // Fall back safely to cookie or canonical default when tenant DB is unavailable.
+        if (progressResult.status === 'fulfilled') {
+          for (const entry of progressResult.value) {
+            lessonProgressById[entry.lessonId] = entry;
+          }
+        } else {
+          console.warn(
+            '[Learn] Failed loading lesson progress from tenant DB:',
+            sanitizeErrorForLog(progressResult.reason),
+          );
+        }
+      } catch (err) {
+        console.warn(
+          '[Learn] Failed loading tenant data from tenant DB:',
+          sanitizeErrorForLog(err),
+        );
       }
     }
 
@@ -63,6 +90,7 @@ export function _createLearnLoad(deps: LearnDeps = defaultLearnDeps) {
       roles: locals.user ? normalizeRoles(locals.roles ?? []) : [],
       initialLayout,
       learnLayout: initialLayout,
+      lessonProgressById,
     };
   };
 }

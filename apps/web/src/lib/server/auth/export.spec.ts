@@ -15,6 +15,7 @@ import {
   createTenantDbRouter,
   type TenantDbDriver,
 } from '#lib/server/db/tenant/router.ts';
+import { recordLessonCompletion } from '#lib/server/progress/store.ts';
 import { RATE_LIMIT_UNAVAILABLE_MESSAGE } from '#lib/server/security/rate-limit.ts';
 import {
   _EXPORT_FILENAME,
@@ -178,6 +179,26 @@ describe('user data export builder and /account/export route', () => {
       guardianConfirmed: false,
       learnLayout: 'compact',
     });
+    const completedAtSelf = new Date('2026-12-13T09:00:00.000Z');
+    const completedAtAlpha = new Date('2026-12-13T09:05:00.000Z');
+    await recordLessonCompletion(
+      aliceTenantDb,
+      {
+        lessonId: 'subitizing',
+        completionTier: 'strong',
+        practiceMode: 'flash',
+      },
+      { profileId: 'self', now: completedAtSelf },
+    );
+    await recordLessonCompletion(
+      aliceTenantDb,
+      {
+        lessonId: 'subitizing',
+        completionTier: 'developing',
+        practiceMode: 'steady',
+      },
+      { profileId: 'alpha', now: completedAtAlpha },
+    );
 
     const payload = await buildUserDataExport({ controlDb, tenantRouter }, aliceId, exportedAt);
     expect(payload).not.toBeNull();
@@ -194,6 +215,30 @@ describe('user data export builder and /account/export route', () => {
       ageBand: '18_plus',
       learnLayout: 'compact',
     });
+    expect(payload?.lessonProgress).toEqual([
+      {
+        profileId: 'alpha',
+        lessonId: 'subitizing',
+        status: 'completed',
+        sessionsCompleted: 1,
+        bestTier: 'developing',
+        lastTier: 'developing',
+        lastMode: 'steady',
+        lastCompletedAt: completedAtAlpha.toISOString(),
+        updatedAt: completedAtAlpha.toISOString(),
+      },
+      {
+        profileId: 'self',
+        lessonId: 'subitizing',
+        status: 'mastered',
+        sessionsCompleted: 1,
+        bestTier: 'strong',
+        lastTier: 'strong',
+        lastMode: 'flash',
+        lastCompletedAt: completedAtSelf.toISOString(),
+        updatedAt: completedAtSelf.toISOString(),
+      },
+    ]);
     expect(payload?.sessions).toHaveLength(1);
     expect(payload?.sessions[0]?.id).toBe(sessionId);
 
@@ -255,6 +300,7 @@ describe('user data export builder and /account/export route', () => {
     expect(payload?.account.email).toBe('taylor@studytree.example');
     expect(payload?.account.lastSignInAt).toBeNull();
     expect(payload?.learnerProfile).toBeNull();
+    expect(payload?.lessonProgress).toEqual([]);
     expect(warnSpy).toHaveBeenCalledTimes(1);
     expect(JSON.stringify(warnSpy.mock.calls[0])).not.toContain('secret-token');
 
@@ -310,11 +356,13 @@ describe('user data export builder and /account/export route', () => {
     const parsed = JSON.parse(bodyText) as {
       account: { id: string; email: string };
       learnerProfile: { ageBand: string; learnLayout: string } | null;
+      lessonProgress: unknown[];
     };
     expect(parsed.account.id).toBe(userId);
     expect(parsed.account.email).toBe('maya@studytree.example');
     expect(parsed.learnerProfile?.ageBand).toBe('13_to_17');
     expect(parsed.learnerProfile?.learnLayout).toBe('browse');
+    expect(parsed.lessonProgress).toEqual([]);
 
     const missingUserThrown = await catchRedirectOrError(() =>
       handler({

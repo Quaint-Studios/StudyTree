@@ -6,11 +6,18 @@
     getCurrentRound,
     initSubitizing,
     updateSubitizing,
+    type CompletionTier,
     type FeedbackSummary,
     type SubitizingLessonSpec,
     type SubitizingMsg,
     type SubitizingState,
   } from '#lib/domain/exercises/subitizing/index.ts';
+  import {
+    isTrackableLessonId,
+    type LessonCompletionTier,
+    type LessonPracticeMode,
+    type RecordLessonCompletionInput,
+  } from '#lib/domain/progress/index.ts';
   import AlertBanner from '#lib/components/atoms/AlertBanner.svelte';
   import Button from '#lib/components/atoms/Button.svelte';
   import CelebrationVfx from '#lib/components/atoms/CelebrationVfx.svelte';
@@ -20,6 +27,7 @@
   import NumberKeyPad from '#lib/components/molecules/NumberKeyPad.svelte';
 
   type ExitRoute = '/learn' | '/';
+  type ProgressSyncStatus = 'idle' | 'saving' | 'saved' | 'error';
 
   type Props = {
     isGuest?: boolean;
@@ -37,10 +45,14 @@
   let completionStarPoolIndex = $state(0);
   let completionVfxKey = $state(0);
   let highlightControlKey = $state(0);
+  let progressSyncStatus = $state<ProgressSyncStatus>('idle');
 
   let flashTimerId: ReturnType<typeof setTimeout> | null = null;
   let awaitingStartedAt: number | null = null;
   let hasUserToggledMode = false;
+  let syncAbortController: AbortController | null = null;
+  let lastSyncedSessionNumber: number | null = null;
+  let pendingSyncPayload: RecordLessonCompletionInput | null = null;
 
   const currentRound = $derived(getCurrentRound(lessonState));
   const isFeedback = $derived(lessonState.phase === 'feedback' && lessonState.feedback !== null);
@@ -209,10 +221,104 @@
     }
   }
 
+  function mapCompletionTier(tier: CompletionTier | null): LessonCompletionTier {
+    switch (tier) {
+      case 'graduate':
+        return 'graduate';
+      case 'strong':
+        return 'strong';
+      case 'growing':
+        return 'developing';
+      case 'tricky':
+      case null:
+        return 'struggle';
+    }
+  }
+
+  function resolveProgressLessonId(lessonSpec: SubitizingLessonSpec): string {
+    return isTrackableLessonId(lessonSpec.id) ? lessonSpec.id : lessonSpec.slug;
+  }
+
+  function abortProgressSync() {
+    if (syncAbortController !== null) {
+      syncAbortController.abort();
+      syncAbortController = null;
+    }
+  }
+
+  function resetProgressSync() {
+    abortProgressSync();
+    progressSyncStatus = 'idle';
+    pendingSyncPayload = null;
+  }
+
+  async function syncLessonProgress(
+    payload: RecordLessonCompletionInput,
+    sessionNumber: number,
+  ): Promise<void> {
+    if (isGuest || typeof fetch !== 'function') {
+      return;
+    }
+
+    abortProgressSync();
+    const controller = new AbortController();
+    syncAbortController = controller;
+    pendingSyncPayload = payload;
+    progressSyncStatus = 'saving';
+
+    try {
+      const response = await fetch(resolve('/learn/progress'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+        signal: controller.signal,
+      });
+
+      if (
+        controller.signal.aborted ||
+        lessonState.phase !== 'complete' ||
+        lessonState.sessionNumber !== sessionNumber
+      ) {
+        return;
+      }
+
+      progressSyncStatus = response.ok ? 'saved' : 'error';
+    } catch {
+      if (
+        controller.signal.aborted ||
+        lessonState.phase !== 'complete' ||
+        lessonState.sessionNumber !== sessionNumber
+      ) {
+        return;
+      }
+
+      progressSyncStatus = 'error';
+    } finally {
+      if (syncAbortController === controller) {
+        syncAbortController = null;
+      }
+    }
+  }
+
+  function handleRetryProgressSync() {
+    if (isGuest || lessonState.phase !== 'complete' || pendingSyncPayload === null) {
+      return;
+    }
+    void syncLessonProgress(pendingSyncPayload, lessonState.sessionNumber);
+  }
+
   function dispatch(msg: SubitizingMsg) {
     const prevPhase = lessonState.phase;
     const prevRoundIndex = lessonState.roundIndex;
     const prevSessionNumber = lessonState.sessionNumber;
+
+    if (
+      msg.type === 'Restart' ||
+      msg.type === 'TrySteadyAndRestart' ||
+      msg.type === 'GraduateToFlashAndRestart'
+    ) {
+      resetProgressSync();
+    }
 
     const transition = updateSubitizing(lessonState, msg);
     lessonState = transition.state;
@@ -231,6 +337,16 @@
 
     if (lessonState.phase === 'complete' && prevPhase !== 'complete') {
       completionVfxKey += 1;
+      if (!isGuest && lastSyncedSessionNumber !== lessonState.sessionNumber) {
+        lastSyncedSessionNumber = lessonState.sessionNumber;
+        const practiceMode: LessonPracticeMode = lessonState.steadyMode ? 'steady' : 'flash';
+        const payload: RecordLessonCompletionInput = {
+          lessonId: resolveProgressLessonId(lessonState.spec),
+          completionTier: mapCompletionTier(lessonState.completionTier),
+          practiceMode,
+        };
+        void syncLessonProgress(payload, lessonState.sessionNumber);
+      }
     }
 
     for (const effect of transition.effects) {
@@ -360,6 +476,7 @@
     if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
       return () => {
         clearFlashTimer();
+        abortProgressSync();
       };
     }
 
@@ -403,6 +520,7 @@
     return () => {
       mediaQuery.removeEventListener('change', handleChange);
       clearFlashTimer();
+      abortProgressSync();
     };
   });
 </script>
@@ -486,6 +604,24 @@
 
         {#if isGuest}
           <p class="complete-guest">Create a free account anytime to save your progress.</p>
+        {:else if progressSyncStatus !== 'idle'}
+          <div class="complete-sync" role="status" aria-live="polite">
+            {#if progressSyncStatus === 'saving'}
+              <span class="complete-sync__text">Saving progress...</span>
+            {:else if progressSyncStatus === 'saved'}
+              <span class="complete-sync__icon" aria-hidden="true">
+                <Check size={14} strokeWidth={2.25} />
+              </span>
+              <span class="complete-sync__text complete-sync__text--saved">
+                Progress saved to your account.
+              </span>
+            {:else if progressSyncStatus === 'error'}
+              <span class="complete-sync__text">Could not save progress right now.</span>
+              <button type="button" class="complete-sync__retry" onclick={handleRetryProgressSync}>
+                Retry save
+              </button>
+            {/if}
+          </div>
         {/if}
       </main>
     {:else}
@@ -791,6 +927,52 @@
     margin-top: 4px;
   }
 
+  .complete-sync {
+    min-height: 22px;
+    margin-top: 4px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 6px;
+    font-size: 12.5px;
+    line-height: 1.5;
+    color: var(--color-text-muted);
+  }
+
+  .complete-sync__icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--color-success-icon);
+    flex-shrink: 0;
+  }
+
+  .complete-sync__text--saved {
+    color: var(--color-text-secondary);
+  }
+
+  .complete-sync__retry {
+    font-size: 12.5px;
+    font-weight: 600;
+    line-height: 1.5;
+    color: var(--color-brand-subtle-fg);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    cursor: pointer;
+    transition: opacity var(--transition-fast);
+  }
+
+  .complete-sync__retry:hover {
+    opacity: 0.85;
+  }
+
+  .complete-sync__retry:focus-visible {
+    outline: 2px solid var(--color-brand);
+    outline-offset: 2px;
+    border-radius: 3px;
+  }
+
   @media (max-width: 640px) {
     .lesson-main {
       max-width: 100%;
@@ -865,7 +1047,8 @@
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .nudge-dismiss {
+    .nudge-dismiss,
+    .complete-sync__retry {
       transition: none;
     }
 

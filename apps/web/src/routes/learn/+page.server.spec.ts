@@ -7,6 +7,7 @@ import { createControlDb } from '#lib/server/db/control/client.ts';
 import { ensureControlSchema } from '#lib/server/db/control/ddl.ts';
 import { ensureTenantSchema } from '#lib/server/db/tenant/ddl.ts';
 import { createTenantDb, type TenantDbRouter } from '#lib/server/db/tenant/router.ts';
+import { recordLessonCompletion } from '#lib/server/progress/store.ts';
 import { RATE_LIMIT_UNAVAILABLE_MESSAGE } from '#lib/server/security/rate-limit.ts';
 import { _createLearnLoad, _createSetLayoutAction, _LEARN_LAYOUT_COOKIE } from './+page.server.ts';
 
@@ -58,9 +59,12 @@ const sampleUser = {
 };
 
 describe('/learn server load and setLayout action', () => {
-  it('allows guests with canonical default layout and respects valid cookie values', async () => {
+  it('allows guests with canonical default layout, respects valid cookie values, and skips tenant DB calls', async () => {
     const { client, router } = await createInMemoryTenantRouter();
-    const load = _createLearnLoad({ tenantRouter: router });
+    const getTenantSpy = vi.fn(router.getTenantDb);
+    const load = _createLearnLoad({
+      tenantRouter: { ...router, getTenantDb: getTenantSpy },
+    });
 
     try {
       const firstVisit = await load({
@@ -70,25 +74,30 @@ describe('/learn server load and setLayout action', () => {
       expect(firstVisit.user).toBeNull();
       expect(firstVisit.initialLayout).toBe('default');
       expect(firstVisit.learnLayout).toBe('default');
+      expect(firstVisit.lessonProgressById).toEqual({});
 
       const withCookie = await load({
         locals: { user: undefined, roles: [] },
         cookies: makeCookies({ [_LEARN_LAYOUT_COOKIE]: 'compact' }),
       });
       expect(withCookie.initialLayout).toBe('compact');
+      expect(withCookie.lessonProgressById).toEqual({});
 
       const tampered = await load({
         locals: { user: undefined, roles: [] },
         cookies: makeCookies({ [_LEARN_LAYOUT_COOKIE]: 'invalid-layout' }),
       });
       expect(tampered.initialLayout).toBe('default');
+      expect(tampered.lessonProgressById).toEqual({});
+      expect(getTenantSpy).not.toHaveBeenCalled();
     } finally {
       client.close();
     }
   });
 
-  it('resolves signed-in learner_profile.learnLayout from tenant DB and falls back safely on errors', async () => {
+  it('resolves signed-in learner_profile.learnLayout and lessonProgressById from tenant DB and falls back safely on errors', async () => {
     const { client, db, router } = await createInMemoryTenantRouter();
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     try {
       await upsertLearnerProfile(db, {
         userId: sampleUser.id,
@@ -96,13 +105,27 @@ describe('/learn server load and setLayout action', () => {
         guardianConfirmed: false,
         learnLayout: 'browse',
       });
+      const completedAt = new Date('2026-12-14T16:00:00.000Z');
+      await recordLessonCompletion(
+        db,
+        {
+          lessonId: 'subitizing',
+          completionTier: 'strong',
+          practiceMode: 'flash',
+        },
+        { now: completedAt },
+      );
 
-      const load = _createLearnLoad({ tenantRouter: router });
+      const getTenantSpy = vi.fn(router.getTenantDb);
+      const load = _createLearnLoad({
+        tenantRouter: { ...router, getTenantDb: getTenantSpy },
+      });
       const loaded = await load({
         locals: { user: sampleUser, roles: ['parent', 'learner'] },
         cookies: makeCookies({}),
       });
 
+      expect(getTenantSpy).toHaveBeenCalledTimes(1);
       expect(loaded.user).toEqual({
         id: sampleUser.id,
         name: 'Maya Chen',
@@ -110,6 +133,19 @@ describe('/learn server load and setLayout action', () => {
       });
       expect(loaded.roles).toEqual(['learner', 'parent']);
       expect(loaded.initialLayout).toBe('browse');
+      expect(loaded.lessonProgressById).toEqual({
+        subitizing: {
+          profileId: 'self',
+          lessonId: 'subitizing',
+          status: 'mastered',
+          sessionsCompleted: 1,
+          bestTier: 'strong',
+          lastTier: 'strong',
+          lastMode: 'flash',
+          lastCompletedAt: completedAt.toISOString(),
+          updatedAt: completedAt.toISOString(),
+        },
+      });
 
       const failingLoad = _createLearnLoad({
         tenantRouter: {
@@ -127,7 +163,9 @@ describe('/learn server load and setLayout action', () => {
         cookies: makeCookies({ [_LEARN_LAYOUT_COOKIE]: 'compact' }),
       });
       expect(fallback.initialLayout).toBe('compact');
+      expect(fallback.lessonProgressById).toEqual({});
     } finally {
+      warnSpy.mockRestore();
       client.close();
     }
   });

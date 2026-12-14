@@ -67,6 +67,7 @@ const DEFAULT_TURSO_API_BASE_URL = 'https://api.turso.tech';
 const DEFAULT_LOCAL_TENANTS_DIR = '.local-tenants';
 const TURSO_SLUG_PATTERN = /^[a-z0-9][a-z0-9-]{0,62}$/i;
 const TENANT_PURGE_SQL = [
+  'DROP TABLE IF EXISTS lesson_progress;',
   'DROP TABLE IF EXISTS learner_profile;',
   'PRAGMA wal_checkpoint(TRUNCATE);',
   'PRAGMA journal_mode = DELETE;',

@@ -166,6 +166,12 @@ export const RATE_LIMIT_POLICIES = {
     limit: 30,
     windowMs: 5 * MINUTE_MS,
   },
+  progressSync: {
+    scope: 'progress_sync',
+    subjectKind: 'user',
+    limit: 30,
+    windowMs: 5 * MINUTE_MS,
+  },
 } as const satisfies Record<string, RateLimitPolicy>;
 
 function resolveHmacSecret(secretOverride?: string): string {

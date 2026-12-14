@@ -313,7 +313,8 @@
       <div class="account-action-row__body">
         <h3 class="account-action-row__title">Download your data</h3>
         <p class="account-action-row__desc">
-          Download a JSON copy of your profile, roles, sessions, and settings.
+          Download a JSON copy of your account, profile, saved lesson progress, roles, sessions, and
+          audit history.
         </p>
       </div>
       <Button

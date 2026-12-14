@@ -1,11 +1,19 @@
 import { sql } from 'drizzle-orm';
-import { integer, sqliteTable, text } from 'drizzle-orm/sqlite-core';
+import { index, integer, primaryKey, sqliteTable, text } from 'drizzle-orm/sqlite-core';
 import {
   AGE_BANDS,
   LEARN_LAYOUTS,
   type AgeBand,
   type LearnLayout,
 } from '#lib/domain/auth/index.ts';
+import {
+  LESSON_COMPLETION_TIERS,
+  LESSON_PRACTICE_MODES,
+  LESSON_PROGRESS_STATUSES,
+  type LessonCompletionTier,
+  type LessonPracticeMode,
+  type LessonProgressStatus,
+} from '#lib/domain/progress/index.ts';
 
 /**
  * Isolated per-user Tenant DB schema.
@@ -30,5 +38,40 @@ export const learnerProfile = sqliteTable('learner_profile', {
     .notNull(),
 });
 
+export const lessonProgress = sqliteTable(
+  'lesson_progress',
+  {
+    profileId: text('profile_id').notNull(),
+    lessonId: text('lesson_id').notNull(),
+    status: text('status', { enum: LESSON_PROGRESS_STATUSES })
+      .$type<LessonProgressStatus>()
+      .notNull(),
+    sessionsCompleted: integer('sessions_completed').notNull().default(0),
+    bestTier: text('best_tier', { enum: LESSON_COMPLETION_TIERS })
+      .$type<LessonCompletionTier>()
+      .notNull(),
+    lastTier: text('last_tier', { enum: LESSON_COMPLETION_TIERS })
+      .$type<LessonCompletionTier>()
+      .notNull(),
+    lastMode: text('last_mode', { enum: LESSON_PRACTICE_MODES })
+      .$type<LessonPracticeMode>()
+      .notNull(),
+    lastCompletedAt: integer('last_completed_at', { mode: 'timestamp_ms' }).notNull(),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' })
+      .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)
+      .notNull(),
+    updatedAt: integer('updated_at', { mode: 'timestamp_ms' })
+      .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)
+      .$onUpdate(() => /* @__PURE__ */ new Date())
+      .notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.profileId, table.lessonId] }),
+    index('lesson_progress_updated_at_idx').on(table.updatedAt),
+  ],
+);
+
 export type LearnerProfileRow = typeof learnerProfile.$inferSelect;
 export type NewLearnerProfileRow = typeof learnerProfile.$inferInsert;
+export type LessonProgressRow = typeof lessonProgress.$inferSelect;
+export type NewLessonProgressRow = typeof lessonProgress.$inferInsert;

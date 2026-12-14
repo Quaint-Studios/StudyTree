@@ -1,5 +1,10 @@
 import { desc, eq, or } from 'drizzle-orm';
 import type { AgeBand, LearnLayout, Role } from '#lib/domain/auth/index.ts';
+import type {
+  LessonCompletionTier,
+  LessonPracticeMode,
+  LessonProgressStatus,
+} from '#lib/domain/progress/index.ts';
 import { getUserLastSignInAt } from '#lib/server/auth/activity.ts';
 import { getLearnerProfile } from '#lib/server/auth/profile.ts';
 import { getUserRoles } from '#lib/server/auth/roles.ts';
@@ -12,6 +17,7 @@ import {
 } from '#lib/server/db/control/schema.ts';
 import type { TenantDbRouter } from '#lib/server/db/tenant/router.ts';
 import { sanitizeErrorForLog } from '#lib/server/logging/sanitize.ts';
+import { listAllLessonProgress } from '#lib/server/progress/store.ts';
 
 export interface UserDataExportDeps {
   readonly controlDb: ControlDb;
@@ -32,6 +38,18 @@ export interface UserDataExportLearnerProfile {
   readonly ageBand: AgeBand;
   readonly learnLayout: LearnLayout;
   readonly createdAt: string;
+  readonly updatedAt: string;
+}
+
+export interface UserDataExportLessonProgress {
+  readonly profileId: string;
+  readonly lessonId: string;
+  readonly status: LessonProgressStatus;
+  readonly sessionsCompleted: number;
+  readonly bestTier: LessonCompletionTier;
+  readonly lastTier: LessonCompletionTier;
+  readonly lastMode: LessonPracticeMode;
+  readonly lastCompletedAt: string;
   readonly updatedAt: string;
 }
 
@@ -56,14 +74,15 @@ export interface UserDataExport {
   readonly account: UserDataExportAccount;
   readonly roles: readonly Role[];
   readonly learnerProfile: UserDataExportLearnerProfile | null;
+  readonly lessonProgress: readonly UserDataExportLessonProgress[];
   readonly sessions: readonly UserDataExportSession[];
   readonly auditLog: readonly UserDataExportAuditEntry[];
 }
 
 /**
- * Builds a sanitized machine-readable export of a user's stored account, profile, session,
- * and audit records. Excludes credential hashes, session bearer tokens, network metadata,
- * unused fields, and any other user's personal information.
+ * Builds a sanitized machine-readable export of a user's stored account, profile,
+ * lesson progress, session, and audit records. Excludes credential hashes, session
+ * bearer tokens, network metadata, unused fields, and any other user's personal information.
  */
 export async function buildUserDataExport(
   deps: UserDataExportDeps,
@@ -115,20 +134,40 @@ export async function buildUserDataExport(
   ]);
 
   let learnerProfileExport: UserDataExportLearnerProfile | null = null;
+  let lessonProgressExport: readonly UserDataExportLessonProgress[] = [];
   try {
     const tenantDb = await deps.tenantRouter.getTenantDb(userId);
-    const profile = await getLearnerProfile(tenantDb, userId);
-    if (profile) {
-      learnerProfileExport = {
-        ageBand: profile.ageBand,
-        learnLayout: profile.learnLayout,
-        createdAt: profile.createdAt.toISOString(),
-        updatedAt: profile.updatedAt.toISOString(),
-      };
+    const [profileResult, progressResult] = await Promise.allSettled([
+      getLearnerProfile(tenantDb, userId),
+      listAllLessonProgress(tenantDb),
+    ]);
+    if (profileResult.status === 'fulfilled') {
+      const profile = profileResult.value;
+      if (profile) {
+        learnerProfileExport = {
+          ageBand: profile.ageBand,
+          learnLayout: profile.learnLayout,
+          createdAt: profile.createdAt.toISOString(),
+          updatedAt: profile.updatedAt.toISOString(),
+        };
+      }
+    } else {
+      console.warn(
+        '[AccountExport] Failed loading learner profile from tenant DB:',
+        sanitizeErrorForLog(profileResult.reason),
+      );
+    }
+    if (progressResult.status === 'fulfilled') {
+      lessonProgressExport = progressResult.value;
+    } else {
+      console.warn(
+        '[AccountExport] Failed loading lesson progress from tenant DB:',
+        sanitizeErrorForLog(progressResult.reason),
+      );
     }
   } catch (err) {
     console.warn(
-      '[AccountExport] Failed loading learner profile from tenant DB:',
+      '[AccountExport] Failed loading tenant data from tenant DB:',
       sanitizeErrorForLog(err),
     );
   }
@@ -146,6 +185,7 @@ export async function buildUserDataExport(
     },
     roles,
     learnerProfile: learnerProfileExport,
+    lessonProgress: lessonProgressExport,
     sessions: sessionRows.map((row) => ({
       id: row.id,
       createdAt: row.createdAt.toISOString(),

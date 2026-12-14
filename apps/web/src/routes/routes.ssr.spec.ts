@@ -665,7 +665,14 @@ describe('site-wide SSR SEO, privacy, manifest, and structured data contracts', 
     const routeRenders = {
       landing: render(LandingPage).head,
       learn: render(LearnPage, {
-        props: { data: { ...guestLayoutData, initialLayout: 'default' as const }, form: null },
+        props: {
+          data: {
+            ...guestLayoutData,
+            initialLayout: 'default' as const,
+            lessonProgressById: {},
+          },
+          form: null,
+        },
       }).head,
       subitizing: render(SubitizingPage, { props: { data: guestLayoutData } }).head,
       press: render(PressPage).head,

@@ -44,6 +44,7 @@ import {
   type TenantDbDriver,
 } from '#lib/server/db/tenant/router.ts';
 import { ensureTenantSchema } from '#lib/server/db/tenant/ddl.ts';
+import { listLessonProgress, recordLessonCompletion } from '#lib/server/progress/store.ts';
 
 interface TestHarness {
   readonly client: Client;
@@ -747,18 +748,29 @@ describe('local file-mode tenant driver (real filesystem in os.tmpdir)', () => {
 
       const client1 = await driver1.connect(dbName);
       await ensureTenantSchema(client1);
-      await upsertLearnerProfile(createTenantDb(client1), {
+      const tenantDb1 = createTenantDb(client1);
+      await upsertLearnerProfile(tenantDb1, {
         userId,
         ageBand: '13_to_17',
         guardianConfirmed: true,
         learnLayout: 'compact',
       });
+      await recordLessonCompletion(tenantDb1, {
+        lessonId: 'subitizing',
+        completionTier: 'strong',
+        practiceMode: 'flash',
+      });
       driver1.close?.(dbName);
 
       const client2 = await driver2.connect(dbName);
-      const persisted = await getLearnerProfile(createTenantDb(client2), userId);
+      const tenantDb2 = createTenantDb(client2);
+      const persisted = await getLearnerProfile(tenantDb2, userId);
       expect(persisted?.userId).toBe(userId);
       expect(persisted?.learnLayout).toBe('compact');
+      const persistedProgress = await listLessonProgress(tenantDb2);
+      expect(persistedProgress).toHaveLength(1);
+      expect(persistedProgress[0]?.lessonId).toBe('subitizing');
+      expect(persistedProgress[0]?.status).toBe('mastered');
       driver2.close?.(dbName);
 
       await driver2.drop(dbName);
@@ -772,7 +784,7 @@ describe('local file-mode tenant driver (real filesystem in os.tmpdir)', () => {
         // until GC; verify all private tenant tables were still purged before unlink deferral.
         const verifyClient = await driver2.connect(dbName);
         const tables = await verifyClient.execute(
-          "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'learner_profile'",
+          "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('learner_profile', 'lesson_progress')",
         );
         expect(tables.rows).toHaveLength(0);
         driver2.close?.(dbName);
@@ -1192,8 +1204,73 @@ describe('additive Control DB schema sync and legacy upgrades', () => {
         missingColumns: [],
         missingIndexes: [],
       });
+
+      const controlProgressTable = await freshClient.execute(
+        "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'lesson_progress'",
+      );
+      expect(controlProgressTable.rows).toHaveLength(0);
     } finally {
       freshClient.close();
     }
+  });
+
+  it('upgrades a legacy tenant DB with learner_profile seamlessly and purges lesson_progress on dropTenantForUser', async () => {
+    const legacyClient = createClient({ url: ':memory:' });
+    const legacyUserId = createEntityId('user');
+
+    try {
+      await legacyClient.execute(`
+        CREATE TABLE learner_profile (
+          user_id TEXT PRIMARY KEY NOT NULL,
+          age_band TEXT NOT NULL,
+          guardian_confirmed INTEGER NOT NULL DEFAULT 0,
+          learn_layout TEXT NOT NULL DEFAULT 'default',
+          created_at INTEGER NOT NULL DEFAULT (cast(unixepoch('subsecond') * 1000 as integer)),
+          updated_at INTEGER NOT NULL DEFAULT (cast(unixepoch('subsecond') * 1000 as integer))
+        )
+      `);
+      await legacyClient.execute({
+        sql: `INSERT INTO learner_profile (user_id, age_band, guardian_confirmed, learn_layout)
+              VALUES (?, '18_plus', 0, 'browse')`,
+        args: [legacyUserId],
+      });
+
+      await ensureTenantSchema(legacyClient);
+
+      const tenantDb = createTenantDb(legacyClient);
+      const preservedProfile = await getLearnerProfile(tenantDb, legacyUserId);
+      expect(preservedProfile?.userId).toBe(legacyUserId);
+      expect(preservedProfile?.ageBand).toBe('18_plus');
+      expect(preservedProfile?.learnLayout).toBe('browse');
+
+      const recorded = await recordLessonCompletion(tenantDb, {
+        lessonId: 'subitizing',
+        completionTier: 'strong',
+        practiceMode: 'flash',
+      });
+      expect(recorded.status).toBe('mastered');
+      expect(await listLessonProgress(tenantDb)).toHaveLength(1);
+    } finally {
+      legacyClient.close();
+    }
+
+    const { controlDb, tenantRouter } = await createIsolatedHarness();
+    const doomedUser = await seedUser(controlDb, {
+      email: 'progress-drop@example.com',
+      name: 'Progress Drop',
+    });
+    const tenant = await tenantRouter.provisionTenantForUser(doomedUser.id);
+    await recordLessonCompletion(tenant.db, {
+      lessonId: 'subitizing',
+      completionTier: 'graduate',
+      practiceMode: 'steady',
+    });
+    expect(await listLessonProgress(await tenantRouter.getTenantDb(doomedUser.id))).toHaveLength(1);
+
+    const dropped = await tenantRouter.dropTenantForUser(doomedUser.id);
+    expect(dropped).toBe(true);
+    await expect(tenantRouter.getTenantDb(doomedUser.id)).rejects.toThrow(
+      'Tenant database is not active for this user.',
+    );
   });
 });

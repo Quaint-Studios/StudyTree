@@ -1,18 +1,20 @@
 <script lang="ts">
   import { resolve } from '$app/paths';
-  import { Lock, Play } from '@lucide/svelte';
+  import { Check, Lock, Play, RotateCcw } from '@lucide/svelte';
   import { getSafeReviewUrl, type CurriculumLesson } from '#lib/domain/curriculum/catalog.ts';
+  import type { LessonProgressSummary } from '#lib/domain/progress/index.ts';
   import Badge from '#lib/components/atoms/Badge.svelte';
   import Button from '#lib/components/atoms/Button.svelte';
   import { analytics } from '#lib/client/analytics.ts';
 
   type Props = {
     steps: readonly CurriculumLesson[];
+    progressByLessonId?: Readonly<Record<string, LessonProgressSummary>>;
     onStart?: (lesson: CurriculumLesson) => void;
     class?: string;
   };
 
-  let { steps, onStart, class: className = '' }: Props = $props();
+  let { steps, progressByLessonId = {}, onStart, class: className = '' }: Props = $props();
 
   const learnPath = resolve('/learn');
 
@@ -35,9 +37,24 @@
     {#each steps as step (step.id)}
       {@const isReady = step.status === 'ready'}
       {@const safeReviewUrl = getSafeReviewUrl(step)}
-      <li id="lesson-{step.id}" class="track-item" class:track-item--ready={isReady}>
+      {@const progress = isReady ? (progressByLessonId[step.id] ?? null) : null}
+      {@const isMastered = progress?.status === 'mastered'}
+      {@const progressBadgeLabel = progress ? (isMastered ? 'Completed' : 'Practiced') : null}
+      {@const actionLabel = progress ? 'Practice Again' : 'Start Lesson'}
+      <li
+        id="lesson-{step.id}"
+        class="track-item"
+        class:track-item--ready={isReady}
+        class:track-item--completed={isMastered}
+      >
         <div class="track-node-wrap">
-          <span class="track-node" aria-hidden="true">{step.num}</span>
+          <span class="track-node" aria-hidden="true">
+            {#if isMastered}
+              <Check size={16} strokeWidth={2.25} />
+            {:else}
+              {step.num}
+            {/if}
+          </span>
         </div>
         <div class="track-content">
           <div class="track-copy">
@@ -45,21 +62,28 @@
             <span class="track-name">{step.title}</span>
           </div>
           <div class="track-right">
-            {#if safeReviewUrl}
-              <!-- eslint-disable svelte/no-navigation-without-resolve -->
-              <a
-                href={safeReviewUrl}
-                target="_blank"
-                rel="noopener"
-                class="review-pill"
-                aria-label="Lesson curriculum note is in review on GitHub"
-                onclick={() =>
-                  analytics.track('Outbound Link Click', { target: 'curriculum_review' })}
-              >
-                <!-- eslint-enable svelte/no-navigation-without-resolve -->
-                <span class="review-pill__dot" aria-hidden="true"></span>
-                <span>In Review</span>
-              </a>
+            {#if progressBadgeLabel || safeReviewUrl}
+              <div class="track-pills">
+                {#if progressBadgeLabel}
+                  <Badge tone="brand-soft" size="sm" label={progressBadgeLabel} />
+                {/if}
+                {#if safeReviewUrl}
+                  <!-- eslint-disable svelte/no-navigation-without-resolve -->
+                  <a
+                    href={safeReviewUrl}
+                    target="_blank"
+                    rel="noopener"
+                    class="review-pill"
+                    aria-label="Lesson curriculum note is in review on GitHub"
+                    onclick={() =>
+                      analytics.track('Outbound Link Click', { target: 'curriculum_review' })}
+                  >
+                    <!-- eslint-enable svelte/no-navigation-without-resolve -->
+                    <span class="review-pill__dot" aria-hidden="true"></span>
+                    <span>In Review</span>
+                  </a>
+                {/if}
+              </div>
             {/if}
             {#if isReady}
               {#if onStart}
@@ -71,8 +95,12 @@
                     onStart(step);
                   }}
                 >
-                  <Play size={14} strokeWidth={1.75} aria-hidden="true" />
-                  <span>Start Lesson</span>
+                  {#if progress}
+                    <RotateCcw size={14} strokeWidth={1.75} aria-hidden="true" />
+                  {:else}
+                    <Play size={14} strokeWidth={1.75} aria-hidden="true" />
+                  {/if}
+                  <span>{actionLabel}</span>
                 </Button>
               {:else}
                 <Button
@@ -81,8 +109,12 @@
                   href={resolveStepHref(step)}
                   onclick={() => trackLessonLaunch(step)}
                 >
-                  <Play size={14} strokeWidth={1.75} aria-hidden="true" />
-                  <span>Start Lesson</span>
+                  {#if progress}
+                    <RotateCcw size={14} strokeWidth={1.75} aria-hidden="true" />
+                  {:else}
+                    <Play size={14} strokeWidth={1.75} aria-hidden="true" />
+                  {/if}
+                  <span>{actionLabel}</span>
                 </Button>
               {/if}
             {:else}
@@ -170,6 +202,10 @@
     background-color: var(--color-brand-subtle-border);
   }
 
+  .track-item--completed .track-node-wrap::after {
+    background-color: var(--color-brand-focus-border);
+  }
+
   .track-node {
     position: relative;
     z-index: 1;
@@ -191,6 +227,12 @@
   .track-item--ready .track-node {
     background-color: var(--color-brand-subtle);
     border-color: var(--color-brand-subtle-border);
+    color: var(--color-brand-subtle-fg);
+  }
+
+  .track-item--completed .track-node {
+    background-color: var(--color-brand-subtle);
+    border-color: var(--color-brand-focus-border);
     color: var(--color-brand-subtle-fg);
   }
 
@@ -234,8 +276,17 @@
   .track-right {
     display: flex;
     align-items: center;
-    gap: 10px;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    gap: 8px 10px;
     flex-shrink: 0;
+  }
+
+  .track-pills {
+    display: inline-flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
   }
 
   .review-pill {

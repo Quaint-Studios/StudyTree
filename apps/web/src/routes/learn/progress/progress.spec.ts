@@ -1,0 +1,485 @@
+import { createClient, type Client } from '@libsql/client/node';
+import type { Session, User } from 'better-auth';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createEntityId } from '#lib/domain/ids/index.ts';
+import { DEFAULT_PROGRESS_PROFILE_ID } from '#lib/domain/progress/index.ts';
+import { createControlDb, type ControlDb } from '#lib/server/db/control/client.ts';
+import { ensureControlSchema } from '#lib/server/db/control/ddl.ts';
+import { user } from '#lib/server/db/control/schema.ts';
+import {
+  createLocalTenantDriver,
+  createTenantDbRouter,
+  type TenantDbDriver,
+} from '#lib/server/db/tenant/router.ts';
+import { listLessonProgress } from '#lib/server/progress/store.ts';
+import { RATE_LIMIT_UNAVAILABLE_MESSAGE } from '#lib/server/security/rate-limit.ts';
+import { _MAX_PROGRESS_PAYLOAD_BYTES, _createRecordProgressHandler } from './+server.ts';
+
+interface ProgressRouteHarness {
+  readonly client: Client;
+  readonly controlDb: ControlDb;
+  readonly driver: TenantDbDriver;
+  readonly tenantRouter: ReturnType<typeof createTenantDbRouter>;
+  close(): void;
+}
+
+const activeHarnesses: ProgressRouteHarness[] = [];
+
+async function createProgressRouteHarness(): Promise<ProgressRouteHarness> {
+  const client = createClient({ url: ':memory:' });
+  await ensureControlSchema(client);
+  const controlDb = createControlDb(client);
+  const driver = createLocalTenantDriver({ mode: 'memory' });
+  const tenantRouter = createTenantDbRouter({ controlDb, driver });
+  const harness: ProgressRouteHarness = {
+    client,
+    controlDb,
+    driver,
+    tenantRouter,
+    close() {
+      driver.close?.();
+      client.close();
+    },
+  };
+  activeHarnesses.push(harness);
+  return harness;
+}
+
+function makeAuthLocals(userId: string): Pick<App.Locals, 'user' | 'session'> {
+  const now = new Date();
+  const authUser: User = {
+    id: userId,
+    name: 'Maya Chen',
+    email: 'maya@studytree.example',
+    emailVerified: true,
+    createdAt: now,
+    updatedAt: now,
+  };
+  const authSession: Session = {
+    id: createEntityId('session'),
+    userId,
+    token: 'csprng-session-token',
+    expiresAt: new Date(now.getTime() + 3_600_000),
+    createdAt: now,
+    updatedAt: now,
+  };
+  return { user: authUser, session: authSession };
+}
+
+function makeJsonRequest(body: string, extraHeaders: Record<string, string> = {}): Request {
+  return new Request('https://studytree.example/learn/progress', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      ...extraHeaders,
+    },
+    body,
+  });
+}
+
+function assertPrivateSecurityHeaders(response: Response): void {
+  expect(response.headers.get('Cache-Control')).toBe('no-store');
+  expect(response.headers.get('X-Content-Type-Options')).toBe('nosniff');
+}
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  while (activeHarnesses.length > 0) {
+    activeHarnesses.pop()?.close();
+  }
+});
+
+describe('POST /learn/progress endpoint security and persistence contracts', () => {
+  it('rejects unauthenticated guests with 401 and no-store without touching tenant DB', async () => {
+    const { controlDb, tenantRouter } = await createProgressRouteHarness();
+    const getTenantSpy = vi.fn(tenantRouter.getTenantDb);
+    const handler = _createRecordProgressHandler({
+      controlDb,
+      tenantRouter: { getTenantDb: getTenantSpy },
+    });
+
+    const response = await handler({
+      locals: { user: undefined, session: undefined },
+      request: makeJsonRequest(
+        JSON.stringify({
+          lessonId: 'subitizing',
+          completionTier: 'strong',
+          practiceMode: 'flash',
+        }),
+      ),
+    });
+
+    expect(response.status).toBe(401);
+    assertPrivateSecurityHeaders(response);
+    expect(await response.json()).toEqual({ error: 'Authentication required.' });
+    expect(getTenantSpy).not.toHaveBeenCalled();
+  });
+
+  it('rejects malformed JSON, non-objects, upcoming/unknown lessons, prototype pollution, and unknown keys with 400', async () => {
+    const { controlDb, tenantRouter } = await createProgressRouteHarness();
+    const userId = createEntityId('user');
+    await controlDb.insert(user).values({
+      id: userId,
+      name: 'Maya Chen',
+      email: 'maya@studytree.example',
+    });
+
+    const getTenantSpy = vi.fn(tenantRouter.getTenantDb);
+    const handler = _createRecordProgressHandler({
+      controlDb,
+      tenantRouter: { getTenantDb: getTenantSpy },
+    });
+    const locals = makeAuthLocals(userId);
+
+    const badBodies = [
+      '{not-json',
+      'null',
+      '[]',
+      '"subitizing"',
+      '123',
+      JSON.stringify({
+        lessonId: 'counting-one-to-one',
+        completionTier: 'strong',
+        practiceMode: 'flash',
+      }),
+      JSON.stringify({
+        lessonId: '../admin',
+        completionTier: 'strong',
+        practiceMode: 'flash',
+      }),
+      JSON.stringify({
+        lessonId: 'subitizing',
+        completionTier: 'invalid-tier',
+        practiceMode: 'flash',
+      }),
+      JSON.stringify({
+        lessonId: 'subitizing',
+        completionTier: 'strong',
+        practiceMode: 'invalid-mode',
+      }),
+      JSON.stringify({
+        lessonId: 'subitizing',
+        completionTier: 'strong',
+        practiceMode: 'flash',
+        userId: 'usr_victim',
+      }),
+      JSON.stringify({
+        lessonId: 'subitizing',
+        completionTier: 'strong',
+        practiceMode: 'flash',
+        profileId: 'spoofed-profile',
+      }),
+      '{"lessonId":"subitizing","completionTier":"strong","practiceMode":"flash","__proto__":{"polluted":true}}',
+    ];
+
+    for (const rawBody of badBodies) {
+      const response = await handler({
+        locals,
+        request: makeJsonRequest(rawBody),
+      });
+      expect(response.status).toBe(400);
+      assertPrivateSecurityHeaders(response);
+      const parsed = (await response.json()) as { error?: string };
+      expect(typeof parsed.error).toBe('string');
+      expect((parsed.error ?? '').length).toBeGreaterThan(0);
+    }
+
+    expect(getTenantSpy).not.toHaveBeenCalled();
+  });
+
+  it('rejects oversized payloads with 413 via both Content-Length and actual UTF-8 byte length', async () => {
+    const { controlDb, tenantRouter } = await createProgressRouteHarness();
+    const userId = createEntityId('user');
+    await controlDb.insert(user).values({
+      id: userId,
+      name: 'Maya Chen',
+      email: 'maya@studytree.example',
+    });
+
+    const getTenantSpy = vi.fn(tenantRouter.getTenantDb);
+    const handler = _createRecordProgressHandler({
+      controlDb,
+      tenantRouter: { getTenantDb: getTenantSpy },
+    });
+    const locals = makeAuthLocals(userId);
+
+    const declaredTooLarge = await handler({
+      locals,
+      request: makeJsonRequest('{"lessonId":"subitizing"}', {
+        'Content-Length': String(_MAX_PROGRESS_PAYLOAD_BYTES + 1),
+      }),
+    });
+    expect(declaredTooLarge.status).toBe(413);
+    assertPrivateSecurityHeaders(declaredTooLarge);
+    expect(await declaredTooLarge.json()).toEqual({ error: 'Payload too large.' });
+
+    const oversizedAscii = JSON.stringify({
+      lessonId: 'subitizing',
+      completionTier: 'strong',
+      practiceMode: 'flash',
+      pad: 'a'.repeat(_MAX_PROGRESS_PAYLOAD_BYTES),
+    });
+    const bodyTooLarge = await handler({
+      locals,
+      request: makeJsonRequest(oversizedAscii),
+    });
+    expect(bodyTooLarge.status).toBe(413);
+    assertPrivateSecurityHeaders(bodyTooLarge);
+    expect(await bodyTooLarge.json()).toEqual({ error: 'Payload too large.' });
+
+    // Multi-byte UTF-8 body stays under 2048 JS code units while exceeding 2048 UTF-8 bytes.
+    const multiByteString = '\u00e9'.repeat(1100);
+    expect(multiByteString.length).toBeLessThan(_MAX_PROGRESS_PAYLOAD_BYTES);
+    const multiByteBody = JSON.stringify({
+      lessonId: multiByteString,
+      completionTier: 'strong',
+      practiceMode: 'flash',
+    });
+    const utf8TooLarge = await handler({
+      locals,
+      request: makeJsonRequest(multiByteBody, { 'Content-Length': '100' }),
+    });
+    expect(utf8TooLarge.status).toBe(413);
+    assertPrivateSecurityHeaders(utf8TooLarge);
+    expect(await utf8TooLarge.json()).toEqual({ error: 'Payload too large.' });
+
+    expect(getTenantSpy).not.toHaveBeenCalled();
+  });
+
+  it('persists valid completions monotonically scoped to locals.user.id and default self profile', async () => {
+    const { controlDb, tenantRouter } = await createProgressRouteHarness();
+    const userId = createEntityId('user');
+    await controlDb.insert(user).values({
+      id: userId,
+      name: 'Maya Chen',
+      email: 'maya@studytree.example',
+    });
+
+    const timestamps = [
+      new Date('2026-12-14T12:00:00.000Z'),
+      new Date('2026-12-14T12:05:00.000Z'),
+      new Date('2026-12-14T12:10:00.000Z'),
+    ];
+    let tick = 0;
+
+    const handler = _createRecordProgressHandler({
+      controlDb,
+      tenantRouter,
+      now: () => timestamps[tick++] ?? timestamps[timestamps.length - 1],
+    });
+    const locals = makeAuthLocals(userId);
+
+    const firstRes = await handler({
+      locals,
+      request: makeJsonRequest(
+        JSON.stringify({
+          lessonId: 'subitizing',
+          completionTier: 'developing',
+          practiceMode: 'steady',
+        }),
+      ),
+    });
+    expect(firstRes.status).toBe(200);
+    assertPrivateSecurityHeaders(firstRes);
+    expect(await firstRes.json()).toEqual({
+      progress: {
+        profileId: DEFAULT_PROGRESS_PROFILE_ID,
+        lessonId: 'subitizing',
+        status: 'completed',
+        sessionsCompleted: 1,
+        bestTier: 'developing',
+        lastTier: 'developing',
+        lastMode: 'steady',
+        lastCompletedAt: timestamps[0].toISOString(),
+        updatedAt: timestamps[0].toISOString(),
+      },
+    });
+
+    const secondRes = await handler({
+      locals,
+      request: makeJsonRequest(
+        JSON.stringify({
+          lessonId: 'subitizing',
+          completionTier: 'strong',
+          practiceMode: 'flash',
+        }),
+      ),
+    });
+    expect(secondRes.status).toBe(200);
+    assertPrivateSecurityHeaders(secondRes);
+    expect(await secondRes.json()).toEqual({
+      progress: {
+        profileId: DEFAULT_PROGRESS_PROFILE_ID,
+        lessonId: 'subitizing',
+        status: 'mastered',
+        sessionsCompleted: 2,
+        bestTier: 'strong',
+        lastTier: 'strong',
+        lastMode: 'flash',
+        lastCompletedAt: timestamps[1].toISOString(),
+        updatedAt: timestamps[1].toISOString(),
+      },
+    });
+
+    const thirdRes = await handler({
+      locals,
+      request: makeJsonRequest(
+        JSON.stringify({
+          lessonId: 'subitizing',
+          completionTier: 'struggle',
+          practiceMode: 'steady',
+        }),
+      ),
+    });
+    expect(thirdRes.status).toBe(200);
+    assertPrivateSecurityHeaders(thirdRes);
+    const thirdBody = (await thirdRes.json()) as {
+      progress: {
+        status: string;
+        sessionsCompleted: number;
+        bestTier: string;
+        lastTier: string;
+        lastMode: string;
+      };
+    };
+    expect(thirdBody.progress).toMatchObject({
+      status: 'mastered',
+      sessionsCompleted: 3,
+      bestTier: 'strong',
+      lastTier: 'struggle',
+      lastMode: 'steady',
+    });
+
+    const tenantDb = await tenantRouter.getTenantDb(userId);
+    const stored = await listLessonProgress(tenantDb);
+    expect(stored).toHaveLength(1);
+    expect(stored[0]?.sessionsCompleted).toBe(3);
+    expect(stored[0]?.bestTier).toBe('strong');
+    expect(stored[0]?.status).toBe('mastered');
+  });
+
+  it('enforces 30/5m per-user rate limit with 429, Retry-After, and no-store', async () => {
+    const { controlDb, tenantRouter } = await createProgressRouteHarness();
+    const aliceId = createEntityId('user');
+    const bobId = createEntityId('user');
+    await controlDb.insert(user).values([
+      { id: aliceId, name: 'Alice', email: 'alice@studytree.example' },
+      { id: bobId, name: 'Bob', email: 'bob@studytree.example' },
+    ]);
+
+    const fixedNow = new Date('2026-12-14T15:00:00.000Z');
+    const getTenantSpy = vi.fn(tenantRouter.getTenantDb);
+    const handler = _createRecordProgressHandler({
+      controlDb,
+      rateLimitDb: controlDb,
+      tenantRouter: { getTenantDb: getTenantSpy },
+      now: () => fixedNow,
+    });
+
+    const aliceLocals = makeAuthLocals(aliceId);
+    const payload = JSON.stringify({
+      lessonId: 'subitizing',
+      completionTier: 'strong',
+      practiceMode: 'flash',
+    });
+
+    for (let i = 0; i < 30; i += 1) {
+      const ok = await handler({
+        locals: aliceLocals,
+        request: makeJsonRequest(payload),
+      });
+      expect(ok.status).toBe(200);
+    }
+    expect(getTenantSpy).toHaveBeenCalledTimes(30);
+
+    const limited = await handler({
+      locals: aliceLocals,
+      request: makeJsonRequest(payload),
+    });
+    expect(limited.status).toBe(429);
+    assertPrivateSecurityHeaders(limited);
+    expect(Number(limited.headers.get('Retry-After'))).toBeGreaterThan(0);
+    expect(await limited.json()).toEqual({
+      error: 'Too many progress updates in a short time. Please try again shortly.',
+    });
+    expect(getTenantSpy).toHaveBeenCalledTimes(30);
+
+    const bobOk = await handler({
+      locals: makeAuthLocals(bobId),
+      request: makeJsonRequest(payload),
+    });
+    expect(bobOk.status).toBe(200);
+    expect(getTenantSpy).toHaveBeenCalledTimes(31);
+  });
+
+  it('fails closed with 503, Retry-After, and unavailable message when rate-limit DB is degraded', async () => {
+    const { tenantRouter } = await createProgressRouteHarness();
+    const emptyClient = createClient({ url: ':memory:' });
+    const degradedRateLimitDb = createControlDb(emptyClient);
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const getTenantSpy = vi.fn(tenantRouter.getTenantDb);
+
+    try {
+      const handler = _createRecordProgressHandler({
+        rateLimitDb: degradedRateLimitDb,
+        tenantRouter: { getTenantDb: getTenantSpy },
+      });
+
+      const response = await handler({
+        locals: makeAuthLocals(createEntityId('user')),
+        request: makeJsonRequest(
+          JSON.stringify({
+            lessonId: 'subitizing',
+            completionTier: 'strong',
+            practiceMode: 'flash',
+          }),
+        ),
+      });
+
+      expect(response.status).toBe(503);
+      assertPrivateSecurityHeaders(response);
+      expect(Number(response.headers.get('Retry-After'))).toBeGreaterThan(0);
+      expect(await response.json()).toEqual({ error: RATE_LIMIT_UNAVAILABLE_MESSAGE });
+      expect(getTenantSpy).not.toHaveBeenCalled();
+    } finally {
+      warnSpy.mockRestore();
+      emptyClient.close();
+    }
+  });
+
+  it('returns sanitized 500 error and strips sensitive details from logs when tenant DB fails', async () => {
+    const { controlDb } = await createProgressRouteHarness();
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+
+    const handler = _createRecordProgressHandler({
+      controlDb,
+      tenantRouter: {
+        async getTenantDb(): Promise<never> {
+          const err = new Error('SQLITE_IOERR on libsql://secret-token@tenant.turso.io');
+          (err as Error & { code?: string }).code = 'SQLITE_IOERR';
+          throw err;
+        },
+      },
+    });
+
+    const response = await handler({
+      locals: makeAuthLocals(createEntityId('user')),
+      request: makeJsonRequest(
+        JSON.stringify({
+          lessonId: 'subitizing',
+          completionTier: 'strong',
+          practiceMode: 'flash',
+        }),
+      ),
+    });
+
+    expect(response.status).toBe(500);
+    assertPrivateSecurityHeaders(response);
+    const body = (await response.json()) as { error: string };
+    expect(body).toEqual({ error: 'Unable to save lesson progress right now.' });
+    expect(JSON.stringify(body)).not.toContain('secret-token');
+    expect(warnSpy).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(warnSpy.mock.calls[0])).not.toContain('secret-token');
+    expect(warnSpy.mock.calls[0]?.[1]).toEqual({ name: 'Error', code: 'SQLITE_IOERR' });
+  });
+});

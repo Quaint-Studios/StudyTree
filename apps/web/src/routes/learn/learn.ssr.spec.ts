@@ -2,6 +2,7 @@ import { render } from 'svelte/server';
 import { describe, expect, it } from 'vitest';
 import type { Role } from '#lib/domain/auth/index.ts';
 import { STAGE_1_MATH_LESSONS, SUBJECTS } from '#lib/domain/curriculum/catalog.ts';
+import type { LessonProgressSummary } from '#lib/domain/progress/index.ts';
 import { OG_IMAGES } from '#lib/domain/seo/metadata.ts';
 import {
   ORGANIZATION_EMAIL,
@@ -23,7 +24,32 @@ const baseGuestData = {
   initialTheme: 'system' as const,
   initialLayout: 'default' as const,
   learnLayout: 'default' as const,
+  lessonProgressById: {} as Record<string, LessonProgressSummary>,
   analyticsAllowedByAccount: true,
+};
+
+const masteredSubitizingProgress: LessonProgressSummary = {
+  profileId: 'self',
+  lessonId: 'subitizing',
+  status: 'mastered',
+  sessionsCompleted: 3,
+  bestTier: 'strong',
+  lastTier: 'strong',
+  lastMode: 'flash',
+  lastCompletedAt: '2026-12-14T10:00:00.000Z',
+  updatedAt: '2026-12-14T10:00:00.000Z',
+};
+
+const practicedSubitizingProgress: LessonProgressSummary = {
+  profileId: 'self',
+  lessonId: 'subitizing',
+  status: 'completed',
+  sessionsCompleted: 1,
+  bestTier: 'developing',
+  lastTier: 'developing',
+  lastMode: 'steady',
+  lastCompletedAt: '2026-12-14T10:00:00.000Z',
+  updatedAt: '2026-12-14T10:00:00.000Z',
 };
 
 describe('/learn molecules and 3-layout SSR contracts', () => {
@@ -251,5 +277,76 @@ describe('/learn molecules and 3-layout SSR contracts', () => {
     expect(guestBrowse.body).not.toMatch(/>\s*Ready\s*</);
     expect(guestBrowse.body).toContain('In Review');
     expect(guestBrowse.body).toContain(`href="${SUBITIZING_REVIEW_URL}"`);
+  });
+
+  it('renders Completed/Practiced badges and Practice Again without numeric scores or Ready chips when progress exists', () => {
+    const guest = render(LearnPage, {
+      props: { data: baseGuestData, form: null },
+    });
+    expect(guest.body).toContain('Start Lesson');
+    expect(guest.body).not.toContain('Practice Again');
+    expect(guest.body).not.toMatch(/>\s*Completed\s*</);
+    expect(guest.body).not.toMatch(/>\s*Practiced\s*</);
+    expect(guest.body).not.toMatch(/>\s*Ready\s*</);
+
+    const completedLearn = render(LearnPage, {
+      props: {
+        data: {
+          ...baseGuestData,
+          user: { id: 'usr_maya', name: 'Maya Chen', email: 'maya@studytree.example' },
+          roles: ['learner'] as Role[],
+          lessonProgressById: { subitizing: masteredSubitizingProgress },
+        },
+        form: null,
+      },
+    });
+    expect(completedLearn.body).toContain('Completed');
+    expect(completedLearn.body).toContain('Practice Again');
+    expect(completedLearn.body).toContain('track-item--completed');
+    expect(completedLearn.body).not.toContain('Start Lesson');
+    expect(completedLearn.body).not.toMatch(/>\s*Ready\s*</);
+    expect(completedLearn.body).not.toMatch(/\b\d+\s*%/);
+    expect(completedLearn.body).not.toMatch(/\b\d+\s*\/\s*\d+\b/);
+    expect(completedLearn.body).not.toContain('sessionsCompleted');
+
+    const practicedLearn = render(LearnPage, {
+      props: {
+        data: {
+          ...baseGuestData,
+          user: { id: 'usr_maya', name: 'Maya Chen', email: 'maya@studytree.example' },
+          roles: ['learner'] as Role[],
+          lessonProgressById: { subitizing: practicedSubitizingProgress },
+        },
+        form: null,
+      },
+    });
+    expect(practicedLearn.body).toContain('Practiced');
+    expect(practicedLearn.body).toContain('Practice Again');
+    expect(practicedLearn.body).not.toContain('track-item--completed');
+    expect(practicedLearn.body).not.toContain('Start Lesson');
+    expect(practicedLearn.body).not.toMatch(/>\s*Ready\s*</);
+    expect(practicedLearn.body).not.toMatch(/\b\d+\s*%/);
+
+    const readyLesson = STAGE_1_MATH_LESSONS[0];
+    for (const variant of ['banner', 'split', 'centered'] as const) {
+      const card = render(LessonLaunchCard, {
+        props: { lesson: readyLesson, variant, progress: masteredSubitizingProgress },
+      });
+      expect(card.body).toContain('Completed');
+      expect(card.body).toContain('Practice Again');
+      expect(card.body).not.toContain('Start Lesson');
+      expect(card.body).not.toMatch(/>\s*Ready\s*</);
+    }
+
+    const trackPracticed = render(TrackStepCard, {
+      props: {
+        steps: STAGE_1_MATH_LESSONS,
+        progressByLessonId: { subitizing: practicedSubitizingProgress },
+      },
+    });
+    expect(trackPracticed.body).toContain('Practiced');
+    expect(trackPracticed.body).toContain('Practice Again');
+    expect(trackPracticed.body).toContain('>01<');
+    expect(trackPracticed.body).not.toContain('track-item--completed');
   });
 });

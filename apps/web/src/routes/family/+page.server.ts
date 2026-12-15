@@ -155,6 +155,28 @@ function parseCheckboxBoolean(raw: FormDataEntryValue | null): unknown {
   return raw;
 }
 
+const FORBIDDEN_PROGRESS_KEYS: ReadonlySet<string> = new Set([
+  '__proto__',
+  'constructor',
+  'prototype',
+]);
+
+function setLessonProgressEntry(
+  target: Record<string, LessonProgressSummary>,
+  lessonId: string,
+  entry: LessonProgressSummary,
+): void {
+  if (FORBIDDEN_PROGRESS_KEYS.has(lessonId)) {
+    return;
+  }
+  Object.defineProperty(target, lessonId, {
+    value: entry,
+    enumerable: true,
+    configurable: true,
+    writable: true,
+  });
+}
+
 function groupProgressByProfile(
   entries: readonly LessonProgressSummary[],
 ): Map<string, Record<string, LessonProgressSummary>> {
@@ -165,7 +187,7 @@ function groupProgressByProfile(
       bucket = {};
       grouped.set(entry.profileId, bucket);
     }
-    bucket[entry.lessonId] = entry;
+    setLessonProgressEntry(bucket, entry.lessonId, entry);
   }
   return grouped;
 }

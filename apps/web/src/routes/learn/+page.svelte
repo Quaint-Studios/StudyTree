@@ -91,6 +91,12 @@
   });
 
   const featuredLesson = $derived(getFeaturedLesson(currentSubject.id));
+  const progressByLessonId = $derived(data.lessonProgressById ?? {});
+  const featuredLessonProgress = $derived(
+    featuredLesson && Object.hasOwn(progressByLessonId, featuredLesson.id)
+      ? (progressByLessonId[featuredLesson.id] ?? null)
+      : null,
+  );
   const trackLessons = $derived(
     STAGE_1_MATH_LESSONS.filter((lesson) => lesson.subjectId === currentSubject.id),
   );
@@ -159,7 +165,7 @@
         lesson={featuredLesson}
         variant="banner"
         icon={currentSubject.icon}
-        progress={data.lessonProgressById?.[featuredLesson.id] ?? null}
+        progress={featuredLessonProgress}
       />
     </section>
   {/if}
@@ -173,7 +179,7 @@
       </h2>
       <span class="ws-sec__meta">{currentSubject.stages}</span>
     </div>
-    <TrackStepCard steps={trackLessons} progressByLessonId={data.lessonProgressById ?? {}} />
+    <TrackStepCard steps={trackLessons} {progressByLessonId} />
   </section>
 {/snippet}
 

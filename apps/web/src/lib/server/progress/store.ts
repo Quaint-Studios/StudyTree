@@ -74,14 +74,19 @@ function normalizeStoredMode(raw: unknown): LessonPracticeMode {
 
 function normalizeStoredRow(row: LessonProgressRow): NormalizedProgressRecord {
   const canonicalLessonId = resolveStoredLessonId(row.lessonId);
+  const lastTier = normalizeStoredTier(row.lastTier);
+  const bestTier = pickHigherTier(normalizeStoredTier(row.bestTier), lastTier);
+  const sessionsCompleted = Number.isFinite(row.sessionsCompleted)
+    ? Math.max(0, Math.trunc(row.sessionsCompleted))
+    : 0;
   return {
     profileId: row.profileId,
     lessonId: canonicalLessonId,
     rawLessonId: row.lessonId,
     isCanonicalRow: row.lessonId === canonicalLessonId,
-    sessionsCompleted: Math.max(0, row.sessionsCompleted),
-    bestTier: normalizeStoredTier(row.bestTier),
-    lastTier: normalizeStoredTier(row.lastTier),
+    sessionsCompleted,
+    bestTier,
+    lastTier,
     lastMode: normalizeStoredMode(row.lastMode),
     lastCompletedAtMs: toTimestampMs(row.lastCompletedAt),
     updatedAtMs: toTimestampMs(row.updatedAt),
@@ -188,10 +193,11 @@ export async function listLessonProgress(
   tenantDb: TenantDb,
   profileId: string = DEFAULT_PROGRESS_PROFILE_ID,
 ): Promise<LessonProgressSummary[]> {
+  const validProfileId = assertValidProfileId(profileId);
   const rows = await tenantDb
     .select()
     .from(lessonProgress)
-    .where(eq(lessonProgress.profileId, profileId))
+    .where(eq(lessonProgress.profileId, validProfileId))
     .orderBy(asc(lessonProgress.lessonId));
 
   return mergeAndNormalizeRows(rows);
@@ -221,7 +227,9 @@ export async function recordLessonCompletion(
   input: RecordLessonCompletionInput,
   options: RecordLessonCompletionOptions = {},
 ): Promise<LessonProgressSummary> {
-  const profileId = assertValidProfileId(options.profileId ?? DEFAULT_PROGRESS_PROFILE_ID);
+  const profileId = assertValidProfileId(
+    options.profileId !== undefined ? options.profileId : DEFAULT_PROGRESS_PROFILE_ID,
+  );
 
   const canonicalLessonId = normalizeLessonId(input.lessonId);
   if (canonicalLessonId === null) {
@@ -258,8 +266,9 @@ export async function recordLessonCompletion(
     let earliestCreatedAtMs = nowMs;
 
     for (const existing of existingRows) {
-      totalSessions += Math.max(0, existing.sessionsCompleted);
-      mergedBestTier = pickHigherTier(mergedBestTier, normalizeStoredTier(existing.bestTier));
+      const normalizedExisting = normalizeStoredRow(existing);
+      totalSessions += normalizedExisting.sessionsCompleted;
+      mergedBestTier = pickHigherTier(mergedBestTier, normalizedExisting.bestTier);
       const existingCreatedAtMs = toTimestampMs(existing.createdAt);
       if (Number.isFinite(existingCreatedAtMs) && existingCreatedAtMs < earliestCreatedAtMs) {
         earliestCreatedAtMs = existingCreatedAtMs;

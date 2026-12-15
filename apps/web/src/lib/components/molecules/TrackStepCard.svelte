@@ -37,7 +37,10 @@
     {#each steps as step (step.id)}
       {@const isReady = step.status === 'ready'}
       {@const safeReviewUrl = getSafeReviewUrl(step)}
-      {@const progress = isReady ? (progressByLessonId[step.id] ?? null) : null}
+      {@const progress =
+        isReady && Object.hasOwn(progressByLessonId, step.id)
+          ? (progressByLessonId[step.id] ?? null)
+          : null}
       {@const isMastered = progress?.status === 'mastered'}
       {@const progressBadgeLabel = progress ? (isMastered ? 'Completed' : 'Practiced') : null}
       {@const actionLabel = progress ? 'Practice Again' : 'Start Lesson'}

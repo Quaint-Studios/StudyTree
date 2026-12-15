@@ -28,6 +28,28 @@ export const _LEARN_LAYOUT_COOKIE = 'st_learn_layout';
 
 const ONE_YEAR_SECONDS = 60 * 60 * 24 * 365;
 
+const FORBIDDEN_PROGRESS_KEYS: ReadonlySet<string> = new Set([
+  '__proto__',
+  'constructor',
+  'prototype',
+]);
+
+function setLessonProgressEntry(
+  target: Record<string, LessonProgressSummary>,
+  lessonId: string,
+  entry: LessonProgressSummary,
+): void {
+  if (FORBIDDEN_PROGRESS_KEYS.has(lessonId)) {
+    return;
+  }
+  Object.defineProperty(target, lessonId, {
+    value: entry,
+    enumerable: true,
+    configurable: true,
+    writable: true,
+  });
+}
+
 export interface LearnDeps {
   readonly tenantRouter: TenantDbRouter;
   readonly controlDb?: ControlDb;
@@ -59,30 +81,40 @@ export function _createLearnLoad(deps: LearnDeps = defaultLearnDeps) {
         const tenantDb = await resolveRequestTenantRouter(deps.tenantRouter, locals).getTenantDb(
           locals.user.id,
         );
-        let activeProfileId: string = DEFAULT_PROGRESS_PROFILE_ID;
+        let activeProfileId: string | null = DEFAULT_PROGRESS_PROFILE_ID;
         const activeProfileCookie = cookies.get(ACTIVE_PROFILE_COOKIE);
-        if (activeProfileCookie && locals.session?.id) {
-          const resolved = await resolveActiveLearnerContext(
-            {
-              controlDb: deps.controlDb ?? controlDb,
-              tenantRouter: { getTenantDb: async () => tenantDb },
-              secret: deps.secret,
-            },
-            {
-              userId: locals.user.id,
-              sessionId: locals.session.id,
-              cookieValue: activeProfileCookie,
-            },
-          );
-          if (resolved.shouldClearCookie) {
-            clearActiveProfileCookie(cookies);
+        if (activeProfileCookie) {
+          if (!locals.session?.id) {
+            activeProfileId = null;
+          } else {
+            const resolved = await resolveActiveLearnerContext(
+              {
+                controlDb: deps.controlDb ?? controlDb,
+                tenantRouter: { getTenantDb: async () => tenantDb },
+                secret: deps.secret,
+              },
+              {
+                userId: locals.user.id,
+                sessionId: locals.session.id,
+                cookieValue: activeProfileCookie,
+              },
+            );
+            if (resolved.shouldClearCookie) {
+              clearActiveProfileCookie(cookies);
+            }
+            if (resolved.context.mode === 'self' && !resolved.shouldClearCookie) {
+              activeProfileId = null;
+            } else {
+              activeProfileId = resolved.context.profileId;
+            }
           }
-          activeProfileId = resolved.context.profileId;
         }
 
         const [profileResult, progressResult] = await Promise.allSettled([
           getLearnerProfile(tenantDb, locals.user.id),
-          listLessonProgress(tenantDb, activeProfileId),
+          activeProfileId !== null
+            ? listLessonProgress(tenantDb, activeProfileId)
+            : Promise.resolve([]),
         ]);
         if (profileResult.status === 'fulfilled') {
           const profile = profileResult.value;
@@ -97,7 +129,7 @@ export function _createLearnLoad(deps: LearnDeps = defaultLearnDeps) {
         }
         if (progressResult.status === 'fulfilled') {
           for (const entry of progressResult.value) {
-            lessonProgressById[entry.lessonId] = entry;
+            setLessonProgressEntry(lessonProgressById, entry.lessonId, entry);
           }
         } else {
           console.warn(

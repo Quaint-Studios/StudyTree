@@ -7,20 +7,34 @@ import { createControlDb } from '#lib/server/db/control/client.ts';
 import { ensureControlSchema } from '#lib/server/db/control/ddl.ts';
 import { ensureTenantSchema } from '#lib/server/db/tenant/ddl.ts';
 import { createTenantDb, type TenantDbRouter } from '#lib/server/db/tenant/router.ts';
+import { ACTIVE_PROFILE_COOKIE, signActiveProfileCookie } from '#lib/server/family/session.ts';
 import { recordLessonCompletion } from '#lib/server/progress/store.ts';
 import { RATE_LIMIT_UNAVAILABLE_MESSAGE } from '#lib/server/security/rate-limit.ts';
 import { _createLearnLoad, _createSetLayoutAction, _LEARN_LAYOUT_COOKIE } from './+page.server.ts';
 
 type CookieSetOptions = Parameters<Cookies['set']>[2];
+type CookieDeleteOptions = Parameters<Cookies['delete']>[1];
 
 function makeCookies(initial: Record<string, string | undefined> = {}) {
   const store = new Map<string, { value: string; options: CookieSetOptions }>();
+  const deleted = new Map<string, CookieDeleteOptions>();
   return {
-    get: (name: string) => store.get(name)?.value ?? initial[name],
+    get: (name: string) => {
+      if (deleted.has(name)) {
+        return undefined;
+      }
+      return store.get(name)?.value ?? initial[name];
+    },
     set: (name: string, value: string, options: CookieSetOptions) => {
+      deleted.delete(name);
       store.set(name, { value, options });
     },
+    delete: (name: string, options: CookieDeleteOptions) => {
+      store.delete(name);
+      deleted.set(name, options);
+    },
     getSetCall: (name: string) => store.get(name),
+    getDeleteCall: (name: string) => deleted.get(name),
   };
 }
 
@@ -54,6 +68,15 @@ const sampleUser = {
   name: 'Maya Chen',
   email: 'maya@studytree.example',
   emailVerified: true,
+  createdAt: new Date(),
+  updatedAt: new Date(),
+};
+
+const sampleSession = {
+  id: 'ses_01j9x7k0000000000000000001',
+  userId: sampleUser.id,
+  token: 'test-session-token',
+  expiresAt: new Date(Date.now() + 3_600_000),
   createdAt: new Date(),
   updatedAt: new Date(),
 };
@@ -212,6 +235,118 @@ describe('/learn server load and setLayout action', () => {
           updatedAt: completedAt.toISOString(),
         },
       });
+    } finally {
+      client.close();
+    }
+  });
+
+  it('fails closed without exposing parent progress when a signed child cookie encounters a transient Control DB outage', async () => {
+    const { client, db, router } = await createInMemoryTenantRouter();
+    const degradedControlClient = createClient({ url: ':memory:' });
+    const degradedControlDb = createControlDb(degradedControlClient);
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const secret = 'test-learn-active-profile-secret-0123456789';
+
+    try {
+      const completedAt = new Date('2026-12-14T16:30:00.000Z');
+      await recordLessonCompletion(
+        db,
+        {
+          lessonId: 'math-s1-01-subitizing',
+          completionTier: 'strong',
+          practiceMode: 'flash',
+        },
+        { profileId: 'self', now: completedAt },
+      );
+
+      const signedChildCookie = await signActiveProfileCookie(
+        sampleSession.id,
+        'chd_0123456789abcdef0123456789abcdef',
+        secret,
+      );
+
+      const load = _createLearnLoad({
+        tenantRouter: router,
+        controlDb: degradedControlDb,
+        secret,
+      });
+
+      const outageCookies = makeCookies({ [ACTIVE_PROFILE_COOKIE]: signedChildCookie });
+      const outageLoaded = await load({
+        locals: { user: sampleUser, session: sampleSession, roles: ['parent', 'learner'] },
+        cookies: outageCookies,
+      });
+      expect(outageLoaded.lessonProgressById).toEqual({});
+      expect(Object.getPrototypeOf(outageLoaded.lessonProgressById)).toBe(Object.prototype);
+      expect(outageCookies.getDeleteCall(ACTIVE_PROFILE_COOKIE)).toBeUndefined();
+
+      const missingSessionCookies = makeCookies({ [ACTIVE_PROFILE_COOKIE]: signedChildCookie });
+      const missingSessionLoaded = await load({
+        locals: { user: sampleUser, roles: ['parent', 'learner'] },
+        cookies: missingSessionCookies,
+      });
+      expect(missingSessionLoaded.lessonProgressById).toEqual({});
+      expect(missingSessionCookies.getDeleteCall(ACTIVE_PROFILE_COOKIE)).toBeUndefined();
+
+      const tamperedCookies = makeCookies({
+        [ACTIVE_PROFILE_COOKIE]: 'v1.chd_0123456789abcdef0123456789abcdef.tampered',
+      });
+      const tamperedLoaded = await load({
+        locals: { user: sampleUser, session: sampleSession, roles: ['parent', 'learner'] },
+        cookies: tamperedCookies,
+      });
+      expect(tamperedCookies.getDeleteCall(ACTIVE_PROFILE_COOKIE)).toEqual({ path: '/' });
+      expect(tamperedLoaded.lessonProgressById['math-s1-01-subitizing']?.status).toBe('mastered');
+
+      const normalLoaded = await load({
+        locals: { user: sampleUser, session: sampleSession, roles: ['parent', 'learner'] },
+        cookies: makeCookies({}),
+      });
+      expect(normalLoaded.lessonProgressById['math-s1-01-subitizing']?.status).toBe('mastered');
+    } finally {
+      warnSpy.mockRestore();
+      degradedControlClient.close();
+      client.close();
+    }
+  });
+
+  it('keeps lessonProgressById a plain devalue-safe object and skips forbidden prototype keys', async () => {
+    const { client, router } = await createInMemoryTenantRouter();
+    try {
+      const completedAt = new Date('2026-12-14T17:00:00.000Z');
+      for (const lessonId of ['__proto__', 'constructor', 'prototype', 'math-s1-01-subitizing']) {
+        await client.execute({
+          sql: `INSERT INTO lesson_progress (
+            profile_id, lesson_id, status, sessions_completed, best_tier, last_tier, last_mode,
+            last_completed_at, created_at, updated_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          args: [
+            'self',
+            lessonId,
+            'mastered',
+            1,
+            'strong',
+            'strong',
+            'flash',
+            completedAt.getTime(),
+            completedAt.getTime(),
+            completedAt.getTime(),
+          ],
+        });
+      }
+
+      const load = _createLearnLoad({ tenantRouter: router });
+      const loaded = await load({
+        locals: { user: sampleUser, session: sampleSession, roles: ['learner'] },
+        cookies: makeCookies({}),
+      });
+
+      expect(Object.getPrototypeOf(loaded.lessonProgressById)).toBe(Object.prototype);
+      expect(Object.keys(loaded.lessonProgressById)).toEqual(['math-s1-01-subitizing']);
+      expect(Object.hasOwn(loaded.lessonProgressById, '__proto__')).toBe(false);
+      expect(Object.hasOwn(loaded.lessonProgressById, 'constructor')).toBe(false);
+      expect(Object.hasOwn(loaded.lessonProgressById, 'prototype')).toBe(false);
+      expect(loaded.lessonProgressById['math-s1-01-subitizing']?.status).toBe('mastered');
     } finally {
       client.close();
     }

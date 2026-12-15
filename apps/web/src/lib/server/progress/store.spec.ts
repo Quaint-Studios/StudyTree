@@ -539,7 +539,21 @@ describe('tenant lesson_progress store', () => {
       }),
     ).rejects.toThrow('Invalid lesson identifier.');
 
-    for (const badProfileId of ['', '   ', ' self', 'self\0', 'a'.repeat(65)]) {
+    for (const badProfileId of [
+      '',
+      '   ',
+      ' self',
+      'self ',
+      'self\0',
+      'self\n',
+      'self\x7f',
+      'a'.repeat(65),
+      null as unknown as string,
+      123 as unknown as string,
+    ]) {
+      await expect(listLessonProgress(tenantDb, badProfileId)).rejects.toThrow(
+        'Invalid progress profile identifier.',
+      );
       await expect(
         recordLessonCompletion(
           tenantDb,
@@ -564,5 +578,124 @@ describe('tenant lesson_progress store', () => {
         { now: new Date('invalid-date') },
       ),
     ).rejects.toThrow('Invalid completion timestamp.');
+  });
+
+  it('normalizes corrupt stored progress rows safely on read and heals them on the next write', async () => {
+    const { client, tenantDb } = await createTenantHarness();
+    const tCorrupt = new Date('2026-12-10T08:00:00.000Z');
+    const tHeal = new Date('2026-12-14T15:00:00.000Z');
+
+    await seedRawProgressRow(client, {
+      profileId: 'corrupt-unknowns',
+      lessonId: 'math-s1-01-subitizing',
+      status: 'bogus-status',
+      sessionsCompleted: -1,
+      bestTier: 'unknown',
+      lastTier: 'toString',
+      lastMode: 'bogus',
+      lastCompletedAt: tCorrupt,
+      createdAt: tCorrupt,
+      updatedAt: tCorrupt,
+    });
+
+    await seedRawProgressRow(client, {
+      profileId: 'corrupt-inverted',
+      lessonId: 'math-s1-01-subitizing',
+      status: 'completed',
+      sessionsCompleted: 2,
+      bestTier: 'tricky',
+      lastTier: 'strong',
+      lastMode: 'steady',
+      lastCompletedAt: tCorrupt,
+      createdAt: tCorrupt,
+      updatedAt: tCorrupt,
+    });
+
+    expect(await listLessonProgress(tenantDb, 'corrupt-unknowns')).toEqual([
+      {
+        profileId: 'corrupt-unknowns',
+        lessonId: 'math-s1-01-subitizing',
+        status: 'completed',
+        sessionsCompleted: 0,
+        bestTier: 'tricky',
+        lastTier: 'tricky',
+        lastMode: 'flash',
+        lastCompletedAt: tCorrupt.toISOString(),
+        updatedAt: tCorrupt.toISOString(),
+      },
+    ]);
+
+    expect(await listLessonProgress(tenantDb, 'corrupt-inverted')).toEqual([
+      {
+        profileId: 'corrupt-inverted',
+        lessonId: 'math-s1-01-subitizing',
+        status: 'mastered',
+        sessionsCompleted: 2,
+        bestTier: 'strong',
+        lastTier: 'strong',
+        lastMode: 'steady',
+        lastCompletedAt: tCorrupt.toISOString(),
+        updatedAt: tCorrupt.toISOString(),
+      },
+    ]);
+
+    const healedUnknowns = await recordLessonCompletion(
+      tenantDb,
+      {
+        lessonId: 'math-s1-01-subitizing',
+        completionTier: 'growing',
+        practiceMode: 'steady',
+      },
+      { profileId: 'corrupt-unknowns', now: tHeal },
+    );
+    expect(healedUnknowns).toEqual({
+      profileId: 'corrupt-unknowns',
+      lessonId: 'math-s1-01-subitizing',
+      status: 'completed',
+      sessionsCompleted: 1,
+      bestTier: 'growing',
+      lastTier: 'growing',
+      lastMode: 'steady',
+      lastCompletedAt: tHeal.toISOString(),
+      updatedAt: tHeal.toISOString(),
+    });
+
+    const healedInverted = await recordLessonCompletion(
+      tenantDb,
+      {
+        lessonId: 'math-s1-01-subitizing',
+        completionTier: 'growing',
+        practiceMode: 'flash',
+      },
+      { profileId: 'corrupt-inverted', now: tHeal },
+    );
+    expect(healedInverted).toEqual({
+      profileId: 'corrupt-inverted',
+      lessonId: 'math-s1-01-subitizing',
+      status: 'mastered',
+      sessionsCompleted: 3,
+      bestTier: 'strong',
+      lastTier: 'growing',
+      lastMode: 'flash',
+      lastCompletedAt: tHeal.toISOString(),
+      updatedAt: tHeal.toISOString(),
+    });
+
+    const storedRows = await tenantDb.select().from(lessonProgress);
+    const byProfile = new Map(storedRows.map((row) => [row.profileId, row]));
+    expect(byProfile.get('corrupt-unknowns')).toMatchObject({
+      status: 'completed',
+      sessionsCompleted: 1,
+      bestTier: 'growing',
+      lastTier: 'growing',
+      lastMode: 'steady',
+    });
+    expect(byProfile.get('corrupt-inverted')).toMatchObject({
+      status: 'mastered',
+      sessionsCompleted: 3,
+      bestTier: 'strong',
+      lastTier: 'growing',
+      lastMode: 'flash',
+    });
   });
 });

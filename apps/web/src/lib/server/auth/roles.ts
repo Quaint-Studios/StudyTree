@@ -9,7 +9,17 @@ import {
 } from '#lib/domain/auth/index.ts';
 import { createEntityId } from '#lib/domain/ids/index.ts';
 import type { ControlDb } from '#lib/server/db/control/client.ts';
-import { roleAuditLog, user, userRole, verification } from '#lib/server/db/control/schema.ts';
+import {
+  account,
+  parentalConsent,
+  roleAuditLog,
+  session,
+  user,
+  userActivity,
+  userRole,
+  userTenant,
+  verification,
+} from '#lib/server/db/control/schema.ts';
 import type { TenantDbRouter } from '#lib/server/db/tenant/router.ts';
 
 export const GDPR_REDACTED_EMAIL = '[deleted]';
@@ -392,8 +402,9 @@ export async function promoteUserToAdminByEmail(
  *   control-plane state.
  * - Independently scrubs target PII and actor PII in role_audit_log without altering other users'
  *   target metadata or flipping target pii_scrubbed on actor-only updates.
- * - Deletes verification tokens and the Control Plane user row, cascading session, account,
- *   user_role, user_tenant, and user_activity.
+ * - Explicitly nulls user_role.granted_by references and explicitly deletes all user-scoped
+ *   Control Plane rows (session, account, user_role, user_tenant, user_activity, parental_consent,
+ *   and verification) before deleting the user row, without relying on SQLite foreign-key cascades.
  */
 export async function eraseUserAccount(
   db: ControlDb,
@@ -548,14 +559,28 @@ export async function eraseUserAccount(
         ),
       );
 
-    await tx
-      .delete(verification)
-      .where(
-        or(
-          sql`lower(trim(${verification.identifier})) = ${normalizedUserEmail}`,
-          eq(verification.value, userId),
-        ),
-      );
+    await tx.update(userRole).set({ grantedBy: null }).where(eq(userRole.grantedBy, userId));
+
+    await tx.delete(session).where(eq(session.userId, userId));
+    await tx.delete(account).where(eq(account.userId, userId));
+    await tx.delete(userRole).where(eq(userRole.userId, userId));
+    await tx.delete(userTenant).where(eq(userTenant.userId, userId));
+    await tx.delete(userActivity).where(eq(userActivity.userId, userId));
+    await tx.delete(parentalConsent).where(eq(parentalConsent.userId, userId));
+    await tx.delete(verification).where(
+      or(
+        sql`lower(trim(${verification.identifier})) = ${normalizedUserEmail}`,
+        eq(verification.value, userId),
+        sql`CASE
+          WHEN json_valid(${verification.value}) = 1 THEN (
+            (json_type(${verification.value}, '$.userId') = 'text' AND json_extract(${verification.value}, '$.userId') = ${userId})
+            OR (json_type(${verification.value}, '$.user_id') = 'text' AND json_extract(${verification.value}, '$.user_id') = ${userId})
+            OR (json_type(${verification.value}, '$.email') = 'text' AND lower(trim(json_extract(${verification.value}, '$.email'))) = ${normalizedUserEmail})
+          )
+          ELSE 0
+        END = 1`,
+      ),
+    );
 
     await tx.delete(user).where(eq(user.id, userId));
 

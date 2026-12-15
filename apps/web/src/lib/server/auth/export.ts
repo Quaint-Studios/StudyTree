@@ -21,7 +21,7 @@ import {
   user,
   type RoleAuditAction,
 } from '#lib/server/db/control/schema.ts';
-import type { TenantDbRouter } from '#lib/server/db/tenant/router.ts';
+import type { TenantDb, TenantDbRouter } from '#lib/server/db/tenant/router.ts';
 import {
   getFamilySettings,
   getParentalConsent,
@@ -29,6 +29,20 @@ import {
 } from '#lib/server/family/store.ts';
 import { sanitizeErrorForLog } from '#lib/server/logging/sanitize.ts';
 import { listAllLessonProgress } from '#lib/server/progress/store.ts';
+
+export const ACCOUNT_EXPORT_UNAVAILABLE_MESSAGE =
+  'Your account export is temporarily unavailable. Please try again shortly.';
+
+/**
+ * Signals that tenant-backed account data could not be completely read during export,
+ * so callers must fail closed with HTTP 503 instead of returning an incomplete export.
+ */
+export class AccountExportUnavailableError extends Error {
+  constructor(message: string = ACCOUNT_EXPORT_UNAVAILABLE_MESSAGE) {
+    super(message);
+    this.name = 'AccountExportUnavailableError';
+  }
+}
 
 export interface UserDataExportDeps {
   readonly controlDb: ControlDb;
@@ -97,6 +111,7 @@ export interface UserDataExport {
  * Builds a sanitized machine-readable export of a user's stored account, profile,
  * lesson progress, session, and audit records. Excludes credential hashes, session
  * bearer tokens, network metadata, unused fields, and any other user's personal information.
+ * Throws AccountExportUnavailableError if opening or reading the user's tenant database fails.
  */
 export async function buildUserDataExport(
   deps: UserDataExportDeps,
@@ -148,65 +163,70 @@ export async function buildUserDataExport(
       .orderBy(desc(roleAuditLog.createdAt), desc(roleAuditLog.id)),
   ]);
 
-  let learnerProfileExport: UserDataExportLearnerProfile | null = null;
-  let familySettingsExport: FamilySettings = { ...DEFAULT_FAMILY_SETTINGS };
-  let childProfilesExport: readonly ChildProfileSummary[] = [];
-  let lessonProgressExport: readonly UserDataExportLessonProgress[] = [];
+  let tenantDb: TenantDb;
   try {
-    const tenantDb = await deps.tenantRouter.getTenantDb(userId);
-    const [profileResult, progressResult, settingsResult, childrenResult] =
-      await Promise.allSettled([
-        getLearnerProfile(tenantDb, userId),
-        listAllLessonProgress(tenantDb),
-        getFamilySettings(tenantDb, userId),
-        listChildProfiles(tenantDb),
-      ]);
-    if (profileResult.status === 'fulfilled') {
-      const profile = profileResult.value;
-      if (profile) {
-        learnerProfileExport = {
-          ageBand: profile.ageBand,
-          learnLayout: profile.learnLayout,
-          createdAt: profile.createdAt.toISOString(),
-          updatedAt: profile.updatedAt.toISOString(),
-        };
-      }
-    } else {
-      console.warn(
-        '[AccountExport] Failed loading learner profile from tenant DB:',
-        sanitizeErrorForLog(profileResult.reason),
-      );
-    }
-    if (progressResult.status === 'fulfilled') {
-      lessonProgressExport = progressResult.value;
-    } else {
-      console.warn(
-        '[AccountExport] Failed loading lesson progress from tenant DB:',
-        sanitizeErrorForLog(progressResult.reason),
-      );
-    }
-    if (settingsResult.status === 'fulfilled') {
-      familySettingsExport = settingsResult.value;
-    } else {
-      console.warn(
-        '[AccountExport] Failed loading family settings from tenant DB:',
-        sanitizeErrorForLog(settingsResult.reason),
-      );
-    }
-    if (childrenResult.status === 'fulfilled') {
-      childProfilesExport = childrenResult.value;
-    } else {
-      console.warn(
-        '[AccountExport] Failed loading child profiles from tenant DB:',
-        sanitizeErrorForLog(childrenResult.reason),
-      );
-    }
+    tenantDb = await deps.tenantRouter.getTenantDb(userId);
   } catch (err) {
+    console.warn('[AccountExport] Failed opening tenant DB for export:', sanitizeErrorForLog(err));
+    throw new AccountExportUnavailableError();
+  }
+
+  const [profileResult, progressResult, settingsResult, childrenResult] = await Promise.allSettled([
+    getLearnerProfile(tenantDb, userId),
+    listAllLessonProgress(tenantDb),
+    getFamilySettings(tenantDb, userId),
+    listChildProfiles(tenantDb),
+  ]);
+
+  let tenantReadFailed = false;
+  if (profileResult.status === 'rejected') {
+    tenantReadFailed = true;
     console.warn(
-      '[AccountExport] Failed loading tenant data from tenant DB:',
-      sanitizeErrorForLog(err),
+      '[AccountExport] Failed loading learner profile from tenant DB:',
+      sanitizeErrorForLog(profileResult.reason),
     );
   }
+  if (progressResult.status === 'rejected') {
+    tenantReadFailed = true;
+    console.warn(
+      '[AccountExport] Failed loading lesson progress from tenant DB:',
+      sanitizeErrorForLog(progressResult.reason),
+    );
+  }
+  if (settingsResult.status === 'rejected') {
+    tenantReadFailed = true;
+    console.warn(
+      '[AccountExport] Failed loading family settings from tenant DB:',
+      sanitizeErrorForLog(settingsResult.reason),
+    );
+  }
+  if (childrenResult.status === 'rejected') {
+    tenantReadFailed = true;
+    console.warn(
+      '[AccountExport] Failed loading child profiles from tenant DB:',
+      sanitizeErrorForLog(childrenResult.reason),
+    );
+  }
+
+  if (tenantReadFailed) {
+    throw new AccountExportUnavailableError();
+  }
+
+  const profile = profileResult.status === 'fulfilled' ? profileResult.value : null;
+  const learnerProfileExport: UserDataExportLearnerProfile | null = profile
+    ? {
+        ageBand: profile.ageBand,
+        learnLayout: profile.learnLayout,
+        createdAt: profile.createdAt.toISOString(),
+        updatedAt: profile.updatedAt.toISOString(),
+      }
+    : null;
+  const lessonProgressExport: readonly UserDataExportLessonProgress[] =
+    progressResult.status === 'fulfilled' ? progressResult.value : [];
+  const familySettingsExport: FamilySettings =
+    settingsResult.status === 'fulfilled' ? settingsResult.value : { ...DEFAULT_FAMILY_SETTINGS };
+  const childProfilesExport: readonly ChildProfileSummary[] =
+    childrenResult.status === 'fulfilled' ? childrenResult.value : [];
 
   return {
     exportedAt: now.toISOString(),

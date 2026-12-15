@@ -4,7 +4,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Role } from '#lib/domain/auth/index.ts';
 import { createEntityId } from '#lib/domain/ids/index.ts';
 import { recordUserSignIn } from '#lib/server/auth/activity.ts';
-import { buildUserDataExport } from '#lib/server/auth/export.ts';
+import {
+  ACCOUNT_EXPORT_UNAVAILABLE_MESSAGE,
+  AccountExportUnavailableError,
+  buildUserDataExport,
+} from '#lib/server/auth/export.ts';
 import { upsertLearnerProfile } from '#lib/server/auth/profile.ts';
 import { grantRole, promoteUserToAdminByEmail } from '#lib/server/auth/roles.ts';
 import { createControlDb, type ControlDb } from '#lib/server/db/control/client.ts';
@@ -334,13 +338,25 @@ describe('user data export builder and /account/export route', () => {
     }
   });
 
-  it('degrades gracefully to learnerProfile null when tenant DB is unavailable and returns null for unknown users', async () => {
-    const { controlDb } = await createExportHarness();
-    const userId = createEntityId('user');
+  it('returns complete empty-tenant export for brand-new users and throws AccountExportUnavailableError on tenant outage', async () => {
+    const { controlDb, tenantRouter } = await createExportHarness();
+    const freshUserId = createEntityId('user');
     await controlDb.insert(user).values({
-      id: userId,
-      name: 'Taylor Offline',
+      id: freshUserId,
+      name: 'Taylor Fresh',
       email: 'taylor@studytree.example',
+    });
+
+    const freshExport = await buildUserDataExport({ controlDb, tenantRouter }, freshUserId);
+    expect(freshExport).not.toBeNull();
+    expect(freshExport?.account.email).toBe('taylor@studytree.example');
+    expect(freshExport?.account.lastSignInAt).toBeNull();
+    expect(freshExport?.learnerProfile).toBeNull();
+    expect(freshExport?.lessonProgress).toEqual([]);
+    expect(freshExport?.childProfiles).toEqual([]);
+    expect(freshExport?.familySettings).toEqual({
+      childExitLock: 'password',
+      allowSiblingSwitch: false,
     });
 
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
@@ -352,14 +368,24 @@ describe('user data export builder and /account/export route', () => {
       },
     };
 
-    const payload = await buildUserDataExport({ controlDb, tenantRouter: failingRouter }, userId);
-    expect(payload).not.toBeNull();
-    expect(payload?.account.email).toBe('taylor@studytree.example');
-    expect(payload?.account.lastSignInAt).toBeNull();
-    expect(payload?.learnerProfile).toBeNull();
-    expect(payload?.lessonProgress).toEqual([]);
+    await expect(
+      buildUserDataExport({ controlDb, tenantRouter: failingRouter }, freshUserId),
+    ).rejects.toBeInstanceOf(AccountExportUnavailableError);
     expect(warnSpy).toHaveBeenCalledTimes(1);
     expect(JSON.stringify(warnSpy.mock.calls[0])).not.toContain('secret-token');
+
+    const handler = _createAccountExportHandler({ controlDb, tenantRouter: failingRouter });
+    const outageResponse = await handler({
+      locals: makeAuthLocals(freshUserId, 'Taylor Fresh', 'taylor@studytree.example', ['learner']),
+      url: new URL('https://studytree.example/account/export'),
+    });
+    expect(outageResponse.status).toBe(503);
+    expect(outageResponse.headers.get('Cache-Control')).toBe('no-store');
+    expect(outageResponse.headers.get('Pragma')).toBe('no-cache');
+    expect(outageResponse.headers.get('X-Content-Type-Options')).toBe('nosniff');
+    expect(await outageResponse.json()).toEqual({
+      error: ACCOUNT_EXPORT_UNAVAILABLE_MESSAGE,
+    });
 
     const missing = await buildUserDataExport(
       { controlDb, tenantRouter: failingRouter },

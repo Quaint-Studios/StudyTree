@@ -1,5 +1,11 @@
 import { error, type Cookies } from '@sveltejs/kit';
-import { buildUserDataExport, type UserDataExportDeps } from '#lib/server/auth/export.ts';
+import {
+  ACCOUNT_EXPORT_UNAVAILABLE_MESSAGE,
+  AccountExportUnavailableError,
+  buildUserDataExport,
+  type UserDataExport,
+  type UserDataExportDeps,
+} from '#lib/server/auth/export.ts';
 import { requireUser, type GuardEvent } from '#lib/server/auth/guards.ts';
 import { controlDb, type ControlDb } from '#lib/server/db/control/client.ts';
 import { resolveRequestTenantRouter, tenantDbRouter } from '#lib/server/db/tenant/router.ts';
@@ -94,7 +100,21 @@ export function _createAccountExportHandler(deps: AccountExportDeps = defaultExp
       );
     }
 
-    const payload = await buildUserDataExport(requestDeps, user.id);
+    let payload: UserDataExport | null;
+    try {
+      payload = await buildUserDataExport(requestDeps, user.id);
+    } catch (err) {
+      if (err instanceof AccountExportUnavailableError) {
+        return Response.json(
+          { error: ACCOUNT_EXPORT_UNAVAILABLE_MESSAGE },
+          {
+            status: 503,
+            headers: PRIVATE_EXPORT_HEADERS,
+          },
+        );
+      }
+      throw err;
+    }
 
     if (!payload) {
       error(404, 'Account not found.');

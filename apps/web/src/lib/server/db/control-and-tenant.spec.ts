@@ -784,7 +784,7 @@ describe('local file-mode tenant driver (real filesystem in os.tmpdir)', () => {
         learnLayout: 'compact',
       });
       await recordLessonCompletion(tenantDb1, {
-        lessonId: 'subitizing',
+        lessonId: 'math-s1-01-subitizing',
         completionTier: 'strong',
         practiceMode: 'flash',
       });
@@ -797,7 +797,7 @@ describe('local file-mode tenant driver (real filesystem in os.tmpdir)', () => {
       expect(persisted?.learnLayout).toBe('compact');
       const persistedProgress = await listLessonProgress(tenantDb2);
       expect(persistedProgress).toHaveLength(1);
-      expect(persistedProgress[0]?.lessonId).toBe('subitizing');
+      expect(persistedProgress[0]?.lessonId).toBe('math-s1-01-subitizing');
       expect(persistedProgress[0]?.status).toBe('mastered');
       driver2.close?.(dbName);
 
@@ -1278,7 +1278,7 @@ describe('additive Control DB schema sync and legacy upgrades', () => {
       expect(preservedProfile?.learnLayout).toBe('browse');
 
       const recorded = await recordLessonCompletion(tenantDb, {
-        lessonId: 'subitizing',
+        lessonId: 'math-s1-01-subitizing',
         completionTier: 'strong',
         practiceMode: 'flash',
       });
@@ -1312,7 +1312,7 @@ describe('additive Control DB schema sync and legacy upgrades', () => {
     });
     const tenant = await tenantRouter.provisionTenantForUser(doomedUser.id);
     await recordLessonCompletion(tenant.db, {
-      lessonId: 'subitizing',
+      lessonId: 'math-s1-01-subitizing',
       completionTier: 'graduate',
       practiceMode: 'steady',
     });

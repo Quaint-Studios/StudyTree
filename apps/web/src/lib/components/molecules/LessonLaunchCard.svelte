@@ -67,7 +67,7 @@
   const playSize = $derived(variant === 'split' ? 14 : 16);
 
   function trackLessonLaunch() {
-    if (lesson.id === 'subitizing') {
+    if (lesson.slug === 'subitizing') {
       analytics.track('Lesson Launched', { lesson: 'subitizing', source: 'learn_banner' });
     }
   }

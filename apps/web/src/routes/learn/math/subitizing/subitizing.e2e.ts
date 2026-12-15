@@ -82,7 +82,7 @@ test.describe('/learn/math/subitizing E2E & responsive layout contracts', () => 
     await expect(learnReviewLinks.first()).toBeVisible();
     await expect(learnReviewLinks.first()).toHaveAttribute(
       'href',
-      'https://github.com/Quaint-Studios/StudyTree/issues/1',
+      'https://github.com/Quaint-Studios/StudyTree/blob/main/curriculum/mathematics/stage-1/01-subitizing/README.md',
     );
     await expect(learnReviewLinks.first()).toHaveAttribute('target', '_blank');
     await expect(learnReviewLinks.first()).toHaveAttribute('rel', 'noopener');

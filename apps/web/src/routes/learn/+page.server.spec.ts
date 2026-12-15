@@ -109,7 +109,7 @@ describe('/learn server load and setLayout action', () => {
       await recordLessonCompletion(
         db,
         {
-          lessonId: 'subitizing',
+          lessonId: 'math-s1-01-subitizing',
           completionTier: 'strong',
           practiceMode: 'flash',
         },
@@ -134,9 +134,9 @@ describe('/learn server load and setLayout action', () => {
       expect(loaded.roles).toEqual(['learner', 'parent']);
       expect(loaded.initialLayout).toBe('browse');
       expect(loaded.lessonProgressById).toEqual({
-        subitizing: {
+        'math-s1-01-subitizing': {
           profileId: 'self',
-          lessonId: 'subitizing',
+          lessonId: 'math-s1-01-subitizing',
           status: 'mastered',
           sessionsCompleted: 1,
           bestTier: 'strong',
@@ -166,6 +166,53 @@ describe('/learn server load and setLayout action', () => {
       expect(fallback.lessonProgressById).toEqual({});
     } finally {
       warnSpy.mockRestore();
+      client.close();
+    }
+  });
+
+  it('normalizes legacy subitizing progress rows into canonical lessonProgressById on /learn load', async () => {
+    const { client, router } = await createInMemoryTenantRouter();
+    try {
+      const completedAt = new Date('2026-12-12T14:00:00.000Z');
+      await client.execute({
+        sql: `INSERT INTO lesson_progress (
+          profile_id, lesson_id, status, sessions_completed, best_tier, last_tier, last_mode,
+          last_completed_at, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        args: [
+          'self',
+          'subitizing',
+          'completed',
+          2,
+          'developing',
+          'struggle',
+          'steady',
+          completedAt.getTime(),
+          completedAt.getTime(),
+          completedAt.getTime(),
+        ],
+      });
+
+      const load = _createLearnLoad({ tenantRouter: router });
+      const loaded = await load({
+        locals: { user: sampleUser, roles: ['learner'] },
+        cookies: makeCookies({}),
+      });
+
+      expect(loaded.lessonProgressById).toEqual({
+        'math-s1-01-subitizing': {
+          profileId: 'self',
+          lessonId: 'math-s1-01-subitizing',
+          status: 'completed',
+          sessionsCompleted: 2,
+          bestTier: 'growing',
+          lastTier: 'tricky',
+          lastMode: 'steady',
+          lastCompletedAt: completedAt.toISOString(),
+          updatedAt: completedAt.toISOString(),
+        },
+      });
+    } finally {
       client.close();
     }
   });

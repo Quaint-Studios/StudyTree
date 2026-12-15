@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { SUBITIZING_DEFAULT_SPEC } from '#lib/domain/exercises/subitizing/lesson-spec.ts';
 import {
   DEVELOPMENTAL_STAGES,
   DRAWER_CURRICULUM_ITEMS,
@@ -50,8 +51,19 @@ describe('curriculum catalog', () => {
     expect(DRAWER_CURRICULUM_ITEMS[0].statusLabel).toBe('In Progress');
   });
 
-  it('keeps Stage 1 math lesson titles unnumbered and metadata formatted cleanly', () => {
+  it('derives Subitizing catalog metadata from SUBITIZING_DEFAULT_SPEC with canonical DAG IDs and slugs', () => {
     expect(STAGE_1_MATH_LESSONS).toHaveLength(3);
+    expect(STAGE_1_MATH_LESSONS.map((lesson) => lesson.id)).toEqual([
+      'math-s1-01-subitizing',
+      'math-s1-02-counting-one-to-one',
+      'math-s1-03-comparing-quantities',
+    ]);
+    expect(STAGE_1_MATH_LESSONS.map((lesson) => lesson.slug)).toEqual([
+      'subitizing',
+      'counting-one-to-one',
+      'comparing-quantities',
+    ]);
+
     for (const lesson of STAGE_1_MATH_LESSONS) {
       expect(lesson.title).not.toMatch(/^\d+[\s.:-]/);
       expect(lesson.kicker).toBe(`${lesson.stageLabel} | ${lesson.lessonLabel}`);
@@ -59,19 +71,30 @@ describe('curriculum catalog', () => {
     }
 
     const featured = getFeaturedLesson('math');
-    expect(featured?.title).toBe('Subitizing');
+    expect(featured).toBeDefined();
+    expect(featured?.id).toBe(SUBITIZING_DEFAULT_SPEC.id);
+    expect(featured?.slug).toBe(SUBITIZING_DEFAULT_SPEC.slug);
+    expect(featured?.stageNumber).toBe(SUBITIZING_DEFAULT_SPEC.stage);
+    expect(featured?.lessonNumber).toBe(SUBITIZING_DEFAULT_SPEC.lessonNumber);
+    expect(featured?.title).toBe(SUBITIZING_DEFAULT_SPEC.title);
+    expect(featured?.kicker).toBe(SUBITIZING_DEFAULT_SPEC.meta);
+    expect(featured?.meta).toBe(`Foundations of Mathematics | ${SUBITIZING_DEFAULT_SPEC.meta}`);
     expect(featured?.status).toBe('ready');
+    expect(featured?.href).toBe(`/learn/math/${SUBITIZING_DEFAULT_SPEC.slug}`);
     expect(featured?.href).toBe('/learn/math/subitizing');
-    expect(featured?.reviewStatus).toBe('in-review');
-    expect(featured?.reviewUrl).toBe('https://github.com/Quaint-Studios/StudyTree/issues/1');
+    expect(featured?.reviewStatus).toBe(
+      SUBITIZING_DEFAULT_SPEC.reviewStatus === 'in-review' ? 'in-review' : 'reviewed',
+    );
+    expect(featured?.reviewUrl).toBe(SUBITIZING_DEFAULT_SPEC.reviewUrl);
+    expect(featured?.reviewUrl).toBe(
+      'https://github.com/Quaint-Studios/StudyTree/blob/main/curriculum/mathematics/stage-1/01-subitizing/README.md',
+    );
     expect(STAGE_1_MATH_LESSONS[1].title).toBe('Counting & One-to-One Correspondence');
     expect(STAGE_1_MATH_LESSONS[2].title).toBe('Comparing Quantities');
   });
 
   it('validates https review URLs strictly and rejects unsafe schemes or control chars', () => {
-    expect(getSafeReviewUrl(STAGE_1_MATH_LESSONS[0])).toBe(
-      'https://github.com/Quaint-Studios/StudyTree/issues/1',
-    );
+    expect(getSafeReviewUrl(STAGE_1_MATH_LESSONS[0])).toBe(SUBITIZING_DEFAULT_SPEC.reviewUrl);
     expect(
       getSafeReviewUrl({
         reviewStatus: 'in-review',
@@ -82,12 +105,12 @@ describe('curriculum catalog', () => {
     expect(
       getSafeReviewUrl({
         reviewStatus: 'reviewed',
-        reviewUrl: 'https://github.com/Quaint-Studios/StudyTree/issues/1',
+        reviewUrl: SUBITIZING_DEFAULT_SPEC.reviewUrl,
       }),
     ).toBeNull();
     expect(
       getSafeReviewUrl({
-        reviewUrl: 'https://github.com/Quaint-Studios/StudyTree/issues/1',
+        reviewUrl: SUBITIZING_DEFAULT_SPEC.reviewUrl,
       }),
     ).toBeNull();
     expect(getSafeReviewUrl({ reviewStatus: 'in-review' })).toBeNull();
@@ -98,17 +121,17 @@ describe('curriculum catalog', () => {
       'javascript:alert(1)',
       'data:text/html,<script>alert(1)</script>',
       'vbscript:msgbox(1)',
-      'http://github.com/Quaint-Studios/StudyTree/issues/1',
-      '//github.com/Quaint-Studios/StudyTree/issues/1',
-      'HTTPS://github.com/Quaint-Studios/StudyTree/issues/1',
+      'http://github.com/Quaint-Studios/StudyTree/blob/main/curriculum/mathematics/stage-1/01-subitizing/README.md',
+      '//github.com/Quaint-Studios/StudyTree/blob/main/curriculum/mathematics/stage-1/01-subitizing/README.md',
+      'HTTPS://github.com/Quaint-Studios/StudyTree/blob/main/curriculum/mathematics/stage-1/01-subitizing/README.md',
       'https://',
-      'https://github.com/Quaint-Studios/StudyTree/issues/1\nLocation: evil',
-      'https://github.com/Quaint-Studios/StudyTree/issues/1\r\nX-Header: evil',
-      'https://github.com/Quaint-Studios/StudyTree/issues/1\u0000',
-      'https://github.com/Quaint-Studios/StudyTree/issues/1\tfoo',
-      'https://github.com/Quaint-Studios/StudyTree/issues/1\u001f',
-      'https://github.com/Quaint-Studios/StudyTree/issues/1\u007f',
-      'https://github.com/Quaint-Studios/StudyTree/issues/1\u0085',
+      'https://github.com/Quaint-Studios/StudyTree/blob/main/curriculum/mathematics/stage-1/01-subitizing/README.md\nLocation: evil',
+      'https://github.com/Quaint-Studios/StudyTree/blob/main/curriculum/mathematics/stage-1/01-subitizing/README.md\r\nX-Header: evil',
+      'https://github.com/Quaint-Studios/StudyTree/blob/main/curriculum/mathematics/stage-1/01-subitizing/README.md\u0000',
+      'https://github.com/Quaint-Studios/StudyTree/blob/main/curriculum/mathematics/stage-1/01-subitizing/README.md\tfoo',
+      'https://github.com/Quaint-Studios/StudyTree/blob/main/curriculum/mathematics/stage-1/01-subitizing/README.md\u001f',
+      'https://github.com/Quaint-Studios/StudyTree/blob/main/curriculum/mathematics/stage-1/01-subitizing/README.md\u007f',
+      'https://github.com/Quaint-Studios/StudyTree/blob/main/curriculum/mathematics/stage-1/01-subitizing/README.md\u0085',
     ];
 
     for (const reviewUrl of unsafeUrls) {

@@ -204,17 +204,17 @@ describe('parental consent lifecycle and zero child PII in Control DB', () => {
 
     await recordLessonCompletion(
       tenantDb,
-      { lessonId: 'subitizing', completionTier: 'strong', practiceMode: 'flash' },
+      { lessonId: 'math-s1-01-subitizing', completionTier: 'strong', practiceMode: 'flash' },
       { profileId: DEFAULT_PROGRESS_PROFILE_ID, now: confirmAt },
     );
     await recordLessonCompletion(
       tenantDb,
-      { lessonId: 'subitizing', completionTier: 'developing', practiceMode: 'steady' },
+      { lessonId: 'math-s1-01-subitizing', completionTier: 'growing', practiceMode: 'steady' },
       { profileId: mia.child.id, now: confirmAt },
     );
     await recordLessonCompletion(
       tenantDb,
-      { lessonId: 'subitizing', completionTier: 'graduate', practiceMode: 'flash' },
+      { lessonId: 'math-s1-01-subitizing', completionTier: 'graduate', practiceMode: 'flash' },
       { profileId: leo.child.id, now: confirmAt },
     );
 
@@ -293,17 +293,17 @@ describe('child profile cap, isolation, and family settings', () => {
 
     await recordLessonCompletion(
       tenantDb,
-      { lessonId: 'subitizing', completionTier: 'strong', practiceMode: 'flash' },
+      { lessonId: 'math-s1-01-subitizing', completionTier: 'strong', practiceMode: 'flash' },
       { profileId: DEFAULT_PROGRESS_PROFILE_ID, now: baseTime },
     );
     await recordLessonCompletion(
       tenantDb,
-      { lessonId: 'subitizing', completionTier: 'developing', practiceMode: 'steady' },
+      { lessonId: 'math-s1-01-subitizing', completionTier: 'growing', practiceMode: 'steady' },
       { profileId: childA, now: baseTime },
     );
     await recordLessonCompletion(
       tenantDb,
-      { lessonId: 'subitizing', completionTier: 'graduate', practiceMode: 'flash' },
+      { lessonId: 'math-s1-01-subitizing', completionTier: 'graduate', practiceMode: 'flash' },
       { profileId: childB, now: baseTime },
     );
 

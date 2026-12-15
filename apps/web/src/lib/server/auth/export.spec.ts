@@ -1,5 +1,6 @@
 import { createClient, type Client } from '@libsql/client/node';
 import type { Session, User } from 'better-auth';
+import { sql } from 'drizzle-orm';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Role } from '#lib/domain/auth/index.ts';
 import { createEntityId } from '#lib/domain/ids/index.ts';
@@ -224,7 +225,7 @@ describe('user data export builder and /account/export route', () => {
     await recordLessonCompletion(
       aliceTenantDb,
       {
-        lessonId: 'subitizing',
+        lessonId: 'math-s1-01-subitizing',
         completionTier: 'strong',
         practiceMode: 'flash',
       },
@@ -233,8 +234,8 @@ describe('user data export builder and /account/export route', () => {
     await recordLessonCompletion(
       aliceTenantDb,
       {
-        lessonId: 'subitizing',
-        completionTier: 'developing',
+        lessonId: 'math-s1-01-subitizing',
+        completionTier: 'growing',
         practiceMode: 'steady',
       },
       { profileId: childId, now: completedAtChild },
@@ -278,18 +279,18 @@ describe('user data export builder and /account/export route', () => {
     expect(payload?.lessonProgress).toEqual([
       {
         profileId: childId,
-        lessonId: 'subitizing',
+        lessonId: 'math-s1-01-subitizing',
         status: 'completed',
         sessionsCompleted: 1,
-        bestTier: 'developing',
-        lastTier: 'developing',
+        bestTier: 'growing',
+        lastTier: 'growing',
         lastMode: 'steady',
         lastCompletedAt: completedAtChild.toISOString(),
         updatedAt: completedAtChild.toISOString(),
       },
       {
         profileId: 'self',
-        lessonId: 'subitizing',
+        lessonId: 'math-s1-01-subitizing',
         status: 'mastered',
         sessionsCompleted: 1,
         bestTier: 'strong',
@@ -336,6 +337,43 @@ describe('user data export builder and /account/export route', () => {
     ]) {
       expect(serialized).not.toContain(forbidden);
     }
+  });
+
+  it('normalizes legacy subitizing progress rows into canonical IDs and warm tiers in account exports', async () => {
+    const { controlDb, tenantRouter } = await createExportHarness();
+    const userId = createEntityId('user');
+    await controlDb.insert(user).values({
+      id: userId,
+      name: 'Legacy Export Learner',
+      email: 'legacy-export@studytree.example',
+    });
+
+    const tenantDb = await tenantRouter.getTenantDb(userId);
+    const completedAt = new Date('2026-12-10T09:30:00.000Z');
+    await tenantDb.run(sql`
+      INSERT INTO lesson_progress (
+        profile_id, lesson_id, status, sessions_completed, best_tier, last_tier, last_mode,
+        last_completed_at, created_at, updated_at
+      ) VALUES (
+        'self', 'subitizing', 'completed', 2, 'developing', 'struggle', 'steady',
+        ${completedAt.getTime()}, ${completedAt.getTime()}, ${completedAt.getTime()}
+      )
+    `);
+
+    const payload = await buildUserDataExport({ controlDb, tenantRouter }, userId);
+    expect(payload?.lessonProgress).toEqual([
+      {
+        profileId: 'self',
+        lessonId: 'math-s1-01-subitizing',
+        status: 'completed',
+        sessionsCompleted: 2,
+        bestTier: 'growing',
+        lastTier: 'tricky',
+        lastMode: 'steady',
+        lastCompletedAt: completedAt.toISOString(),
+        updatedAt: completedAt.toISOString(),
+      },
+    ]);
   });
 
   it('returns complete empty-tenant export for brand-new users and throws AccountExportUnavailableError on tenant outage', async () => {

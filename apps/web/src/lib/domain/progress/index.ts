@@ -8,8 +8,18 @@ export type LessonProgressStatus = (typeof LESSON_PROGRESS_STATUSES)[number];
 export const LESSON_PRACTICE_MODES = ['flash', 'steady'] as const;
 export type LessonPracticeMode = (typeof LESSON_PRACTICE_MODES)[number];
 
-export const LESSON_COMPLETION_TIERS = ['struggle', 'developing', 'strong', 'graduate'] as const;
+export const LESSON_COMPLETION_TIERS = ['tricky', 'growing', 'strong', 'graduate'] as const;
 export type LessonCompletionTier = (typeof LESSON_COMPLETION_TIERS)[number];
+
+export const LEGACY_LESSON_ID_MAP: Readonly<Record<string, string>> = Object.freeze({
+  subitizing: 'math-s1-01-subitizing',
+});
+
+export const LEGACY_COMPLETION_TIER_MAP: Readonly<Record<string, LessonCompletionTier>> =
+  Object.freeze({
+    struggle: 'tricky',
+    developing: 'growing',
+  });
 
 export interface LessonProgressSummary {
   readonly profileId: string;
@@ -36,6 +46,32 @@ export type ParseRecordLessonCompletionResult =
 const STATUS_SET: ReadonlySet<string> = new Set(LESSON_PROGRESS_STATUSES);
 const PRACTICE_MODE_SET: ReadonlySet<string> = new Set(LESSON_PRACTICE_MODES);
 const COMPLETION_TIER_SET: ReadonlySet<string> = new Set(LESSON_COMPLETION_TIERS);
+
+const LEGACY_LESSON_ID_LOOKUP: ReadonlyMap<string, string> = new Map(
+  Object.entries(LEGACY_LESSON_ID_MAP),
+);
+
+const LEGACY_COMPLETION_TIER_LOOKUP: ReadonlyMap<string, LessonCompletionTier> = new Map(
+  Object.entries(LEGACY_COMPLETION_TIER_MAP),
+);
+
+const LEGACY_ALIASES_BY_CANONICAL: ReadonlyMap<string, readonly string[]> = (() => {
+  const grouped = new Map<string, string[]>();
+  for (const [legacyId, canonicalId] of LEGACY_LESSON_ID_LOOKUP) {
+    const existing = grouped.get(canonicalId);
+    if (existing) {
+      existing.push(legacyId);
+    } else {
+      grouped.set(canonicalId, [legacyId]);
+    }
+  }
+  return new Map(
+    Array.from(grouped.entries(), ([canonicalId, aliases]) => [
+      canonicalId,
+      Object.freeze(aliases),
+    ]),
+  );
+})();
 
 const FORBIDDEN_OBJECT_KEYS: ReadonlySet<string> = new Set([
   '__proto__',
@@ -76,13 +112,60 @@ export function isLessonCompletionTier(value: unknown): value is LessonCompletio
 }
 
 /**
+ * Normalizes canonical or legacy completion tier names into the canonical warm tier enum.
+ * Prototype-safe: returns null for non-strings, prototype keys, and unrecognized values.
+ */
+export function normalizeCompletionTier(raw: unknown): LessonCompletionTier | null {
+  if (typeof raw !== 'string') {
+    return null;
+  }
+  if (COMPLETION_TIER_SET.has(raw)) {
+    return raw as LessonCompletionTier;
+  }
+  return LEGACY_COMPLETION_TIER_LOOKUP.get(raw) ?? null;
+}
+
+/**
+ * Normalizes canonical or legacy lesson identifiers into a canonical ready trackable lesson ID.
+ * Prototype-safe: returns null for non-strings, prototype keys, upcoming, and unknown IDs.
+ */
+export function normalizeLessonId(raw: unknown): string | null {
+  if (typeof raw !== 'string') {
+    return null;
+  }
+  const candidate = LEGACY_LESSON_ID_LOOKUP.get(raw) ?? raw;
+  return TRACKABLE_LESSON_ID_SET.has(candidate) ? candidate : null;
+}
+
+/**
+ * Maps a persisted lesson identifier to its canonical ID when a legacy alias exists,
+ * preserving unknown non-empty strings unchanged for read/export compatibility.
+ */
+export function resolveStoredLessonId(raw: string): string {
+  return LEGACY_LESSON_ID_LOOKUP.get(raw) ?? raw;
+}
+
+/**
+ * Returns the canonical lesson identifier followed by any legacy alias identifiers
+ * that map to it, for atomic read/upsert/delete queries across legacy and canonical rows.
+ */
+export function getLessonIdAliases(canonicalLessonId: string): readonly string[] {
+  const canonicalId = LEGACY_LESSON_ID_LOOKUP.get(canonicalLessonId) ?? canonicalLessonId;
+  const legacyAliases = LEGACY_ALIASES_BY_CANONICAL.get(canonicalId);
+  if (!legacyAliases || legacyAliases.length === 0) {
+    return [canonicalId];
+  }
+  return [canonicalId, ...legacyAliases];
+}
+
+/**
  * Returns the monotonic numeric rank for a completion tier.
  */
 export function rankCompletionTier(tier: LessonCompletionTier): number {
   switch (tier) {
-    case 'struggle':
+    case 'tricky':
       return 1;
-    case 'developing':
+    case 'growing':
       return 2;
     case 'strong':
       return 3;
@@ -120,7 +203,7 @@ export function getTrackableLessonIds(): readonly string[] {
 }
 
 /**
- * Returns true when the given value matches a ready, trackable lesson identifier.
+ * Returns true when the given value matches a canonical ready, trackable lesson identifier.
  */
 export function isTrackableLessonId(id: unknown): id is string {
   return typeof id === 'string' && TRACKABLE_LESSON_ID_SET.has(id);
@@ -128,6 +211,7 @@ export function isTrackableLessonId(id: unknown): id is string {
 
 /**
  * Strictly validates an untrusted lesson completion payload against an allowlisted schema.
+ * Accepts both canonical and legacy lesson IDs and completion tiers, returning canonical values.
  */
 export function parseRecordLessonCompletionPayload(
   raw: unknown,
@@ -149,15 +233,19 @@ export function parseRecordLessonCompletionPayload(
     return { ok: false, error: 'Payload contains an unsupported property.' };
   }
 
-  const lessonId = Object.prototype.hasOwnProperty.call(raw, 'lessonId') ? raw.lessonId : undefined;
-  if (!isTrackableLessonId(lessonId)) {
+  const rawLessonId = Object.prototype.hasOwnProperty.call(raw, 'lessonId')
+    ? raw.lessonId
+    : undefined;
+  const lessonId = normalizeLessonId(rawLessonId);
+  if (lessonId === null) {
     return { ok: false, error: 'Invalid or unavailable lesson identifier.' };
   }
 
-  const completionTier = Object.prototype.hasOwnProperty.call(raw, 'completionTier')
+  const rawCompletionTier = Object.prototype.hasOwnProperty.call(raw, 'completionTier')
     ? raw.completionTier
     : undefined;
-  if (!isLessonCompletionTier(completionTier)) {
+  const completionTier = normalizeCompletionTier(rawCompletionTier);
+  if (completionTier === null) {
     return { ok: false, error: 'Invalid completion tier.' };
   }
 

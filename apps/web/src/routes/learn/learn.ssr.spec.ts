@@ -2,6 +2,7 @@ import { render } from 'svelte/server';
 import { describe, expect, it } from 'vitest';
 import type { Role } from '#lib/domain/auth/index.ts';
 import { STAGE_1_MATH_LESSONS, SUBJECTS } from '#lib/domain/curriculum/catalog.ts';
+import { SUBITIZING_DEFAULT_SPEC } from '#lib/domain/exercises/subitizing/lesson-spec.ts';
 import {
   DEFAULT_FAMILY_SETTINGS,
   type ActiveLearnerContext,
@@ -23,7 +24,8 @@ import QuickPreferencesPopover from '#lib/components/molecules/QuickPreferencesP
 import TrackStepCard from '#lib/components/molecules/TrackStepCard.svelte';
 import LearnPage from './+page.svelte';
 
-const SUBITIZING_REVIEW_URL = 'https://github.com/Quaint-Studios/StudyTree/issues/1';
+const SUBITIZING_REVIEW_URL = SUBITIZING_DEFAULT_SPEC.reviewUrl;
+const SUBITIZING_LESSON_ID = SUBITIZING_DEFAULT_SPEC.id;
 
 const selfActiveLearner: ActiveLearnerContext = {
   mode: 'self',
@@ -48,7 +50,7 @@ const baseGuestData = {
 
 const masteredSubitizingProgress: LessonProgressSummary = {
   profileId: 'self',
-  lessonId: 'subitizing',
+  lessonId: SUBITIZING_LESSON_ID,
   status: 'mastered',
   sessionsCompleted: 3,
   bestTier: 'strong',
@@ -60,11 +62,11 @@ const masteredSubitizingProgress: LessonProgressSummary = {
 
 const practicedSubitizingProgress: LessonProgressSummary = {
   profileId: 'self',
-  lessonId: 'subitizing',
+  lessonId: SUBITIZING_LESSON_ID,
   status: 'completed',
   sessionsCompleted: 1,
-  bestTier: 'developing',
-  lastTier: 'developing',
+  bestTier: 'growing',
+  lastTier: 'growing',
   lastMode: 'steady',
   lastCompletedAt: '2026-12-14T10:00:00.000Z',
   updatedAt: '2026-12-14T10:00:00.000Z',
@@ -313,7 +315,7 @@ describe('/learn molecules and 3-layout SSR contracts', () => {
           ...baseGuestData,
           user: { id: 'usr_maya', name: 'Maya Chen', email: 'maya@studytree.example' },
           roles: ['learner'] as Role[],
-          lessonProgressById: { subitizing: masteredSubitizingProgress },
+          lessonProgressById: { [SUBITIZING_LESSON_ID]: masteredSubitizingProgress },
         },
         form: null,
       },
@@ -323,8 +325,9 @@ describe('/learn molecules and 3-layout SSR contracts', () => {
     expect(completedLearn.body).toContain('track-item--completed');
     expect(completedLearn.body).not.toContain('Start Lesson');
     expect(completedLearn.body).not.toMatch(/>\s*Ready\s*</);
-    expect(completedLearn.body).not.toMatch(/\b\d+\s*%/);
-    expect(completedLearn.body).not.toMatch(/\b\d+\s*\/\s*\d+\b/);
+    const completedLearnText = completedLearn.body.replace(/<[^>]+>/g, ' ');
+    expect(completedLearnText).not.toMatch(/\b\d+\s*%/);
+    expect(completedLearnText).not.toMatch(/\b\d+\s*\/\s*\d+\b/);
     expect(completedLearn.body).not.toContain('sessionsCompleted');
 
     const practicedLearn = render(LearnPage, {
@@ -333,7 +336,7 @@ describe('/learn molecules and 3-layout SSR contracts', () => {
           ...baseGuestData,
           user: { id: 'usr_maya', name: 'Maya Chen', email: 'maya@studytree.example' },
           roles: ['learner'] as Role[],
-          lessonProgressById: { subitizing: practicedSubitizingProgress },
+          lessonProgressById: { [SUBITIZING_LESSON_ID]: practicedSubitizingProgress },
         },
         form: null,
       },
@@ -359,7 +362,7 @@ describe('/learn molecules and 3-layout SSR contracts', () => {
     const trackPracticed = render(TrackStepCard, {
       props: {
         steps: STAGE_1_MATH_LESSONS,
-        progressByLessonId: { subitizing: practicedSubitizingProgress },
+        progressByLessonId: { [SUBITIZING_LESSON_ID]: practicedSubitizingProgress },
       },
     });
     expect(trackPracticed.body).toContain('Practiced');

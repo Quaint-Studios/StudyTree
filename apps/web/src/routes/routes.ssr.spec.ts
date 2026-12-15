@@ -749,9 +749,9 @@ describe('auth and workspace route SSR privacy and UI contracts', () => {
               createdAt: '2026-12-14T08:10:00.000Z',
               updatedAt: '2026-12-14T08:10:00.000Z',
               lessonProgressById: {
-                subitizing: {
+                'math-s1-01-subitizing': {
                   profileId: 'chd_0123456789abcdef0123456789abcdef',
-                  lessonId: 'subitizing',
+                  lessonId: 'math-s1-01-subitizing',
                   status: 'mastered',
                   sessionsCompleted: 2,
                   bestTier: 'strong',

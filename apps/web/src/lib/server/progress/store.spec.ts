@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { DEFAULT_PROGRESS_PROFILE_ID } from '#lib/domain/progress/index.ts';
 import { ensureTenantSchema } from '#lib/server/db/tenant/ddl.ts';
 import { createTenantDb, type TenantDb } from '#lib/server/db/tenant/router.ts';
+import { lessonProgress } from '#lib/server/db/tenant/schema.ts';
 import {
   listAllLessonProgress,
   listLessonProgress,
@@ -32,6 +33,41 @@ async function createTenantHarness(): Promise<TenantHarness> {
   return harness;
 }
 
+async function seedRawProgressRow(
+  client: Client,
+  row: {
+    profileId: string;
+    lessonId: string;
+    status: string;
+    sessionsCompleted: number;
+    bestTier: string;
+    lastTier: string;
+    lastMode: string;
+    lastCompletedAt: Date;
+    createdAt: Date;
+    updatedAt: Date;
+  },
+): Promise<void> {
+  await client.execute({
+    sql: `INSERT INTO lesson_progress (
+      profile_id, lesson_id, status, sessions_completed, best_tier, last_tier, last_mode,
+      last_completed_at, created_at, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    args: [
+      row.profileId,
+      row.lessonId,
+      row.status,
+      row.sessionsCompleted,
+      row.bestTier,
+      row.lastTier,
+      row.lastMode,
+      row.lastCompletedAt.getTime(),
+      row.createdAt.getTime(),
+      row.updatedAt.getTime(),
+    ],
+  });
+}
+
 afterEach(() => {
   while (harnesses.length > 0) {
     harnesses.pop()?.close();
@@ -50,19 +86,19 @@ describe('tenant lesson_progress store', () => {
     const first = await recordLessonCompletion(
       tenantDb,
       {
-        lessonId: 'subitizing',
-        completionTier: 'struggle',
+        lessonId: 'math-s1-01-subitizing',
+        completionTier: 'tricky',
         practiceMode: 'steady',
       },
       { now: t1 },
     );
     expect(first).toEqual({
       profileId: DEFAULT_PROGRESS_PROFILE_ID,
-      lessonId: 'subitizing',
+      lessonId: 'math-s1-01-subitizing',
       status: 'completed',
       sessionsCompleted: 1,
-      bestTier: 'struggle',
-      lastTier: 'struggle',
+      bestTier: 'tricky',
+      lastTier: 'tricky',
       lastMode: 'steady',
       lastCompletedAt: t1.toISOString(),
       updatedAt: t1.toISOString(),
@@ -71,19 +107,19 @@ describe('tenant lesson_progress store', () => {
     const second = await recordLessonCompletion(
       tenantDb,
       {
-        lessonId: 'subitizing',
-        completionTier: 'developing',
+        lessonId: 'math-s1-01-subitizing',
+        completionTier: 'growing',
         practiceMode: 'flash',
       },
       { now: t2 },
     );
     expect(second).toEqual({
       profileId: DEFAULT_PROGRESS_PROFILE_ID,
-      lessonId: 'subitizing',
+      lessonId: 'math-s1-01-subitizing',
       status: 'completed',
       sessionsCompleted: 2,
-      bestTier: 'developing',
-      lastTier: 'developing',
+      bestTier: 'growing',
+      lastTier: 'growing',
       lastMode: 'flash',
       lastCompletedAt: t2.toISOString(),
       updatedAt: t2.toISOString(),
@@ -92,7 +128,7 @@ describe('tenant lesson_progress store', () => {
     const third = await recordLessonCompletion(
       tenantDb,
       {
-        lessonId: 'subitizing',
+        lessonId: 'math-s1-01-subitizing',
         completionTier: 'strong',
         practiceMode: 'flash',
       },
@@ -100,7 +136,7 @@ describe('tenant lesson_progress store', () => {
     );
     expect(third).toEqual({
       profileId: DEFAULT_PROGRESS_PROFILE_ID,
-      lessonId: 'subitizing',
+      lessonId: 'math-s1-01-subitizing',
       status: 'mastered',
       sessionsCompleted: 3,
       bestTier: 'strong',
@@ -113,19 +149,19 @@ describe('tenant lesson_progress store', () => {
     const fourth = await recordLessonCompletion(
       tenantDb,
       {
-        lessonId: 'subitizing',
-        completionTier: 'struggle',
+        lessonId: 'math-s1-01-subitizing',
+        completionTier: 'tricky',
         practiceMode: 'steady',
       },
       { now: t4 },
     );
     expect(fourth).toEqual({
       profileId: DEFAULT_PROGRESS_PROFILE_ID,
-      lessonId: 'subitizing',
+      lessonId: 'math-s1-01-subitizing',
       status: 'mastered',
       sessionsCompleted: 4,
       bestTier: 'strong',
-      lastTier: 'struggle',
+      lastTier: 'tricky',
       lastMode: 'steady',
       lastCompletedAt: t4.toISOString(),
       updatedAt: t4.toISOString(),
@@ -134,7 +170,7 @@ describe('tenant lesson_progress store', () => {
     const fifth = await recordLessonCompletion(
       tenantDb,
       {
-        lessonId: 'subitizing',
+        lessonId: 'math-s1-01-subitizing',
         completionTier: 'graduate',
         practiceMode: 'steady',
       },
@@ -142,7 +178,7 @@ describe('tenant lesson_progress store', () => {
     );
     expect(fifth).toEqual({
       profileId: DEFAULT_PROGRESS_PROFILE_ID,
-      lessonId: 'subitizing',
+      lessonId: 'math-s1-01-subitizing',
       status: 'mastered',
       sessionsCompleted: 5,
       bestTier: 'graduate',
@@ -156,6 +192,292 @@ describe('tenant lesson_progress store', () => {
     expect(listed).toEqual([fifth]);
   });
 
+  it('normalizes legacy DB rows on reads and deterministically merges dual legacy + canonical rows', async () => {
+    const { client, tenantDb } = await createTenantHarness();
+    const tOld = new Date('2026-12-10T08:00:00.000Z');
+    const tMid = new Date('2026-12-11T09:00:00.000Z');
+    const tNew = new Date('2026-12-12T10:00:00.000Z');
+    const tUpdated = new Date('2026-12-13T11:00:00.000Z');
+
+    await seedRawProgressRow(client, {
+      profileId: 'legacy-only',
+      lessonId: 'subitizing',
+      status: 'completed',
+      sessionsCompleted: 2,
+      bestTier: 'developing',
+      lastTier: 'struggle',
+      lastMode: 'steady',
+      lastCompletedAt: tOld,
+      createdAt: tOld,
+      updatedAt: tOld,
+    });
+
+    await seedRawProgressRow(client, {
+      profileId: 'dual-canonical-newer',
+      lessonId: 'subitizing',
+      status: 'mastered',
+      sessionsCompleted: 3,
+      bestTier: 'strong',
+      lastTier: 'struggle',
+      lastMode: 'steady',
+      lastCompletedAt: tOld,
+      createdAt: tOld,
+      updatedAt: tUpdated,
+    });
+    await seedRawProgressRow(client, {
+      profileId: 'dual-canonical-newer',
+      lessonId: 'math-s1-01-subitizing',
+      status: 'completed',
+      sessionsCompleted: 2,
+      bestTier: 'growing',
+      lastTier: 'growing',
+      lastMode: 'flash',
+      lastCompletedAt: tNew,
+      createdAt: tMid,
+      updatedAt: tNew,
+    });
+
+    await seedRawProgressRow(client, {
+      profileId: 'dual-legacy-newer',
+      lessonId: 'math-s1-01-subitizing',
+      status: 'completed',
+      sessionsCompleted: 1,
+      bestTier: 'tricky',
+      lastTier: 'tricky',
+      lastMode: 'flash',
+      lastCompletedAt: tOld,
+      createdAt: tOld,
+      updatedAt: tOld,
+    });
+    await seedRawProgressRow(client, {
+      profileId: 'dual-legacy-newer',
+      lessonId: 'subitizing',
+      status: 'completed',
+      sessionsCompleted: 4,
+      bestTier: 'developing',
+      lastTier: 'developing',
+      lastMode: 'steady',
+      lastCompletedAt: tNew,
+      createdAt: tMid,
+      updatedAt: tNew,
+    });
+
+    await seedRawProgressRow(client, {
+      profileId: 'dual-equal-timestamp',
+      lessonId: 'subitizing',
+      status: 'completed',
+      sessionsCompleted: 1,
+      bestTier: 'struggle',
+      lastTier: 'struggle',
+      lastMode: 'steady',
+      lastCompletedAt: tMid,
+      createdAt: tOld,
+      updatedAt: tMid,
+    });
+    await seedRawProgressRow(client, {
+      profileId: 'dual-equal-timestamp',
+      lessonId: 'math-s1-01-subitizing',
+      status: 'completed',
+      sessionsCompleted: 2,
+      bestTier: 'growing',
+      lastTier: 'growing',
+      lastMode: 'flash',
+      lastCompletedAt: tMid,
+      createdAt: tOld,
+      updatedAt: tMid,
+    });
+
+    expect(await listLessonProgress(tenantDb, 'legacy-only')).toEqual([
+      {
+        profileId: 'legacy-only',
+        lessonId: 'math-s1-01-subitizing',
+        status: 'completed',
+        sessionsCompleted: 2,
+        bestTier: 'growing',
+        lastTier: 'tricky',
+        lastMode: 'steady',
+        lastCompletedAt: tOld.toISOString(),
+        updatedAt: tOld.toISOString(),
+      },
+    ]);
+
+    expect(await listLessonProgress(tenantDb, 'dual-canonical-newer')).toEqual([
+      {
+        profileId: 'dual-canonical-newer',
+        lessonId: 'math-s1-01-subitizing',
+        status: 'mastered',
+        sessionsCompleted: 5,
+        bestTier: 'strong',
+        lastTier: 'growing',
+        lastMode: 'flash',
+        lastCompletedAt: tNew.toISOString(),
+        updatedAt: tUpdated.toISOString(),
+      },
+    ]);
+
+    expect(await listLessonProgress(tenantDb, 'dual-legacy-newer')).toEqual([
+      {
+        profileId: 'dual-legacy-newer',
+        lessonId: 'math-s1-01-subitizing',
+        status: 'completed',
+        sessionsCompleted: 5,
+        bestTier: 'growing',
+        lastTier: 'growing',
+        lastMode: 'steady',
+        lastCompletedAt: tNew.toISOString(),
+        updatedAt: tNew.toISOString(),
+      },
+    ]);
+
+    expect(await listLessonProgress(tenantDb, 'dual-equal-timestamp')).toEqual([
+      {
+        profileId: 'dual-equal-timestamp',
+        lessonId: 'math-s1-01-subitizing',
+        status: 'completed',
+        sessionsCompleted: 3,
+        bestTier: 'growing',
+        lastTier: 'growing',
+        lastMode: 'flash',
+        lastCompletedAt: tMid.toISOString(),
+        updatedAt: tMid.toISOString(),
+      },
+    ]);
+
+    const all = await listAllLessonProgress(tenantDb);
+    expect(
+      all.map((entry) => `${entry.profileId}:${entry.lessonId}:${entry.sessionsCompleted}`),
+    ).toEqual([
+      'dual-canonical-newer:math-s1-01-subitizing:5',
+      'dual-equal-timestamp:math-s1-01-subitizing:3',
+      'dual-legacy-newer:math-s1-01-subitizing:5',
+      'legacy-only:math-s1-01-subitizing:2',
+    ]);
+  });
+
+  it('atomically merges legacy-only and dual legacy+canonical rows on write and deletes only that profile legacy row', async () => {
+    const { client, tenantDb } = await createTenantHarness();
+    const t0 = new Date('2026-12-10T08:00:00.000Z');
+    const t1 = new Date('2026-12-11T08:00:00.000Z');
+    const t2 = new Date('2026-12-12T08:00:00.000Z');
+    const t3 = new Date('2026-12-13T08:00:00.000Z');
+
+    await seedRawProgressRow(client, {
+      profileId: 'self',
+      lessonId: 'subitizing',
+      status: 'completed',
+      sessionsCompleted: 2,
+      bestTier: 'developing',
+      lastTier: 'struggle',
+      lastMode: 'steady',
+      lastCompletedAt: t0,
+      createdAt: t0,
+      updatedAt: t0,
+    });
+
+    await seedRawProgressRow(client, {
+      profileId: 'chd_sibling',
+      lessonId: 'subitizing',
+      status: 'completed',
+      sessionsCompleted: 4,
+      bestTier: 'developing',
+      lastTier: 'struggle',
+      lastMode: 'steady',
+      lastCompletedAt: t0,
+      createdAt: t0,
+      updatedAt: t0,
+    });
+
+    await seedRawProgressRow(client, {
+      profileId: 'chd_dual',
+      lessonId: 'subitizing',
+      status: 'mastered',
+      sessionsCompleted: 3,
+      bestTier: 'strong',
+      lastTier: 'developing',
+      lastMode: 'steady',
+      lastCompletedAt: t0,
+      createdAt: t0,
+      updatedAt: t0,
+    });
+    await seedRawProgressRow(client, {
+      profileId: 'chd_dual',
+      lessonId: 'math-s1-01-subitizing',
+      status: 'completed',
+      sessionsCompleted: 2,
+      bestTier: 'growing',
+      lastTier: 'tricky',
+      lastMode: 'flash',
+      lastCompletedAt: t1,
+      createdAt: t1,
+      updatedAt: t1,
+    });
+
+    const selfMerged = await recordLessonCompletion(
+      tenantDb,
+      {
+        lessonId: 'math-s1-01-subitizing',
+        completionTier: 'tricky',
+        practiceMode: 'steady',
+      },
+      { profileId: 'self', now: t2 },
+    );
+    expect(selfMerged).toEqual({
+      profileId: 'self',
+      lessonId: 'math-s1-01-subitizing',
+      status: 'completed',
+      sessionsCompleted: 3,
+      bestTier: 'growing',
+      lastTier: 'tricky',
+      lastMode: 'steady',
+      lastCompletedAt: t2.toISOString(),
+      updatedAt: t2.toISOString(),
+    });
+
+    const dualMerged = await recordLessonCompletion(
+      tenantDb,
+      {
+        lessonId: 'subitizing',
+        completionTier: 'developing' as never,
+        practiceMode: 'flash',
+      },
+      { profileId: 'chd_dual', now: t3 },
+    );
+    expect(dualMerged).toEqual({
+      profileId: 'chd_dual',
+      lessonId: 'math-s1-01-subitizing',
+      status: 'mastered',
+      sessionsCompleted: 6,
+      bestTier: 'strong',
+      lastTier: 'growing',
+      lastMode: 'flash',
+      lastCompletedAt: t3.toISOString(),
+      updatedAt: t3.toISOString(),
+    });
+
+    const rawRows = await tenantDb.select().from(lessonProgress);
+    const rawKeys = rawRows.map((row) => `${row.profileId}:${row.lessonId}`).sort();
+    expect(rawKeys).toEqual([
+      'chd_dual:math-s1-01-subitizing',
+      'chd_sibling:subitizing',
+      'self:math-s1-01-subitizing',
+    ]);
+
+    const siblingRead = await listLessonProgress(tenantDb, 'chd_sibling');
+    expect(siblingRead).toEqual([
+      {
+        profileId: 'chd_sibling',
+        lessonId: 'math-s1-01-subitizing',
+        status: 'completed',
+        sessionsCompleted: 4,
+        bestTier: 'growing',
+        lastTier: 'tricky',
+        lastMode: 'steady',
+        lastCompletedAt: t0.toISOString(),
+        updatedAt: t0.toISOString(),
+      },
+    ]);
+  });
+
   it('isolates profiles and returns deterministic profileId/lessonId order from listAllLessonProgress', async () => {
     const { tenantDb } = await createTenantHarness();
     const tSelf = new Date('2026-12-14T11:00:00.000Z');
@@ -164,7 +486,7 @@ describe('tenant lesson_progress store', () => {
     await recordLessonCompletion(
       tenantDb,
       {
-        lessonId: 'subitizing',
+        lessonId: 'math-s1-01-subitizing',
         completionTier: 'strong',
         practiceMode: 'flash',
       },
@@ -174,8 +496,8 @@ describe('tenant lesson_progress store', () => {
     await recordLessonCompletion(
       tenantDb,
       {
-        lessonId: 'subitizing',
-        completionTier: 'struggle',
+        lessonId: 'math-s1-01-subitizing',
+        completionTier: 'tricky',
         practiceMode: 'steady',
       },
       { profileId: 'alpha-profile', now: tAlpha },
@@ -193,8 +515,8 @@ describe('tenant lesson_progress store', () => {
 
     const all = await listAllLessonProgress(tenantDb);
     expect(all.map((entry) => `${entry.profileId}:${entry.lessonId}`)).toEqual([
-      'alpha-profile:subitizing',
-      'self:subitizing',
+      'alpha-profile:math-s1-01-subitizing',
+      'self:math-s1-01-subitizing',
     ]);
   });
 
@@ -209,12 +531,20 @@ describe('tenant lesson_progress store', () => {
       }),
     ).rejects.toThrow('Invalid lesson identifier.');
 
+    await expect(
+      recordLessonCompletion(tenantDb, {
+        lessonId: 'math-s1-02-counting-one-to-one',
+        completionTier: 'strong',
+        practiceMode: 'flash',
+      }),
+    ).rejects.toThrow('Invalid lesson identifier.');
+
     for (const badProfileId of ['', '   ', ' self', 'self\0', 'a'.repeat(65)]) {
       await expect(
         recordLessonCompletion(
           tenantDb,
           {
-            lessonId: 'subitizing',
+            lessonId: 'math-s1-01-subitizing',
             completionTier: 'strong',
             practiceMode: 'flash',
           },
@@ -227,7 +557,7 @@ describe('tenant lesson_progress store', () => {
       recordLessonCompletion(
         tenantDb,
         {
-          lessonId: 'subitizing',
+          lessonId: 'math-s1-01-subitizing',
           completionTier: 'strong',
           practiceMode: 'flash',
         },

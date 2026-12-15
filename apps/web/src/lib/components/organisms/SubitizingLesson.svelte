@@ -6,17 +6,14 @@
     getCurrentRound,
     initSubitizing,
     updateSubitizing,
-    type CompletionTier,
     type FeedbackSummary,
     type SubitizingLessonSpec,
     type SubitizingMsg,
     type SubitizingState,
   } from '#lib/domain/exercises/subitizing/index.ts';
-  import {
-    isTrackableLessonId,
-    type LessonCompletionTier,
-    type LessonPracticeMode,
-    type RecordLessonCompletionInput,
+  import type {
+    LessonPracticeMode,
+    RecordLessonCompletionInput,
   } from '#lib/domain/progress/index.ts';
   import AlertBanner from '#lib/components/atoms/AlertBanner.svelte';
   import Button from '#lib/components/atoms/Button.svelte';
@@ -228,24 +225,6 @@
     }
   }
 
-  function mapCompletionTier(tier: CompletionTier | null): LessonCompletionTier {
-    switch (tier) {
-      case 'graduate':
-        return 'graduate';
-      case 'strong':
-        return 'strong';
-      case 'growing':
-        return 'developing';
-      case 'tricky':
-      case null:
-        return 'struggle';
-    }
-  }
-
-  function resolveProgressLessonId(lessonSpec: SubitizingLessonSpec): string {
-    return isTrackableLessonId(lessonSpec.id) ? lessonSpec.id : lessonSpec.slug;
-  }
-
   function abortProgressSync() {
     if (syncAbortController !== null) {
       syncAbortController.abort();
@@ -348,8 +327,8 @@
         lastSyncedSessionNumber = lessonState.sessionNumber;
         const practiceMode: LessonPracticeMode = lessonState.steadyMode ? 'steady' : 'flash';
         const payload: RecordLessonCompletionInput = {
-          lessonId: resolveProgressLessonId(lessonState.spec),
-          completionTier: mapCompletionTier(lessonState.completionTier),
+          lessonId: lessonState.spec.id,
+          completionTier: lessonState.completionTier ?? 'tricky',
           practiceMode,
         };
         void syncLessonProgress(payload, lessonState.sessionNumber);

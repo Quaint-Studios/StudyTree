@@ -528,7 +528,7 @@ describe('tenant drop safety, scheduled worker env resilience, and operator CLIs
         await recordLessonCompletion(
           tenantDb,
           {
-            lessonId: 'subitizing',
+            lessonId: 'math-s1-01-subitizing',
             completionTier: 'strong',
             practiceMode: 'flash',
           },

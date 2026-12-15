@@ -1,6 +1,7 @@
 import { createClient, type Client } from '@libsql/client/node';
 import type { Cookies } from '@sveltejs/kit';
 import type { Session, User } from 'better-auth';
+import { sql } from 'drizzle-orm';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { isAnalyticsAllowedForPath } from '#lib/domain/analytics/index.ts';
 import type { AgeBand, Role } from '#lib/domain/auth/index.ts';
@@ -576,12 +577,12 @@ describe('/family route gates and full COPPA VPC lifecycle', () => {
     const tenantDb = await harness.tenantRouter.getTenantDb(parent.userId);
     await recordLessonCompletion(
       tenantDb,
-      { lessonId: 'subitizing', completionTier: 'strong', practiceMode: 'flash' },
+      { lessonId: 'math-s1-01-subitizing', completionTier: 'strong', practiceMode: 'flash' },
       { profileId: DEFAULT_PROGRESS_PROFILE_ID, now: currentTime },
     );
     await recordLessonCompletion(
       tenantDb,
-      { lessonId: 'subitizing', completionTier: 'developing', practiceMode: 'steady' },
+      { lessonId: 'math-s1-01-subitizing', completionTier: 'growing', practiceMode: 'steady' },
       { profileId: createdIds[1]!, now: currentTime },
     );
 
@@ -892,12 +893,12 @@ describe('/family/export/[childId] and child-mode blocking on /account, /account
 
     await recordLessonCompletion(
       tenantDb,
-      { lessonId: 'subitizing', completionTier: 'strong', practiceMode: 'flash' },
+      { lessonId: 'math-s1-01-subitizing', completionTier: 'strong', practiceMode: 'flash' },
       { profileId: mia.id, now },
     );
     await recordLessonCompletion(
       tenantDb,
-      { lessonId: 'subitizing', completionTier: 'developing', practiceMode: 'steady' },
+      { lessonId: 'math-s1-01-subitizing', completionTier: 'growing', practiceMode: 'steady' },
       { profileId: leo.id, now },
     );
 
@@ -920,11 +921,17 @@ describe('/family/export/[childId] and child-mode blocking on /account, /account
     );
     const payload = (await okResp.json()) as {
       child: { id: string; nickname: string };
-      lessonProgress: Array<{ profileId: string; lessonId: string }>;
+      lessonProgress: Array<{
+        profileId: string;
+        lessonId: string;
+        bestTier: string;
+        lastTier: string;
+      }>;
     };
     expect(payload.child.id).toBe(mia.id);
     expect(payload.lessonProgress).toHaveLength(1);
     expect(payload.lessonProgress[0]?.profileId).toBe(mia.id);
+    expect(payload.lessonProgress[0]?.lessonId).toBe('math-s1-01-subitizing');
 
     const invalidResp = await handler({
       locals: parent.locals,
@@ -952,6 +959,90 @@ describe('/family/export/[childId] and child-mode blocking on /account, /account
     });
     expect(lockedResp.status).toBe(403);
     expect(lockedResp.headers.get('Cache-Control')).toBe('no-store');
+  });
+
+  it('normalizes legacy subitizing progress rows across /family dashboard and /family/export/[childId]', async () => {
+    const harness = await createRouteHarness();
+    const now = new Date('2026-12-14T15:30:00.000Z');
+    const parent = await seedAccount(harness, { ageBand: '18_plus', roles: ['learner', 'parent'] });
+    const { tenantDb, children } = await activateConsentWithChildren(
+      harness,
+      parent.userId,
+      ['Leo'],
+      now,
+    );
+    const leo = children[0]!;
+
+    await tenantDb.run(sql`
+      INSERT INTO lesson_progress (
+        profile_id, lesson_id, status, sessions_completed, best_tier, last_tier, last_mode,
+        last_completed_at, created_at, updated_at
+      ) VALUES (
+        ${leo.id}, 'subitizing', 'completed', 2, 'developing', 'struggle', 'steady',
+        ${now.getTime()}, ${now.getTime()}, ${now.getTime()}
+      )
+    `);
+
+    const familyLoad = _createFamilyLoad({
+      controlDb: harness.controlDb,
+      tenantRouter: harness.tenantRouter,
+      secret: TEST_SECRET,
+      now: () => now,
+    });
+    const dashboard = await familyLoad({
+      locals: parent.locals,
+      url: new URL('https://studytree.org/family'),
+      cookies: makeCookieJar().cookies,
+    });
+    expect(dashboard.children[0]?.lessonProgressById).toEqual({
+      'math-s1-01-subitizing': {
+        profileId: leo.id,
+        lessonId: 'math-s1-01-subitizing',
+        status: 'completed',
+        sessionsCompleted: 2,
+        bestTier: 'growing',
+        lastTier: 'tricky',
+        lastMode: 'steady',
+        lastCompletedAt: now.toISOString(),
+        updatedAt: now.toISOString(),
+      },
+    });
+
+    const handler = _createChildExportHandler({
+      controlDb: harness.controlDb,
+      tenantRouter: harness.tenantRouter,
+      secret: TEST_SECRET,
+      now: () => now,
+    });
+    const exportResp = await handler({
+      locals: parent.locals,
+      params: { childId: leo.id },
+      cookies: makeCookieJar().cookies,
+    });
+    expect(exportResp.status).toBe(200);
+    const exportPayload = (await exportResp.json()) as {
+      lessonProgress: Array<{
+        profileId: string;
+        lessonId: string;
+        status: string;
+        sessionsCompleted: number;
+        bestTier: string;
+        lastTier: string;
+      }>;
+    };
+    expect(exportPayload.lessonProgress).toEqual([
+      {
+        profileId: leo.id,
+        lessonId: 'math-s1-01-subitizing',
+        status: 'completed',
+        sessionsCompleted: 2,
+        bestTier: 'growing',
+        lastTier: 'tricky',
+        lastMode: 'steady',
+        lastCompletedAt: now.toISOString(),
+        updatedAt: now.toISOString(),
+      },
+    ]);
   });
 
   it('blocks locked child sessions across /account, /account/export, and /admin', async () => {

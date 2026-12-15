@@ -304,7 +304,7 @@ describe('Control DB right-to-erasure under PRAGMA foreign_keys = OFF', () => {
     );
     expect(childA.ok).toBe(true);
     await recordLessonCompletion(tenantDbA, {
-      lessonId: 'subitizing',
+      lessonId: 'math-s1-01-subitizing',
       completionTier: 'strong',
       practiceMode: 'flash',
     });
@@ -329,8 +329,8 @@ describe('Control DB right-to-erasure under PRAGMA foreign_keys = OFF', () => {
     );
     expect(childB.ok).toBe(true);
     await recordLessonCompletion(tenantDbB, {
-      lessonId: 'subitizing',
-      completionTier: 'developing',
+      lessonId: 'math-s1-01-subitizing',
+      completionTier: 'growing',
       practiceMode: 'steady',
     });
 

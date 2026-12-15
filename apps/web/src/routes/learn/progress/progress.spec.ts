@@ -108,7 +108,7 @@ describe('POST /learn/progress endpoint security and persistence contracts', () 
       locals: { user: undefined, session: undefined },
       request: makeJsonRequest(
         JSON.stringify({
-          lessonId: 'subitizing',
+          lessonId: 'math-s1-01-subitizing',
           completionTier: 'strong',
           practiceMode: 'flash',
         }),
@@ -149,33 +149,54 @@ describe('POST /learn/progress endpoint security and persistence contracts', () 
         practiceMode: 'flash',
       }),
       JSON.stringify({
+        lessonId: 'math-s1-02-counting-one-to-one',
+        completionTier: 'strong',
+        practiceMode: 'flash',
+      }),
+      JSON.stringify({
+        lessonId: 'toString',
+        completionTier: 'strong',
+        practiceMode: 'flash',
+      }),
+      JSON.stringify({
+        lessonId: 'constructor',
+        completionTier: 'strong',
+        practiceMode: 'flash',
+      }),
+      JSON.stringify({
         lessonId: '../admin',
         completionTier: 'strong',
         practiceMode: 'flash',
       }),
       JSON.stringify({
-        lessonId: 'subitizing',
+        lessonId: 'math-s1-01-subitizing',
         completionTier: 'invalid-tier',
         practiceMode: 'flash',
       }),
       JSON.stringify({
-        lessonId: 'subitizing',
+        lessonId: 'math-s1-01-subitizing',
+        completionTier: 'toString',
+        practiceMode: 'flash',
+      }),
+      JSON.stringify({
+        lessonId: 'math-s1-01-subitizing',
         completionTier: 'strong',
         practiceMode: 'invalid-mode',
       }),
       JSON.stringify({
-        lessonId: 'subitizing',
+        lessonId: 'math-s1-01-subitizing',
         completionTier: 'strong',
         practiceMode: 'flash',
         userId: 'usr_victim',
       }),
       JSON.stringify({
-        lessonId: 'subitizing',
+        lessonId: 'math-s1-01-subitizing',
         completionTier: 'strong',
         practiceMode: 'flash',
         profileId: 'spoofed-profile',
       }),
-      '{"lessonId":"subitizing","completionTier":"strong","practiceMode":"flash","__proto__":{"polluted":true}}',
+      '{"lessonId":"math-s1-01-subitizing","completionTier":"strong","practiceMode":"flash","__proto__":{"polluted":true}}',
+      '{"lessonId":"math-s1-01-subitizing","completionTier":"strong","practiceMode":"flash","constructor":{"polluted":true}}',
     ];
 
     for (const rawBody of badBodies) {
@@ -279,8 +300,8 @@ describe('POST /learn/progress endpoint security and persistence contracts', () 
       locals,
       request: makeJsonRequest(
         JSON.stringify({
-          lessonId: 'subitizing',
-          completionTier: 'developing',
+          lessonId: 'math-s1-01-subitizing',
+          completionTier: 'growing',
           practiceMode: 'steady',
         }),
       ),
@@ -290,11 +311,11 @@ describe('POST /learn/progress endpoint security and persistence contracts', () 
     expect(await firstRes.json()).toEqual({
       progress: {
         profileId: DEFAULT_PROGRESS_PROFILE_ID,
-        lessonId: 'subitizing',
+        lessonId: 'math-s1-01-subitizing',
         status: 'completed',
         sessionsCompleted: 1,
-        bestTier: 'developing',
-        lastTier: 'developing',
+        bestTier: 'growing',
+        lastTier: 'growing',
         lastMode: 'steady',
         lastCompletedAt: timestamps[0].toISOString(),
         updatedAt: timestamps[0].toISOString(),
@@ -305,7 +326,7 @@ describe('POST /learn/progress endpoint security and persistence contracts', () 
       locals,
       request: makeJsonRequest(
         JSON.stringify({
-          lessonId: 'subitizing',
+          lessonId: 'math-s1-01-subitizing',
           completionTier: 'strong',
           practiceMode: 'flash',
         }),
@@ -316,7 +337,7 @@ describe('POST /learn/progress endpoint security and persistence contracts', () 
     expect(await secondRes.json()).toEqual({
       progress: {
         profileId: DEFAULT_PROGRESS_PROFILE_ID,
-        lessonId: 'subitizing',
+        lessonId: 'math-s1-01-subitizing',
         status: 'mastered',
         sessionsCompleted: 2,
         bestTier: 'strong',
@@ -341,6 +362,7 @@ describe('POST /learn/progress endpoint security and persistence contracts', () 
     assertPrivateSecurityHeaders(thirdRes);
     const thirdBody = (await thirdRes.json()) as {
       progress: {
+        lessonId: string;
         status: string;
         sessionsCompleted: number;
         bestTier: string;
@@ -349,19 +371,66 @@ describe('POST /learn/progress endpoint security and persistence contracts', () 
       };
     };
     expect(thirdBody.progress).toMatchObject({
+      lessonId: 'math-s1-01-subitizing',
       status: 'mastered',
       sessionsCompleted: 3,
       bestTier: 'strong',
-      lastTier: 'struggle',
+      lastTier: 'tricky',
       lastMode: 'steady',
     });
 
     const tenantDb = await tenantRouter.getTenantDb(userId);
     const stored = await listLessonProgress(tenantDb);
     expect(stored).toHaveLength(1);
+    expect(stored[0]?.lessonId).toBe('math-s1-01-subitizing');
     expect(stored[0]?.sessionsCompleted).toBe(3);
     expect(stored[0]?.bestTier).toBe('strong');
+    expect(stored[0]?.lastTier).toBe('tricky');
     expect(stored[0]?.status).toBe('mastered');
+  });
+
+  it('accepts legacy lesson ID and completion tier payloads and returns normalized canonical values', async () => {
+    const { controlDb, tenantRouter } = await createProgressRouteHarness();
+    const userId = createEntityId('user');
+    await controlDb.insert(user).values({
+      id: userId,
+      name: 'Legacy Client',
+      email: 'legacy@studytree.example',
+    });
+
+    const completedAt = new Date('2026-12-14T13:00:00.000Z');
+    const handler = _createRecordProgressHandler({
+      controlDb,
+      tenantRouter,
+      now: () => completedAt,
+    });
+    const locals = makeAuthLocals(userId);
+
+    const response = await handler({
+      locals,
+      request: makeJsonRequest(
+        JSON.stringify({
+          lessonId: 'subitizing',
+          completionTier: 'developing',
+          practiceMode: 'steady',
+        }),
+      ),
+    });
+    expect(response.status).toBe(200);
+    assertPrivateSecurityHeaders(response);
+    expect(await response.json()).toEqual({
+      progress: {
+        profileId: DEFAULT_PROGRESS_PROFILE_ID,
+        lessonId: 'math-s1-01-subitizing',
+        status: 'completed',
+        sessionsCompleted: 1,
+        bestTier: 'growing',
+        lastTier: 'growing',
+        lastMode: 'steady',
+        lastCompletedAt: completedAt.toISOString(),
+        updatedAt: completedAt.toISOString(),
+      },
+    });
   });
 
   it('enforces 30/5m per-user rate limit with 429, Retry-After, and no-store', async () => {
@@ -384,7 +453,7 @@ describe('POST /learn/progress endpoint security and persistence contracts', () 
 
     const aliceLocals = makeAuthLocals(aliceId);
     const payload = JSON.stringify({
-      lessonId: 'subitizing',
+      lessonId: 'math-s1-01-subitizing',
       completionTier: 'strong',
       practiceMode: 'flash',
     });
@@ -435,7 +504,7 @@ describe('POST /learn/progress endpoint security and persistence contracts', () 
         locals: makeAuthLocals(createEntityId('user')),
         request: makeJsonRequest(
           JSON.stringify({
-            lessonId: 'subitizing',
+            lessonId: 'math-s1-01-subitizing',
             completionTier: 'strong',
             practiceMode: 'flash',
           }),
@@ -472,7 +541,7 @@ describe('POST /learn/progress endpoint security and persistence contracts', () 
       locals: makeAuthLocals(createEntityId('user')),
       request: makeJsonRequest(
         JSON.stringify({
-          lessonId: 'subitizing',
+          lessonId: 'math-s1-01-subitizing',
           completionTier: 'strong',
           practiceMode: 'flash',
         }),
@@ -537,8 +606,8 @@ describe('POST /learn/progress endpoint security and persistence contracts', () 
       },
       request: makeJsonRequest(
         JSON.stringify({
-          lessonId: 'subitizing',
-          completionTier: 'developing',
+          lessonId: 'math-s1-01-subitizing',
+          completionTier: 'growing',
           practiceMode: 'steady',
         }),
       ),
@@ -555,7 +624,7 @@ describe('POST /learn/progress endpoint security and persistence contracts', () 
       cookies: { get: () => undefined },
       request: makeJsonRequest(
         JSON.stringify({
-          lessonId: 'subitizing',
+          lessonId: 'math-s1-01-subitizing',
           completionTier: 'strong',
           practiceMode: 'flash',
         }),

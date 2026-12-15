@@ -1,4 +1,6 @@
 import type { LearnLayout } from '#lib/domain/auth/index.ts';
+import { SUBITIZING_DEFAULT_SPEC } from '#lib/domain/exercises/subitizing/lesson-spec.ts';
+import type { SubitizingReviewStatus } from '#lib/domain/exercises/subitizing/types.ts';
 
 export type SubjectId = 'math' | 'science' | 'reading' | 'languages' | 'arts';
 export type SubjectStatus = 'active' | 'upcoming';
@@ -57,6 +59,7 @@ export interface LandingFaq {
 
 export interface CurriculumLesson {
   readonly id: string;
+  readonly slug: string;
   readonly subjectId: SubjectId;
   readonly trackTitle: string;
   readonly num: string;
@@ -335,30 +338,38 @@ export const LANDING_FAQS: readonly LandingFaq[] = [
   },
 ] as const;
 
+const MATH_TRACK_TITLE = 'Foundations of Mathematics';
+
+function mapSpecReviewStatus(status: SubitizingReviewStatus): LessonReviewStatus {
+  return status === 'in-review' ? 'in-review' : 'reviewed';
+}
+
 export const STAGE_1_MATH_LESSONS: readonly CurriculumLesson[] = [
   {
-    id: 'subitizing',
+    id: SUBITIZING_DEFAULT_SPEC.id,
+    slug: SUBITIZING_DEFAULT_SPEC.slug,
     subjectId: 'math',
-    trackTitle: 'Foundations of Mathematics',
-    num: '01',
-    stageNumber: 1,
-    lessonNumber: 1,
-    stageLabel: 'Stage 1',
-    lessonLabel: 'Lesson 1',
-    kicker: 'Stage 1 | Lesson 1',
-    meta: 'Foundations of Mathematics | Stage 1 | Lesson 1',
-    title: 'Subitizing',
+    trackTitle: MATH_TRACK_TITLE,
+    num: String(SUBITIZING_DEFAULT_SPEC.lessonNumber).padStart(2, '0'),
+    stageNumber: SUBITIZING_DEFAULT_SPEC.stage,
+    lessonNumber: SUBITIZING_DEFAULT_SPEC.lessonNumber,
+    stageLabel: `Stage ${SUBITIZING_DEFAULT_SPEC.stage}`,
+    lessonLabel: `Lesson ${SUBITIZING_DEFAULT_SPEC.lessonNumber}`,
+    kicker: SUBITIZING_DEFAULT_SPEC.meta,
+    meta: `${MATH_TRACK_TITLE} | ${SUBITIZING_DEFAULT_SPEC.meta}`,
+    title: SUBITIZING_DEFAULT_SPEC.title,
     description: 'Recognize small quantities at a glance without counting one by one.',
     status: 'ready',
     statusLabel: 'Ready',
-    href: '/learn/math/subitizing',
-    reviewStatus: 'in-review',
-    reviewUrl: 'https://github.com/Quaint-Studios/StudyTree/issues/1',
+    href: `/learn/math/${SUBITIZING_DEFAULT_SPEC.slug}`,
+    reviewStatus: mapSpecReviewStatus(SUBITIZING_DEFAULT_SPEC.reviewStatus),
+    reviewUrl: SUBITIZING_DEFAULT_SPEC.reviewUrl,
   },
   {
-    id: 'counting-one-to-one',
+    id: 'math-s1-02-counting-one-to-one',
+    slug: 'counting-one-to-one',
     subjectId: 'math',
-    trackTitle: 'Foundations of Mathematics',
+    trackTitle: MATH_TRACK_TITLE,
     num: '02',
     stageNumber: 1,
     lessonNumber: 2,
@@ -373,9 +384,10 @@ export const STAGE_1_MATH_LESSONS: readonly CurriculumLesson[] = [
     href: null,
   },
   {
-    id: 'comparing-quantities',
+    id: 'math-s1-03-comparing-quantities',
+    slug: 'comparing-quantities',
     subjectId: 'math',
-    trackTitle: 'Foundations of Mathematics',
+    trackTitle: MATH_TRACK_TITLE,
     num: '03',
     stageNumber: 1,
     lessonNumber: 3,

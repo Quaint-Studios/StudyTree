@@ -4,6 +4,7 @@
   import { goto, refreshAll } from '$app/navigation';
   import { resolve } from '$app/paths';
   import { Cloud, Download, Flower2, Leaf, Plus, Sprout, Star, Sun } from '@lucide/svelte';
+  import { getFeaturedLesson } from '#lib/domain/curriculum/catalog.ts';
   import {
     CHILD_AVATAR_COLORS,
     CHILD_AVATAR_ICONS,
@@ -94,10 +95,14 @@
     return 'message' in form && typeof form.message === 'string' ? form.message : null;
   }
 
+  const SUBITIZING_LESSON_ID = getFeaturedLesson('math')?.id ?? 'math-s1-01-subitizing';
+
   function getSubitizingBadgeLabel(
     progressById: Record<string, LessonProgressSummary>,
   ): 'Completed' | 'Practiced' | null {
-    const entry = progressById.subitizing;
+    const entry = Object.hasOwn(progressById, SUBITIZING_LESSON_ID)
+      ? progressById[SUBITIZING_LESSON_ID]
+      : undefined;
     if (!entry) return null;
     return entry.status === 'mastered' ? 'Completed' : 'Practiced';
   }

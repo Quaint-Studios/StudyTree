@@ -26,7 +26,7 @@
   }
 
   function trackLessonLaunch(step: CurriculumLesson) {
-    if (step.id === 'subitizing') {
+    if (step.slug === 'subitizing') {
       analytics.track('Lesson Launched', { lesson: 'subitizing', source: 'learn_track' });
     }
   }

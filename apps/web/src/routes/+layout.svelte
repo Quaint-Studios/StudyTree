@@ -21,10 +21,6 @@
   import NavDrawer from '#lib/components/organisms/NavDrawer.svelte';
   import type { LayoutProps } from './$types';
 
-  const PLAUSIBLE_INIT_STUB =
-    '<script>window.plausible=window.plausible||function(){(window.plausible.q=window.plausible.q||[]).push(arguments)};window.plausible.init=window.plausible.init||function(i){window.plausible.o=i||{}};window.plausible.init({autoCapturePageviews:false});<' +
-    '/script>';
-
   let { data, children }: LayoutProps = $props();
 
   let isDrawerOpen = $state(false);
@@ -84,9 +80,8 @@
 <svelte:head>
   <link rel="icon" href={favicon} />
   {#if analyticsActive}
-    <!-- eslint-disable-next-line svelte/no-at-html-tags -->
-    {@html PLAUSIBLE_INIT_STUB}
-    <script async src={PLAUSIBLE_SCRIPT_SRC}></script>
+    <script defer src="/plausible-init.js"></script>
+    <script defer src={PLAUSIBLE_SCRIPT_SRC}></script>
   {/if}
 </svelte:head>
 

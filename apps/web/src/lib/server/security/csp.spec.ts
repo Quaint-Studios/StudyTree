@@ -1,0 +1,252 @@
+import { readFileSync } from 'node:fs';
+import vm from 'node:vm';
+import { createRawSnippet } from 'svelte';
+import { render } from 'svelte/server';
+import { describe, expect, it, vi } from 'vitest';
+import { PLAUSIBLE_SCRIPT_SRC } from '#lib/domain/analytics/index.ts';
+import type { Role } from '#lib/domain/auth/index.ts';
+import {
+  DEFAULT_FAMILY_SETTINGS,
+  type ActiveLearnerContext,
+  type ChildProfileSummary,
+} from '#lib/domain/family/index.ts';
+import { DEFAULT_PROGRESS_PROFILE_ID } from '#lib/domain/progress/index.ts';
+
+const mockedPage = vi.hoisted(() => ({
+  url: new URL('https://studytree.org/'),
+}));
+
+vi.mock('$app/state', () => ({
+  page: mockedPage,
+}));
+
+import RootLayout from '../../../routes/+layout.svelte';
+import {
+  CSP_ASSETS_ORIGIN,
+  CSP_CONFIG,
+  CSP_DIRECTIVES,
+  CSP_PLAUSIBLE_ORIGIN,
+  PLAUSIBLE_INIT_SCRIPT_PATH,
+} from './csp.ts';
+
+const APP_HTML_SOURCE = readFileSync(new URL('../../../app.html', import.meta.url), 'utf8');
+const VITE_CONFIG_SOURCE = readFileSync(
+  new URL('../../../../vite.config.ts', import.meta.url),
+  'utf8',
+);
+const ROOT_LAYOUT_SOURCE = readFileSync(
+  new URL('../../../routes/+layout.svelte', import.meta.url),
+  'utf8',
+);
+const PLAUSIBLE_INIT_SOURCE = readFileSync(
+  new URL('../../../../static/plausible-init.js', import.meta.url),
+  'utf8',
+);
+
+const selfActiveLearner: ActiveLearnerContext = {
+  mode: 'self',
+  profileId: DEFAULT_PROGRESS_PROFILE_ID,
+  child: null,
+};
+
+const emptyChildSnippet = createRawSnippet(() => ({
+  render: () => '<div>Test content</div>',
+}));
+
+function makeLayoutProps(analyticsAllowedByAccount: boolean) {
+  return {
+    data: {
+      user: null,
+      roles: [] as Role[],
+      isAdmin: false,
+      initialTheme: 'system' as const,
+      learnLayout: 'default' as const,
+      analyticsAllowedByAccount,
+      activeLearner: selfActiveLearner,
+      canAccessFamily: false,
+      familySettings: DEFAULT_FAMILY_SETTINGS,
+      childProfiles: [] as ChildProfileSummary[],
+    },
+    children: emptyChildSnippet,
+    params: {},
+  };
+}
+
+function collectExecutableScriptTags(html: string): string[] {
+  const matches = [...html.matchAll(/<script\b([^>]*)>/gi)];
+  return matches
+    .filter((match) => !/\btype\s*=\s*["']application\/ld\+json["']/i.test(match[1] ?? ''))
+    .map((match) => match[0]);
+}
+
+describe('enforcing nonce-based CSP configuration', () => {
+  it('enforces nonce mode and exact least-privilege directives across all runtime origins', () => {
+    expect(CSP_CONFIG.mode).toBe('nonce');
+    expect(CSP_CONFIG.directives).toBe(CSP_DIRECTIVES);
+    expect(CSP_CONFIG.reportOnly).toBeUndefined();
+
+    expect(CSP_DIRECTIVES).toEqual({
+      'default-src': ['self'],
+      'base-uri': ['self'],
+      'object-src': ['none'],
+      'frame-ancestors': ['none'],
+      'form-action': ['self'],
+      'manifest-src': ['self'],
+      'script-src': ['self', CSP_PLAUSIBLE_ORIGIN],
+      'style-src': ['self', 'unsafe-inline'],
+      'img-src': ['self', 'data:', CSP_ASSETS_ORIGIN],
+      'media-src': ['self', CSP_ASSETS_ORIGIN],
+      'font-src': ['self', 'data:'],
+      'connect-src': ['self', CSP_PLAUSIBLE_ORIGIN],
+    });
+    expect(CSP_DIRECTIVES['upgrade-insecure-requests']).toBeUndefined();
+  });
+
+  it('forbids unsafe-eval, script unsafe-inline, wildcards, and bare network schemes across all directives', () => {
+    expect(CSP_DIRECTIVES['script-src']).not.toContain('unsafe-inline');
+    expect(CSP_DIRECTIVES['default-src']).not.toContain('unsafe-inline');
+
+    const forbiddenGlobalSources = new Set(['unsafe-eval', '*', 'https:', 'http:', 'ws:', 'wss:']);
+
+    for (const [directive, sources] of Object.entries(CSP_DIRECTIVES)) {
+      if (!Array.isArray(sources)) {
+        continue;
+      }
+      for (const source of sources) {
+        expect(
+          forbiddenGlobalSources.has(source),
+          `${directive} must not include "${source}"`,
+        ).toBe(false);
+        expect(source.includes('*'), `${directive} must not contain wildcard "${source}"`).toBe(
+          false,
+        );
+      }
+    }
+  });
+
+  it('wires CSP_CONFIG directly into vite.config.ts sveltekit plugin', () => {
+    expect(VITE_CONFIG_SOURCE).toContain(
+      "import { CSP_CONFIG } from './src/lib/server/security/csp.ts';",
+    );
+    expect(VITE_CONFIG_SOURCE).toMatch(/\bcsp:\s*CSP_CONFIG\b/);
+  });
+});
+
+describe('app.html and static Plausible initializer CSP compliance', () => {
+  it('applies %sveltekit.nonce% to every executable script tag in src/app.html and omits inline event handlers', () => {
+    const executableScripts = collectExecutableScriptTags(APP_HTML_SOURCE);
+    expect(executableScripts).toHaveLength(1);
+    expect(executableScripts[0]).toBe('<script nonce="%sveltekit.nonce%">');
+    expect(APP_HTML_SOURCE).not.toMatch(/\bon[a-z]+\s*=\s*["']/i);
+  });
+
+  it('static/plausible-init.js initializes the Plausible queue with autoCapturePageviews disabled idempotently', () => {
+    interface MockPlausibleFn {
+      (...args: unknown[]): void;
+      q?: unknown[][];
+      init?: (options?: Record<string, unknown>) => void;
+      o?: Record<string, unknown>;
+    }
+
+    const sandboxWindow: { plausible?: MockPlausibleFn } = {};
+    const context = vm.createContext({ window: sandboxWindow });
+
+    vm.runInContext(PLAUSIBLE_INIT_SOURCE, context);
+
+    expect(typeof sandboxWindow.plausible).toBe('function');
+    expect(typeof sandboxWindow.plausible?.init).toBe('function');
+    expect(sandboxWindow.plausible?.o).toEqual({ autoCapturePageviews: false });
+
+    sandboxWindow.plausible?.('pageview', { url: 'https://studytree.org/' });
+    expect(sandboxWindow.plausible?.q).toEqual([['pageview', { url: 'https://studytree.org/' }]]);
+
+    // Re-running the initializer must not overwrite queued events or re-invoke init.
+    const initSpy = vi.fn();
+    if (sandboxWindow.plausible) {
+      sandboxWindow.plausible.init = initSpy;
+    }
+    vm.runInContext(PLAUSIBLE_INIT_SOURCE, context);
+    expect(initSpy).not.toHaveBeenCalled();
+    expect(sandboxWindow.plausible?.q).toEqual([['pageview', { url: 'https://studytree.org/' }]]);
+  });
+});
+
+describe('root layout CSP compliance and Plausible gating parity', () => {
+  it('keeps +layout.svelte free of @html and inline executable script tags', () => {
+    expect(ROOT_LAYOUT_SOURCE).not.toContain('{@html');
+    expect(ROOT_LAYOUT_SOURCE).not.toContain('PLAUSIBLE_INIT_STUB');
+  });
+
+  it('emits external deferred Plausible init before the Plausible script on permitted public routes', () => {
+    for (const pathname of ['/', '/learn', '/press', '/privacy', '/terms']) {
+      mockedPage.url = new URL(`https://studytree.org${pathname}`);
+      const { head } = render(RootLayout, {
+        props: makeLayoutProps(true),
+      });
+
+      const initMatch = head.match(
+        new RegExp(
+          `<script\\s+defer(?:="")?\\s+src="${PLAUSIBLE_INIT_SCRIPT_PATH.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}"><\\/script>`,
+        ),
+      );
+      const plausibleMatch = head.match(
+        new RegExp(
+          `<script\\s+defer(?:="")?\\s+src="${PLAUSIBLE_SCRIPT_SRC.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}"><\\/script>`,
+        ),
+      );
+
+      expect(initMatch, `${pathname} should include external Plausible init`).not.toBeNull();
+      expect(plausibleMatch, `${pathname} should include Plausible script`).not.toBeNull();
+      expect(plausibleMatch!.index!).toBeGreaterThan(initMatch!.index!);
+
+      // Every script tag rendered by +layout.svelte must load an external src (zero inline scripts).
+      const scripts = collectExecutableScriptTags(head);
+      expect(scripts).toHaveLength(2);
+      for (const tag of scripts) {
+        expect(tag).toMatch(/\bsrc="/);
+      }
+    }
+  });
+
+  it('omits both Plausible init and Plausible script on child-directed routes, private routes, and minor/child sessions', () => {
+    const blockedRoutes = [
+      '/learn/math/subitizing',
+      '/account',
+      '/family',
+      '/admin',
+      '/verify-email',
+      '/forgot-password',
+      '/reset-password',
+    ];
+
+    for (const pathname of blockedRoutes) {
+      mockedPage.url = new URL(`https://studytree.org${pathname}`);
+      const { head } = render(RootLayout, {
+        props: makeLayoutProps(true),
+      });
+
+      expect(head, `${pathname} must omit plausible-init.js`).not.toContain(
+        PLAUSIBLE_INIT_SCRIPT_PATH,
+      );
+      expect(head, `${pathname} must omit Plausible script`).not.toContain(PLAUSIBLE_SCRIPT_SRC);
+      expect(head, `${pathname} must omit Plausible origin`).not.toContain(CSP_PLAUSIBLE_ORIGIN);
+    }
+
+    for (const pathname of ['/', '/learn', '/press']) {
+      mockedPage.url = new URL(`https://studytree.org${pathname}`);
+      const { head } = render(RootLayout, {
+        props: makeLayoutProps(false),
+      });
+
+      expect(head, `blocked session on ${pathname} must omit plausible-init.js`).not.toContain(
+        PLAUSIBLE_INIT_SCRIPT_PATH,
+      );
+      expect(head, `blocked session on ${pathname} must omit Plausible script`).not.toContain(
+        PLAUSIBLE_SCRIPT_SRC,
+      );
+      expect(head, `blocked session on ${pathname} must omit Plausible origin`).not.toContain(
+        CSP_PLAUSIBLE_ORIGIN,
+      );
+    }
+  });
+});

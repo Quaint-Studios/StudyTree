@@ -3,6 +3,7 @@ import { building } from '$app/env';
 import { auth } from '#lib/server/auth/index.ts';
 import { getUserRoles } from '#lib/server/auth/roles.ts';
 import { controlDb } from '#lib/server/db/control/client.ts';
+import { createRequestTenantDbCache, tenantDbRouter } from '#lib/server/db/tenant/router.ts';
 import { sanitizeErrorForLog } from '#lib/server/logging/sanitize.ts';
 import { svelteKitHandler } from 'better-auth/svelte-kit';
 import { getTextDirection } from '#lib/paraglide/runtime.js';
@@ -138,25 +139,32 @@ const handleBetterAuth: Handle = async ({ event, resolve }) => {
   }
 
   event.locals.roles = [];
+  const tenantDbCache = createRequestTenantDbCache(tenantDbRouter);
+  event.locals.getTenantDb = tenantDbCache.getTenantDb;
+  event.locals.evictTenantDb = tenantDbCache.evict;
 
   try {
-    const session = await auth.api.getSession({ headers: event.request.headers });
+    try {
+      const session = await auth.api.getSession({ headers: event.request.headers });
 
-    if (session) {
-      event.locals.session = session.session;
-      event.locals.user = session.user;
-      event.locals.roles = await getUserRoles(controlDb, session.user.id);
+      if (session) {
+        event.locals.session = session.session;
+        event.locals.user = session.user;
+        event.locals.roles = await getUserRoles(controlDb, session.user.id);
+      }
+    } catch (error) {
+      event.locals.roles = [];
+      console.warn(
+        '[Better Auth] Database appears offline. Serving page without an active session.',
+        sanitizeErrorForLog(error),
+      );
     }
-  } catch (error) {
-    event.locals.roles = [];
-    console.warn(
-      '[Better Auth] Database appears offline. Serving page without an active session.',
-      sanitizeErrorForLog(error),
-    );
-  }
 
-  const response = await svelteKitHandler({ event, resolve, auth, building });
-  return applyBaselineSecurityHeaders(response, event.url.protocol);
+    const response = await svelteKitHandler({ event, resolve, auth, building });
+    return applyBaselineSecurityHeaders(response, event.url.protocol);
+  } finally {
+    tenantDbCache.clear();
+  }
 };
 
 export const handle: Handle = sequence(handleParaglide, handleBetterAuth);

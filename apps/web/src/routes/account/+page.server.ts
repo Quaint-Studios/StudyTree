@@ -27,7 +27,11 @@ import { requireUser, type GuardEvent } from '#lib/server/auth/guards.ts';
 import { getLearnerProfile, updateLearnerLayout } from '#lib/server/auth/profile.ts';
 import { eraseUserAccount, getUserRoles, grantRole, revokeRole } from '#lib/server/auth/roles.ts';
 import { controlDb, type ControlDb } from '#lib/server/db/control/client.ts';
-import { tenantDbRouter, type TenantDbRouter } from '#lib/server/db/tenant/router.ts';
+import {
+  resolveRequestTenantRouter,
+  tenantDbRouter,
+  type TenantDbRouter,
+} from '#lib/server/db/tenant/router.ts';
 import { emailSender, renderAccountDeletedTemplate } from '#lib/server/email/index.ts';
 import {
   CHILD_MODE_LOCKED_MESSAGE,
@@ -132,10 +136,19 @@ async function checkChildModeLock(
     readonly cookies?: OptionalReadDeleteCookies;
   },
 ): Promise<boolean> {
-  const familyState = await resolveSessionFamilyState(deps, {
-    locals: event.locals,
-    cookies: event.cookies,
-  });
+  const configuredTenantRouter = deps.tenantRouter ?? tenantDbRouter;
+  const tenantRouter = resolveRequestTenantRouter(configuredTenantRouter, event.locals);
+  const familyState = await resolveSessionFamilyState(
+    {
+      controlDb: deps.controlDb,
+      tenantRouter,
+      secret: deps.secret,
+    },
+    {
+      locals: event.locals,
+      cookies: event.cookies,
+    },
+  );
   if (familyState.shouldClearCookie) {
     clearActiveProfileCookie(event.cookies);
   }
@@ -155,7 +168,9 @@ export function _createAccountLoad(deps: AccountDeps = defaultAccountDeps) {
     let tenantDb: Awaited<ReturnType<TenantDbRouter['getTenantDb']>> | null = null;
 
     try {
-      tenantDb = await deps.tenantRouter.getTenantDb(user.id);
+      tenantDb = await resolveRequestTenantRouter(deps.tenantRouter, event.locals).getTenantDb(
+        user.id,
+      );
       const profile = await getLearnerProfile(tenantDb, user.id);
       if (profile) {
         if (isLearnLayout(profile.learnLayout)) {
@@ -292,7 +307,10 @@ export function _createAccountUpdateRolesAction(deps: AccountDeps = defaultAccou
 
     let ageBand: AgeBand | null = null;
     try {
-      const tenantDb = await deps.tenantRouter.getTenantDb(user.id);
+      const tenantDb = await resolveRequestTenantRouter(
+        deps.tenantRouter,
+        event.locals,
+      ).getTenantDb(user.id);
       const profile = await getLearnerProfile(tenantDb, user.id);
       if (profile && isAgeBand(profile.ageBand)) {
         ageBand = profile.ageBand;
@@ -405,7 +423,10 @@ export function _createAccountUpdateLayoutAction(deps: AccountDeps = defaultAcco
     });
 
     try {
-      const tenantDb = await deps.tenantRouter.getTenantDb(user.id);
+      const tenantDb = await resolveRequestTenantRouter(
+        deps.tenantRouter,
+        event.locals,
+      ).getTenantDb(user.id);
       await updateLearnerLayout(tenantDb, user.id, parsed.layout);
     } catch (err) {
       console.warn('[Account] Failed syncing learnLayout to tenant DB:', sanitizeErrorForLog(err));
@@ -586,6 +607,8 @@ export function _createAccountDeleteAction(deps: AccountDeps = defaultAccountDep
         deleteError:
           'We could not complete account deletion right now. Please try again or contact privacy@studytree.org.',
       });
+    } finally {
+      event.locals.evictTenantDb?.(user.id);
     }
 
     if (!eraseResult.ok) {

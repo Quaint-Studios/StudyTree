@@ -11,7 +11,11 @@ import { requireCapability, type GuardEvent } from '#lib/server/auth/guards.ts';
 import { grantRole, revokeRole } from '#lib/server/auth/roles.ts';
 import { controlDb, type ControlDb } from '#lib/server/db/control/client.ts';
 import { user } from '#lib/server/db/control/schema.ts';
-import { tenantDbRouter, type TenantDbRouter } from '#lib/server/db/tenant/router.ts';
+import {
+  resolveRequestTenantRouter,
+  tenantDbRouter,
+  type TenantDbRouter,
+} from '#lib/server/db/tenant/router.ts';
 import {
   CHILD_MODE_LOCKED_MESSAGE,
   clearActiveProfileCookie,
@@ -50,7 +54,7 @@ async function isAdminChildModeLocked(
   const familyState = await resolveSessionFamilyState(
     {
       controlDb: deps.controlDb,
-      tenantRouter: deps.tenantRouter ?? tenantDbRouter,
+      tenantRouter: resolveRequestTenantRouter(deps.tenantRouter ?? tenantDbRouter, event.locals),
       secret: deps.secret,
     },
     {

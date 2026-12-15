@@ -7,7 +7,11 @@ import {
 import { parseLearnLayoutForm } from '#lib/server/auth/form-validation.ts';
 import { getLearnerProfile, updateLearnerLayout } from '#lib/server/auth/profile.ts';
 import { controlDb, type ControlDb } from '#lib/server/db/control/client.ts';
-import { tenantDbRouter, type TenantDbRouter } from '#lib/server/db/tenant/router.ts';
+import {
+  resolveRequestTenantRouter,
+  tenantDbRouter,
+  type TenantDbRouter,
+} from '#lib/server/db/tenant/router.ts';
 import { clearActiveProfileCookie } from '#lib/server/family/guard.ts';
 import { ACTIVE_PROFILE_COOKIE, resolveActiveLearnerContext } from '#lib/server/family/session.ts';
 import { sanitizeErrorForLog } from '#lib/server/logging/sanitize.ts';
@@ -42,7 +46,8 @@ export function _createLearnLoad(deps: LearnDeps = defaultLearnDeps) {
     locals,
     cookies,
   }: {
-    locals: Pick<App.Locals, 'user' | 'roles'> & Partial<Pick<App.Locals, 'session'>>;
+    locals: Pick<App.Locals, 'user' | 'roles'> &
+      Partial<Pick<App.Locals, 'session' | 'getTenantDb'>>;
     cookies: Pick<Cookies, 'get'> & Partial<Pick<Cookies, 'delete'>>;
   }) => {
     const cookieLayout = cookies.get(_LEARN_LAYOUT_COOKIE);
@@ -51,7 +56,9 @@ export function _createLearnLoad(deps: LearnDeps = defaultLearnDeps) {
 
     if (locals.user) {
       try {
-        const tenantDb = await deps.tenantRouter.getTenantDb(locals.user.id);
+        const tenantDb = await resolveRequestTenantRouter(deps.tenantRouter, locals).getTenantDb(
+          locals.user.id,
+        );
         let activeProfileId: string = DEFAULT_PROGRESS_PROFILE_ID;
         const activeProfileCookie = cookies.get(ACTIVE_PROFILE_COOKIE);
         if (activeProfileCookie && locals.session?.id) {
@@ -129,7 +136,7 @@ export function _createSetLayoutAction(deps: LearnDeps = defaultLearnDeps) {
     cookies,
     setHeaders,
   }: {
-    locals: Pick<App.Locals, 'user'>;
+    locals: Pick<App.Locals, 'user'> & Partial<Pick<App.Locals, 'getTenantDb'>>;
     request: Request;
     cookies: Pick<Cookies, 'set'>;
     setHeaders?: (headers: Record<string, string>) => void;
@@ -179,7 +186,9 @@ export function _createSetLayoutAction(deps: LearnDeps = defaultLearnDeps) {
 
     if (locals.user) {
       try {
-        const tenantDb = await deps.tenantRouter.getTenantDb(locals.user.id);
+        const tenantDb = await resolveRequestTenantRouter(deps.tenantRouter, locals).getTenantDb(
+          locals.user.id,
+        );
         await updateLearnerLayout(tenantDb, locals.user.id, parsed.layout);
       } catch (err) {
         console.warn('[Learn] Failed syncing learnLayout to tenant DB:', sanitizeErrorForLog(err));

@@ -40,9 +40,13 @@ export const TENANT_DDL_STATEMENTS: readonly string[] = [
 	)`,
 ];
 
+export const TENANT_SCHEMA_BOOTSTRAP_SQL = [
+  'PRAGMA foreign_keys = ON',
+  'BEGIN IMMEDIATE',
+  ...TENANT_DDL_STATEMENTS,
+  'COMMIT',
+].join(';\n');
+
 export async function ensureTenantSchema(client: Client): Promise<void> {
-  await client.execute('PRAGMA foreign_keys = ON');
-  for (const statement of TENANT_DDL_STATEMENTS) {
-    await client.execute(statement);
-  }
+  await client.executeMultiple(TENANT_SCHEMA_BOOTSTRAP_SQL);
 }

@@ -4,7 +4,11 @@ import { isChildProfileId, type ChildProfileSummary } from '#lib/domain/family/i
 import type { LessonProgressSummary } from '#lib/domain/progress/index.ts';
 import { getLearnerProfile } from '#lib/server/auth/profile.ts';
 import { controlDb, type ControlDb } from '#lib/server/db/control/client.ts';
-import { tenantDbRouter, type TenantDbRouter } from '#lib/server/db/tenant/router.ts';
+import {
+  resolveRequestTenantRouter,
+  tenantDbRouter,
+  type TenantDbRouter,
+} from '#lib/server/db/tenant/router.ts';
 import {
   CHILD_MODE_LOCKED_MESSAGE,
   clearActiveProfileCookie,
@@ -43,7 +47,8 @@ export interface ChildDataExport {
 }
 
 export interface ChildExportEvent {
-  readonly locals: Pick<App.Locals, 'user' | 'session' | 'roles'>;
+  readonly locals: Pick<App.Locals, 'user' | 'session' | 'roles'> &
+    Partial<Pick<App.Locals, 'getTenantDb'>>;
   readonly params: { readonly childId: string };
   readonly cookies?: Pick<Cookies, 'get'> & Partial<Pick<Cookies, 'delete'>>;
 }
@@ -62,7 +67,13 @@ export function _createChildExportHandler(deps: ChildExportDeps = defaultChildEx
       );
     }
 
-    const familyState = await resolveSessionFamilyState(deps, {
+    const requestTenantRouter = resolveRequestTenantRouter(deps.tenantRouter, locals);
+    const requestDeps =
+      requestTenantRouter === deps.tenantRouter
+        ? deps
+        : { ...deps, tenantRouter: requestTenantRouter };
+
+    const familyState = await resolveSessionFamilyState(requestDeps, {
       locals,
       cookies,
     });
@@ -122,7 +133,7 @@ export function _createChildExportHandler(deps: ChildExportDeps = defaultChildEx
     }
 
     try {
-      const tenantDb = await deps.tenantRouter.getTenantDb(locals.user.id);
+      const tenantDb = await requestTenantRouter.getTenantDb(locals.user.id);
       const profile = await getLearnerProfile(tenantDb, locals.user.id);
       const ageBand: AgeBand | null =
         profile && isAgeBand(profile.ageBand) ? profile.ageBand : null;

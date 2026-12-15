@@ -4,7 +4,11 @@ import {
   parseRecordLessonCompletionPayload,
 } from '#lib/domain/progress/index.ts';
 import { controlDb, type ControlDb } from '#lib/server/db/control/client.ts';
-import { tenantDbRouter, type TenantDbRouter } from '#lib/server/db/tenant/router.ts';
+import {
+  resolveRequestTenantRouter,
+  tenantDbRouter,
+  type TenantDbRouter,
+} from '#lib/server/db/tenant/router.ts';
 import { clearActiveProfileCookie } from '#lib/server/family/guard.ts';
 import { ACTIVE_PROFILE_COOKIE, resolveActiveLearnerContext } from '#lib/server/family/session.ts';
 import { sanitizeErrorForLog } from '#lib/server/logging/sanitize.ts';
@@ -34,7 +38,7 @@ export interface RecordProgressDeps {
 }
 
 export interface RecordProgressEvent {
-  readonly locals: Pick<App.Locals, 'user' | 'session'>;
+  readonly locals: Pick<App.Locals, 'user' | 'session'> & Partial<Pick<App.Locals, 'getTenantDb'>>;
   readonly request: Request;
   readonly cookies?: Pick<Cookies, 'get'> & Partial<Pick<Cookies, 'delete'>>;
 }
@@ -131,7 +135,9 @@ export function _createRecordProgressHandler(deps: RecordProgressDeps = defaultR
     }
 
     try {
-      const tenantDb = await deps.tenantRouter.getTenantDb(locals.user.id);
+      const tenantDb = await resolveRequestTenantRouter(deps.tenantRouter, locals).getTenantDb(
+        locals.user.id,
+      );
       let activeProfileId: string = DEFAULT_PROGRESS_PROFILE_ID;
       const activeProfileCookie = cookies?.get(ACTIVE_PROFILE_COOKIE);
       if (activeProfileCookie) {

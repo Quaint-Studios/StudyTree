@@ -38,12 +38,14 @@ import {
 } from '#lib/server/db/control/schema.ts';
 import {
   createLocalTenantDriver,
+  createRequestTenantDbCache,
   createTenantDb,
   createTenantDbRouter,
   createTursoTenantDriver,
+  type TenantDb,
   type TenantDbDriver,
 } from '#lib/server/db/tenant/router.ts';
-import { ensureTenantSchema } from '#lib/server/db/tenant/ddl.ts';
+import { ensureTenantSchema, TENANT_SCHEMA_BOOTSTRAP_SQL } from '#lib/server/db/tenant/ddl.ts';
 import {
   createChildProfile,
   getFamilySettings,
@@ -1331,5 +1333,410 @@ describe('additive Control DB schema sync and legacy upgrades', () => {
     await expect(tenantRouter.getTenantDb(doomedUser.id)).rejects.toThrow(
       'Tenant database is not active for this user.',
     );
+  });
+});
+
+describe('tenant DDL batching, router LRU eviction, in-flight dedup, and per-request cache', () => {
+  it('runs ensureTenantSchema in a single executeMultiple roundtrip enabling foreign_keys and creating all tenant tables and index', async () => {
+    const client = createClient({ url: ':memory:' });
+    try {
+      await client.execute('PRAGMA foreign_keys = OFF');
+      const fkBefore = await client.execute('PRAGMA foreign_keys');
+      expect(Number((fkBefore.rows[0] as Record<string, unknown>).foreign_keys)).toBe(0);
+
+      const executeMultipleSpy = vi.spyOn(client, 'executeMultiple');
+      const batchSpy = vi.spyOn(client, 'batch');
+      const executeSpy = vi.spyOn(client, 'execute');
+
+      await ensureTenantSchema(client);
+
+      expect(executeMultipleSpy).toHaveBeenCalledTimes(1);
+      expect(executeMultipleSpy).toHaveBeenCalledWith(TENANT_SCHEMA_BOOTSTRAP_SQL);
+      expect(batchSpy).not.toHaveBeenCalled();
+      expect(executeSpy).not.toHaveBeenCalled();
+
+      executeMultipleSpy.mockRestore();
+      batchSpy.mockRestore();
+      executeSpy.mockRestore();
+
+      const tables = await client.execute(
+        "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('learner_profile', 'lesson_progress', 'child_profile', 'family_settings') ORDER BY name ASC",
+      );
+      expect(tables.rows.map((row) => String(row.name))).toEqual([
+        'child_profile',
+        'family_settings',
+        'learner_profile',
+        'lesson_progress',
+      ]);
+
+      const indexes = await client.execute(
+        "SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'lesson_progress_updated_at_idx'",
+      );
+      expect(indexes.rows).toHaveLength(1);
+
+      const fkPragma = await client.execute('PRAGMA foreign_keys');
+      expect(Number((fkPragma.rows[0] as Record<string, unknown>).foreign_keys)).toBe(1);
+    } finally {
+      client.close();
+    }
+  });
+
+  it('bounds initializedDbs with LRU recency refresh and evicts the oldest entry when full', async () => {
+    const { controlDb, driver } = await createIsolatedHarness();
+    const userA = await seedUser(controlDb, { email: 'lru-a@example.com', name: 'LRU A' });
+    const userB = await seedUser(controlDb, { email: 'lru-b@example.com', name: 'LRU B' });
+    const userC = await seedUser(controlDb, { email: 'lru-c@example.com', name: 'LRU C' });
+
+    const schemaInitCounts = new Map<string, number>();
+    const instrumentedClients = new WeakSet<Client>();
+    const instrumentedDriver: TenantDbDriver = {
+      ...driver,
+      async connect(dbName: string, dbUrl?: string | null): Promise<Client> {
+        const client = await driver.connect(dbName, dbUrl);
+        if (!instrumentedClients.has(client)) {
+          instrumentedClients.add(client);
+          const originalExecuteMultiple = client.executeMultiple.bind(client);
+          client.executeMultiple = (async (...args: Parameters<Client['executeMultiple']>) => {
+            schemaInitCounts.set(dbName, (schemaInitCounts.get(dbName) ?? 0) + 1);
+            return originalExecuteMultiple(...args);
+          }) as Client['executeMultiple'];
+        }
+        return client;
+      },
+    };
+
+    const router = createTenantDbRouter({
+      controlDb,
+      driver: instrumentedDriver,
+      maxInitializedDbs: 2,
+    });
+
+    const tenantA = await router.provisionTenantForUser(userA.id);
+    const tenantB = await router.provisionTenantForUser(userB.id);
+    expect(schemaInitCounts.get(tenantA.dbName)).toBe(1);
+    expect(schemaInitCounts.get(tenantB.dbName)).toBe(1);
+
+    // Refresh tenantA recency so tenantB becomes the least recently used entry.
+    await router.getTenantDb(userA.id);
+    expect(schemaInitCounts.get(tenantA.dbName)).toBe(1);
+
+    const tenantC = await router.provisionTenantForUser(userC.id);
+    expect(schemaInitCounts.get(tenantC.dbName)).toBe(1);
+
+    // tenantA remains cached while evicted tenantB re-runs schema initialization.
+    await router.getTenantDb(userA.id);
+    expect(schemaInitCounts.get(tenantA.dbName)).toBe(1);
+
+    await router.getTenantDb(userB.id);
+    expect(schemaInitCounts.get(tenantB.dbName)).toBe(2);
+  });
+
+  it('deduplicates concurrent in-flight provisioning and schema init without retaining rejected promises', async () => {
+    const { controlDb, driver } = await createIsolatedHarness();
+    const userA = await seedUser(controlDb, { email: 'dedup-a@example.com', name: 'Dedup A' });
+    const userB = await seedUser(controlDb, { email: 'dedup-b@example.com', name: 'Dedup B' });
+
+    let releaseProvision: (() => void) | undefined;
+    const provisionGate = new Promise<void>((resolve) => {
+      releaseProvision = resolve;
+    });
+    let provisionEntered: (() => void) | undefined;
+    const waitProvisionEntered = new Promise<void>((resolve) => {
+      provisionEntered = resolve;
+    });
+
+    let provisionCalls = 0;
+    let connectCalls = 0;
+    let schemaInitCalls = 0;
+    const instrumentedClients = new WeakSet<Client>();
+
+    const gatedDriver: TenantDbDriver = {
+      ...driver,
+      async provision(dbName: string) {
+        provisionCalls += 1;
+        provisionEntered?.();
+        await provisionGate;
+        return driver.provision(dbName);
+      },
+      async connect(dbName: string, dbUrl?: string | null) {
+        connectCalls += 1;
+        const client = await driver.connect(dbName, dbUrl);
+        if (!instrumentedClients.has(client)) {
+          instrumentedClients.add(client);
+          const originalExecuteMultiple = client.executeMultiple.bind(client);
+          client.executeMultiple = (async (...args: Parameters<Client['executeMultiple']>) => {
+            schemaInitCalls += 1;
+            return originalExecuteMultiple(...args);
+          }) as Client['executeMultiple'];
+        }
+        return client;
+      },
+    };
+
+    const dedupRouter = createTenantDbRouter({ controlDb, driver: gatedDriver });
+
+    const p1 = dedupRouter.provisionTenantForUser(userA.id);
+    await waitProvisionEntered;
+    const p2 = dedupRouter.provisionTenantForUser(userA.id);
+    const p3 = dedupRouter.getTenantDb(userA.id);
+
+    releaseProvision?.();
+    const [res1, res2, db3] = await Promise.all([p1, p2, p3]);
+
+    expect(provisionCalls).toBe(1);
+    expect(connectCalls).toBe(1);
+    expect(schemaInitCalls).toBe(1);
+    expect(res1.tenantId).toBe(res2.tenantId);
+    expect(res1.dbName).toBe(res2.dbName);
+    expect(db3).toBe(res1.db);
+
+    // Pre-register userB in control DB, fail the first schema bootstrap, then verify retry succeeds.
+    const tenantIdB = createEntityId('tenant');
+    const dbNameB = toTenantDbName(tenantIdB);
+    const provisionedB = await driver.provision(dbNameB);
+    await controlDb.insert(userTenant).values({
+      userId: userB.id,
+      tenantId: tenantIdB,
+      dbName: provisionedB.dbName,
+      dbUrl: provisionedB.dbUrl,
+      region: provisionedB.region,
+      status: 'active',
+    });
+
+    let failNextInit = true;
+    let flakyInitCalls = 0;
+    let releaseFlakyInit: (() => void) | undefined;
+    const flakyInitGate = new Promise<void>((resolve) => {
+      releaseFlakyInit = resolve;
+    });
+    let flakyInitEntered: (() => void) | undefined;
+    const waitFlakyInitEntered = new Promise<void>((resolve) => {
+      flakyInitEntered = resolve;
+    });
+    const flakyClients = new WeakSet<Client>();
+
+    const flakyDriver: TenantDbDriver = {
+      ...driver,
+      async connect(dbName: string, dbUrl?: string | null) {
+        const client = await driver.connect(dbName, dbUrl);
+        if (!flakyClients.has(client)) {
+          flakyClients.add(client);
+          const originalExecuteMultiple = client.executeMultiple.bind(client);
+          client.executeMultiple = (async (...args: Parameters<Client['executeMultiple']>) => {
+            flakyInitCalls += 1;
+            if (failNextInit) {
+              failNextInit = false;
+              flakyInitEntered?.();
+              await flakyInitGate;
+              throw new Error('Transient tenant DDL error');
+            }
+            return originalExecuteMultiple(...args);
+          }) as Client['executeMultiple'];
+        }
+        return client;
+      },
+    };
+
+    const retryRouter = createTenantDbRouter({ controlDb, driver: flakyDriver });
+
+    const failCall1 = retryRouter.getTenantDb(userB.id);
+    await waitFlakyInitEntered;
+    const failCall2 = retryRouter.getTenantDb(userB.id);
+    releaseFlakyInit?.();
+
+    const [settled1, settled2] = await Promise.allSettled([failCall1, failCall2]);
+    expect(settled1.status).toBe('rejected');
+    expect(settled2.status).toBe('rejected');
+    expect(flakyInitCalls).toBe(1);
+
+    const recoveredDb = await retryRouter.getTenantDb(userB.id);
+    expect(flakyInitCalls).toBe(2);
+    expect(await getLearnerProfile(recoveredDb, userB.id)).toBeNull();
+
+    // Subsequent call uses the initializedDbs cache without running DDL again.
+    await retryRouter.getTenantDb(userB.id);
+    expect(flakyInitCalls).toBe(2);
+  });
+
+  it('evicts initializedDbs on dropTenantForUser and rejects concurrent getTenantDb racing with a drop', async () => {
+    const { controlDb, driver } = await createIsolatedHarness();
+    const doomed = await seedUser(controlDb, {
+      email: 'evict-drop@example.com',
+      name: 'Evict Drop',
+    });
+
+    let schemaInitCalls = 0;
+    const instrumentedClients = new WeakSet<Client>();
+    const instrumentedDriver: TenantDbDriver = {
+      ...driver,
+      async connect(dbName: string, dbUrl?: string | null) {
+        const client = await driver.connect(dbName, dbUrl);
+        if (!instrumentedClients.has(client)) {
+          instrumentedClients.add(client);
+          const originalExecuteMultiple = client.executeMultiple.bind(client);
+          client.executeMultiple = (async (...args: Parameters<Client['executeMultiple']>) => {
+            schemaInitCalls += 1;
+            return originalExecuteMultiple(...args);
+          }) as Client['executeMultiple'];
+        }
+        return client;
+      },
+    };
+
+    const router = createTenantDbRouter({ controlDb, driver: instrumentedDriver });
+    const provisioned = await router.provisionTenantForUser(doomed.id);
+    expect(schemaInitCalls).toBe(1);
+
+    await router.getTenantDb(doomed.id);
+    expect(schemaInitCalls).toBe(1);
+
+    expect(await router.dropTenantForUser(doomed.id)).toBe(true);
+
+    // Re-activating the same dbName proves initializedDbs was evicted on drop.
+    await controlDb
+      .update(userTenant)
+      .set({ status: 'active', deletedAt: null })
+      .where(eq(userTenant.dbName, provisioned.dbName));
+
+    await router.getTenantDb(doomed.id);
+    expect(schemaInitCalls).toBe(2);
+
+    // Gate driver.connect during a concurrent dropTenantForUser and verify the racing open
+    // rejects without polluting initializedDbs or returning a zombie handle.
+    const racingUser = await seedUser(controlDb, {
+      email: 'race-drop@example.com',
+      name: 'Race Drop',
+    });
+    const racingTenantId = createEntityId('tenant');
+    const racingDbName = toTenantDbName(racingTenantId);
+    const racingProvisioned = await driver.provision(racingDbName);
+    await controlDb.insert(userTenant).values({
+      userId: racingUser.id,
+      tenantId: racingTenantId,
+      dbName: racingProvisioned.dbName,
+      dbUrl: racingProvisioned.dbUrl,
+      region: racingProvisioned.region,
+      status: 'active',
+    });
+
+    let gateNextConnect = true;
+    let releaseConnect: (() => void) | undefined;
+    const connectGate = new Promise<void>((resolve) => {
+      releaseConnect = resolve;
+    });
+    let connectEntered: (() => void) | undefined;
+    const waitConnectEntered = new Promise<void>((resolve) => {
+      connectEntered = resolve;
+    });
+    let racingInitCalls = 0;
+    const racingClients = new WeakSet<Client>();
+
+    const racingDriver: TenantDbDriver = {
+      ...driver,
+      async connect(dbName: string, dbUrl?: string | null) {
+        if (gateNextConnect && dbName === racingDbName) {
+          gateNextConnect = false;
+          connectEntered?.();
+          await connectGate;
+        }
+        const client = await driver.connect(dbName, dbUrl);
+        if (!racingClients.has(client)) {
+          racingClients.add(client);
+          const originalExecuteMultiple = client.executeMultiple.bind(client);
+          client.executeMultiple = (async (...args: Parameters<Client['executeMultiple']>) => {
+            racingInitCalls += 1;
+            return originalExecuteMultiple(...args);
+          }) as Client['executeMultiple'];
+        }
+        return client;
+      },
+    };
+
+    const racingRouter = createTenantDbRouter({ controlDb, driver: racingDriver });
+
+    const inFlightOpen = racingRouter.getTenantDb(racingUser.id);
+    await waitConnectEntered;
+
+    expect(await racingRouter.dropTenantForUser(racingUser.id)).toBe(true);
+    releaseConnect?.();
+
+    await expect(inFlightOpen).rejects.toThrow('Tenant database is not active for this user.');
+    expect(racingInitCalls).toBe(0);
+
+    // Re-activating confirms initializedDbs was never polluted by the racing open.
+    await controlDb
+      .update(userTenant)
+      .set({ status: 'active', deletedAt: null })
+      .where(eq(userTenant.dbName, racingDbName));
+    await racingRouter.getTenantDb(racingUser.id);
+    expect(racingInitCalls).toBe(1);
+  });
+
+  it('deduplicates concurrent and sequential per-request lookups, isolates users, skips failed promises, and honors evict/clear', async () => {
+    const dbA = { label: 'tenant-a' } as unknown as TenantDb;
+    const dbB = { label: 'tenant-b' } as unknown as TenantDb;
+    const dbC = { label: 'tenant-c' } as unknown as TenantDb;
+
+    let releaseA: (() => void) | undefined;
+    const gateA = new Promise<void>((resolve) => {
+      releaseA = resolve;
+    });
+    let failCOnce = true;
+
+    const getTenantDb = vi.fn(async (userId: string): Promise<TenantDb> => {
+      if (userId === 'usr_a') {
+        await gateA;
+        return dbA;
+      }
+      if (userId === 'usr_b') {
+        return dbB;
+      }
+      if (userId === 'usr_c') {
+        if (failCOnce) {
+          failCOnce = false;
+          throw new Error('Transient tenant lookup failure');
+        }
+        return dbC;
+      }
+      throw new Error(`Unexpected user: ${userId}`);
+    });
+
+    const cache = createRequestTenantDbCache({ getTenantDb });
+
+    const concurrentA1 = cache.getTenantDb('usr_a');
+    const concurrentA2 = cache.getTenantDb('usr_a');
+    expect(getTenantDb).toHaveBeenCalledTimes(1);
+
+    releaseA?.();
+    const [resolvedA1, resolvedA2] = await Promise.all([concurrentA1, concurrentA2]);
+    expect(resolvedA1).toBe(dbA);
+    expect(resolvedA2).toBe(dbA);
+
+    const sequentialA = await cache.getTenantDb('usr_a');
+    expect(sequentialA).toBe(dbA);
+    expect(getTenantDb).toHaveBeenCalledTimes(1);
+
+    const resolvedB = await cache.getTenantDb('usr_b');
+    expect(resolvedB).toBe(dbB);
+    expect(resolvedB).not.toBe(resolvedA1);
+    expect(await cache.getTenantDb('usr_a')).toBe(dbA);
+    expect(getTenantDb).toHaveBeenCalledTimes(2);
+
+    await expect(cache.getTenantDb('usr_c')).rejects.toThrow('Transient tenant lookup failure');
+    const recoveredC = await cache.getTenantDb('usr_c');
+    expect(recoveredC).toBe(dbC);
+    expect(await cache.getTenantDb('usr_c')).toBe(dbC);
+    expect(getTenantDb).toHaveBeenCalledTimes(4);
+
+    cache.evict('usr_a');
+    expect(await cache.getTenantDb('usr_b')).toBe(dbB);
+    expect(getTenantDb).toHaveBeenCalledTimes(4);
+    expect(await cache.getTenantDb('usr_a')).toBe(dbA);
+    expect(getTenantDb).toHaveBeenCalledTimes(5);
+
+    cache.clear();
+    expect(await cache.getTenantDb('usr_a')).toBe(dbA);
+    expect(await cache.getTenantDb('usr_b')).toBe(dbB);
+    expect(getTenantDb).toHaveBeenCalledTimes(7);
   });
 });

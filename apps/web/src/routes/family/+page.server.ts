@@ -18,6 +18,7 @@ import { requireUser, type GuardEvent } from '#lib/server/auth/guards.ts';
 import { getLearnerProfile } from '#lib/server/auth/profile.ts';
 import { controlDb, type ControlDb } from '#lib/server/db/control/client.ts';
 import {
+  resolveRequestTenantRouter,
   tenantDbRouter,
   type TenantDb,
   type TenantDbRouter,
@@ -199,8 +200,13 @@ export function _createFamilyLoad(deps: FamilyPageDeps = defaultFamilyPageDeps) 
     event: GuardEvent & { readonly cookies?: OptionalReadDeleteCookies },
   ): Promise<FamilyPageData> => {
     const { user, roles } = requireUser(event);
+    const requestTenantRouter = resolveRequestTenantRouter(deps.tenantRouter, event.locals);
+    const requestDeps =
+      requestTenantRouter === deps.tenantRouter
+        ? deps
+        : { ...deps, tenantRouter: requestTenantRouter };
 
-    const familyState = await resolveSessionFamilyState(deps, {
+    const familyState = await resolveSessionFamilyState(requestDeps, {
       locals: event.locals,
       cookies: event.cookies,
     });
@@ -211,7 +217,7 @@ export function _createFamilyLoad(deps: FamilyPageDeps = defaultFamilyPageDeps) 
       redirect(303, '/learn');
     }
 
-    const parentAccess = await loadAdultParentTenant(deps, user.id, roles);
+    const parentAccess = await loadAdultParentTenant(requestDeps, user.id, roles);
     if (!parentAccess.allowed || !parentAccess.tenantDb) {
       redirect(303, '/account');
     }
@@ -297,8 +303,13 @@ export function _createFamilyActions(deps: FamilyPageDeps = defaultFamilyPageDep
       }
   > {
     const { user, roles } = requireUser(event);
+    const requestTenantRouter = resolveRequestTenantRouter(deps.tenantRouter, event.locals);
+    const requestDeps =
+      requestTenantRouter === deps.tenantRouter
+        ? deps
+        : { ...deps, tenantRouter: requestTenantRouter };
 
-    const familyState = await resolveSessionFamilyState(deps, {
+    const familyState = await resolveSessionFamilyState(requestDeps, {
       locals: event.locals,
       cookies: event.cookies,
     });
@@ -315,7 +326,7 @@ export function _createFamilyActions(deps: FamilyPageDeps = defaultFamilyPageDep
       };
     }
 
-    const parentAccess = await loadAdultParentTenant(deps, user.id, roles);
+    const parentAccess = await loadAdultParentTenant(requestDeps, user.id, roles);
     if (!parentAccess.allowed || !parentAccess.tenantDb) {
       return {
         ok: false,

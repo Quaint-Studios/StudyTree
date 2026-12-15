@@ -63,6 +63,18 @@ export interface TenantDbRouter {
   dropTenantForUser(userId: string): Promise<boolean>;
 }
 
+export interface RequestTenantDbCache {
+  getTenantDb(userId: string): Promise<TenantDb>;
+  evict(userId: string): void;
+  clear(): void;
+}
+
+export interface RequestTenantDbLocals {
+  readonly getTenantDb?: (userId: string) => Promise<TenantDb>;
+}
+
+export const DEFAULT_MAX_INITIALIZED_DBS = 256;
+
 const DEFAULT_TURSO_API_BASE_URL = 'https://api.turso.tech';
 const DEFAULT_LOCAL_TENANTS_DIR = '.local-tenants';
 const TURSO_SLUG_PATTERN = /^[a-z0-9][a-z0-9-]{0,62}$/i;
@@ -374,30 +386,137 @@ export function createTursoTenantDriver(config: TursoTenantDriverConfig): Tenant
 export interface TenantDbRouterOptions {
   readonly controlDb: ControlDb;
   readonly driver: TenantDbDriver;
+  readonly maxInitializedDbs?: number;
 }
+
+export type CreateTenantDbRouterOptions = TenantDbRouterOptions;
 
 interface ConnectedTenant {
   readonly client: Client;
   readonly db: TenantDb;
 }
 
+function normalizeMaxInitializedDbs(raw: number | undefined): number {
+  if (raw === undefined) {
+    return DEFAULT_MAX_INITIALIZED_DBS;
+  }
+  if (!Number.isFinite(raw)) {
+    return DEFAULT_MAX_INITIALIZED_DBS;
+  }
+  return Math.max(0, Math.floor(raw));
+}
+
 export function createTenantDbRouter(options: TenantDbRouterOptions): TenantDbRouter {
   const { controlDb: db, driver } = options;
+  const maxInitializedDbs = normalizeMaxInitializedDbs(options.maxInitializedDbs);
   const initializedDbs = new Set<string>();
+  const droppingDbs = new Set<string>();
+  const inFlightSchemaInit = new Map<string, Promise<void>>();
+  const inFlightProvisions = new Map<string, Promise<ProvisionTenantResult>>();
+  const inFlightTenantLookups = new Map<string, Promise<TenantDb>>();
+  let dropEpoch = 0;
 
-  async function openTenant(dbName: string, dbUrl: string | null): Promise<ConnectedTenant> {
-    const client = await driver.connect(dbName, dbUrl);
+  function touchInitializedDb(dbName: string): boolean {
     if (!initializedDbs.has(dbName)) {
-      await ensureTenantSchema(client);
-      initializedDbs.add(dbName);
+      return false;
     }
+    initializedDbs.delete(dbName);
+    initializedDbs.add(dbName);
+    return true;
+  }
+
+  function markInitializedDb(dbName: string): void {
+    if (maxInitializedDbs <= 0) {
+      return;
+    }
+    if (initializedDbs.has(dbName)) {
+      initializedDbs.delete(dbName);
+    } else if (initializedDbs.size >= maxInitializedDbs) {
+      const oldest = initializedDbs.values().next().value;
+      if (oldest !== undefined) {
+        initializedDbs.delete(oldest);
+      }
+    }
+    initializedDbs.add(dbName);
+  }
+
+  async function assertTenantStillActive(
+    userId: string,
+    dbName: string,
+    startEpoch: number,
+  ): Promise<void> {
+    if (dropEpoch === startEpoch && !droppingDbs.has(dbName)) {
+      return;
+    }
+    if (droppingDbs.has(dbName)) {
+      throw new Error('Tenant database is not active for this user.');
+    }
+    const [latest] = await db
+      .select({ status: userTenant.status, dbName: userTenant.dbName })
+      .from(userTenant)
+      .where(eq(userTenant.userId, userId))
+      .limit(1);
+    if (
+      !latest ||
+      latest.status !== 'active' ||
+      latest.dbName !== dbName ||
+      droppingDbs.has(dbName)
+    ) {
+      throw new Error('Tenant database is not active for this user.');
+    }
+  }
+
+  async function ensureSchemaOnce(
+    userId: string,
+    dbName: string,
+    client: Client,
+    startEpoch: number,
+  ): Promise<void> {
+    if (touchInitializedDb(dbName)) {
+      await assertTenantStillActive(userId, dbName, startEpoch);
+      return;
+    }
+
+    const existingInit = inFlightSchemaInit.get(dbName);
+    if (existingInit) {
+      await existingInit;
+      await assertTenantStillActive(userId, dbName, startEpoch);
+      return;
+    }
+
+    const initPromise = ensureTenantSchema(client);
+    inFlightSchemaInit.set(dbName, initPromise);
+    try {
+      await initPromise;
+      await assertTenantStillActive(userId, dbName, startEpoch);
+      if (inFlightSchemaInit.get(dbName) === initPromise && !droppingDbs.has(dbName)) {
+        markInitializedDb(dbName);
+      }
+    } finally {
+      if (inFlightSchemaInit.get(dbName) === initPromise) {
+        inFlightSchemaInit.delete(dbName);
+      }
+    }
+  }
+
+  async function openTenant(
+    userId: string,
+    dbName: string,
+    dbUrl: string | null,
+    startEpoch: number,
+  ): Promise<ConnectedTenant> {
+    await assertTenantStillActive(userId, dbName, startEpoch);
+    const client = await driver.connect(dbName, dbUrl);
+    await assertTenantStillActive(userId, dbName, startEpoch);
+    await ensureSchemaOnce(userId, dbName, client, startEpoch);
     return {
       client,
       db: createTenantDb(client),
     };
   }
 
-  async function provisionTenantForUser(userId: string): Promise<ProvisionTenantResult> {
+  async function runProvisionTenantForUser(userId: string): Promise<ProvisionTenantResult> {
+    const startEpoch = dropEpoch;
     const [existing] = await db
       .select()
       .from(userTenant)
@@ -412,7 +531,12 @@ export function createTenantDbRouter(options: TenantDbRouterOptions): TenantDbRo
       if (!isEntityId('tenant', existing.tenantId)) {
         throw new Error('Stored tenant identifier is invalid.');
       }
-      const { client, db: tenantDb } = await openTenant(existing.dbName, existing.dbUrl);
+      const { client, db: tenantDb } = await openTenant(
+        userId,
+        existing.dbName,
+        existing.dbUrl,
+        startEpoch,
+      );
       return {
         tenantId: existing.tenantId,
         dbName: existing.dbName,
@@ -443,6 +567,7 @@ export function createTenantDbRouter(options: TenantDbRouterOptions): TenantDbRo
       throw error;
     }
 
+    const storedEpoch = dropEpoch;
     const [stored] = await db
       .select()
       .from(userTenant)
@@ -463,7 +588,12 @@ export function createTenantDbRouter(options: TenantDbRouterOptions): TenantDbRo
       throw new Error('Stored tenant identifier is invalid.');
     }
 
-    const { client, db: tenantDb } = await openTenant(stored.dbName, stored.dbUrl);
+    const { client, db: tenantDb } = await openTenant(
+      userId,
+      stored.dbName,
+      stored.dbUrl,
+      storedEpoch,
+    );
     return {
       tenantId: stored.tenantId,
       dbName: stored.dbName,
@@ -473,7 +603,25 @@ export function createTenantDbRouter(options: TenantDbRouterOptions): TenantDbRo
     };
   }
 
-  async function getTenantDb(userId: string): Promise<TenantDb> {
+  async function provisionTenantForUser(userId: string): Promise<ProvisionTenantResult> {
+    const existingInFlight = inFlightProvisions.get(userId);
+    if (existingInFlight) {
+      return existingInFlight;
+    }
+
+    const promise = runProvisionTenantForUser(userId);
+    inFlightProvisions.set(userId, promise);
+    try {
+      return await promise;
+    } finally {
+      if (inFlightProvisions.get(userId) === promise) {
+        inFlightProvisions.delete(userId);
+      }
+    }
+  }
+
+  async function runGetTenantDb(userId: string): Promise<TenantDb> {
+    const startEpoch = dropEpoch;
     const [existing] = await db
       .select()
       .from(userTenant)
@@ -490,8 +638,31 @@ export function createTenantDbRouter(options: TenantDbRouterOptions): TenantDbRo
     }
 
     assertSafeTenantDbName(existing.dbName);
-    const { db: tenantDb } = await openTenant(existing.dbName, existing.dbUrl);
+    const { db: tenantDb } = await openTenant(userId, existing.dbName, existing.dbUrl, startEpoch);
     return tenantDb;
+  }
+
+  async function getTenantDb(userId: string): Promise<TenantDb> {
+    const existingProvision = inFlightProvisions.get(userId);
+    if (existingProvision) {
+      const provisioned = await existingProvision;
+      return provisioned.db;
+    }
+
+    const existingLookup = inFlightTenantLookups.get(userId);
+    if (existingLookup) {
+      return existingLookup;
+    }
+
+    const promise = runGetTenantDb(userId);
+    inFlightTenantLookups.set(userId, promise);
+    try {
+      return await promise;
+    } finally {
+      if (inFlightTenantLookups.get(userId) === promise) {
+        inFlightTenantLookups.delete(userId);
+      }
+    }
   }
 
   async function dropTenantForUser(userId: string): Promise<boolean> {
@@ -513,24 +684,39 @@ export function createTenantDbRouter(options: TenantDbRouterOptions): TenantDbRo
       await db.update(userTenant).set(deletingState).where(eq(userTenant.userId, userId));
     }
 
+    dropEpoch += 1;
+    droppingDbs.add(existing.dbName);
     initializedDbs.delete(existing.dbName);
+    inFlightSchemaInit.delete(existing.dbName);
+    inFlightProvisions.delete(userId);
+    inFlightTenantLookups.delete(userId);
     try {
-      await driver.drop(existing.dbName);
-    } catch (err) {
-      if (wasActive) {
-        await db
-          .update(userTenant)
-          .set({ status: 'active' })
-          .where(eq(userTenant.userId, userId))
-          .catch(() => undefined);
+      try {
+        await driver.drop(existing.dbName);
+      } catch (err) {
+        if (wasActive) {
+          await db
+            .update(userTenant)
+            .set({ status: 'active' })
+            .where(eq(userTenant.userId, userId))
+            .catch(() => undefined);
+        }
+        throw err;
       }
-      throw err;
-    }
 
-    await db
-      .update(userTenant)
-      .set({ status: 'deleted', deletedAt: new Date() })
-      .where(eq(userTenant.userId, userId));
+      await db
+        .update(userTenant)
+        .set({ status: 'deleted', deletedAt: new Date() })
+        .where(eq(userTenant.userId, userId));
+
+      dropEpoch += 1;
+      initializedDbs.delete(existing.dbName);
+      inFlightSchemaInit.delete(existing.dbName);
+      inFlightProvisions.delete(userId);
+      inFlightTenantLookups.delete(userId);
+    } finally {
+      droppingDbs.delete(existing.dbName);
+    }
 
     return true;
   }
@@ -540,6 +726,65 @@ export function createTenantDbRouter(options: TenantDbRouterOptions): TenantDbRo
     getTenantDb,
     dropTenantForUser,
   };
+}
+
+/**
+ * Request-scoped tenant DB lookup cache that deduplicates concurrent and sequential
+ * resolutions per user within a single HTTP request without retaining failed promises.
+ */
+export function createRequestTenantDbCache(
+  router: Pick<TenantDbRouter, 'getTenantDb'>,
+): RequestTenantDbCache {
+  const entries = new Map<string, Promise<TenantDb>>();
+
+  return {
+    getTenantDb(userId: string): Promise<TenantDb> {
+      const cached = entries.get(userId);
+      if (cached) {
+        return cached;
+      }
+
+      let rawPromise: Promise<TenantDb>;
+      try {
+        rawPromise = router.getTenantDb(userId);
+      } catch (error) {
+        return Promise.reject(error);
+      }
+
+      const pending = rawPromise.catch((error: unknown) => {
+        if (entries.get(userId) === pending) {
+          entries.delete(userId);
+        }
+        throw error;
+      });
+
+      entries.set(userId, pending);
+      return pending;
+    },
+
+    evict(userId: string): void {
+      entries.delete(userId);
+    },
+
+    clear(): void {
+      entries.clear();
+    },
+  };
+}
+
+/**
+ * Uses the per-request tenant DB cache on event.locals only when a route is backed
+ * by the default router, preserving explicit test or custom router overrides.
+ */
+export function resolveRequestTenantRouter(
+  configuredRouter: Pick<TenantDbRouter, 'getTenantDb'>,
+  locals?: RequestTenantDbLocals,
+): Pick<TenantDbRouter, 'getTenantDb'> {
+  if (configuredRouter === tenantDbRouter && typeof locals?.getTenantDb === 'function') {
+    const getTenantDb = locals.getTenantDb;
+    return { getTenantDb };
+  }
+  return configuredRouter;
 }
 
 let cachedDefaultRouter: TenantDbRouter | null = null;

@@ -1,8 +1,22 @@
-import { describe, expect, it, vi } from 'vitest';
+import { createClient, type Client } from '@libsql/client/node';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AgeBand } from '#lib/domain/auth/index.ts';
 import { DEFAULT_FAMILY_SETTINGS, type ChildProfileSummary } from '#lib/domain/family/index.ts';
+import { createEntityId } from '#lib/domain/ids/index.ts';
 import { DEFAULT_PROGRESS_PROFILE_ID } from '#lib/domain/progress/index.ts';
+import { upsertLearnerProfile } from '#lib/server/auth/profile.ts';
+import { createControlDb } from '#lib/server/db/control/client.ts';
+import { ensureControlSchema } from '#lib/server/db/control/ddl.ts';
+import { parentalConsent, user as controlUserTable } from '#lib/server/db/control/schema.ts';
+import { ensureTenantSchema } from '#lib/server/db/tenant/ddl.ts';
+import {
+  createRequestTenantDbCache,
+  createTenantDb,
+  type TenantDb,
+} from '#lib/server/db/tenant/router.ts';
 import { ACTIVE_PROFILE_COOKIE } from '#lib/server/family/session.ts';
+import { createChildProfile } from '#lib/server/family/store.ts';
+import { _createLearnLoad } from './learn/+page.server.ts';
 import { _createLayoutLoad, _LEARN_LAYOUT_COOKIE, _THEME_COOKIE } from './+layout.server.ts';
 
 function makeCookies(values: Record<string, string | undefined>) {
@@ -250,5 +264,155 @@ describe('root layout server load', () => {
     });
     expect(staleCookies.deleted).toEqual([ACTIVE_PROFILE_COOKIE]);
     expect(staleResult.analyticsAllowedByAccount).toBe(true);
+  });
+});
+
+describe('root layout per-request tenant DB cache sharing and fail-closed errors', () => {
+  const openClients: Client[] = [];
+
+  afterEach(() => {
+    while (openClients.length > 0) {
+      openClients.pop()?.close();
+    }
+    vi.restoreAllMocks();
+  });
+
+  async function createBackedTenantFixture(userId: string) {
+    const controlClient = createClient({ url: ':memory:' });
+    openClients.push(controlClient);
+    await ensureControlSchema(controlClient);
+    const controlDb = createControlDb(controlClient);
+
+    const tenantClient = createClient({ url: ':memory:' });
+    openClients.push(tenantClient);
+    await ensureTenantSchema(tenantClient);
+    const tenantDb = createTenantDb(tenantClient);
+
+    await controlDb.insert(controlUserTable).values({
+      id: userId,
+      email: 'parent@example.com',
+      name: 'Parent Learner',
+      emailVerified: true,
+    });
+    await controlDb.insert(parentalConsent).values({
+      userId,
+      status: 'active',
+      noticeVersion: '2026-04-01',
+      requestedAt: new Date('2026-12-01T00:00:00.000Z'),
+      confirmedAt: new Date('2026-12-01T00:05:00.000Z'),
+      updatedAt: new Date('2026-12-01T00:05:00.000Z'),
+    });
+
+    await upsertLearnerProfile(tenantDb, {
+      userId,
+      ageBand: '18_plus',
+      guardianConfirmed: false,
+      learnLayout: 'compact',
+    });
+    await createChildProfile(tenantDb, {
+      nickname: 'Maya',
+      avatarIcon: 'sprout',
+      avatarColor: 'sage',
+    });
+
+    return { controlDb, tenantDb };
+  }
+
+  it('shares a single tenant DB lookup across root layout and child route via event.locals.getTenantDb while preserving explicit deps.tenantRouter overrides', async () => {
+    const userId = createEntityId('user');
+    const { controlDb, tenantDb } = await createBackedTenantFixture(userId);
+
+    const backingGetTenantDb = vi.fn(async (requestedUserId: string): Promise<TenantDb> => {
+      expect(requestedUserId).toBe(userId);
+      return tenantDb;
+    });
+    const requestCache = createRequestTenantDbCache({ getTenantDb: backingGetTenantDb });
+
+    const sharedLocals = {
+      user: makeSessionUser({ id: userId, name: 'Parent Learner', email: 'parent@example.com' }),
+      roles: ['learner', 'parent'] as const,
+      getTenantDb: requestCache.getTenantDb,
+    };
+
+    const layoutLoad = _createLayoutLoad({ controlDb });
+    const learnLoad = _createLearnLoad();
+
+    const layoutData = await layoutLoad({
+      locals: sharedLocals,
+      cookies: makeCookies({}),
+    });
+    const learnData = await learnLoad({
+      locals: sharedLocals,
+      cookies: makeCookies({}),
+    });
+
+    expect(layoutData.analyticsAllowedByAccount).toBe(true);
+    expect(layoutData.canAccessFamily).toBe(true);
+    expect(layoutData.childProfiles).toHaveLength(1);
+    expect(layoutData.childProfiles[0]?.nickname).toBe('Maya');
+    expect(learnData.learnLayout).toBe('compact');
+    expect(backingGetTenantDb).toHaveBeenCalledTimes(1);
+    expect(backingGetTenantDb).toHaveBeenCalledWith(userId);
+
+    // Explicit deps.tenantRouter overrides must never be hijacked by event.locals.getTenantDb.
+    const explicitGetTenantDb = vi.fn(async () => tenantDb);
+    const localOverrideSpy = vi.fn(async () => {
+      throw new Error('event.locals.getTenantDb should not hijack explicit deps.tenantRouter');
+    });
+    const explicitLayoutLoad = _createLayoutLoad({
+      controlDb,
+      tenantRouter: { getTenantDb: explicitGetTenantDb },
+    });
+
+    const explicitResult = await explicitLayoutLoad({
+      locals: {
+        user: makeSessionUser({ id: userId }),
+        roles: ['learner'],
+        getTenantDb: localOverrideSpy,
+      },
+      cookies: makeCookies({}),
+    });
+
+    expect(explicitResult.analyticsAllowedByAccount).toBe(true);
+    expect(explicitGetTenantDb).toHaveBeenCalledTimes(1);
+    expect(localOverrideSpy).not.toHaveBeenCalled();
+  });
+
+  it('fails closed on analyticsAllowedByAccount and evicts rejected promises when event.locals.getTenantDb fails transiently', async () => {
+    const userId = createEntityId('user');
+    const { tenantDb } = await createBackedTenantFixture(userId);
+
+    let shouldFail = true;
+    const backingGetTenantDb = vi.fn(async (requestedUserId: string): Promise<TenantDb> => {
+      expect(requestedUserId).toBe(userId);
+      if (shouldFail) {
+        shouldFail = false;
+        throw new Error('Transient tenant DB outage');
+      }
+      return tenantDb;
+    });
+    const requestCache = createRequestTenantDbCache({ getTenantDb: backingGetTenantDb });
+
+    const locals = {
+      user: makeSessionUser({ id: userId }),
+      roles: ['learner', 'parent'] as const,
+      getTenantDb: requestCache.getTenantDb,
+    };
+    const layoutLoad = _createLayoutLoad();
+
+    const failedResult = await layoutLoad({
+      locals,
+      cookies: makeCookies({}),
+    });
+
+    expect(failedResult.analyticsAllowedByAccount).toBe(false);
+    expect(failedResult.canAccessFamily).toBe(false);
+    expect('ageBand' in failedResult).toBe(false);
+    expect(backingGetTenantDb).toHaveBeenCalledTimes(1);
+
+    // Because the failed promise was evicted from the request cache, a retry recovers cleanly.
+    const recoveredDb = await requestCache.getTenantDb(userId);
+    expect(recoveredDb).toBe(tenantDb);
+    expect(backingGetTenantDb).toHaveBeenCalledTimes(2);
   });
 });

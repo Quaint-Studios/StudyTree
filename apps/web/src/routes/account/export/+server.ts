@@ -2,7 +2,7 @@ import { error, type Cookies } from '@sveltejs/kit';
 import { buildUserDataExport, type UserDataExportDeps } from '#lib/server/auth/export.ts';
 import { requireUser, type GuardEvent } from '#lib/server/auth/guards.ts';
 import { controlDb, type ControlDb } from '#lib/server/db/control/client.ts';
-import { tenantDbRouter } from '#lib/server/db/tenant/router.ts';
+import { resolveRequestTenantRouter, tenantDbRouter } from '#lib/server/db/tenant/router.ts';
 import {
   CHILD_MODE_LOCKED_MESSAGE,
   clearActiveProfileCookie,
@@ -41,8 +41,13 @@ export function _createAccountExportHandler(deps: AccountExportDeps = defaultExp
     },
   ): Promise<Response> => {
     const { user } = requireUser(event);
+    const requestTenantRouter = resolveRequestTenantRouter(deps.tenantRouter, event.locals);
+    const requestDeps =
+      requestTenantRouter === deps.tenantRouter
+        ? deps
+        : { ...deps, tenantRouter: requestTenantRouter };
 
-    const familyState = await resolveSessionFamilyState(deps, {
+    const familyState = await resolveSessionFamilyState(requestDeps, {
       locals: event.locals,
       cookies: event.cookies,
     });
@@ -89,7 +94,7 @@ export function _createAccountExportHandler(deps: AccountExportDeps = defaultExp
       );
     }
 
-    const payload = await buildUserDataExport(deps, user.id);
+    const payload = await buildUserDataExport(requestDeps, user.id);
 
     if (!payload) {
       error(404, 'Account not found.');

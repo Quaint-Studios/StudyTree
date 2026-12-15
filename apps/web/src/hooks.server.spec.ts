@@ -1,5 +1,7 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Handle } from '@sveltejs/kit/hooks';
+import { auth } from '#lib/server/auth/index.ts';
+import { tenantDbRouter, type TenantDb } from '#lib/server/db/tenant/router.ts';
 
 vi.mock('@sveltejs/kit/hooks', () => ({
   sequence:
@@ -188,5 +190,208 @@ describe('applyBaselineSecurityHeaders global response hardening', () => {
     expect(cloned.headers.get('strict-transport-security')).toBe(
       'max-age=31536000; includeSubDomains',
     );
+  });
+});
+
+describe('hooks.server per-request tenant DB cache isolation and cleanup', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  function makeHandleEvent(url = 'https://studytree.org/learn') {
+    const request = new Request(url, { method: 'GET' });
+    return {
+      request,
+      url: new URL(request.url),
+      locals: { roles: [] } as App.Locals,
+    } as unknown as Parameters<typeof handle>[0]['event'];
+  }
+
+  it('attaches fresh per-request getTenantDb and evictTenantDb isolated across concurrent and sequential requests', async () => {
+    vi.spyOn(auth.api, 'getSession').mockResolvedValue(null);
+
+    let callSeq = 0;
+    const getTenantSpy = vi
+      .spyOn(tenantDbRouter, 'getTenantDb')
+      .mockImplementation(async (userId: string) => {
+        callSeq += 1;
+        return { userId, callSeq } as unknown as TenantDb;
+      });
+
+    let enteredCount = 0;
+    let releaseAllRequests: (() => void) | undefined;
+    const allEntered = new Promise<void>((resolve) => {
+      releaseAllRequests = resolve;
+    });
+    let releaseBarrier: (() => void) | undefined;
+    const barrier = new Promise<void>((resolve) => {
+      releaseBarrier = resolve;
+    });
+
+    const markEntered = () => {
+      enteredCount += 1;
+      if (enteredCount === 3) {
+        releaseAllRequests?.();
+      }
+    };
+
+    const capturedGetFns: Array<App.Locals['getTenantDb']> = [];
+    const capturedEvictFns: Array<App.Locals['evictTenantDb']> = [];
+    const observedDbs: Record<string, TenantDb | undefined> = {};
+
+    const eventA = makeHandleEvent('https://studytree.org/learn');
+    const eventB = makeHandleEvent('https://studytree.org/account');
+    const eventC = makeHandleEvent('https://studytree.org/family');
+
+    const reqA = handle({
+      event: eventA,
+      resolve: async (currentEvent) => {
+        capturedGetFns.push(currentEvent.locals.getTenantDb);
+        capturedEvictFns.push(currentEvent.locals.evictTenantDb);
+        const [first, concurrent] = await Promise.all([
+          currentEvent.locals.getTenantDb!('usr_alpha'),
+          currentEvent.locals.getTenantDb!('usr_alpha'),
+        ]);
+        const sequential = await currentEvent.locals.getTenantDb!('usr_alpha');
+        expect(first).toBe(concurrent);
+        expect(first).toBe(sequential);
+        observedDbs.aBeforeEvict = first;
+
+        markEntered();
+        await barrier;
+
+        currentEvent.locals.evictTenantDb!('usr_alpha');
+        const afterEvict = await currentEvent.locals.getTenantDb!('usr_alpha');
+        expect(afterEvict).not.toBe(first);
+        observedDbs.aAfterEvict = afterEvict;
+        return new Response('ok-a', { status: 200 });
+      },
+    });
+
+    const reqB = handle({
+      event: eventB,
+      resolve: async (currentEvent) => {
+        capturedGetFns.push(currentEvent.locals.getTenantDb);
+        capturedEvictFns.push(currentEvent.locals.evictTenantDb);
+        const first = await currentEvent.locals.getTenantDb!('usr_beta');
+        observedDbs.bBeforeBarrier = first;
+
+        markEntered();
+        await barrier;
+
+        const afterBarrier = await currentEvent.locals.getTenantDb!('usr_beta');
+        expect(afterBarrier).toBe(first);
+        return new Response('ok-b', { status: 200 });
+      },
+    });
+
+    const reqC = handle({
+      event: eventC,
+      resolve: async (currentEvent) => {
+        capturedGetFns.push(currentEvent.locals.getTenantDb);
+        capturedEvictFns.push(currentEvent.locals.evictTenantDb);
+        const first = await currentEvent.locals.getTenantDb!('usr_alpha');
+        observedDbs.cAlpha = first;
+
+        markEntered();
+        await barrier;
+        return new Response('ok-c', { status: 200 });
+      },
+    });
+
+    await allEntered;
+    releaseBarrier?.();
+    const [resA, resB, resC] = await Promise.all([reqA, reqB, reqC]);
+
+    expect(resA.status).toBe(200);
+    expect(resB.status).toBe(200);
+    expect(resC.status).toBe(200);
+
+    expect(new Set(capturedGetFns).size).toBe(3);
+    expect(new Set(capturedEvictFns).size).toBe(3);
+    expect(observedDbs.aBeforeEvict).not.toBe(observedDbs.bBeforeBarrier);
+    expect(observedDbs.cAlpha).not.toBe(observedDbs.aBeforeEvict);
+    expect(observedDbs.aAfterEvict).not.toBe(observedDbs.cAlpha);
+
+    // Sequential follow-up request for usr_alpha receives a brand-new lookup.
+    const eventD = makeHandleEvent('https://studytree.org/learn');
+    let sequentialDb: TenantDb | undefined;
+    const resD = await handle({
+      event: eventD,
+      resolve: async (currentEvent) => {
+        sequentialDb = await currentEvent.locals.getTenantDb!('usr_alpha');
+        return new Response('ok-d', { status: 200 });
+      },
+    });
+
+    expect(resD.status).toBe(200);
+    expect(sequentialDb).not.toBe(observedDbs.aAfterEvict);
+    expect(sequentialDb).not.toBe(observedDbs.cAlpha);
+    expect(getTenantSpy).toHaveBeenCalledTimes(5);
+  });
+
+  it('clears the per-request tenant DB cache in finally on both normal completion and thrown errors', async () => {
+    vi.spyOn(auth.api, 'getSession').mockResolvedValue(null);
+
+    let callSeq = 0;
+    const getTenantSpy = vi
+      .spyOn(tenantDbRouter, 'getTenantDb')
+      .mockImplementation(async (userId: string) => {
+        callSeq += 1;
+        return { userId, callSeq } as unknown as TenantDb;
+      });
+
+    let leakedNormalGet: App.Locals['getTenantDb'];
+    let normalDb: TenantDb | undefined;
+
+    const normalResponse = await handle({
+      event: makeHandleEvent('https://studytree.org/learn'),
+      resolve: async (currentEvent) => {
+        leakedNormalGet = currentEvent.locals.getTenantDb;
+        normalDb = await currentEvent.locals.getTenantDb!('usr_normal');
+        expect(await currentEvent.locals.getTenantDb!('usr_normal')).toBe(normalDb);
+        return new Response('ok', { status: 200 });
+      },
+    });
+
+    expect(normalResponse.status).toBe(200);
+    expect(getTenantSpy).toHaveBeenCalledTimes(1);
+
+    // Because finally cleared the cache, reusing the captured getter misses and re-queries.
+    const afterNormalDb = await leakedNormalGet!('usr_normal');
+    expect(afterNormalDb).not.toBe(normalDb);
+    expect(getTenantSpy).toHaveBeenCalledTimes(2);
+
+    let leakedThrowingGet: App.Locals['getTenantDb'];
+    let throwingDb: TenantDb | undefined;
+
+    await expect(
+      handle({
+        event: makeHandleEvent('https://studytree.org/learn'),
+        resolve: async (currentEvent) => {
+          leakedThrowingGet = currentEvent.locals.getTenantDb;
+          throwingDb = await currentEvent.locals.getTenantDb!('usr_throw');
+          throw new Error('Simulated route failure');
+        },
+      }),
+    ).rejects.toThrow('Simulated route failure');
+
+    expect(getTenantSpy).toHaveBeenCalledTimes(3);
+
+    // Even after resolve threw, finally cleared the cache so no TenantDb handle is retained.
+    const afterThrowDb = await leakedThrowingGet!('usr_throw');
+    expect(afterThrowDb).not.toBe(throwingDb);
+    expect(getTenantSpy).toHaveBeenCalledTimes(4);
+
+    // Blocked /api/auth requests never attach tenant cache helpers or call the router.
+    const blockedEvent = makeHandleEvent('https://studytree.org/api/auth/get-session');
+    const blockedRes = await handle({
+      event: blockedEvent,
+      resolve: async () => new Response('blocked', { status: 200 }),
+    });
+    expect(blockedRes.status).toBe(403);
+    expect(blockedEvent.locals.getTenantDb).toBeUndefined();
+    expect(blockedEvent.locals.evictTenantDb).toBeUndefined();
+    expect(getTenantSpy).toHaveBeenCalledTimes(4);
   });
 });

@@ -8,6 +8,7 @@ import {
 import { getLearnerProfile } from '#lib/server/auth/profile.ts';
 import { controlDb, type ControlDb } from '#lib/server/db/control/client.ts';
 import {
+  resolveRequestTenantRouter,
   tenantDbRouter,
   type TenantDb,
   type TenantDbRouter,
@@ -73,7 +74,8 @@ export interface FamilySwitchGetEvent {
 }
 
 export interface FamilySwitchPostEvent {
-  readonly locals: Pick<App.Locals, 'user' | 'session' | 'roles'>;
+  readonly locals: Pick<App.Locals, 'user' | 'session' | 'roles'> &
+    Partial<Pick<App.Locals, 'getTenantDb'>>;
   readonly request: Request;
   readonly cookies: Pick<Cookies, 'get' | 'set' | 'delete'>;
   readonly url: URL;
@@ -301,8 +303,13 @@ export function _createFamilySwitchPostHandler(deps: FamilySwitchDeps = defaultF
 
     const rateLimitDb = deps.rateLimitDb ?? deps.controlDb;
     const now = deps.now ? deps.now() : new Date();
+    const requestTenantRouter = resolveRequestTenantRouter(deps.tenantRouter, locals);
+    const requestDeps =
+      requestTenantRouter === deps.tenantRouter
+        ? deps
+        : { ...deps, tenantRouter: requestTenantRouter };
 
-    const currentState = await resolveSessionFamilyState(deps, {
+    const currentState = await resolveSessionFamilyState(requestDeps, {
       locals,
       cookies,
     });
@@ -362,7 +369,11 @@ export function _createFamilySwitchPostHandler(deps: FamilySwitchDeps = defaultF
         );
       }
 
-      const parentAccess = await resolveAdultParentTenant(deps, locals.user.id, locals.roles ?? []);
+      const parentAccess = await resolveAdultParentTenant(
+        requestDeps,
+        locals.user.id,
+        locals.roles ?? [],
+      );
       if (!parentAccess.allowed || !parentAccess.tenantDb) {
         return Response.json(
           { error: 'Adult parent access is required to switch to a child profile.' },
@@ -489,7 +500,11 @@ export function _createFamilySwitchPostHandler(deps: FamilySwitchDeps = defaultF
         );
       }
 
-      const parentAccess = await resolveAdultParentTenant(deps, locals.user.id, locals.roles ?? []);
+      const parentAccess = await resolveAdultParentTenant(
+        requestDeps,
+        locals.user.id,
+        locals.roles ?? [],
+      );
       if (!parentAccess.allowed) {
         return Response.json(
           { error: 'Adult parent access is required.' },

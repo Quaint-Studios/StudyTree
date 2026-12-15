@@ -4,7 +4,11 @@ import type { ParentalConsentSummary } from '#lib/domain/family/index.ts';
 import { requireUser, type GuardEvent } from '#lib/server/auth/guards.ts';
 import { getLearnerProfile } from '#lib/server/auth/profile.ts';
 import { controlDb, type ControlDb } from '#lib/server/db/control/client.ts';
-import { tenantDbRouter, type TenantDbRouter } from '#lib/server/db/tenant/router.ts';
+import {
+  resolveRequestTenantRouter,
+  tenantDbRouter,
+  type TenantDbRouter,
+} from '#lib/server/db/tenant/router.ts';
 import {
   CHILD_MODE_LOCKED_MESSAGE,
   clearActiveProfileCookie,
@@ -103,8 +107,13 @@ export function _createFamilyConsentLoad(deps: FamilyConsentDeps = defaultFamily
   ): Promise<FamilyConsentPageData> => {
     event.setHeaders(SENSITIVE_RESPONSE_HEADERS);
     const { user, roles } = requireUser(event);
+    const requestTenantRouter = resolveRequestTenantRouter(deps.tenantRouter, event.locals);
+    const requestDeps =
+      requestTenantRouter === deps.tenantRouter
+        ? deps
+        : { ...deps, tenantRouter: requestTenantRouter };
 
-    const familyState = await resolveSessionFamilyState(deps, {
+    const familyState = await resolveSessionFamilyState(requestDeps, {
       locals: event.locals,
       cookies: event.cookies,
     });
@@ -115,7 +124,7 @@ export function _createFamilyConsentLoad(deps: FamilyConsentDeps = defaultFamily
       redirect(303, '/learn');
     }
 
-    if (!(await isAdultParent(deps, user.id, roles))) {
+    if (!(await isAdultParent(requestDeps, user.id, roles))) {
       redirect(303, '/account');
     }
 
@@ -140,8 +149,13 @@ export function _createFamilyConsentAction(deps: FamilyConsentDeps = defaultFami
   ) => {
     event.setHeaders?.(SENSITIVE_RESPONSE_HEADERS);
     const { user, roles } = requireUser(event);
+    const requestTenantRouter = resolveRequestTenantRouter(deps.tenantRouter, event.locals);
+    const requestDeps =
+      requestTenantRouter === deps.tenantRouter
+        ? deps
+        : { ...deps, tenantRouter: requestTenantRouter };
 
-    const familyState = await resolveSessionFamilyState(deps, {
+    const familyState = await resolveSessionFamilyState(requestDeps, {
       locals: event.locals,
       cookies: event.cookies,
     });
@@ -178,7 +192,7 @@ export function _createFamilyConsentAction(deps: FamilyConsentDeps = defaultFami
       });
     }
 
-    if (!(await isAdultParent(deps, user.id, roles))) {
+    if (!(await isAdultParent(requestDeps, user.id, roles))) {
       return fail(403, {
         error: ADULT_PARENT_REQUIRED_MESSAGE,
       });

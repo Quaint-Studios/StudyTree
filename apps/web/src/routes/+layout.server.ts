@@ -19,6 +19,7 @@ import type { ThemePreference } from '#lib/client/theme.svelte.ts';
 import { getLearnerProfile } from '#lib/server/auth/profile.ts';
 import { controlDb as defaultControlDb, type ControlDb } from '#lib/server/db/control/client.ts';
 import {
+  resolveRequestTenantRouter,
   tenantDbRouter as defaultTenantDbRouter,
   type TenantDbRouter,
 } from '#lib/server/db/tenant/router.ts';
@@ -110,9 +111,6 @@ async function defaultResolveAgeBand(
 export function _createLayoutLoad(deps?: LayoutLoadDeps) {
   const resolvedControlDb = deps?.controlDb ?? defaultControlDb;
   const resolvedTenantRouter = deps?.tenantRouter ?? defaultTenantDbRouter;
-  const resolveAgeBand =
-    deps?.resolveAgeBand ??
-    ((userId: string) => defaultResolveAgeBand(resolvedTenantRouter, userId));
 
   const useIsolatedAgeBandStub =
     Boolean(deps?.resolveAgeBand) &&
@@ -121,9 +119,11 @@ export function _createLayoutLoad(deps?: LayoutLoadDeps) {
     !deps?.tenantRouter;
 
   async function resolveDefaultFamilyContext(input: {
-    readonly locals: Pick<App.Locals, 'user' | 'roles'> & Partial<Pick<App.Locals, 'session'>>;
+    readonly locals: Pick<App.Locals, 'user' | 'roles'> &
+      Partial<Pick<App.Locals, 'session' | 'getTenantDb'>>;
     readonly cookies: Pick<Cookies, 'get'> & Partial<Pick<Cookies, 'delete'>>;
     readonly canAccessFamily: boolean;
+    readonly tenantRouter: Pick<TenantDbRouter, 'getTenantDb'>;
   }): Promise<LayoutFamilyContext> {
     const userId = input.locals.user?.id;
     if (!userId) {
@@ -157,7 +157,7 @@ export function _createLayoutLoad(deps?: LayoutLoadDeps) {
     const state = await resolveSessionFamilyState(
       {
         controlDb: resolvedControlDb,
-        tenantRouter: resolvedTenantRouter,
+        tenantRouter: input.tenantRouter,
         secret: deps?.secret,
       },
       {
@@ -174,7 +174,7 @@ export function _createLayoutLoad(deps?: LayoutLoadDeps) {
       try {
         const consent = await getParentalConsent(resolvedControlDb, userId);
         if (consent.status === 'active') {
-          const tenantDb = await resolvedTenantRouter.getTenantDb(userId);
+          const tenantDb = await input.tenantRouter.getTenantDb(userId);
           childProfiles = await listChildProfiles(tenantDb);
         }
       } catch {
@@ -195,7 +195,8 @@ export function _createLayoutLoad(deps?: LayoutLoadDeps) {
     locals,
     cookies,
   }: {
-    locals: Pick<App.Locals, 'user' | 'roles'> & Partial<Pick<App.Locals, 'session'>>;
+    locals: Pick<App.Locals, 'user' | 'roles'> &
+      Partial<Pick<App.Locals, 'session' | 'getTenantDb'>>;
     cookies: Pick<Cookies, 'get'> & Partial<Pick<Cookies, 'delete'>>;
   }): Promise<RootLayoutData> => {
     const initialTheme = parseThemeCookie(cookies.get(_THEME_COOKIE));
@@ -217,10 +218,13 @@ export function _createLayoutLoad(deps?: LayoutLoadDeps) {
       };
     }
 
+    const requestTenantRouter = resolveRequestTenantRouter(resolvedTenantRouter, locals);
     const roles = normalizeRoles(locals.roles ?? []);
     let ageBand: AgeBand | null = null;
     try {
-      const resolved = await resolveAgeBand(locals.user.id);
+      const resolved = deps?.resolveAgeBand
+        ? await deps.resolveAgeBand(locals.user.id)
+        : await defaultResolveAgeBand(requestTenantRouter, locals.user.id);
       if (isAgeBand(resolved)) {
         ageBand = resolved;
       }
@@ -248,6 +252,7 @@ export function _createLayoutLoad(deps?: LayoutLoadDeps) {
             locals,
             cookies,
             canAccessFamily,
+            tenantRouter: requestTenantRouter,
           });
     } catch {
       // Fall back to safe self context when family resolution is unavailable.

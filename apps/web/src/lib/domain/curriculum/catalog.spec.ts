@@ -9,10 +9,12 @@ import {
   STAGE_1_MATH_LESSONS,
   SUBJECTS,
   getActiveSubjects,
+  getExternalLinkRel,
   getFeaturedLesson,
   getSafeReviewUrl,
   getSubjectById,
   getUpcomingSubjects,
+  isOwnedStudyTreeUrl,
 } from './catalog.ts';
 
 describe('curriculum catalog', () => {
@@ -132,10 +134,76 @@ describe('curriculum catalog', () => {
       'https://github.com/Quaint-Studios/StudyTree/blob/main/curriculum/mathematics/stage-1/01-subitizing/README.md\u001f',
       'https://github.com/Quaint-Studios/StudyTree/blob/main/curriculum/mathematics/stage-1/01-subitizing/README.md\u007f',
       'https://github.com/Quaint-Studios/StudyTree/blob/main/curriculum/mathematics/stage-1/01-subitizing/README.md\u0085',
+      '\nhttps://github.com/Quaint-Studios/StudyTree/blob/main/curriculum/mathematics/stage-1/01-subitizing/README.md',
+      'https://github.com/Quaint-Studios/StudyTree/blob/main/curriculum/mathematics/stage-1/01-subitizing/README.md\r',
+      'https://github.com/Quaint-Studios/StudyTree/blob/main/curriculum/mathematics/stage-1/01-subitizing/README.md\t',
+      '\thttps://github.com/Quaint-Studios/StudyTree/blob/main/curriculum/mathematics/stage-1/01-subitizing/README.md',
+      '\u0000https://github.com/Quaint-Studios/StudyTree/blob/main/curriculum/mathematics/stage-1/01-subitizing/README.md',
+      'https://user:pass@github.com/Quaint-Studios/StudyTree',
+      'https://user@github.com/Quaint-Studios/StudyTree',
+      'https://:pass@github.com/Quaint-Studios/StudyTree',
     ];
 
     for (const reviewUrl of unsafeUrls) {
       expect(getSafeReviewUrl({ reviewStatus: 'in-review', reviewUrl })).toBeNull();
     }
+  });
+
+  it('classifies owned StudyTree destinations for external link rel attribution', () => {
+    const ownedUrls = [
+      'https://studytree.org',
+      'https://studytree.org/learn',
+      'https://StudyTree.org/learn',
+      'https://studytree.org:443/learn',
+      'https://assets.studytree.org/og/home.png',
+      'https://quaintstudios.com',
+      'https://quaintstudios.com/contact',
+      'https://github.com/Quaint-Studios',
+      'https://github.com/quaint-studios',
+      'https://github.com/Quaint-Studios/',
+      'https://github.com/Quaint-Studios/StudyTree',
+      SUBITIZING_DEFAULT_SPEC.reviewUrl,
+    ];
+
+    for (const url of ownedUrls) {
+      expect(isOwnedStudyTreeUrl(url)).toBe(true);
+      expect(getExternalLinkRel(url)).toBe('noopener');
+    }
+
+    const nonOwnedOrHostileUrls = [
+      '',
+      '   ',
+      'http://studytree.org',
+      'HTTPS://studytree.org',
+      'javascript:alert(1)',
+      'https://example.com',
+      'https://github.com',
+      'https://github.com/other-org/repo',
+      'https://github.com/Quaint-Studios-evil/repo',
+      'https://github.com/Quaint-Studios/../evil/repo',
+      'https://github.com/Quaint-Studios/%2e%2e/evil/repo',
+      'https://github.com/Quaint-Studios\\..\\evil/repo',
+      'https://evil-studytree.org',
+      'https://studytree.org.evil.com',
+      'https://sub.studytree.org',
+      'https://studytree.org:8443',
+      'https://github.com:8443/Quaint-Studios/StudyTree',
+      'https://user:pass@studytree.org',
+      'https://user@github.com/Quaint-Studios/StudyTree',
+      'https://:pass@quaintstudios.com',
+      '\nhttps://studytree.org',
+      'https://studytree.org\r',
+      'https://studytree.org\t',
+      'https://studytree.org\u0000',
+    ];
+
+    for (const url of nonOwnedOrHostileUrls) {
+      expect(isOwnedStudyTreeUrl(url)).toBe(false);
+      expect(getExternalLinkRel(url)).toBe('noopener noreferrer');
+    }
+
+    expect(isOwnedStudyTreeUrl(null as unknown as string)).toBe(false);
+    expect(isOwnedStudyTreeUrl(undefined as unknown as string)).toBe(false);
+    expect(getExternalLinkRel(null as unknown as string)).toBe('noopener noreferrer');
   });
 });

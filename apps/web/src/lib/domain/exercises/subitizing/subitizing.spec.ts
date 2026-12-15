@@ -148,6 +148,9 @@ describe('Subitizing lesson.json schema validation', () => {
       'not-a-url',
       ' https://example.com/review ',
       'https://example.com/review\u0000',
+      'https://user:pass@github.com/Quaint-Studios/StudyTree',
+      'https://user@github.com/Quaint-Studios/StudyTree',
+      'https://:pass@github.com/Quaint-Studios/StudyTree',
     ]) {
       expect(() =>
         parseSubitizingLessonSpec({ ...SUBITIZING_DEFAULT_SPEC, reviewUrl: badUrl }),

@@ -150,6 +150,11 @@ function assertHttpsUrl(value: unknown, field: string): string {
   if (parsed.protocol !== 'https:' || parsed.hostname.length === 0) {
     throw new Error(`Invalid subitizing lesson spec: "${field}" must use the https protocol.`);
   }
+  if (parsed.username !== '' || parsed.password !== '') {
+    throw new Error(
+      `Invalid subitizing lesson spec: "${field}" must not contain embedded credentials.`,
+    );
+  }
   return rawUrl;
 }
 

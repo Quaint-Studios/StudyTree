@@ -452,6 +452,12 @@ function hasControlChars(value: string): boolean {
   return false;
 }
 
+const OWNED_STUDYTREE_HOSTS = new Set([
+  'studytree.org',
+  'assets.studytree.org',
+  'quaintstudios.com',
+]);
+
 /**
  * Returns a validated https review URL only when a lesson is actively in review.
  */
@@ -461,17 +467,69 @@ export function getSafeReviewUrl(
   if (lesson.reviewStatus !== 'in-review' || typeof lesson.reviewUrl !== 'string') {
     return null;
   }
+  if (hasControlChars(lesson.reviewUrl)) {
+    return null;
+  }
   const trimmed = lesson.reviewUrl.trim();
-  if (trimmed.length === 0 || hasControlChars(trimmed) || !trimmed.startsWith('https://')) {
+  if (trimmed.length === 0 || !trimmed.startsWith('https://')) {
     return null;
   }
   try {
     const parsed = new URL(trimmed);
-    if (parsed.protocol !== 'https:' || parsed.hostname.length === 0) {
+    if (
+      parsed.protocol !== 'https:' ||
+      parsed.hostname.length === 0 ||
+      parsed.username !== '' ||
+      parsed.password !== ''
+    ) {
       return null;
     }
     return parsed.href;
   } catch {
     return null;
   }
+}
+
+/**
+ * Returns true only for validated https URLs targeting owned StudyTree or
+ * Quaint Studios destinations without embedded credentials or custom ports.
+ */
+export function isOwnedStudyTreeUrl(rawUrl: string): boolean {
+  if (typeof rawUrl !== 'string' || hasControlChars(rawUrl)) {
+    return false;
+  }
+  const trimmed = rawUrl.trim();
+  if (trimmed.length === 0 || !trimmed.startsWith('https://')) {
+    return false;
+  }
+  try {
+    const parsed = new URL(trimmed);
+    if (
+      parsed.protocol !== 'https:' ||
+      parsed.hostname.length === 0 ||
+      parsed.username !== '' ||
+      parsed.password !== '' ||
+      parsed.port !== ''
+    ) {
+      return false;
+    }
+    if (OWNED_STUDYTREE_HOSTS.has(parsed.hostname)) {
+      return true;
+    }
+    if (parsed.hostname === 'github.com') {
+      const normalizedPath = parsed.pathname.toLowerCase();
+      return normalizedPath === '/quaint-studios' || normalizedPath.startsWith('/quaint-studios/');
+    }
+    return false;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Returns rel="noopener" for owned StudyTree destinations so origin-level referrer
+ * attribution works, and rel="noopener noreferrer" for third-party or invalid URLs.
+ */
+export function getExternalLinkRel(rawUrl: string): 'noopener' | 'noopener noreferrer' {
+  return isOwnedStudyTreeUrl(rawUrl) ? 'noopener' : 'noopener noreferrer';
 }

@@ -11,6 +11,7 @@
     RotateCcw,
   } from '@lucide/svelte';
   import {
+    getExternalLinkRel,
     getSafeReviewUrl,
     type CurriculumLesson,
     type SubjectIconKey,
@@ -129,7 +130,7 @@
     <a
       href={safeReviewUrl}
       target="_blank"
-      rel="noopener"
+      rel={getExternalLinkRel(safeReviewUrl)}
       class="review-pill"
       aria-label="Lesson curriculum note is in review on GitHub"
       onclick={() => analytics.track('Outbound Link Click', { target: 'curriculum_review' })}

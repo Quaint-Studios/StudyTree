@@ -1,7 +1,11 @@
 <script lang="ts">
   import { resolve } from '$app/paths';
   import { Check, Lock, Play, RotateCcw } from '@lucide/svelte';
-  import { getSafeReviewUrl, type CurriculumLesson } from '#lib/domain/curriculum/catalog.ts';
+  import {
+    getExternalLinkRel,
+    getSafeReviewUrl,
+    type CurriculumLesson,
+  } from '#lib/domain/curriculum/catalog.ts';
   import type { LessonProgressSummary } from '#lib/domain/progress/index.ts';
   import Badge from '#lib/components/atoms/Badge.svelte';
   import Button from '#lib/components/atoms/Button.svelte';
@@ -75,7 +79,7 @@
                   <a
                     href={safeReviewUrl}
                     target="_blank"
-                    rel="noopener"
+                    rel={getExternalLinkRel(safeReviewUrl)}
                     class="review-pill"
                     aria-label="Lesson curriculum note is in review on GitHub"
                     onclick={() =>

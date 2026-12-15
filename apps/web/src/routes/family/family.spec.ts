@@ -961,6 +961,41 @@ describe('/family/export/[childId] and child-mode blocking on /account, /account
     expect(lockedResp.headers.get('Cache-Control')).toBe('no-store');
   });
 
+  it('returns 503 with no-store headers when tenant DB child export throws', async () => {
+    const harness = await createRouteHarness();
+    const now = new Date('2026-12-14T15:15:00.000Z');
+    const parent = await seedAccount(harness, { ageBand: '18_plus', roles: ['learner', 'parent'] });
+    const { children } = await activateConsentWithChildren(harness, parent.userId, ['Mia'], now);
+    const mia = children[0]!;
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+
+    const failingHandler = _createChildExportHandler({
+      controlDb: harness.controlDb,
+      tenantRouter: {
+        async getTenantDb(): Promise<never> {
+          throw new Error('Sensitive DB URL libsql://secret-token@host.turso.io');
+        },
+      },
+      secret: TEST_SECRET,
+      now: () => now,
+    });
+
+    const outageResp = await failingHandler({
+      locals: parent.locals,
+      params: { childId: mia.id },
+      cookies: makeCookieJar().cookies,
+    });
+    expect(outageResp.status).toBe(503);
+    expect(outageResp.headers.get('Cache-Control')).toBe('no-store');
+    expect(outageResp.headers.get('Pragma')).toBe('no-cache');
+    expect(outageResp.headers.get('X-Content-Type-Options')).toBe('nosniff');
+    expect(await outageResp.json()).toEqual({
+      error: 'Unable to export child profile data right now.',
+    });
+    expect(warnSpy).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(warnSpy.mock.calls[0])).not.toContain('secret-token');
+  });
+
   it('normalizes legacy subitizing progress rows across /family dashboard and /family/export/[childId]', async () => {
     const harness = await createRouteHarness();
     const now = new Date('2026-12-14T15:30:00.000Z');

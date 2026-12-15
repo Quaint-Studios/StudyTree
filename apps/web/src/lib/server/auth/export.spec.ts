@@ -448,7 +448,12 @@ describe('user data export builder and /account/export route', () => {
       learnLayout: 'browse',
     });
 
-    const handler = _createAccountExportHandler({ controlDb, tenantRouter });
+    const fixedExportedAt = new Date('2026-12-15T09:30:00.000Z');
+    const handler = _createAccountExportHandler({
+      controlDb,
+      tenantRouter,
+      now: () => fixedExportedAt,
+    });
 
     const guestThrown = await catchRedirectOrError(() =>
       handler({
@@ -475,10 +480,12 @@ describe('user data export builder and /account/export route', () => {
 
     const bodyText = await response.text();
     const parsed = JSON.parse(bodyText) as {
+      exportedAt: string;
       account: { id: string; email: string };
       learnerProfile: { ageBand: string; learnLayout: string } | null;
       lessonProgress: unknown[];
     };
+    expect(parsed.exportedAt).toBe(fixedExportedAt.toISOString());
     expect(parsed.account.id).toBe(userId);
     expect(parsed.account.email).toBe('maya@studytree.example');
     expect(parsed.learnerProfile?.ageBand).toBe('13_to_17');

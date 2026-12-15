@@ -639,7 +639,7 @@ export function _createAccountDeleteAction(deps: AccountDeps = defaultAccountDep
     try {
       await signOut(event.request.headers);
     } catch {
-      // Session row is already removed by cascade; clear session cookies explicitly below.
+      // Session row is already deleted by eraseUserAccount; clear session cookies explicitly below.
     }
 
     for (const cookieName of SESSION_COOKIE_NAMES) {

@@ -265,6 +265,40 @@ describe('root layout server load', () => {
     expect(staleCookies.deleted).toEqual([ACTIVE_PROFILE_COOKIE]);
     expect(staleResult.analyticsAllowedByAccount).toBe(true);
   });
+
+  it('fails closed on analytics when an active child cookie is present and family context resolution throws', async () => {
+    const load = _createLayoutLoad({
+      resolveAgeBand: async () => '18_plus',
+      resolveFamilyContext: async () => {
+        throw new Error('Family context service unavailable');
+      },
+    });
+
+    const childCookies = makeCookies({ [ACTIVE_PROFILE_COOKIE]: 'v1.signed.cookie' });
+    const withChildCookie = await load({
+      locals: {
+        user: makeSessionUser(),
+        roles: ['learner', 'parent'],
+      },
+      cookies: childCookies,
+    });
+    expect(withChildCookie.analyticsAllowedByAccount).toBe(false);
+    expect(withChildCookie.activeLearner).toEqual({
+      mode: 'self',
+      profileId: DEFAULT_PROGRESS_PROFILE_ID,
+      child: null,
+    });
+    expect(childCookies.deleted).toEqual([]);
+
+    const withoutChildCookie = await load({
+      locals: {
+        user: makeSessionUser(),
+        roles: ['learner', 'parent'],
+      },
+      cookies: makeCookies({}),
+    });
+    expect(withoutChildCookie.analyticsAllowedByAccount).toBe(true);
+  });
 });
 
 describe('root layout per-request tenant DB cache sharing and fail-closed errors', () => {

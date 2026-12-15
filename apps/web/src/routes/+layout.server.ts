@@ -233,6 +233,7 @@ export function _createLayoutLoad(deps?: LayoutLoadDeps) {
     }
 
     const canAccessFamily = ageBand === '18_plus' && hasRole(roles, 'parent');
+    const hasActiveProfileCookie = Boolean(cookies.get(ACTIVE_PROFILE_COOKIE));
 
     let familyContext: LayoutFamilyContext = {
       activeLearner: SELF_ACTIVE_LEARNER_CONTEXT,
@@ -255,7 +256,13 @@ export function _createLayoutLoad(deps?: LayoutLoadDeps) {
             tenantRouter: requestTenantRouter,
           });
     } catch {
-      // Fall back to safe self context when family resolution is unavailable.
+      // Fall back to safe self context, keeping analytics blocked if an active child cookie was present.
+      if (hasActiveProfileCookie) {
+        familyContext = {
+          ...familyContext,
+          isChildModeLocked: true,
+        };
+      }
     }
 
     if (familyContext.shouldClearCookie) {

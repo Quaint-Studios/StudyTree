@@ -102,7 +102,7 @@ export function _createAccountExportHandler(deps: AccountExportDeps = defaultExp
 
     let payload: UserDataExport | null;
     try {
-      payload = await buildUserDataExport(requestDeps, user.id);
+      payload = await buildUserDataExport(requestDeps, user.id, now);
     } catch (err) {
       if (err instanceof AccountExportUnavailableError) {
         return Response.json(

@@ -871,6 +871,9 @@ describe('auth and workspace route SSR privacy and UI contracts', () => {
       'pii_scrubbed',
       'ON DELETE CASCADE',
       'struggle',
+      'tricky',
+      'growing',
+      'math-s1-01-subitizing',
     ]) {
       expect(normalizedPrivacy, `privacy should omit "${leaked}"`).not.toContain(leaked);
     }

@@ -171,7 +171,7 @@ export function _createChildExportHandler(deps: ChildExportDeps = defaultChildEx
       console.warn('[ChildExport] Failed exporting child profile data:', sanitizeErrorForLog(err));
       return Response.json(
         { error: 'Unable to export child profile data right now.' },
-        { status: 500, headers: PRIVATE_EXPORT_HEADERS },
+        { status: 503, headers: PRIVATE_EXPORT_HEADERS },
       );
     }
   };

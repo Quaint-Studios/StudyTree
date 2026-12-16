@@ -1,3 +1,4 @@
+import { SUBITIZING_OVERVIEW_CONTENT } from '#lib/domain/curriculum/catalog.ts';
 import { ASSETS_ORIGIN, SITE_NAME, SITE_ORIGIN } from '#lib/domain/seo/metadata.ts';
 import { normalizeRoutePath } from '#lib/domain/seo/sitemap.ts';
 
@@ -95,6 +96,14 @@ export interface SubjectSchemaInput {
   readonly id?: string;
   readonly title: string;
   readonly description: string;
+  readonly href?: string | null;
+}
+
+export interface LessonSchemaInput {
+  readonly id?: string;
+  readonly title: string;
+  readonly description: string;
+  readonly overviewHref?: string | null;
   readonly href?: string | null;
 }
 
@@ -305,21 +314,75 @@ export function buildLearnJsonLd(
   };
 }
 
-export function buildSubitizingJsonLd(): JsonLdGraph<
-  EducationalOrganizationNode | LearningResourceNode | BreadcrumbListNode
+export function buildMathSubjectJsonLd(
+  lessons: readonly LessonSchemaInput[],
+): JsonLdGraph<EducationalOrganizationNode | CollectionPageNode | BreadcrumbListNode> {
+  const mathUrl = buildCanonicalUrl('/learn/math');
+  const itemListElement: SubjectListItemNode[] = lessons.map((lesson, index) => {
+    const entry: SubjectListItemNode = {
+      '@type': 'ListItem',
+      position: index + 1,
+      name: lesson.title,
+      description: lesson.description,
+    };
+    const canonicalLessonPath =
+      lesson.overviewHref !== undefined ? lesson.overviewHref : (lesson.href ?? null);
+    if (canonicalLessonPath) {
+      return {
+        ...entry,
+        url: buildCanonicalUrl(canonicalLessonPath),
+      };
+    }
+    return entry;
+  });
+
+  const collectionPage: CollectionPageNode = {
+    '@type': 'CollectionPage',
+    '@id': `${mathUrl}#webpage`,
+    name: 'Mathematics - Foundations of Mathematics',
+    description:
+      'Build number sense, spatial thinking, and problem solving stage by stage across structured Mathematics units.',
+    url: mathUrl,
+    isPartOf: { '@id': STUDY_TREE_WEBSITE_ID },
+    publisher: { '@id': STUDY_TREE_ORG_ID },
+    mainEntity: {
+      '@type': 'ItemList',
+      name: 'Mathematics Curriculum Units',
+      numberOfItems: itemListElement.length,
+      itemListElement,
+    },
+  };
+
+  return {
+    '@context': 'https://schema.org',
+    '@graph': [
+      buildOrganizationNode(),
+      collectionPage,
+      buildBreadcrumbNode([
+        { name: 'Home', path: '/' },
+        { name: 'Learn', path: '/learn' },
+        { name: 'Mathematics', path: '/learn/math' },
+      ]),
+    ],
+  };
+}
+
+export function buildSubitizingJsonLd(
+  faqs: readonly FaqItemInput[] = SUBITIZING_OVERVIEW_CONTENT.faqs,
+): JsonLdGraph<
+  EducationalOrganizationNode | LearningResourceNode | BreadcrumbListNode | FaqPageNode
 > {
   const lessonUrl = buildCanonicalUrl('/learn/math/subitizing');
   const learningResource: LearningResourceNode = {
     '@type': 'LearningResource',
     name: 'Subitizing',
-    description:
-      'Practice recognizing small quantities from 1 to 10 at a glance using five-frames, ten-frames, and research-backed visual patterns.',
+    description: SUBITIZING_OVERVIEW_CONTENT.seoDescription,
     url: lessonUrl,
     educationalLevel: 'Pre-K to Grade 1',
     about: 'Mathematics',
     teaches: [
       'Perceptual subitizing (1 to 4)',
-      'Conceptual subitizing and groupitizing (5 to 10)',
+      'Conceptual subitizing and groupitizing (5 to 8)',
       'Five-frames and ten-frames',
     ],
     interactivityType: 'active',
@@ -338,8 +401,10 @@ export function buildSubitizingJsonLd(): JsonLdGraph<
       buildBreadcrumbNode([
         { name: 'Home', path: '/' },
         { name: 'Learn', path: '/learn' },
+        { name: 'Mathematics', path: '/learn/math' },
         { name: 'Subitizing', path: '/learn/math/subitizing' },
       ]),
+      buildFaqPageNode(faqs),
     ],
   };
 }

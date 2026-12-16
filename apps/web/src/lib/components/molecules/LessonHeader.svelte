@@ -7,7 +7,7 @@
   } from '#lib/components/atoms/SegmentedControl.svelte';
 
   type DisplayMode = 'flash' | 'steady';
-  type ExitRoute = '/learn' | '/';
+  type ExitRoute = '/learn' | '/learn/math/subitizing' | '/';
 
   type Props = {
     title: string;
@@ -16,6 +16,7 @@
     total: number;
     steadyMode: boolean;
     exitHref?: ExitRoute;
+    overviewHref?: '/learn/math/subitizing' | null;
     animateSheen?: boolean;
     highlightControlKey?: number;
     onToggleSteady?: (enabled: boolean) => void;
@@ -34,6 +35,7 @@
     total,
     steadyMode,
     exitHref = '/learn',
+    overviewHref = null,
     animateSheen = true,
     highlightControlKey = 0,
     onToggleSteady,
@@ -42,6 +44,11 @@
 
   const modeValue = $derived<DisplayMode>(steadyMode ? 'steady' : 'flash');
   const mobileModeLabel = $derived(steadyMode ? 'Steady view' : 'Quick flash');
+  const exitLabel = $derived(exitHref === '/learn/math/subitizing' ? 'Overview' : 'Learn');
+  const exitAriaLabel = $derived(
+    exitHref === '/learn/math/subitizing' ? 'Lesson overview' : 'Back to Learn',
+  );
+  const showOverviewLink = $derived(overviewHref !== null && overviewHref !== exitHref);
 
   function handleModeChange(next: DisplayMode) {
     onToggleSteady?.(next === 'steady');
@@ -55,12 +62,17 @@
 <header class="lesson-header {className}">
   <div class="lesson-header__top">
     <div class="lesson-header__left">
-      <a href={resolve(exitHref)} class="exit-link" aria-label="Back to Learn">
+      <a href={resolve(exitHref)} class="exit-link" aria-label={exitAriaLabel}>
         <span class="exit-link__arrow" aria-hidden="true">
           <ArrowLeft size={16} strokeWidth={1.85} />
         </span>
-        <span class="exit-link__label">Learn</span>
+        <span class="exit-link__label">{exitLabel}</span>
       </a>
+      {#if showOverviewLink && overviewHref}
+        <a href={resolve(overviewHref)} class="overview-link" aria-label="Lesson overview">
+          Lesson overview
+        </a>
+      {/if}
     </div>
 
     <div class="lesson-header__center">
@@ -144,6 +156,8 @@
     display: flex;
     align-items: center;
     justify-content: flex-start;
+    gap: 6px;
+    min-width: 0;
   }
 
   .lesson-header__center {
@@ -215,6 +229,35 @@
   }
 
   .exit-link:focus-visible {
+    outline: 2px solid var(--color-brand);
+    outline-offset: 2px;
+  }
+
+  .overview-link {
+    display: inline-flex;
+    align-items: center;
+    height: 36px;
+    padding: 0 10px;
+    border-radius: var(--radius-sm);
+    color: var(--color-text-muted);
+    font-size: 13px;
+    font-weight: 600;
+    white-space: nowrap;
+    text-decoration: none;
+    border: 1px solid transparent;
+    transition:
+      background-color 140ms ease,
+      color 140ms ease,
+      border-color 140ms ease;
+  }
+
+  .overview-link:hover {
+    background-color: var(--color-surface-hover);
+    border-color: var(--color-border);
+    color: var(--color-text);
+  }
+
+  .overview-link:focus-visible {
     outline: 2px solid var(--color-brand);
     outline-offset: 2px;
   }
@@ -346,7 +389,8 @@
     }
 
     .lesson-header__meta,
-    .exit-link__label {
+    .exit-link__label,
+    .overview-link {
       display: none;
     }
 
@@ -386,6 +430,7 @@
   @media (prefers-reduced-motion: reduce) {
     .exit-link,
     .exit-link__arrow,
+    .overview-link,
     .mobile-mode-btn {
       transition: none;
     }

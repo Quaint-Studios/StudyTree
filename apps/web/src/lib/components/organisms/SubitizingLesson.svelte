@@ -23,7 +23,7 @@
   import LessonHeader from '#lib/components/molecules/LessonHeader.svelte';
   import NumberKeyPad from '#lib/components/molecules/NumberKeyPad.svelte';
 
-  type ExitRoute = '/learn' | '/';
+  type ExitRoute = '/learn' | '/learn/math/subitizing' | '/';
   type ProgressSyncStatus = 'idle' | 'saving' | 'saved' | 'error';
 
   type Props = {
@@ -32,6 +32,7 @@
     initialSeed?: number;
     spec?: SubitizingLessonSpec;
     exitHref?: ExitRoute;
+    overviewHref?: '/learn/math/subitizing' | null;
   };
 
   let {
@@ -40,6 +41,7 @@
     initialSeed,
     spec,
     exitHref = '/learn',
+    overviewHref = null,
   }: Props = $props();
 
   let lessonState = $state<SubitizingState>(
@@ -523,6 +525,7 @@
     total={progressTotal}
     steadyMode={lessonState.steadyMode}
     {exitHref}
+    {overviewHref}
     animateSheen={progressAnimateSheen}
     {highlightControlKey}
     onToggleSteady={handleToggleSteady}
@@ -583,7 +586,7 @@
             </Button>
           {:else}
             <Button variant="outline" size="md" fullWidth href={resolve(exitHref)}>
-              Back to Learn
+              {exitHref === '/learn/math/subitizing' ? 'Lesson Overview' : 'Back to Learn'}
             </Button>
           {/if}
         </div>

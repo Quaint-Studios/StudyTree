@@ -15,7 +15,9 @@ describe('SEO sitemap domain helpers', () => {
     expect(xml).toContain('<?xml version="1.0" encoding="UTF-8"?>');
     expect(xml).toContain('<loc>https://studytree.org/</loc>');
     expect(xml).toContain('<loc>https://studytree.org/learn</loc>');
+    expect(xml).toContain('<loc>https://studytree.org/learn/math</loc>');
     expect(xml).toContain('<loc>https://studytree.org/learn/math/subitizing</loc>');
+    expect(xml).not.toContain('/learn/math/subitizing/practice');
     expect(xml).toContain('<loc>https://studytree.org/press</loc>');
     expect(xml).toContain('<loc>https://studytree.org/privacy</loc>');
     expect(xml).toContain('<loc>https://studytree.org/terms</loc>');
@@ -82,6 +84,7 @@ describe('SEO sitemap domain helpers', () => {
     expect(parseSitemapPaths(xml, 'https://studytree.org')).toEqual([
       '/',
       '/learn',
+      '/learn/math',
       '/learn/math/subitizing',
       '/press',
       '/privacy',

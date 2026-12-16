@@ -178,7 +178,7 @@ describe('root layout CSP compliance and Plausible gating parity', () => {
   });
 
   it('emits external deferred Plausible init before the Plausible script on permitted public routes', () => {
-    for (const pathname of ['/', '/learn', '/press', '/privacy', '/terms']) {
+    for (const pathname of ['/', '/learn', '/learn/math', '/press', '/privacy', '/terms']) {
       mockedPage.url = new URL(`https://studytree.org${pathname}`);
       const { head } = render(RootLayout, {
         props: makeLayoutProps(true),
@@ -211,6 +211,8 @@ describe('root layout CSP compliance and Plausible gating parity', () => {
   it('omits both Plausible init and Plausible script on child-directed routes, private routes, and minor/child sessions', () => {
     const blockedRoutes = [
       '/learn/math/subitizing',
+      '/learn/math/subitizing/practice',
+      '/learn/math/subitizing/practice/',
       '/account',
       '/family',
       '/admin',
@@ -232,7 +234,7 @@ describe('root layout CSP compliance and Plausible gating parity', () => {
       expect(head, `${pathname} must omit Plausible origin`).not.toContain(CSP_PLAUSIBLE_ORIGIN);
     }
 
-    for (const pathname of ['/', '/learn', '/press']) {
+    for (const pathname of ['/', '/learn', '/learn/math', '/press']) {
       mockedPage.url = new URL(`https://studytree.org${pathname}`);
       const { head } = render(RootLayout, {
         props: makeLayoutProps(false),
@@ -247,6 +249,43 @@ describe('root layout CSP compliance and Plausible gating parity', () => {
       expect(head, `blocked session on ${pathname} must omit Plausible origin`).not.toContain(
         CSP_PLAUSIBLE_ORIGIN,
       );
+    }
+  });
+
+  it('renders Navbar and Footer on /learn, /learn/math, and /learn/math/subitizing, and isolates only /practice routes', () => {
+    for (const pathname of ['/learn', '/learn/math', '/learn/math/subitizing']) {
+      mockedPage.url = new URL(`https://studytree.org${pathname}`);
+      const { body } = render(RootLayout, {
+        props: makeLayoutProps(true),
+      });
+
+      expect(body, `${pathname} should render Navbar`).toContain('Main Navigation');
+      expect(body, `${pathname} should render Footer`).toContain('Site footer');
+      expect(body, `${pathname} should not enter lesson-viewport`).not.toContain('lesson-viewport');
+      if (pathname === '/learn') {
+        expect(body).toContain('data-surface="study"');
+      } else {
+        expect(body, `${pathname} should use editorial surface`).not.toContain(
+          'data-surface="study"',
+        );
+      }
+    }
+
+    for (const pathname of [
+      '/learn/math/subitizing/practice',
+      '/learn/math/subitizing/practice/',
+    ]) {
+      mockedPage.url = new URL(`https://studytree.org${pathname}`);
+      const { body } = render(RootLayout, {
+        props: makeLayoutProps(true),
+      });
+
+      expect(body, `${pathname} should isolate practice inside lesson-viewport`).toContain(
+        'lesson-viewport',
+      );
+      expect(body, `${pathname} should use study surface`).toContain('data-surface="study"');
+      expect(body, `${pathname} must omit Navbar`).not.toContain('Main Navigation');
+      expect(body, `${pathname} must omit Footer`).not.toContain('Site footer');
     }
   });
 });

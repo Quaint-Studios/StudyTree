@@ -6,11 +6,15 @@ import {
   LANDING_FAQS,
   LANDING_PILLARS,
   LEARN_LAYOUT_OPTIONS,
+  MATH_CURRICULUM_LESSONS,
+  MATH_STAGE_DEFINITIONS,
   STAGE_1_MATH_LESSONS,
   SUBJECTS,
+  SUBITIZING_OVERVIEW_CONTENT,
   getActiveSubjects,
   getExternalLinkRel,
   getFeaturedLesson,
+  getPrerequisiteBridgeNote,
   getSafeReviewUrl,
   getSubjectById,
   getUpcomingSubjects,
@@ -53,20 +57,49 @@ describe('curriculum catalog', () => {
     expect(DRAWER_CURRICULUM_ITEMS[0].statusLabel).toBe('In Progress');
   });
 
-  it('derives Subitizing catalog metadata from SUBITIZING_DEFAULT_SPEC with canonical DAG IDs and slugs', () => {
-    expect(STAGE_1_MATH_LESSONS).toHaveLength(3);
-    expect(STAGE_1_MATH_LESSONS.map((lesson) => lesson.id)).toEqual([
-      'math-s1-01-subitizing',
-      'math-s1-02-counting-one-to-one',
-      'math-s1-03-comparing-quantities',
-    ]);
-    expect(STAGE_1_MATH_LESSONS.map((lesson) => lesson.slug)).toEqual([
-      'subitizing',
-      'counting-one-to-one',
-      'comparing-quantities',
+  it('exposes Stage 1 and Stage 2 Math curriculum units with single-source Subitizing metadata', () => {
+    expect(MATH_STAGE_DEFINITIONS).toEqual([
+      { stageNumber: 1, title: 'Stage 1: Early Foundations', ageRange: 'Ages 2 to 6' },
+      { stageNumber: 2, title: 'Stage 2: Elementary Foundations', ageRange: 'Ages 6 to 11' },
     ]);
 
-    for (const lesson of STAGE_1_MATH_LESSONS) {
+    expect(MATH_CURRICULUM_LESSONS).toHaveLength(9);
+    expect(STAGE_1_MATH_LESSONS).toHaveLength(6);
+    expect(MATH_CURRICULUM_LESSONS.map((lesson) => lesson.id)).toEqual([
+      'math-s1-01-subitizing',
+      'math-s1-02-spatial-sense',
+      'math-s1-03-counting-cardinality',
+      'math-s1-04-pattern-recognition',
+      'math-s1-05-comparative-measurement',
+      'math-s1-06-shape-identification',
+      'math-s2-07-number-sense-place-value',
+      'math-s2-10-elementary-measurement',
+      'math-s2-11-elementary-geometry',
+    ]);
+    expect(MATH_CURRICULUM_LESSONS.map((lesson) => lesson.slug)).toEqual([
+      'subitizing',
+      'spatial-sense',
+      'counting-cardinality',
+      'pattern-recognition',
+      'comparative-measurement',
+      'shape-identification',
+      'number-sense-place-value',
+      'elementary-measurement',
+      'elementary-geometry',
+    ]);
+    expect(MATH_CURRICULUM_LESSONS.map((lesson) => lesson.num)).toEqual([
+      '01',
+      '02',
+      '03',
+      '04',
+      '05',
+      '06',
+      '07',
+      '10',
+      '11',
+    ]);
+
+    for (const lesson of MATH_CURRICULUM_LESSONS) {
       expect(lesson.title).not.toMatch(/^\d+[\s.:-]/);
       expect(lesson.kicker).toBe(`${lesson.stageLabel} | ${lesson.lessonLabel}`);
       expect(lesson.meta).toBe(`${lesson.trackTitle} | ${lesson.kicker}`);
@@ -82,8 +115,10 @@ describe('curriculum catalog', () => {
     expect(featured?.kicker).toBe(SUBITIZING_DEFAULT_SPEC.meta);
     expect(featured?.meta).toBe(`Foundations of Mathematics | ${SUBITIZING_DEFAULT_SPEC.meta}`);
     expect(featured?.status).toBe('ready');
-    expect(featured?.href).toBe(`/learn/math/${SUBITIZING_DEFAULT_SPEC.slug}`);
-    expect(featured?.href).toBe('/learn/math/subitizing');
+    expect(featured?.href).toBe('/learn/math/subitizing/practice');
+    expect(featured?.overviewHref).toBe('/learn/math/subitizing');
+    expect(featured?.practiceHref).toBe('/learn/math/subitizing/practice');
+    expect(featured?.prerequisiteIds).toEqual(SUBITIZING_DEFAULT_SPEC.prerequisites);
     expect(featured?.reviewStatus).toBe(
       SUBITIZING_DEFAULT_SPEC.reviewStatus === 'in-review' ? 'in-review' : 'reviewed',
     );
@@ -91,8 +126,51 @@ describe('curriculum catalog', () => {
     expect(featured?.reviewUrl).toBe(
       'https://github.com/Quaint-Studios/StudyTree/blob/main/curriculum/mathematics/stage-1/01-subitizing/README.md',
     );
-    expect(STAGE_1_MATH_LESSONS[1].title).toBe('Counting & One-to-One Correspondence');
-    expect(STAGE_1_MATH_LESSONS[2].title).toBe('Comparing Quantities');
+
+    const upcomingLessons = MATH_CURRICULUM_LESSONS.slice(1);
+    for (const upcoming of upcomingLessons) {
+      expect(upcoming.status).toBe('upcoming');
+      expect(upcoming.href).toBeNull();
+      expect(upcoming.overviewHref).toBeNull();
+      expect(upcoming.practiceHref).toBeNull();
+    }
+  });
+
+  it('exposes prototype-safe prerequisite bridge notes and Subitizing overview content', () => {
+    const counting = MATH_CURRICULUM_LESSONS.find(
+      (lesson) => lesson.id === 'math-s1-03-counting-cardinality',
+    )!;
+    const patterns = MATH_CURRICULUM_LESSONS.find(
+      (lesson) => lesson.id === 'math-s1-04-pattern-recognition',
+    )!;
+    const placeValue = MATH_CURRICULUM_LESSONS.find(
+      (lesson) => lesson.id === 'math-s2-07-number-sense-place-value',
+    )!;
+
+    expect(getPrerequisiteBridgeNote(counting, 'math-s1-01-subitizing')).toBe(
+      'Connects instant sight of small groups with one-to-one counting.',
+    );
+    expect(getPrerequisiteBridgeNote(patterns, 'math-s1-01-subitizing')).toBe(
+      'Extends grouping by eye into spotting repeating quantity rules.',
+    );
+    expect(getPrerequisiteBridgeNote(placeValue, 'math-s1-01-subitizing')).toBe(
+      'Builds directly on ten-frame groups of 5 and 10 to form tens and ones.',
+    );
+    expect(getPrerequisiteBridgeNote(counting, '__proto__')).toBeNull();
+    expect(getPrerequisiteBridgeNote(counting, 'constructor')).toBeNull();
+    expect(getPrerequisiteBridgeNote(counting, 'toString')).toBeNull();
+    expect(getPrerequisiteBridgeNote(STAGE_1_MATH_LESSONS[0], 'math-s1-01-subitizing')).toBeNull();
+
+    expect(SUBITIZING_OVERVIEW_CONTENT.facts).toHaveLength(3);
+    expect(SUBITIZING_OVERVIEW_CONTENT.roundGroups).toHaveLength(3);
+    expect(SUBITIZING_OVERVIEW_CONTENT.parentGuideParagraphs).toHaveLength(2);
+    expect(SUBITIZING_OVERVIEW_CONTENT.faqs).toHaveLength(4);
+    expect(
+      SUBITIZING_OVERVIEW_CONTENT.faqs.some((faq) =>
+        faq.question.toLowerCase().includes('account'),
+      ),
+    ).toBe(false);
+    expect(SUBITIZING_OVERVIEW_CONTENT.ctaTitle).toBe('Ready to try Subitizing?');
   });
 
   it('validates https review URLs strictly and rejects unsafe schemes or control chars', () => {

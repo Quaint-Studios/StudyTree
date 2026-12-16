@@ -27,8 +27,16 @@
   let isAccountMenuOpen = $state(false);
   let menuButtonEl: HTMLButtonElement | undefined = $state();
 
-  const isActiveLesson = $derived(page.url.pathname.startsWith('/learn/'));
-  const isStudySurface = $derived(page.url.pathname === '/learn' || isActiveLesson);
+  function normalizePathname(pathname: string): string {
+    const stripped = pathname.replace(/\/+$/, '');
+    return stripped.length > 0 ? stripped : '/';
+  }
+
+  const normalizedPath = $derived(normalizePathname(page.url.pathname));
+  const isActiveLesson = $derived(
+    normalizedPath.startsWith('/learn/') && normalizedPath.endsWith('/practice'),
+  );
+  const isStudySurface = $derived(normalizedPath === '/learn' || isActiveLesson);
   const analyticsActive = $derived(
     isAnalyticsAllowed({
       pathname: page.url.pathname,

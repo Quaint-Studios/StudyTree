@@ -89,7 +89,7 @@ test.describe('/learn/math/subitizing E2E & responsive layout contracts', () => 
     await expect(page.getByText('Ready', { exact: true })).toHaveCount(0);
 
     await page.getByRole('link', { name: 'Start Lesson' }).first().click();
-    await page.waitForURL('**/learn/math/subitizing');
+    await page.waitForURL('**/learn/math/subitizing/practice');
     await waitForStableRender(page);
 
     await expect(page.getByRole('navigation', { name: 'Main Navigation' })).toHaveCount(0);
@@ -115,13 +115,20 @@ test.describe('/learn/math/subitizing E2E & responsive layout contracts', () => 
     await page.getByRole('button', { name: 'Next' }).click();
     await expect(page.getByText('2 of 8')).toBeVisible();
 
+    await page.goto('/learn/math/subitizing');
+    await waitForStableRender(page);
+    await expect(page.getByRole('navigation', { name: 'Main Navigation' })).toBeVisible();
+    await expect(page.getByRole('contentinfo', { name: 'Site footer' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Subitizing', level: 1 })).toBeVisible();
+    await expect(page.getByText('What happens in the 8 rounds')).toBeVisible();
+
     expect(pageErrors).toEqual([]);
   });
 
   test('switches Light and Dark themes with flat matte keycap surfaces', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.emulateMedia({ colorScheme: 'light' });
-    await page.goto('/learn/math/subitizing');
+    await page.goto('/learn/math/subitizing/practice');
     await waitForStableRender(page);
 
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
@@ -159,7 +166,7 @@ test.describe('/learn/math/subitizing E2E & responsive layout contracts', () => 
 
   test('keeps non-overlapping bounds, zero overflow, and zero CLS on Desktop', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto('/learn/math/subitizing');
+    await page.goto('/learn/math/subitizing/practice');
     await waitForStableRender(page);
     await installClsObserver(page);
 
@@ -195,7 +202,7 @@ test.describe('/learn/math/subitizing E2E & responsive layout contracts', () => 
     page,
   }) => {
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.goto('/learn/math/subitizing');
+    await page.goto('/learn/math/subitizing/practice');
     await waitForStableRender(page);
     await installClsObserver(page);
 
@@ -232,7 +239,7 @@ test.describe('/learn/math/subitizing E2E & responsive layout contracts', () => 
     page,
   }) => {
     await page.setViewportSize({ width: 844, height: 390 });
-    await page.goto('/learn/math/subitizing');
+    await page.goto('/learn/math/subitizing/practice');
     await waitForStableRender(page);
     await installClsObserver(page);
 

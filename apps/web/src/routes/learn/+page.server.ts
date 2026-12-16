@@ -1,21 +1,15 @@
 import { fail, type Cookies } from '@sveltejs/kit';
 import { isLearnLayout, normalizeRoles, type LearnLayout } from '#lib/domain/auth/index.ts';
-import {
-  DEFAULT_PROGRESS_PROFILE_ID,
-  type LessonProgressSummary,
-} from '#lib/domain/progress/index.ts';
 import { parseLearnLayoutForm } from '#lib/server/auth/form-validation.ts';
-import { getLearnerProfile, updateLearnerLayout } from '#lib/server/auth/profile.ts';
+import { updateLearnerLayout } from '#lib/server/auth/profile.ts';
 import { controlDb, type ControlDb } from '#lib/server/db/control/client.ts';
 import {
   resolveRequestTenantRouter,
   tenantDbRouter,
   type TenantDbRouter,
 } from '#lib/server/db/tenant/router.ts';
-import { clearActiveProfileCookie } from '#lib/server/family/guard.ts';
-import { ACTIVE_PROFILE_COOKIE, resolveActiveLearnerContext } from '#lib/server/family/session.ts';
+import { loadLearnerTenantData } from '#lib/server/learn/progress-load.ts';
 import { sanitizeErrorForLog } from '#lib/server/logging/sanitize.ts';
-import { listLessonProgress } from '#lib/server/progress/store.ts';
 import {
   RATE_LIMIT_POLICIES,
   applyRetryAfterHeader,
@@ -27,28 +21,6 @@ import type { Actions, PageServerLoad } from './$types';
 export const _LEARN_LAYOUT_COOKIE = 'st_learn_layout';
 
 const ONE_YEAR_SECONDS = 60 * 60 * 24 * 365;
-
-const FORBIDDEN_PROGRESS_KEYS: ReadonlySet<string> = new Set([
-  '__proto__',
-  'constructor',
-  'prototype',
-]);
-
-function setLessonProgressEntry(
-  target: Record<string, LessonProgressSummary>,
-  lessonId: string,
-  entry: LessonProgressSummary,
-): void {
-  if (FORBIDDEN_PROGRESS_KEYS.has(lessonId)) {
-    return;
-  }
-  Object.defineProperty(target, lessonId, {
-    value: entry,
-    enumerable: true,
-    configurable: true,
-    writable: true,
-  });
-}
 
 export interface LearnDeps {
   readonly tenantRouter: TenantDbRouter;
@@ -73,77 +45,13 @@ export function _createLearnLoad(deps: LearnDeps = defaultLearnDeps) {
     cookies: Pick<Cookies, 'get'> & Partial<Pick<Cookies, 'delete'>>;
   }) => {
     const cookieLayout = cookies.get(_LEARN_LAYOUT_COOKIE);
-    let initialLayout: LearnLayout = isLearnLayout(cookieLayout) ? cookieLayout : 'default';
-    const lessonProgressById: Record<string, LessonProgressSummary> = {};
-
-    if (locals.user) {
-      try {
-        const tenantDb = await resolveRequestTenantRouter(deps.tenantRouter, locals).getTenantDb(
-          locals.user.id,
-        );
-        let activeProfileId: string | null = DEFAULT_PROGRESS_PROFILE_ID;
-        const activeProfileCookie = cookies.get(ACTIVE_PROFILE_COOKIE);
-        if (activeProfileCookie) {
-          if (!locals.session?.id) {
-            activeProfileId = null;
-          } else {
-            const resolved = await resolveActiveLearnerContext(
-              {
-                controlDb: deps.controlDb ?? controlDb,
-                tenantRouter: { getTenantDb: async () => tenantDb },
-                secret: deps.secret,
-              },
-              {
-                userId: locals.user.id,
-                sessionId: locals.session.id,
-                cookieValue: activeProfileCookie,
-              },
-            );
-            if (resolved.shouldClearCookie) {
-              clearActiveProfileCookie(cookies);
-            }
-            if (resolved.context.mode === 'self' && !resolved.shouldClearCookie) {
-              activeProfileId = null;
-            } else {
-              activeProfileId = resolved.context.profileId;
-            }
-          }
-        }
-
-        const [profileResult, progressResult] = await Promise.allSettled([
-          getLearnerProfile(tenantDb, locals.user.id),
-          activeProfileId !== null
-            ? listLessonProgress(tenantDb, activeProfileId)
-            : Promise.resolve([]),
-        ]);
-        if (profileResult.status === 'fulfilled') {
-          const profile = profileResult.value;
-          if (profile && isLearnLayout(profile.learnLayout)) {
-            initialLayout = profile.learnLayout;
-          }
-        } else {
-          console.warn(
-            '[Learn] Failed loading learner profile from tenant DB:',
-            sanitizeErrorForLog(profileResult.reason),
-          );
-        }
-        if (progressResult.status === 'fulfilled') {
-          for (const entry of progressResult.value) {
-            setLessonProgressEntry(lessonProgressById, entry.lessonId, entry);
-          }
-        } else {
-          console.warn(
-            '[Learn] Failed loading lesson progress from tenant DB:',
-            sanitizeErrorForLog(progressResult.reason),
-          );
-        }
-      } catch (err) {
-        console.warn(
-          '[Learn] Failed loading tenant data from tenant DB:',
-          sanitizeErrorForLog(err),
-        );
-      }
-    }
+    const tenantData = await loadLearnerTenantData(
+      deps,
+      { locals, cookies },
+      { includeProfile: true, logPrefix: '[Learn]' },
+    );
+    const initialLayout: LearnLayout =
+      tenantData.learnLayout ?? (isLearnLayout(cookieLayout) ? cookieLayout : 'default');
 
     return {
       user: locals.user
@@ -156,7 +64,7 @@ export function _createLearnLoad(deps: LearnDeps = defaultLearnDeps) {
       roles: locals.user ? normalizeRoles(locals.roles ?? []) : [],
       initialLayout,
       learnLayout: initialLayout,
-      lessonProgressById,
+      lessonProgressById: tenantData.lessonProgressById,
     };
   };
 }

@@ -1,4 +1,5 @@
 import type { LearnLayout } from '#lib/domain/auth/index.ts';
+import type { StageDefinition } from '#lib/domain/curriculum/dag.ts';
 import { SUBITIZING_DEFAULT_SPEC } from '#lib/domain/exercises/subitizing/lesson-spec.ts';
 import type { SubitizingReviewStatus } from '#lib/domain/exercises/subitizing/types.ts';
 
@@ -74,8 +75,42 @@ export interface CurriculumLesson {
   readonly status: LessonStatus;
   readonly statusLabel: 'Ready' | 'Soon';
   readonly href: string | null;
+  readonly overviewHref: string | null;
+  readonly practiceHref: string | null;
+  readonly prerequisiteIds: readonly string[];
+  readonly prerequisiteBridgeNotes?: Readonly<Record<string, string>>;
   readonly reviewStatus?: LessonReviewStatus;
   readonly reviewUrl?: string;
+}
+
+export interface LessonFactItem {
+  readonly label: string;
+  readonly value: string;
+}
+
+export interface LessonRoundGroup {
+  readonly tag: string;
+  readonly title: string;
+  readonly description: string;
+}
+
+export interface LessonOverviewContent {
+  readonly seoTitle: string;
+  readonly seoDescription: string;
+  readonly excerpt: string;
+  readonly facts: readonly LessonFactItem[];
+  readonly roundGroupsHeading: string;
+  readonly roundGroups: readonly LessonRoundGroup[];
+  readonly parentGuideHeading: string;
+  readonly parentGuideParagraphs: readonly string[];
+  readonly curriculumFitHeading: string;
+  readonly curriculumFitNoPrereqsLead: string;
+  readonly curriculumFitNoPrereqsBody: string;
+  readonly curriculumFitFooter: string;
+  readonly faqHeading: string;
+  readonly faqs: readonly LandingFaq[];
+  readonly ctaTitle: string;
+  readonly ctaSubtitle: string;
 }
 
 export interface LearnLayoutOption {
@@ -344,7 +379,23 @@ function mapSpecReviewStatus(status: SubitizingReviewStatus): LessonReviewStatus
   return status === 'in-review' ? 'in-review' : 'reviewed';
 }
 
-export const STAGE_1_MATH_LESSONS: readonly CurriculumLesson[] = [
+export const MATH_STAGE_DEFINITIONS: readonly StageDefinition[] = [
+  {
+    stageNumber: 1,
+    title: 'Stage 1: Early Foundations',
+    ageRange: 'Ages 2 to 6',
+  },
+  {
+    stageNumber: 2,
+    title: 'Stage 2: Elementary Foundations',
+    ageRange: 'Ages 6 to 11',
+  },
+] as const;
+
+const SUBITIZING_OVERVIEW_HREF = `/learn/math/${SUBITIZING_DEFAULT_SPEC.slug}`;
+const SUBITIZING_PRACTICE_HREF = `${SUBITIZING_OVERVIEW_HREF}/practice`;
+
+export const MATH_CURRICULUM_LESSONS: readonly CurriculumLesson[] = [
   {
     id: SUBITIZING_DEFAULT_SPEC.id,
     slug: SUBITIZING_DEFAULT_SPEC.slug,
@@ -358,16 +409,20 @@ export const STAGE_1_MATH_LESSONS: readonly CurriculumLesson[] = [
     kicker: SUBITIZING_DEFAULT_SPEC.meta,
     meta: `${MATH_TRACK_TITLE} | ${SUBITIZING_DEFAULT_SPEC.meta}`,
     title: SUBITIZING_DEFAULT_SPEC.title,
-    description: 'Recognize small quantities at a glance without counting one by one.',
+    description:
+      'Recognize small quantities of 1 to 8 at a glance using quick visual flashes, five-frames, and ten-frames.',
     status: 'ready',
     statusLabel: 'Ready',
-    href: `/learn/math/${SUBITIZING_DEFAULT_SPEC.slug}`,
+    href: SUBITIZING_PRACTICE_HREF,
+    overviewHref: SUBITIZING_OVERVIEW_HREF,
+    practiceHref: SUBITIZING_PRACTICE_HREF,
+    prerequisiteIds: SUBITIZING_DEFAULT_SPEC.prerequisites,
     reviewStatus: mapSpecReviewStatus(SUBITIZING_DEFAULT_SPEC.reviewStatus),
     reviewUrl: SUBITIZING_DEFAULT_SPEC.reviewUrl,
   },
   {
-    id: 'math-s1-02-counting-one-to-one',
-    slug: 'counting-one-to-one',
+    id: 'math-s1-02-spatial-sense',
+    slug: 'spatial-sense',
     subjectId: 'math',
     trackTitle: MATH_TRACK_TITLE,
     num: '02',
@@ -377,15 +432,19 @@ export const STAGE_1_MATH_LESSONS: readonly CurriculumLesson[] = [
     lessonLabel: 'Lesson 2',
     kicker: 'Stage 1 | Lesson 2',
     meta: 'Foundations of Mathematics | Stage 1 | Lesson 2',
-    title: 'Counting & One-to-One Correspondence',
-    description: 'Match each counted number word to one object in sequence.',
+    title: 'Spatial Sense & Object Relations',
+    description:
+      'Notice position, direction, orientation, and how objects sit beside, inside, or behind one another.',
     status: 'upcoming',
     statusLabel: 'Soon',
     href: null,
+    overviewHref: null,
+    practiceHref: null,
+    prerequisiteIds: [],
   },
   {
-    id: 'math-s1-03-comparing-quantities',
-    slug: 'comparing-quantities',
+    id: 'math-s1-03-counting-cardinality',
+    slug: 'counting-cardinality',
     subjectId: 'math',
     trackTitle: MATH_TRACK_TITLE,
     num: '03',
@@ -395,13 +454,239 @@ export const STAGE_1_MATH_LESSONS: readonly CurriculumLesson[] = [
     lessonLabel: 'Lesson 3',
     kicker: 'Stage 1 | Lesson 3',
     meta: 'Foundations of Mathematics | Stage 1 | Lesson 3',
-    title: 'Comparing Quantities',
-    description: 'Determine which group has more, fewer, or the same amount.',
+    title: 'Counting & Cardinality',
+    description:
+      'Pair each object with one spoken number and know that the final number names the whole group.',
     status: 'upcoming',
     statusLabel: 'Soon',
     href: null,
+    overviewHref: null,
+    practiceHref: null,
+    prerequisiteIds: ['math-s1-01-subitizing'],
+    prerequisiteBridgeNotes: {
+      'math-s1-01-subitizing': 'Connects instant sight of small groups with one-to-one counting.',
+    },
+  },
+  {
+    id: 'math-s1-04-pattern-recognition',
+    slug: 'pattern-recognition',
+    subjectId: 'math',
+    trackTitle: MATH_TRACK_TITLE,
+    num: '04',
+    stageNumber: 1,
+    lessonNumber: 4,
+    stageLabel: 'Stage 1',
+    lessonLabel: 'Lesson 4',
+    kicker: 'Stage 1 | Lesson 4',
+    meta: 'Foundations of Mathematics | Stage 1 | Lesson 4',
+    title: 'Pattern Recognition',
+    description:
+      'Spot repeating rules across colors, shapes, and quantities, and predict what belongs next.',
+    status: 'upcoming',
+    statusLabel: 'Soon',
+    href: null,
+    overviewHref: null,
+    practiceHref: null,
+    prerequisiteIds: ['math-s1-01-subitizing'],
+    prerequisiteBridgeNotes: {
+      'math-s1-01-subitizing': 'Extends grouping by eye into spotting repeating quantity rules.',
+    },
+  },
+  {
+    id: 'math-s1-05-comparative-measurement',
+    slug: 'comparative-measurement',
+    subjectId: 'math',
+    trackTitle: MATH_TRACK_TITLE,
+    num: '05',
+    stageNumber: 1,
+    lessonNumber: 5,
+    stageLabel: 'Stage 1',
+    lessonLabel: 'Lesson 5',
+    kicker: 'Stage 1 | Lesson 5',
+    meta: 'Foundations of Mathematics | Stage 1 | Lesson 5',
+    title: 'Comparative Measurement',
+    description:
+      'Compare length, height, weight, and capacity directly before measuring with standard units.',
+    status: 'upcoming',
+    statusLabel: 'Soon',
+    href: null,
+    overviewHref: null,
+    practiceHref: null,
+    prerequisiteIds: ['math-s1-02-spatial-sense', 'math-s1-03-counting-cardinality'],
+  },
+  {
+    id: 'math-s1-06-shape-identification',
+    slug: 'shape-identification',
+    subjectId: 'math',
+    trackTitle: MATH_TRACK_TITLE,
+    num: '06',
+    stageNumber: 1,
+    lessonNumber: 6,
+    stageLabel: 'Stage 1',
+    lessonLabel: 'Lesson 6',
+    kicker: 'Stage 1 | Lesson 6',
+    meta: 'Foundations of Mathematics | Stage 1 | Lesson 6',
+    title: 'Shape Identification',
+    description:
+      'Recognize flat and solid shapes by their corners, sides, and faces in any orientation.',
+    status: 'upcoming',
+    statusLabel: 'Soon',
+    href: null,
+    overviewHref: null,
+    practiceHref: null,
+    prerequisiteIds: ['math-s1-02-spatial-sense'],
+  },
+  {
+    id: 'math-s2-07-number-sense-place-value',
+    slug: 'number-sense-place-value',
+    subjectId: 'math',
+    trackTitle: MATH_TRACK_TITLE,
+    num: '07',
+    stageNumber: 2,
+    lessonNumber: 7,
+    stageLabel: 'Stage 2',
+    lessonLabel: 'Lesson 7',
+    kicker: 'Stage 2 | Lesson 7',
+    meta: 'Foundations of Mathematics | Stage 2 | Lesson 7',
+    title: 'Number Sense & Place Value',
+    description: 'Group tens and ones so multi-digit numbers feel structured instead of memorized.',
+    status: 'upcoming',
+    statusLabel: 'Soon',
+    href: null,
+    overviewHref: null,
+    practiceHref: null,
+    prerequisiteIds: [
+      'math-s1-01-subitizing',
+      'math-s1-03-counting-cardinality',
+      'math-s1-04-pattern-recognition',
+    ],
+    prerequisiteBridgeNotes: {
+      'math-s1-01-subitizing':
+        'Builds directly on ten-frame groups of 5 and 10 to form tens and ones.',
+    },
+  },
+  {
+    id: 'math-s2-10-elementary-measurement',
+    slug: 'elementary-measurement',
+    subjectId: 'math',
+    trackTitle: MATH_TRACK_TITLE,
+    num: '10',
+    stageNumber: 2,
+    lessonNumber: 10,
+    stageLabel: 'Stage 2',
+    lessonLabel: 'Lesson 10',
+    kicker: 'Stage 2 | Lesson 10',
+    meta: 'Foundations of Mathematics | Stage 2 | Lesson 10',
+    title: 'Elementary Measurement',
+    description:
+      'Measure length, time, and volume with standard units and estimate with confidence.',
+    status: 'upcoming',
+    statusLabel: 'Soon',
+    href: null,
+    overviewHref: null,
+    practiceHref: null,
+    prerequisiteIds: ['math-s1-05-comparative-measurement', 'math-s2-07-number-sense-place-value'],
+  },
+  {
+    id: 'math-s2-11-elementary-geometry',
+    slug: 'elementary-geometry',
+    subjectId: 'math',
+    trackTitle: MATH_TRACK_TITLE,
+    num: '11',
+    stageNumber: 2,
+    lessonNumber: 11,
+    stageLabel: 'Stage 2',
+    lessonLabel: 'Lesson 11',
+    kicker: 'Stage 2 | Lesson 11',
+    meta: 'Foundations of Mathematics | Stage 2 | Lesson 11',
+    title: 'Elementary Geometry',
+    description:
+      'Explore angles, symmetry, perimeter, and area by composing and splitting familiar shapes.',
+    status: 'upcoming',
+    statusLabel: 'Soon',
+    href: null,
+    overviewHref: null,
+    practiceHref: null,
+    prerequisiteIds: ['math-s1-06-shape-identification'],
   },
 ] as const;
+
+export const STAGE_1_MATH_LESSONS: readonly CurriculumLesson[] = MATH_CURRICULUM_LESSONS.filter(
+  (lesson) => lesson.stageNumber === 1,
+);
+
+export const SUBITIZING_OVERVIEW_CONTENT: LessonOverviewContent = {
+  seoTitle: 'Subitizing (Stage 1 Math) | StudyTree',
+  seoDescription:
+    'Recognize small quantities of 1 to 8 at a glance using quick visual flashes, five-frames, and ten-frames. Eight untimed interactive rounds for early number sense.',
+  excerpt:
+    'Before children count one by one, they can often tell at a glance when there are two, three, or four objects in front of them. That direct recognition is called subitizing, and it anchors early number sense in something learners already perceive.',
+  facts: [
+    { label: 'Length', value: '8 interactive rounds (~5 min)' },
+    { label: 'Range', value: 'Quantities 1 to 8' },
+    { label: 'Pacing', value: 'Untimed answers' },
+  ],
+  roundGroupsHeading: 'What happens in the 8 rounds',
+  roundGroups: [
+    {
+      tag: 'Rounds 1 to 3',
+      title: 'Spotting 2, 3, and 4 at a glance',
+      description:
+        'Counters flash briefly in clean arrangements so learners practice recognizing small groups right away without counting one by one.',
+    },
+    {
+      tag: 'Rounds 4 to 5',
+      title: 'Seeing 5 in a five-frame',
+      description:
+        'Two-color counters sit inside a five-frame so learners notice how smaller groups combine to make 5 (like 3 and 2).',
+    },
+    {
+      tag: 'Rounds 6 to 8',
+      title: 'Building up to 7 and 8 with ten-frames',
+      description:
+        'A full top row of 5 anchors the eye while the second row adds 2 or 3 more, laying calm visual groundwork for addition and place value.',
+    },
+  ],
+  parentGuideHeading: 'For parents and instructors',
+  parentGuideParagraphs: [
+    'This lesson separates viewing time from answering time. Counters flash briefly to encourage instant recognition, while tapping an answer stays completely untimed so young hands never feel rushed.',
+    'If a learner wants another look, Peek Again replays the flash anytime, and Steady view keeps the counters visible for relaxed counting and discussion with zero score penalty.',
+  ],
+  curriculumFitHeading: 'Where this fits in Mathematics',
+  curriculumFitNoPrereqsLead: 'No prerequisites.',
+  curriculumFitNoPrereqsBody:
+    'Subitizing is a Stage 1 starting point, so learners can begin right here.',
+  curriculumFitFooter: 'Part of Stage 1: Early Foundations in Mathematics',
+  faqHeading: 'Common questions about subitizing',
+  faqs: [
+    {
+      id: 'subitizing-faq-what',
+      question: 'What is subitizing, and how is it different from counting?',
+      answer:
+        'Subitizing is recognizing how many objects are in a small group (usually 1 to 4) immediately at a glance, without counting them one by one. For slightly larger groups like 5, 7, or 8, learners spot two smaller parts they already know (such as a full row of 5 plus 2 more) and combine them visually.',
+    },
+    {
+      id: 'subitizing-faq-age',
+      question: 'What age is Subitizing meant for?',
+      answer:
+        'Subitizing opens Stage 1 (typically ages 2 to 6), though older learners who still rely on counting small quantities one by one often benefit from a calm refresher.',
+    },
+    {
+      id: 'subitizing-faq-flash',
+      question: 'Why do the counters disappear before you tap an answer?',
+      answer:
+        'A short viewing window gently nudges the brain to take in the whole group at once instead of pointing and counting. Answering itself is never timed, and learners can tap Peek Again or turn on Steady view anytime with no penalty.',
+    },
+    {
+      id: 'subitizing-faq-frames',
+      question: 'How do five-frames and ten-frames help beyond this lesson?',
+      answer:
+        'Seeing counters inside a steady row of 5 or 10 builds a lasting mental picture of how numbers split and combine (like 3 and 2 making 5, or 5 and 3 making 8). That visual anchor carries straight into counting, addition, subtraction, and place value.',
+    },
+  ],
+  ctaTitle: 'Ready to try Subitizing?',
+  ctaSubtitle: '8 untimed rounds, calm visual practice, jump right in.',
+};
 
 export const LEARN_LAYOUT_OPTIONS: readonly LearnLayoutOption[] = [
   {
@@ -436,10 +721,26 @@ export function getUpcomingSubjects(): readonly CurriculumSubject[] {
 
 export function getFeaturedLesson(subjectId: SubjectId = 'math'): CurriculumLesson | undefined {
   return (
-    STAGE_1_MATH_LESSONS.find(
+    MATH_CURRICULUM_LESSONS.find(
       (lesson) => lesson.subjectId === subjectId && lesson.status === 'ready',
-    ) ?? STAGE_1_MATH_LESSONS.find((lesson) => lesson.subjectId === subjectId)
+    ) ?? MATH_CURRICULUM_LESSONS.find((lesson) => lesson.subjectId === subjectId)
   );
+}
+
+/**
+ * Returns the prototype-safe bridge note explaining why a dependent lesson
+ * follows a given prerequisite unit, or null when no specific note is defined.
+ */
+export function getPrerequisiteBridgeNote(
+  lesson: Pick<CurriculumLesson, 'prerequisiteBridgeNotes'>,
+  prerequisiteId: string,
+): string | null {
+  const notes = lesson.prerequisiteBridgeNotes;
+  if (!notes || !Object.hasOwn(notes, prerequisiteId)) {
+    return null;
+  }
+  const note = notes[prerequisiteId];
+  return typeof note === 'string' && note.trim().length > 0 ? note : null;
 }
 
 function hasControlChars(value: string): boolean {

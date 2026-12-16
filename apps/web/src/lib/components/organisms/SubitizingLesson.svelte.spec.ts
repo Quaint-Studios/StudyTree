@@ -210,4 +210,22 @@ describe('SubitizingLesson organism', () => {
       .element(page.getByRole('radio', { name: 'Steady' }))
       .toHaveAttribute('aria-checked', 'true');
   });
+
+  it('wires Back to Learn and Lesson overview header links cleanly', async () => {
+    await page.viewport(1280, 800);
+    render(SubitizingLesson, {
+      spec: TWO_ROUND_SPEC,
+      initialSeed: 7,
+      isGuest: true,
+      exitHref: '/learn',
+      overviewHref: '/learn/math/subitizing',
+    });
+
+    await expect
+      .element(page.getByRole('link', { name: 'Back to Learn' }))
+      .toHaveAttribute('href', '/learn');
+    await expect
+      .element(page.getByRole('link', { name: 'Lesson overview' }))
+      .toHaveAttribute('href', '/learn/math/subitizing');
+  });
 });

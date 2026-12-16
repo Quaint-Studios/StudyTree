@@ -3,6 +3,7 @@
   import { serializeJsonLd, type JsonLdGraph } from '#lib/domain/seo/structured-data.ts';
 
   type Props = SeoMetaInput & {
+    readonly canonicalPath?: string;
     readonly jsonLd?: JsonLdGraph | Record<string, unknown> | null;
   };
 
@@ -10,6 +11,7 @@
     title,
     description,
     path,
+    canonicalPath,
     origin,
     robots,
     ogType,
@@ -23,11 +25,15 @@
     jsonLd = null,
   }: Props = $props();
 
+  const effectiveCanonicalPath = $derived(
+    typeof canonicalPath === 'string' && canonicalPath.trim().length > 0 ? canonicalPath : path,
+  );
+
   const meta = $derived(
     resolveSeoMeta({
       title,
       description,
-      path,
+      path: effectiveCanonicalPath,
       origin,
       robots,
       ogType,

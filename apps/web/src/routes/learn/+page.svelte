@@ -1,17 +1,20 @@
 <script lang="ts">
   import { refreshAll } from '$app/navigation';
   import { resolve } from '$app/paths';
-  import { BookOpen, Brush, ChevronRight, Compass, FlaskConical, Lock, Pi } from '@lucide/svelte';
+  import { ArrowRight, BookOpen, Brush, Compass, FlaskConical, Lock, Pi } from '@lucide/svelte';
   import type { LearnLayout } from '#lib/domain/auth/index.ts';
   import {
     getActiveSubjects,
     getFeaturedLesson,
     getUpcomingSubjects,
-    STAGE_1_MATH_LESSONS,
+    MATH_CURRICULUM_LESSONS,
+    MATH_STAGE_DEFINITIONS,
     SUBJECTS,
+    type CurriculumLesson,
     type SubjectIconKey,
     type SubjectId,
   } from '#lib/domain/curriculum/catalog.ts';
+  import { groupLessonsByStage, type CurriculumStageGroup } from '#lib/domain/curriculum/dag.ts';
   import AlertBanner from '#lib/components/atoms/AlertBanner.svelte';
   import Badge from '#lib/components/atoms/Badge.svelte';
   import Button from '#lib/components/atoms/Button.svelte';
@@ -41,6 +44,8 @@
   const activeSubjects = getActiveSubjects();
   const upcomingSubjects = getUpcomingSubjects();
   const learnJsonLd = buildLearnJsonLd(SUBJECTS);
+  const mathStageGroups = groupLessonsByStage(MATH_CURRICULUM_LESSONS, MATH_STAGE_DEFINITIONS);
+  const mathStageOnePreview = mathStageGroups.slice(0, 1);
 
   const activeChild = $derived(
     data.activeLearner?.mode === 'child' ? data.activeLearner.child : null,
@@ -96,9 +101,6 @@
     featuredLesson && Object.hasOwn(progressByLessonId, featuredLesson.id)
       ? (progressByLessonId[featuredLesson.id] ?? null)
       : null,
-  );
-  const trackLessons = $derived(
-    STAGE_1_MATH_LESSONS.filter((lesson) => lesson.subjectId === currentSubject.id),
   );
 
   function handleLayoutChange(next: LearnLayout) {
@@ -160,7 +162,16 @@
 {#snippet startHereSection()}
   {#if featuredLesson}
     <section class="ws-sec" aria-labelledby="start-here-heading">
-      <h2 class="ws-sec__title" id="start-here-heading">Start here</h2>
+      <div class="ws-sec__head">
+        <div class="ws-sec__head-copy">
+          <h2 class="ws-sec__title" id="start-here-heading">
+            {featuredLessonProgress ? 'Up next' : 'Start here'}
+          </h2>
+          <span class="ws-sec__meta">
+            Stage {featuredLesson.stageNumber} &middot; {currentSubject.title}
+          </span>
+        </div>
+      </div>
       <LessonLaunchCard
         lesson={featuredLesson}
         variant="banner"
@@ -171,15 +182,37 @@
   {/if}
 {/snippet}
 
-{#snippet trackRailSection()}
+{#snippet trackRailSection(stageGroups: readonly CurriculumStageGroup<CurriculumLesson>[])}
   <section class="ws-sec" aria-labelledby="track-heading">
     <div class="ws-sec__head">
-      <h2 class="ws-sec__title" id="track-heading">
-        {currentSubject.trackTitle ?? currentSubject.title}
-      </h2>
-      <span class="ws-sec__meta">{currentSubject.stages}</span>
+      <div class="ws-sec__head-copy">
+        <h2 class="ws-sec__title" id="track-heading">
+          {currentSubject.trackTitle ?? currentSubject.title}
+        </h2>
+        <span class="ws-sec__meta">Stages 1 to 7</span>
+      </div>
+      <Button variant="outline" size="sm" href={resolve('/learn/math')}>
+        <span>All Math stages</span>
+        <ArrowRight size={15} strokeWidth={2} aria-hidden="true" />
+      </Button>
     </div>
-    <TrackStepCard steps={trackLessons} {progressByLessonId} />
+
+    <TrackStepCard {stageGroups} allLessons={MATH_CURRICULUM_LESSONS} {progressByLessonId} />
+
+    <div class="track-footer-bar">
+      <div class="track-footer-bar__copy">
+        <div class="track-footer-bar__title">Explore the full Mathematics track</div>
+        <div class="track-footer-bar__sub">
+          {stageGroups.length > 1
+            ? 'Showing Stage 1 and Stage 2 preview'
+            : 'Showing Stage 1 preview'} &middot; 7 developmental stages planned
+        </div>
+      </div>
+      <Button variant="outline" size="sm" href={resolve('/learn/math')}>
+        <span>View all Math stages</span>
+        <ArrowRight size={15} strokeWidth={2} aria-hidden="true" />
+      </Button>
+    </div>
   </section>
 {/snippet}
 
@@ -265,12 +298,14 @@
     {/if}
 
     {@render startHereSection()}
-    {@render trackRailSection()}
+    {@render trackRailSection(mathStageGroups)}
 
     <section class="ws-sec" aria-labelledby="more-subj-heading">
       <div class="ws-sec__head">
-        <h2 class="ws-sec__title" id="more-subj-heading">More subjects coming soon</h2>
-        <span class="ws-sec__meta">Expanding as curriculum grows</span>
+        <div class="ws-sec__head-copy">
+          <h2 class="ws-sec__title" id="more-subj-heading">More subjects coming soon</h2>
+          <span class="ws-sec__meta">Expanding as curriculum grows</span>
+        </div>
       </div>
 
       <div class="shelf-grid">
@@ -332,7 +367,7 @@
     >
       {#if currentSubject.status === 'active'}
         {@render startHereSection()}
-        {@render trackRailSection()}
+        {@render trackRailSection(mathStageGroups)}
       {:else}
         <section class="soon-stage" aria-label="Upcoming subject preview">
           <span class="soon-stage__icon" aria-hidden="true">
@@ -368,26 +403,18 @@
 
     <section class="ws-sec" aria-labelledby="hub-heading">
       <div class="ws-sec__head">
-        <h2 class="ws-sec__title" id="hub-heading">Subjects</h2>
-        <span class="ws-sec__meta">
-          {activeSubjects.length} available &middot; {upcomingSubjects.length} coming soon
-        </span>
+        <div class="ws-sec__head-copy">
+          <h2 class="ws-sec__title" id="hub-heading">Subjects</h2>
+          <span class="ws-sec__meta">
+            {activeSubjects.length} available &middot; {upcomingSubjects.length} coming soon
+          </span>
+        </div>
       </div>
 
       <div class="hub-grid">
         {#each SUBJECTS as subj (subj.id)}
           {#if subj.status === 'active'}
-            {@const selected = subj.id === currentSubject.id}
-            <button
-              type="button"
-              class="hub-card"
-              class:hub-card--selected={selected}
-              class:hub-card--active={!selected}
-              aria-pressed={selected}
-              onclick={() => {
-                selectedSubjectId = subj.id;
-              }}
-            >
+            <a href={resolve('/learn/math')} class="hub-card hub-card--selected">
               <div class="hub-card__top">
                 <span class="hub-card__icon" aria-hidden="true">
                   {@render subjectIcon(subj.icon, 19)}
@@ -397,10 +424,10 @@
               <div class="hub-card__name">{subj.title}</div>
               <p class="hub-card__desc">{subj.description}</p>
               <div class="hub-card__foot">
-                <span>{selected ? 'Viewing track below' : 'Open track'}</span>
-                <ChevronRight size={15} strokeWidth={1.75} aria-hidden="true" />
+                <span>Open Mathematics</span>
+                <ArrowRight size={15} strokeWidth={1.9} aria-hidden="true" />
               </div>
-            </button>
+            </a>
           {:else}
             <article class="hub-card hub-card--soon">
               <div class="hub-card__top">
@@ -423,7 +450,7 @@
       </div>
     </section>
 
-    {@render trackRailSection()}
+    {@render trackRailSection(mathStageOnePreview)}
   {/if}
 </section>
 
@@ -532,9 +559,16 @@
 
   .ws-sec__head {
     display: flex;
-    align-items: baseline;
+    align-items: center;
     justify-content: space-between;
-    gap: 8px 12px;
+    gap: 10px 16px;
+    flex-wrap: wrap;
+  }
+
+  .ws-sec__head-copy {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
     flex-wrap: wrap;
   }
 
@@ -549,6 +583,36 @@
 
   .ws-sec__meta {
     font-size: 12.5px;
+    color: var(--color-text-muted);
+  }
+
+  .track-footer-bar {
+    background-color: var(--color-surface-subtle);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+    padding: 15px 20px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    flex-wrap: wrap;
+  }
+
+  .track-footer-bar__copy {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .track-footer-bar__title {
+    font-family: var(--font-display);
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--color-text);
+  }
+
+  .track-footer-bar__sub {
+    font-size: 13px;
     color: var(--color-text-muted);
   }
 
@@ -806,6 +870,7 @@
     text-align: left;
     height: 100%;
     min-width: 0;
+    text-decoration: none;
     transition:
       border-color 140ms ease,
       box-shadow 140ms ease;
@@ -816,23 +881,15 @@
     outline-offset: 2px;
   }
 
-  .hub-card--active {
-    background-color: var(--color-surface);
-    border: 1px solid var(--color-border);
-    cursor: pointer;
-  }
-
-  .hub-card--active:hover {
-    border-color: var(--color-brand-focus-border);
-  }
-
   .hub-card--selected {
     background-color: var(--color-surface);
-    border: 1px solid var(--color-brand-border);
-    box-shadow:
-      0 2px 0 0 var(--color-brand-soft-lip),
-      var(--shadow-sm);
+    border: 1px solid var(--color-brand-focus-border);
+    box-shadow: var(--shadow-sm);
     cursor: pointer;
+  }
+
+  .hub-card--selected:hover {
+    border-color: var(--color-brand-border);
   }
 
   .hub-card--soon {
@@ -858,7 +915,6 @@
     flex-shrink: 0;
   }
 
-  .hub-card--active .hub-card__icon,
   .hub-card--selected .hub-card__icon {
     background-color: var(--color-brand-subtle);
     border: 1px solid var(--color-brand-subtle-border);
@@ -901,7 +957,7 @@
     align-items: center;
     justify-content: space-between;
     gap: 8px;
-    font-size: 12px;
+    font-size: 12.5px;
     font-weight: 600;
     color: var(--color-text-muted);
   }
@@ -944,6 +1000,7 @@
       padding: 26px 18px;
     }
 
+    .track-footer-bar :global(.btn),
     :global(.learn-guest-banner .alert__trailing),
     :global(.learn-guest-banner .alert__trailing .btn),
     .child-banner :global(.btn) {

@@ -1,7 +1,13 @@
 import { render } from 'svelte/server';
 import { describe, expect, it } from 'vitest';
 import type { Role } from '#lib/domain/auth/index.ts';
-import { STAGE_1_MATH_LESSONS, SUBJECTS } from '#lib/domain/curriculum/catalog.ts';
+import {
+  MATH_CURRICULUM_LESSONS,
+  MATH_STAGE_DEFINITIONS,
+  STAGE_1_MATH_LESSONS,
+  SUBJECTS,
+} from '#lib/domain/curriculum/catalog.ts';
+import { groupLessonsByStage } from '#lib/domain/curriculum/dag.ts';
 import { SUBITIZING_DEFAULT_SPEC } from '#lib/domain/exercises/subitizing/lesson-spec.ts';
 import {
   DEFAULT_FAMILY_SETTINGS,
@@ -90,7 +96,9 @@ describe('/learn molecules and 3-layout SSR contracts', () => {
     expect(banner.body).not.toContain('noreferrer');
     expect(banner.body).toContain('aria-label="Lesson curriculum note is in review on GitHub"');
     expect(banner.body).toContain('Start Lesson');
+    expect(banner.body).toContain('Overview');
     expect(banner.body).toContain('href="/learn/math/subitizing"');
+    expect(banner.body).toContain('href="/learn/math/subitizing/practice"');
 
     const splitReady = render(LessonLaunchCard, {
       props: { lesson: readyLesson, variant: 'split' },
@@ -102,13 +110,14 @@ describe('/learn molecules and 3-layout SSR contracts', () => {
     expect(splitReady.body).toContain('target="_blank"');
     expect(splitReady.body).toContain('rel="noopener"');
     expect(splitReady.body).not.toContain('noreferrer');
+    expect(splitReady.body).toContain('href="/learn/math/subitizing/practice"');
 
     const splitUpcoming = render(LessonLaunchCard, {
       props: { lesson: upcomingLesson, variant: 'split' },
     });
     expect(splitUpcoming.body).toContain('launch-split');
     expect(splitUpcoming.body).toContain('Stage 1 | Lesson 2');
-    expect(splitUpcoming.body).toContain('Counting &amp; One-to-One Correspondence');
+    expect(splitUpcoming.body).toContain('Spatial Sense &amp; Object Relations');
     expect(splitUpcoming.body).toContain('Soon');
     expect(splitUpcoming.body).not.toMatch(/>\s*Ready\s*</);
     expect(splitUpcoming.body).not.toContain('In Review');
@@ -125,7 +134,7 @@ describe('/learn molecules and 3-layout SSR contracts', () => {
     expect(centered.body).toContain('Start Lesson');
   });
 
-  it('TrackStepCard renders all 3 unnumbered Stage 1 Math steps with vertical squircle rail', () => {
+  it('TrackStepCard renders flat steps and stage-grouped units with expandable connections', () => {
     const { body } = render(TrackStepCard, {
       props: { steps: STAGE_1_MATH_LESSONS },
     });
@@ -135,10 +144,12 @@ describe('/learn molecules and 3-layout SSR contracts', () => {
     expect(body).toContain('Stage 1 | Lesson 2');
     expect(body).toContain('Stage 1 | Lesson 3');
     expect(body).toContain('Subitizing');
-    expect(body).toContain('Counting &amp; One-to-One Correspondence');
-    expect(body).toContain('Comparing Quantities');
+    expect(body).toContain('Spatial Sense &amp; Object Relations');
+    expect(body).toContain('Counting &amp; Cardinality');
+    expect(body).toContain('Overview');
     expect(body).toContain('Start Lesson');
     expect(body).toContain('href="/learn/math/subitizing"');
+    expect(body).toContain('href="/learn/math/subitizing/practice"');
     expect(body).not.toMatch(/>\s*Ready\s*</);
     expect(body).toContain('In Review');
     expect(body).toContain(`href="${SUBITIZING_REVIEW_URL}"`);
@@ -148,6 +159,23 @@ describe('/learn molecules and 3-layout SSR contracts', () => {
     expect(body).toContain('aria-label="Lesson curriculum note is in review on GitHub"');
     expect(body).toContain('Soon');
     expect(body).toContain('aria-label="Locked"');
+
+    const stageGroups = groupLessonsByStage(MATH_CURRICULUM_LESSONS, MATH_STAGE_DEFINITIONS);
+    const grouped = render(TrackStepCard, {
+      props: { stageGroups, allLessons: MATH_CURRICULUM_LESSONS },
+    });
+    expect(grouped.body).toContain('Stage 1: Early Foundations');
+    expect(grouped.body).toContain('Ages 2 to 6');
+    expect(grouped.body).toContain('1 live');
+    expect(grouped.body).toContain('5 planned');
+    expect(grouped.body).toContain('Stage 2: Elementary Foundations');
+    expect(grouped.body).toContain('3 planned preview');
+    expect(grouped.body).toContain('Starting point');
+    expect(grouped.body).toContain('Leads to 3');
+    expect(grouped.body).toContain('aria-expanded="false"');
+    expect(grouped.body).toContain('Coming soon');
+    expect(grouped.body).toContain('href="/learn/math/subitizing"');
+    expect(grouped.body).toContain('href="/learn/math/subitizing/practice"');
   });
 
   it('QuickPreferencesPopover shows All Account Settings only when signed in and omits mono echoes', () => {
@@ -243,6 +271,11 @@ describe('/learn molecules and 3-layout SSR contracts', () => {
     expect(guestDefault.body).toContain('Create Account');
     expect(guestDefault.body).toContain('Start here');
     expect(guestDefault.body).toContain('Foundations of Mathematics');
+    expect(guestDefault.body).toContain('All Math stages');
+    expect(guestDefault.body).toContain('View all Math stages');
+    expect(guestDefault.body).toContain('href="/learn/math"');
+    expect(guestDefault.body).toContain('Stage 1: Early Foundations');
+    expect(guestDefault.body).toContain('Stage 2: Elementary Foundations');
     expect(guestDefault.body).toContain('More subjects coming soon');
     expect(guestDefault.body).toContain('Expanding as curriculum grows');
     expect(guestDefault.body).toContain('data-layout="default"');
@@ -292,7 +325,8 @@ describe('/learn molecules and 3-layout SSR contracts', () => {
     expect(guestBrowse.body).toContain('Subjects');
     expect(guestBrowse.body).toContain('1 available');
     expect(guestBrowse.body).toContain('4 coming soon');
-    expect(guestBrowse.body).toContain('Viewing track below');
+    expect(guestBrowse.body).toContain('Open Mathematics');
+    expect(guestBrowse.body).toContain('href="/learn/math"');
     expect(guestBrowse.body).toContain('Foundations of Mathematics');
     expect(guestBrowse.body).not.toMatch(/>\s*Ready\s*</);
     expect(guestBrowse.body).toContain('In Review');
@@ -322,7 +356,7 @@ describe('/learn molecules and 3-layout SSR contracts', () => {
     });
     expect(completedLearn.body).toContain('Completed');
     expect(completedLearn.body).toContain('Practice Again');
-    expect(completedLearn.body).toContain('track-item--completed');
+    expect(completedLearn.body).toContain('unit-row--done');
     expect(completedLearn.body).not.toContain('Start Lesson');
     expect(completedLearn.body).not.toMatch(/>\s*Ready\s*</);
     const completedLearnText = completedLearn.body.replace(/<[^>]+>/g, ' ');
@@ -343,7 +377,7 @@ describe('/learn molecules and 3-layout SSR contracts', () => {
     });
     expect(practicedLearn.body).toContain('Practiced');
     expect(practicedLearn.body).toContain('Practice Again');
-    expect(practicedLearn.body).not.toContain('track-item--completed');
+    expect(practicedLearn.body).not.toContain('unit-row--done');
     expect(practicedLearn.body).not.toContain('Start Lesson');
     expect(practicedLearn.body).not.toMatch(/>\s*Ready\s*</);
     expect(practicedLearn.body).not.toMatch(/\b\d+\s*%/);

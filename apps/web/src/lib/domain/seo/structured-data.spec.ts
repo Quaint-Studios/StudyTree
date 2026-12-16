@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { LANDING_FAQS, SUBJECTS } from '#lib/domain/curriculum/catalog.ts';
+import {
+  LANDING_FAQS,
+  MATH_CURRICULUM_LESSONS,
+  SUBJECTS,
+  SUBITIZING_OVERVIEW_CONTENT,
+} from '#lib/domain/curriculum/catalog.ts';
 import {
   CC_BY_SA_4_URL,
   ORGANIZATION_EMAIL,
@@ -13,6 +18,7 @@ import {
   buildFaqPageNode,
   buildLandingJsonLd,
   buildLearnJsonLd,
+  buildMathSubjectJsonLd,
   buildOrganizationNode,
   buildPressJsonLd,
   buildSubitizingJsonLd,
@@ -139,13 +145,54 @@ describe('SEO structured data (JSON-LD) builders', () => {
     }
   });
 
-  it('builds /learn/math/subitizing JSON-LD graph with LearningResource and BreadcrumbList', () => {
+  it('builds /learn/math JSON-LD graph with CollectionPage ItemList and BreadcrumbList', () => {
+    const math = buildMathSubjectJsonLd(MATH_CURRICULUM_LESSONS);
+    expect(math['@context']).toBe('https://schema.org');
+    expect(math['@graph'].map((node) => node['@type'])).toEqual([
+      'EducationalOrganization',
+      'CollectionPage',
+      'BreadcrumbList',
+    ]);
+
+    const collection = math['@graph'][1];
+    expect(collection['@type']).toBe('CollectionPage');
+    if (collection['@type'] === 'CollectionPage') {
+      expect(collection.url).toBe('https://studytree.org/learn/math');
+      expect(collection.mainEntity.numberOfItems).toBe(MATH_CURRICULUM_LESSONS.length);
+      expect(collection.mainEntity.itemListElement[0]).toEqual({
+        '@type': 'ListItem',
+        position: 1,
+        name: MATH_CURRICULUM_LESSONS[0]?.title,
+        description: MATH_CURRICULUM_LESSONS[0]?.description,
+        url: 'https://studytree.org/learn/math/subitizing',
+      });
+      expect(collection.mainEntity.itemListElement[1]?.url).toBeUndefined();
+    }
+
+    const breadcrumb = math['@graph'][2];
+    expect(breadcrumb['@type']).toBe('BreadcrumbList');
+    if (breadcrumb['@type'] === 'BreadcrumbList') {
+      expect(breadcrumb.itemListElement.map((item) => item.name)).toEqual([
+        'Home',
+        'Learn',
+        'Mathematics',
+      ]);
+      expect(breadcrumb.itemListElement.map((item) => item.item)).toEqual([
+        'https://studytree.org/',
+        'https://studytree.org/learn',
+        'https://studytree.org/learn/math',
+      ]);
+    }
+  });
+
+  it('builds /learn/math/subitizing JSON-LD graph with LearningResource, BreadcrumbList, and FAQPage', () => {
     const subitizing = buildSubitizingJsonLd();
     expect(subitizing['@context']).toBe('https://schema.org');
     expect(subitizing['@graph'].map((node) => node['@type'])).toEqual([
       'EducationalOrganization',
       'LearningResource',
       'BreadcrumbList',
+      'FAQPage',
     ]);
 
     const resource = subitizing['@graph'][1];
@@ -169,8 +216,23 @@ describe('SEO structured data (JSON-LD) builders', () => {
       expect(breadcrumb.itemListElement.map((item) => item.name)).toEqual([
         'Home',
         'Learn',
+        'Mathematics',
         'Subitizing',
       ]);
+      expect(breadcrumb.itemListElement.map((item) => item.item)).toEqual([
+        'https://studytree.org/',
+        'https://studytree.org/learn',
+        'https://studytree.org/learn/math',
+        'https://studytree.org/learn/math/subitizing',
+      ]);
+    }
+
+    const faqPage = subitizing['@graph'][3];
+    expect(faqPage['@type']).toBe('FAQPage');
+    if (faqPage['@type'] === 'FAQPage') {
+      expect(faqPage.mainEntity).toHaveLength(SUBITIZING_OVERVIEW_CONTENT.faqs.length);
+      expect(faqPage.mainEntity).toHaveLength(4);
+      expect(faqPage.mainEntity[0]?.name).toBe(SUBITIZING_OVERVIEW_CONTENT.faqs[0]?.question);
     }
   });
 

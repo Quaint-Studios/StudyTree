@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { Path } from '$app/types';
   import { resolve } from '$app/paths';
   import {
     BookOpen,
@@ -59,8 +60,10 @@
   const safeReviewUrl = $derived(getSafeReviewUrl(lesson));
   const resolvedIcon = $derived<SubjectIconKey>(icon ?? SUBJECT_ICONS[lesson.subjectId] ?? 'pi');
   const learnPath = resolve('/learn');
+  const overviewHref = $derived(isReady && lesson.overviewHref ? lesson.overviewHref : null);
   const actionHref = $derived(
     href ??
+      lesson.practiceHref ??
       (lesson.href && lesson.href !== '/learn' ? lesson.href : `${learnPath}#lesson-${lesson.id}`),
   );
   const iconSize = $derived(variant === 'split' ? 20 : 24);
@@ -85,6 +88,14 @@
     <Compass size={iconSize} strokeWidth={1.75} aria-hidden="true" />
   {:else}
     <Brush size={iconSize} strokeWidth={1.75} aria-hidden="true" />
+  {/if}
+{/snippet}
+
+{#snippet lessonTitle()}
+  {#if overviewHref}
+    <a href={resolve(overviewHref as Path)} class="launch-title-link">{lesson.title}</a>
+  {:else}
+    {lesson.title}
   {/if}
 {/snippet}
 
@@ -172,7 +183,7 @@
     </div>
 
     <div class="launch-split__body">
-      <h3 class="launch-split__title">{lesson.title}</h3>
+      <h3 class="launch-split__title">{@render lessonTitle()}</h3>
       <p class="launch-split__desc">{lesson.description}</p>
     </div>
 
@@ -194,7 +205,7 @@
     </span>
     <div class="launch-meta">{lesson.meta}</div>
     <div class="launch-head launch-head--centered">
-      <h3 class="launch-title">{lesson.title}</h3>
+      <h3 class="launch-title">{@render lessonTitle()}</h3>
       {#if progressBadgeLabel}
         <Badge tone="brand-soft" size="sm" label={progressBadgeLabel} />
       {/if}
@@ -223,7 +234,7 @@
       <div class="launch-body">
         <div class="launch-meta">{lesson.meta}</div>
         <div class="launch-head">
-          <h3 class="launch-title">{lesson.title}</h3>
+          <h3 class="launch-title">{@render lessonTitle()}</h3>
           {#if progressBadgeLabel}
             <Badge tone="brand-soft" size="sm" label={progressBadgeLabel} />
           {/if}
@@ -238,6 +249,12 @@
       </div>
     </div>
     <div class="launch-cta">
+      {#if overviewHref}
+        <Button variant="outline" size="md" href={resolve(overviewHref as Path)}>
+          <BookOpen size={15} strokeWidth={1.9} aria-hidden="true" />
+          <span>Overview</span>
+        </Button>
+      {/if}
       {@render actionControl()}
     </div>
   </article>
@@ -254,6 +271,7 @@
     align-items: center;
     justify-content: space-between;
     gap: 22px;
+    flex-wrap: wrap;
   }
 
   .launch-banner--upcoming {
@@ -266,7 +284,7 @@
     display: flex;
     align-items: flex-start;
     gap: 16px;
-    flex: 1 1 auto;
+    flex: 1 1 340px;
     min-width: 0;
   }
 
@@ -328,6 +346,22 @@
     color: var(--color-text);
   }
 
+  .launch-title-link {
+    color: inherit;
+    text-decoration: none;
+    transition: color var(--transition-fast);
+  }
+
+  .launch-title-link:hover {
+    color: var(--color-brand-subtle-fg);
+  }
+
+  .launch-title-link:focus-visible {
+    outline: 2px solid var(--color-brand);
+    outline-offset: 2px;
+    border-radius: 4px;
+  }
+
   .launch-desc {
     font-size: 14.5px;
     line-height: 1.55;
@@ -340,6 +374,10 @@
   }
 
   .launch-cta {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
     flex-shrink: 0;
   }
 
@@ -520,8 +558,13 @@
     }
 
     .launch-banner__left {
+      flex: 1 1 auto;
       flex-direction: column;
       gap: 12px;
+    }
+
+    .launch-cta {
+      width: 100%;
     }
 
     .launch-cta :global(.btn) {
@@ -542,6 +585,7 @@
   }
 
   @media (prefers-reduced-motion: reduce) {
+    .launch-title-link,
     .review-pill {
       transition: none;
     }

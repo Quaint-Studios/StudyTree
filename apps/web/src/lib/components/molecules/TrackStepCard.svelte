@@ -1,5 +1,4 @@
 <script lang="ts">
-  import type { Path } from '$app/types';
   import { resolve } from '$app/paths';
   import { Check, ChevronDown, GitBranch, Lock, Play, RotateCcw } from '@lucide/svelte';
   import {
@@ -65,7 +64,7 @@
 
 {#snippet unitChip(unit: CurriculumLesson)}
   {#if unit.status === 'ready' && unit.overviewHref}
-    <a href={resolve(unit.overviewHref as Path)} class="unit-chip">
+    <a href={resolve(unit.overviewHref as '/')} class="unit-chip">
       <span>{unit.num}. {unit.title}</span>
       <span class="unit-chip__stage">Stage {unit.stageNumber}</span>
     </a>
@@ -145,7 +144,7 @@
                   <div class="unit-copy">
                     <div class="unit-title-row">
                       {#if isReady && unit.overviewHref}
-                        <a href={resolve(unit.overviewHref as Path)} class="unit-name">
+                        <a href={resolve(unit.overviewHref as '/')} class="unit-name">
                           {unit.title}
                         </a>
                       {:else}
@@ -195,7 +194,7 @@
                         <Button
                           variant="outline"
                           size="sm"
-                          href={resolve(unit.overviewHref as Path)}
+                          href={resolve(unit.overviewHref as '/')}
                         >
                           Overview
                         </Button>
@@ -313,7 +312,7 @@
             <div class="track-copy">
               <span class="track-kicker">{step.kicker}</span>
               {#if isReady && step.overviewHref}
-                <a href={resolve(step.overviewHref as Path)} class="track-name track-name--link">
+                <a href={resolve(step.overviewHref as '/')} class="track-name track-name--link">
                   {step.title}
                 </a>
               {:else}
@@ -333,7 +332,7 @@
               {/if}
               {#if isReady}
                 {#if step.overviewHref}
-                  <Button variant="outline" size="sm" href={resolve(step.overviewHref as Path)}>
+                  <Button variant="outline" size="sm" href={resolve(step.overviewHref as '/')}>
                     Overview
                   </Button>
                 {/if}

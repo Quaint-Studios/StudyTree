@@ -34,6 +34,24 @@ describe('child-directed Stage 1 analytics route policy', () => {
     }
   });
 
+  it('blocks analytics on private feedback inbox and unsubscribe routes', () => {
+    const blockedFeedbackPaths = [
+      '/feedback',
+      '/feedback/',
+      '/feedback/unsubscribe',
+      '/feedback/unsubscribe?token=abc123',
+      '/FEEDBACK',
+      '/FEEDBACK/UNSUBSCRIBE',
+      '/%66eedback',
+      '/feedback/%75nsubscribe',
+    ];
+
+    for (const pathname of blockedFeedbackPaths) {
+      expect(isAnalyticsAllowedForPath(pathname), pathname).toBe(false);
+      expect(isAnalyticsAllowed({ pathname, accountAllowed: true }), pathname).toBe(false);
+    }
+  });
+
   it('keeps general public subject discovery routes eligible for verified adult or guest sessions', () => {
     expect(isAnalyticsAllowedForPath('/learn')).toBe(true);
     expect(isAnalyticsAllowedForPath('/learn/math')).toBe(true);

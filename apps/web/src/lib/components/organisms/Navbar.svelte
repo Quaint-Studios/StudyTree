@@ -22,6 +22,7 @@
     isAdmin?: boolean;
     activeLearner?: ActiveLearnerContext;
     canAccessFamily?: boolean;
+    canAccessFeedback?: boolean;
     familySettings?: FamilySettings;
     childProfiles?: readonly ChildProfileSummary[];
     isScrolled?: boolean;
@@ -39,6 +40,7 @@
     isAdmin = false,
     activeLearner,
     canAccessFamily = false,
+    canAccessFeedback = false,
     familySettings,
     childProfiles = [],
     isScrolled,
@@ -168,6 +170,7 @@
           {roles}
           {isAdmin}
           {canAccessFamily}
+          {canAccessFeedback}
           {childProfiles}
           bind:open={accountMenuOpen}
           onopenchange={onAccountMenuChange}

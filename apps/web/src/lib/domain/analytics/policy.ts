@@ -20,6 +20,7 @@ export const PRIVATE_ROUTE_PREFIXES: readonly string[] = [
   '/account',
   '/admin',
   '/family',
+  '/feedback',
   '/logout',
   '/verify-email',
   '/forgot-password',

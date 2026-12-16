@@ -38,8 +38,11 @@ import SignupPage from './signup/+page.svelte';
 import LoginPage from './login/+page.svelte';
 import AccountPage from './account/+page.svelte';
 import AdminPage from './admin/+page.svelte';
+import AdminFeedbackPage from './admin/feedback/+page.svelte';
 import FamilyPage from './family/+page.svelte';
 import FamilyConsentPage from './family/consent/+page.svelte';
+import FeedbackPage from './feedback/+page.svelte';
+import FeedbackUnsubscribePage from './feedback/unsubscribe/+page.svelte';
 import ForgotPasswordPage from './forgot-password/+page.svelte';
 import ResetPasswordPage from './reset-password/+page.svelte';
 import VerifyEmailPage from './verify-email/+page.svelte';
@@ -56,6 +59,14 @@ const PRIVACY_PAGE_SOURCE = readFileSync(
   'utf8',
 );
 const TERMS_PAGE_SOURCE = readFileSync(new URL('./terms/+page.svelte', import.meta.url), 'utf8');
+const FEEDBACK_PAGE_SOURCE = readFileSync(
+  new URL('./feedback/+page.svelte', import.meta.url),
+  'utf8',
+);
+const ADMIN_FEEDBACK_PAGE_SOURCE = readFileSync(
+  new URL('./admin/feedback/+page.svelte', import.meta.url),
+  'utf8',
+);
 
 const selfActiveLearner: ActiveLearnerContext = {
   mode: 'self',
@@ -66,6 +77,7 @@ const selfActiveLearner: ActiveLearnerContext = {
 const baseFamilyLayoutFields = {
   activeLearner: selfActiveLearner,
   canAccessFamily: false,
+  canAccessFeedback: false,
   familySettings: DEFAULT_FAMILY_SETTINGS,
   childProfiles: [] as ChildProfileSummary[],
 };
@@ -684,8 +696,210 @@ describe('auth and workspace route SSR privacy and UI contracts', () => {
     expect(body).toContain('Role Management');
     expect(body).toContain('Accounts');
     expect(body).toContain('Audit History');
+    expect(body).toContain('Feedback');
+    expect(body).toContain('href="/admin/feedback"');
     expect(body).toContain('10 / page');
     expect(body).not.toContain('<select');
+  });
+
+  it('/feedback, /feedback/unsubscribe, and /admin/feedback render plain-text safe UI without @html or leaked tokens', () => {
+    const under18Render = render(FeedbackPage, {
+      props: {
+        data: {
+          ...guestLayoutData,
+          user: { id: 'usr_teen', name: 'Sam Teen', email: 'sam@studytree.example' },
+          roles: ['learner'] as Role[],
+          accessStatus: 'under_18' as const,
+          emailVerified: true,
+          accountEmail: '',
+          threads: [],
+          activeThread: null,
+          openThreadCount: 0,
+          maxOpenThreads: 3,
+          maxMessagesPerThread: 50,
+        },
+        form: null,
+      },
+    });
+    expect(under18Render.body).toContain('Available for adult accounts (18+)');
+    expect(under18Render.body).toContain(
+      'Direct feedback notes are available to parents, instructors, and learners 18 and older.',
+    );
+    expect(under18Render.body).toContain('Back to Learn');
+    expect(under18Render.body).not.toContain('Send a new note');
+
+    const adultThreadRender = render(FeedbackPage, {
+      props: {
+        data: {
+          ...guestLayoutData,
+          user: { id: 'usr_adult', name: 'Alex Rivera', email: 'alex@studytree.example' },
+          roles: ['learner', 'parent'] as Role[],
+          canAccessFeedback: true,
+          accessStatus: 'allowed' as const,
+          emailVerified: false,
+          accountEmail: 'alex@studytree.example',
+          threads: [
+            {
+              id: 'fbt_01jfeedbackdemo000000000001',
+              topic: 'curriculum' as const,
+              status: 'open' as const,
+              notifyByEmail: false,
+              notifyOptInAt: null,
+              messageCount: 1,
+              lastMessageAt: '2026-12-16T10:00:00.000Z',
+              lastSenderRole: 'user' as const,
+              hasUnreadReply: false,
+              closedAt: null,
+              createdAt: '2026-12-16T10:00:00.000Z',
+              updatedAt: '2026-12-16T10:00:00.000Z',
+            },
+          ],
+          activeThread: {
+            id: 'fbt_01jfeedbackdemo000000000001',
+            topic: 'curriculum' as const,
+            status: 'open' as const,
+            notifyByEmail: false,
+            notifyOptInAt: null,
+            messageCount: 1,
+            lastMessageAt: '2026-12-16T10:00:00.000Z',
+            lastSenderRole: 'user' as const,
+            hasUnreadReply: false,
+            closedAt: null,
+            createdAt: '2026-12-16T10:00:00.000Z',
+            updatedAt: '2026-12-16T10:00:00.000Z',
+            messages: [
+              {
+                id: 'fbm_01jfeedbackdemo000000000001',
+                threadId: 'fbt_01jfeedbackdemo000000000001',
+                senderRole: 'user' as const,
+                senderLabel: 'You' as const,
+                body: '<script>alert(1)</script> Loved Subitizing!',
+                redacted: false,
+                createdAt: '2026-12-16T10:00:00.000Z',
+              },
+            ],
+          },
+          openThreadCount: 1,
+          maxOpenThreads: 3,
+          maxMessagesPerThread: 50,
+        },
+        form: null,
+      },
+    });
+    expect(adultThreadRender.body).toContain('Feedback &amp; direct notes');
+    expect(adultThreadRender.body).toContain(
+      'Our founder Kris and the StudyTree team read every note and reply when we can.',
+    );
+    expect(adultThreadRender.body).toContain('&lt;script>alert(1)&lt;/script>');
+    expect(adultThreadRender.body).not.toContain('<script>alert(1)</script>');
+    expect(FEEDBACK_PAGE_SOURCE).not.toContain('{@html');
+    assertUniqueHeadMetadata(adultThreadRender.head, {
+      canonical: 'https://studytree.org/feedback',
+      robots: 'noindex, nofollow',
+      imageUrl: OG_IMAGES.general.url,
+    });
+
+    const secretUnsubToken = 'v1.sensitive_unsub_token_payload.abcdef';
+    const unsubRender = render(FeedbackUnsubscribePage, {
+      props: {
+        data: {
+          ...guestLayoutData,
+          status: 'ready' as const,
+          token: secretUnsubToken,
+        },
+        form: null,
+      },
+    });
+    expect(unsubRender.body).toContain('Turn off feedback email notifications?');
+    expect(unsubRender.body).toContain('method="POST"');
+    expect(unsubRender.body).toContain('name="token"');
+    expect(unsubRender.head).not.toContain(secretUnsubToken);
+    assertUniqueHeadMetadata(unsubRender.head, {
+      canonical: 'https://studytree.org/feedback/unsubscribe',
+      robots: 'noindex, nofollow',
+      imageUrl: OG_IMAGES.general.url,
+    });
+
+    const adminFbRender = render(AdminFeedbackPage, {
+      props: {
+        data: {
+          ...guestLayoutData,
+          user: { id: 'usr_admin', name: 'Kris Admin', email: 'kris@studytree.org' },
+          roles: ['learner', 'admin'] as Role[],
+          isAdmin: true,
+          canAccessFeedback: true,
+          filter: 'needs_reply' as const,
+          autoPurgeEnabled: true,
+          counts: { needsReply: 1, open: 1, closed: 0, preserved: 0, total: 1 },
+          queue: [
+            {
+              id: 'fbt_01jfeedbackdemo000000000001',
+              userId: 'usr_adult',
+              userName: 'Alex Rivera',
+              userEmail: 'alex@studytree.example',
+              userEmailVerified: true,
+              userRoles: ['learner', 'parent'] as Role[],
+              topic: 'curriculum' as const,
+              status: 'open' as const,
+              notifyByEmail: true,
+              notifyOptInAt: '2026-12-16T10:00:00.000Z',
+              preserved: false,
+              messageCount: 1,
+              lastMessageAt: '2026-12-16T10:00:00.000Z',
+              lastSenderRole: 'user' as const,
+              needsReply: true,
+              unreadByAdmin: true,
+              closedAt: null,
+              createdAt: '2026-12-16T10:00:00.000Z',
+              updatedAt: '2026-12-16T10:00:00.000Z',
+            },
+          ],
+          selectedThread: {
+            id: 'fbt_01jfeedbackdemo000000000001',
+            userId: 'usr_adult',
+            userName: 'Alex Rivera',
+            userEmail: 'alex@studytree.example',
+            userEmailVerified: true,
+            userRoles: ['learner', 'parent'] as Role[],
+            topic: 'curriculum' as const,
+            status: 'open' as const,
+            notifyByEmail: true,
+            notifyOptInAt: '2026-12-16T10:00:00.000Z',
+            preserved: false,
+            messageCount: 1,
+            lastMessageAt: '2026-12-16T10:00:00.000Z',
+            lastSenderRole: 'user' as const,
+            needsReply: true,
+            unreadByAdmin: false,
+            closedAt: null,
+            createdAt: '2026-12-16T10:00:00.000Z',
+            updatedAt: '2026-12-16T10:00:00.000Z',
+            messages: [
+              {
+                id: 'fbm_01jfeedbackdemo000000000001',
+                threadId: 'fbt_01jfeedbackdemo000000000001',
+                senderRole: 'user' as const,
+                senderUserId: 'usr_adult',
+                body: 'Great Stage 1 math work!',
+                redactedAt: null,
+                createdAt: '2026-12-16T10:00:00.000Z',
+              },
+            ],
+          },
+        },
+        form: null,
+      },
+    });
+    expect(adminFbRender.body).toContain('Global retention: 365-day inactivity auto-purge');
+    expect(adminFbRender.body).toContain('Export log (.json)');
+    expect(adminFbRender.body).toContain('href="/admin/feedback/export"');
+    expect(adminFbRender.body).toContain('Purge PII');
+    expect(ADMIN_FEEDBACK_PAGE_SOURCE).not.toContain('{@html');
+    assertUniqueHeadMetadata(adminFbRender.head, {
+      canonical: 'https://studytree.org/admin/feedback',
+      robots: 'noindex, nofollow',
+      imageUrl: OG_IMAGES.general.url,
+    });
   });
 
   it('/family and /family/consent render Direct Notice, active dashboard with calm badges, and token-safe confirmation', () => {
@@ -698,6 +912,7 @@ describe('auth and workspace route SSR privacy and UI contracts', () => {
       analyticsAllowedByAccount: true,
       activeLearner: selfActiveLearner,
       canAccessFamily: true,
+      canAccessFeedback: true,
       familySettings: DEFAULT_FAMILY_SETTINGS,
       childProfiles: [] as ChildProfileSummary[],
     };
@@ -831,7 +1046,14 @@ describe('auth and workspace route SSR privacy and UI contracts', () => {
     const normalizedPrivacy = privacy.body.replace(/\s+/g, ' ');
     expect(normalizedPrivacy).toContain('Privacy Policy');
     expect(normalizedPrivacy).toContain('Effective date: December 14, 2026');
-    expect(normalizedPrivacy).toContain('Last updated: December 14, 2026');
+    expect(normalizedPrivacy).toContain('Last updated: December 16, 2026');
+    expect(normalizedPrivacy).not.toContain('for six account and safety events:');
+    expect(normalizedPrivacy).toContain('opt-in adult feedback');
+    expect(normalizedPrivacy).toContain(
+      'unconditionally blocked whenever a child learning profile is active',
+    );
+    expect(normalizedPrivacy).toContain('Mathematics subject hub');
+    expect(normalizedPrivacy).toContain('365 to 366 days');
     expect(normalizedPrivacy).toContain(
       '5004 E Fowler Ave, Ste C #349, Tampa, FL 33617, United States',
     );
@@ -865,6 +1087,9 @@ describe('auth and workspace route SSR privacy and UI contracts', () => {
       'user_role',
       'user_activity',
       'lesson_progress',
+      'feedback_thread',
+      'feedback_message',
+      'control_setting',
       'unused profile image',
       'OAuth token columns',
       'Workers Free tier',
@@ -892,7 +1117,10 @@ describe('auth and workspace route SSR privacy and UI contracts', () => {
     const normalizedTerms = terms.body.replace(/\s+/g, ' ');
     expect(normalizedTerms).toContain('Terms of Service');
     expect(normalizedTerms).toContain('Effective date: December 14, 2026');
-    expect(normalizedTerms).toContain('Last updated: December 14, 2026');
+    expect(normalizedTerms).toContain('Last updated: December 16, 2026');
+    expect(normalizedTerms).toContain('Private adult feedback inbox and emailed suggestions');
+    expect(normalizedTerms).toContain('No guaranteed reply time and not for emergencies');
+    expect(normalizedTerms).toContain('not monitored 24/7');
     expect(normalizedTerms).toContain(
       '5004 E Fowler Ave, Ste C #349, Tampa, FL 33617, United States',
     );
@@ -933,6 +1161,7 @@ describe('auth and workspace route SSR privacy and UI contracts', () => {
       '/admin',
       '/account',
       '/family',
+      '/feedback',
       '/logout',
       '/verify-email',
       '/forgot-password',

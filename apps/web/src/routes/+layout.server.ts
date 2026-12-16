@@ -50,6 +50,7 @@ export interface RootLayoutData {
   readonly analyticsAllowedByAccount: boolean;
   readonly activeLearner: ActiveLearnerContext;
   readonly canAccessFamily: boolean;
+  readonly canAccessFeedback: boolean;
   readonly familySettings: FamilySettings;
   readonly childProfiles: readonly ChildProfileSummary[];
 }
@@ -213,6 +214,7 @@ export function _createLayoutLoad(deps?: LayoutLoadDeps) {
         analyticsAllowedByAccount: isAnalyticsAllowedByAccount(null, false),
         activeLearner: SELF_ACTIVE_LEARNER_CONTEXT,
         canAccessFamily: false,
+        canAccessFeedback: false,
         familySettings: { ...DEFAULT_FAMILY_SETTINGS },
         childProfiles: [],
       };
@@ -280,6 +282,11 @@ export function _createLayoutLoad(deps?: LayoutLoadDeps) {
     const analyticsAllowedByAccount = blockAnalyticsForChild
       ? false
       : isAnalyticsAllowedByAccount(ageBand, true);
+    const canAccessFeedback =
+      ageBand === '18_plus' &&
+      activeLearner.mode === 'self' &&
+      !hasActiveProfileCookie &&
+      familyContext.isChildModeLocked !== true;
 
     return {
       user: {
@@ -294,6 +301,7 @@ export function _createLayoutLoad(deps?: LayoutLoadDeps) {
       analyticsAllowedByAccount,
       activeLearner,
       canAccessFamily,
+      canAccessFeedback,
       familySettings,
       childProfiles,
     };

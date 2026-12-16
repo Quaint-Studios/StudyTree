@@ -24,6 +24,8 @@ export {
 } from './plunk.ts';
 export {
   CANONICAL_POSTAL_FOOTER,
+  buildFeedbackConfirmationEmail,
+  buildFeedbackReplyEmail,
   renderAccountDeletedTemplate,
   renderChildProfileAddedTemplate,
   renderParentalConsentFollowUpTemplate,
@@ -32,6 +34,7 @@ export {
   renderVerifyEmailTemplate,
   type AccountDeletedTemplateInput,
   type ChildProfileAddedTemplateInput,
+  type FeedbackEmailTemplateInput,
   type ParentalConsentFollowUpTemplateInput,
   type ParentalConsentRequestTemplateInput,
   type PasswordResetTemplateInput,

@@ -4,6 +4,7 @@ import { createControlDb, type ControlDb } from '#lib/server/db/control/client.t
 import { ensureControlSchema } from '#lib/server/db/control/ddl.ts';
 import { rateLimitBucket } from '#lib/server/db/control/schema.ts';
 import {
+  RATE_LIMIT_POLICIES,
   RATE_LIMIT_UNAVAILABLE_MESSAGE,
   applyRetryAfterHeader,
   buildRateLimitBucketKey,
@@ -399,5 +400,48 @@ describe('atomic fixed-window enforcement, chain short-circuiting, and fail-clos
     expect(headers['Retry-After']).toBe('1');
     applyRetryAfterHeader((h) => Object.assign(headers, h), 41.2);
     expect(headers['Retry-After']).toBe('42');
+  });
+
+  it('defines feedback burst, daily, hourly, unsubscribe IP, and admin triage rate-limit policies', () => {
+    expect(RATE_LIMIT_POLICIES.feedbackCreateThreadBurst).toMatchObject({
+      subjectKind: 'user',
+      limit: 1,
+      windowMs: 60_000,
+    });
+    expect(RATE_LIMIT_POLICIES.feedbackCreateThreadDay).toMatchObject({
+      subjectKind: 'user',
+      limit: 3,
+      windowMs: 86_400_000,
+    });
+    expect(RATE_LIMIT_POLICIES.feedbackReplyBurst).toMatchObject({
+      subjectKind: 'user',
+      limit: 1,
+      windowMs: 15_000,
+    });
+    expect(RATE_LIMIT_POLICIES.feedbackReplyHour).toMatchObject({
+      subjectKind: 'user',
+      limit: 10,
+      windowMs: 3_600_000,
+    });
+    expect(RATE_LIMIT_POLICIES.feedbackNotifyOptInBurst).toMatchObject({
+      subjectKind: 'user',
+      limit: 1,
+      windowMs: 60_000,
+    });
+    expect(RATE_LIMIT_POLICIES.feedbackNotifyOptInDay).toMatchObject({
+      subjectKind: 'user',
+      limit: 3,
+      windowMs: 86_400_000,
+    });
+    expect(RATE_LIMIT_POLICIES.feedbackUnsubscribeIp).toMatchObject({
+      subjectKind: 'ip',
+      limit: 20,
+      windowMs: 900_000,
+    });
+    expect(RATE_LIMIT_POLICIES.adminFeedbackMutations).toMatchObject({
+      subjectKind: 'user',
+      limit: 60,
+      windowMs: 300_000,
+    });
   });
 });

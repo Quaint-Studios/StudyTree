@@ -1,4 +1,4 @@
-import { and, count, eq, or, sql } from 'drizzle-orm';
+import { and, count, eq, inArray, or, sql } from 'drizzle-orm';
 import {
   hasRole,
   isRole,
@@ -11,6 +11,9 @@ import { createEntityId } from '#lib/domain/ids/index.ts';
 import type { ControlDb } from '#lib/server/db/control/client.ts';
 import {
   account,
+  controlSetting,
+  feedbackMessage,
+  feedbackThread,
   parentalConsent,
   roleAuditLog,
   session,
@@ -560,6 +563,28 @@ export async function eraseUserAccount(
       );
 
     await tx.update(userRole).set({ grantedBy: null }).where(eq(userRole.grantedBy, userId));
+    await tx
+      .update(feedbackMessage)
+      .set({ senderUserId: null })
+      .where(eq(feedbackMessage.senderUserId, userId));
+    await tx
+      .update(controlSetting)
+      .set({ updatedBy: null })
+      .where(eq(controlSetting.updatedBy, userId));
+
+    const ownedFeedbackThreads = await tx
+      .select({ id: feedbackThread.id })
+      .from(feedbackThread)
+      .where(eq(feedbackThread.userId, userId));
+    if (ownedFeedbackThreads.length > 0) {
+      await tx.delete(feedbackMessage).where(
+        inArray(
+          feedbackMessage.threadId,
+          ownedFeedbackThreads.map((row) => row.id),
+        ),
+      );
+    }
+    await tx.delete(feedbackThread).where(eq(feedbackThread.userId, userId));
 
     await tx.delete(session).where(eq(session.userId, userId));
     await tx.delete(account).where(eq(account.userId, userId));

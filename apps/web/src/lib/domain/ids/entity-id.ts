@@ -18,6 +18,8 @@ export const ID_PREFIXES = {
   verification: 'ver',
   tenant: 'ten',
   roleAudit: 'aud',
+  feedbackThread: 'fbt',
+  feedbackMessage: 'fbm',
 } as const;
 
 export type EntityKind = keyof typeof ID_PREFIXES;
@@ -32,6 +34,8 @@ export type AccountId = EntityId<'account'>;
 export type VerificationId = EntityId<'verification'>;
 export type TenantId = EntityId<'tenant'>;
 export type RoleAuditId = EntityId<'roleAudit'>;
+export type FeedbackThreadId = EntityId<'feedbackThread'>;
+export type FeedbackMessageId = EntityId<'feedbackMessage'>;
 
 const KNOWN_PREFIXES: ReadonlySet<string> = new Set(Object.values(ID_PREFIXES));
 

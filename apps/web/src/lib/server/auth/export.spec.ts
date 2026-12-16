@@ -3,6 +3,10 @@ import type { Session, User } from 'better-auth';
 import { sql } from 'drizzle-orm';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Role } from '#lib/domain/auth/index.ts';
+import {
+  FEEDBACK_TEAM_DISPLAY_NAME,
+  REDACTED_MESSAGE_PLACEHOLDER,
+} from '#lib/domain/feedback/index.ts';
 import { createEntityId } from '#lib/domain/ids/index.ts';
 import { recordUserSignIn } from '#lib/server/auth/activity.ts';
 import {
@@ -26,6 +30,12 @@ import {
   createOrRefreshPendingParentalConsent,
   upsertFamilySettings,
 } from '#lib/server/family/store.ts';
+import {
+  addAdminReply,
+  addUserFeedbackReply,
+  createFeedbackThread,
+  redactFeedbackMessageBody,
+} from '#lib/server/feedback/store.ts';
 import { recordLessonCompletion } from '#lib/server/progress/store.ts';
 import { RATE_LIMIT_UNAVAILABLE_MESSAGE } from '#lib/server/security/rate-limit.ts';
 import {
@@ -241,6 +251,52 @@ describe('user data export builder and /account/export route', () => {
       { profileId: childId, now: completedAtChild },
     );
 
+    const feedbackCreatedAt = new Date('2026-12-13T10:00:00.000Z');
+    const feedbackFollowUpAt = new Date('2026-12-13T10:05:00.000Z');
+    const feedbackReplyAt = new Date('2026-12-13T10:10:00.000Z');
+    const aliceFeedback = await createFeedbackThread(controlDb, {
+      userId: aliceId,
+      topic: 'curriculum',
+      body: 'Please add fractions lessons.',
+      notifyByEmail: true,
+      now: feedbackCreatedAt,
+    });
+    expect(aliceFeedback.ok).toBe(true);
+    const aliceThreadId = aliceFeedback.ok ? aliceFeedback.thread.id : 'fbt_fallback';
+    const sensitiveFollowUp = await addUserFeedbackReply(controlDb, {
+      userId: aliceId,
+      threadId: aliceThreadId,
+      body: 'Accidental sensitive phone 555-0199',
+      now: feedbackFollowUpAt,
+    });
+    expect(sensitiveFollowUp.ok).toBe(true);
+    if (sensitiveFollowUp.ok) {
+      await redactFeedbackMessageBody(controlDb, sensitiveFollowUp.message.id, feedbackReplyAt);
+    }
+    await addAdminReply(controlDb, {
+      threadId: aliceThreadId,
+      adminUserId: bobId,
+      body: 'Fractions are planned for an upcoming stage.',
+      now: feedbackReplyAt,
+    });
+
+    const bobFeedback = await createFeedbackThread(controlDb, {
+      userId: bobId,
+      topic: 'bug',
+      body: 'Bob private feedback note never exported to Alice',
+      notifyByEmail: false,
+      now: feedbackCreatedAt,
+    });
+    expect(bobFeedback.ok).toBe(true);
+    if (bobFeedback.ok) {
+      await addAdminReply(controlDb, {
+        threadId: bobFeedback.thread.id,
+        adminUserId: aliceId,
+        body: 'Alice admin reply on Bob thread must never appear in Alice export',
+        now: feedbackReplyAt,
+      });
+    }
+
     const payload = await buildUserDataExport({ controlDb, tenantRouter }, aliceId, exportedAt);
     expect(payload).not.toBeNull();
     expect(payload?.exportedAt).toBe(exportedAt.toISOString());
@@ -300,6 +356,33 @@ describe('user data export builder and /account/export route', () => {
         updatedAt: completedAtSelf.toISOString(),
       },
     ]);
+    expect(payload?.feedbackThreads).toHaveLength(1);
+    expect(payload?.feedbackThreads[0]).toMatchObject({
+      id: aliceThreadId,
+      topic: 'curriculum',
+      status: 'open',
+      notifyByEmail: true,
+      notifyOptInAt: feedbackCreatedAt.toISOString(),
+    });
+    expect(payload?.feedbackThreads[0]?.messages).toHaveLength(3);
+    expect(payload?.feedbackThreads[0]?.messages[0]).toMatchObject({
+      senderRole: 'user',
+      senderLabel: 'You',
+      body: 'Please add fractions lessons.',
+      redacted: false,
+    });
+    expect(payload?.feedbackThreads[0]?.messages[1]).toMatchObject({
+      senderRole: 'user',
+      senderLabel: 'You',
+      body: REDACTED_MESSAGE_PLACEHOLDER,
+      redacted: true,
+    });
+    expect(payload?.feedbackThreads[0]?.messages[2]).toMatchObject({
+      senderRole: 'admin',
+      senderLabel: FEEDBACK_TEAM_DISPLAY_NAME,
+      body: 'Fractions are planned for an upcoming stage.',
+      redacted: false,
+    });
     expect(payload?.sessions).toHaveLength(1);
     expect(payload?.sessions[0]?.id).toBe(sessionId);
 
@@ -334,6 +417,10 @@ describe('user data export builder and /account/export route', () => {
       '"targetName"',
       '"actorLabel"',
       '"reason"',
+      '"senderUserId"',
+      'Accidental sensitive phone 555-0199',
+      'Bob private feedback note never exported to Alice',
+      'Alice admin reply on Bob thread must never appear in Alice export',
     ]) {
       expect(serialized).not.toContain(forbidden);
     }
@@ -391,6 +478,7 @@ describe('user data export builder and /account/export route', () => {
     expect(freshExport?.account.lastSignInAt).toBeNull();
     expect(freshExport?.learnerProfile).toBeNull();
     expect(freshExport?.lessonProgress).toEqual([]);
+    expect(freshExport?.feedbackThreads).toEqual([]);
     expect(freshExport?.childProfiles).toEqual([]);
     expect(freshExport?.familySettings).toEqual({
       childExitLock: 'password',

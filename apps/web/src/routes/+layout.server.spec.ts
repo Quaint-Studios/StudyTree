@@ -68,6 +68,7 @@ describe('root layout server load', () => {
         child: null,
       },
       canAccessFamily: false,
+      canAccessFeedback: false,
       familySettings: DEFAULT_FAMILY_SETTINGS,
       childProfiles: [],
     });
@@ -176,6 +177,7 @@ describe('root layout server load', () => {
       });
 
       expect(result.analyticsAllowedByAccount, testCase.label).toBe(testCase.expected);
+      expect(result.canAccessFeedback, testCase.label).toBe(testCase.expected);
       expect('ageBand' in result, testCase.label).toBe(false);
       expect(resolveAgeBand).toHaveBeenCalledTimes(1);
     }
@@ -220,6 +222,7 @@ describe('root layout server load', () => {
       cookies: makeCookies({ [ACTIVE_PROFILE_COOKIE]: 'v1.signed.cookie' }),
     });
     expect(lockedResult.canAccessFamily).toBe(true);
+    expect(lockedResult.canAccessFeedback).toBe(false);
     expect(lockedResult.analyticsAllowedByAccount).toBe(false);
     expect(lockedResult.activeLearner).toEqual({ mode: 'child', profileId: mia.id, child: mia });
     expect(lockedResult.childProfiles).toEqual([]);
@@ -242,7 +245,28 @@ describe('root layout server load', () => {
       cookies: makeCookies({ [ACTIVE_PROFILE_COOKIE]: 'v1.signed.cookie' }),
     });
     expect(siblingAllowedResult.analyticsAllowedByAccount).toBe(false);
+    expect(siblingAllowedResult.canAccessFeedback).toBe(false);
     expect(siblingAllowedResult.childProfiles).toEqual([mia, leo]);
+
+    const unlockedChildLoad = _createLayoutLoad({
+      resolveAgeBand: async () => '18_plus',
+      resolveFamilyContext: async () => ({
+        activeLearner: { mode: 'child', profileId: mia.id, child: mia },
+        familySettings: { childExitLock: 'none', allowSiblingSwitch: false },
+        childProfiles: [mia, leo],
+        shouldClearCookie: false,
+        isChildModeLocked: false,
+      }),
+    });
+    const unlockedChildResult = await unlockedChildLoad({
+      locals: {
+        user: makeSessionUser(),
+        roles: ['learner', 'parent'],
+      },
+      cookies: makeCookies({ [ACTIVE_PROFILE_COOKIE]: 'v1.signed.cookie' }),
+    });
+    expect(unlockedChildResult.analyticsAllowedByAccount).toBe(false);
+    expect(unlockedChildResult.canAccessFeedback).toBe(false);
 
     const staleCookies = makeCookies({ [ACTIVE_PROFILE_COOKIE]: 'v1.stale.cookie' });
     const staleLoad = _createLayoutLoad({
@@ -264,6 +288,7 @@ describe('root layout server load', () => {
     });
     expect(staleCookies.deleted).toEqual([ACTIVE_PROFILE_COOKIE]);
     expect(staleResult.analyticsAllowedByAccount).toBe(true);
+    expect(staleResult.canAccessFeedback).toBe(false);
   });
 
   it('fails closed on analytics when an active child cookie is present and family context resolution throws', async () => {
@@ -283,6 +308,7 @@ describe('root layout server load', () => {
       cookies: childCookies,
     });
     expect(withChildCookie.analyticsAllowedByAccount).toBe(false);
+    expect(withChildCookie.canAccessFeedback).toBe(false);
     expect(withChildCookie.activeLearner).toEqual({
       mode: 'self',
       profileId: DEFAULT_PROGRESS_PROFILE_ID,
@@ -298,6 +324,7 @@ describe('root layout server load', () => {
       cookies: makeCookies({}),
     });
     expect(withoutChildCookie.analyticsAllowedByAccount).toBe(true);
+    expect(withoutChildCookie.canAccessFeedback).toBe(true);
   });
 });
 
@@ -441,6 +468,7 @@ describe('root layout per-request tenant DB cache sharing and fail-closed errors
 
     expect(failedResult.analyticsAllowedByAccount).toBe(false);
     expect(failedResult.canAccessFamily).toBe(false);
+    expect(failedResult.canAccessFeedback).toBe(false);
     expect('ageBand' in failedResult).toBe(false);
     expect(backingGetTenantDb).toHaveBeenCalledTimes(1);
 

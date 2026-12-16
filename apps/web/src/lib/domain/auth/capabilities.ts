@@ -9,6 +9,7 @@ export const CAPABILITIES = [
   'community:moderate',
   'admin:roles',
   'admin:audit_read',
+  'admin:feedback',
 ] as const;
 
 export type Capability = (typeof CAPABILITIES)[number];
@@ -19,7 +20,7 @@ export const ROLE_CAPABILITIES: Record<Role, readonly Capability[]> = {
   instructor: ['instructor:classroom'],
   reviewer: ['curriculum:review'],
   moderator: ['community:moderate'],
-  admin: ['admin:roles', 'admin:audit_read'],
+  admin: ['admin:roles', 'admin:audit_read', 'admin:feedback'],
 };
 
 export type RoleMutationAction = 'grant' | 'revoke';

@@ -1,5 +1,4 @@
 <script lang="ts">
-  import type { Path } from '$app/types';
   import { resolve } from '$app/paths';
   import {
     BookOpen,
@@ -93,7 +92,7 @@
 
 {#snippet lessonTitle()}
   {#if overviewHref}
-    <a href={resolve(overviewHref as Path)} class="launch-title-link">{lesson.title}</a>
+    <a href={resolve(overviewHref as '/')} class="launch-title-link">{lesson.title}</a>
   {:else}
     {lesson.title}
   {/if}
@@ -250,7 +249,7 @@
     </div>
     <div class="launch-cta">
       {#if overviewHref}
-        <Button variant="outline" size="md" href={resolve(overviewHref as Path)}>
+        <Button variant="outline" size="md" href={resolve(overviewHref as '/')}>
           <BookOpen size={15} strokeWidth={1.9} aria-hidden="true" />
           <span>Overview</span>
         </Button>

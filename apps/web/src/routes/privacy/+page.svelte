@@ -36,7 +36,7 @@
     <div class="legal-dates">
       <span>Effective date: December 14, 2026</span>
       <span class="legal-dates__sep" aria-hidden="true">|</span>
-      <span>Last updated: December 14, 2026</span>
+      <span>Last updated: December 16, 2026</span>
     </div>
     <p class="legal-intro">
       StudyTree&trade; (<a href={resolve('/')} class="legal-link">studytree.org</a>) is a free
@@ -83,15 +83,15 @@
             <td>
               Free to use. StudyTree runs no ads or ad trackers, performs no behavioral profiling,
               does not sell or share personal data for advertising, processes no payments, and
-              offers no social messaging or public user uploads.
+              offers no user-to-user messaging or public user uploads.
             </td>
           </tr>
           <tr>
             <th scope="row">AI training</th>
             <td>
-              We never use your account details, child learning profiles, lesson progress, or emails
-              to train or fine-tune artificial intelligence models, and we do not send learner data
-              to external AI APIs.
+              We never use your account details, child learning profiles, lesson progress, feedback
+              messages, or emails to train or fine-tune artificial intelligence models, and we do
+              not send learner data to external AI APIs.
             </td>
           </tr>
           <tr>
@@ -109,6 +109,8 @@
               subject to local digital consent ages in the EEA) store your display name, email,
               salted password hash, roles, age band, last sign-in time, Learn hub layout, and
               cloud-synced lesson completion summaries in an isolated per-user learning database.
+              Adults 18 and older (outside active child mode) may also start a private plain-text
+              feedback thread with StudyTree administrators.
             </td>
           </tr>
           <tr>
@@ -124,9 +126,10 @@
             <th scope="row">Transactional email</th>
             <td>
               Automated emails (no-reply@notify.studytree.org) handle verification, password resets,
-              account deletion confirmations, and parental consent notices through Self-Hosted Plunk
-              (Germany, EU) and Amazon SES (US East), with no marketing messages, no open or click
-              tracking pixels, and no emails sent to children.
+              account deletion confirmations, parental consent notices, and opt-in adult feedback
+              confirmation and reply notifications through Self-Hosted Plunk (Germany, EU) and
+              Amazon SES (US East), with no marketing messages, no open or click tracking pixels, no
+              echoed feedback text, and no emails sent to children.
             </td>
           </tr>
           <tr>
@@ -138,7 +141,8 @@
               (including the
               <a href={resolve('/learn/math/subitizing')} class="legal-link">
                 Stage 1 Subitizing lesson
-              </a>), and all account, family, authentication, export, and administrative pages.
+              </a>), and all account, family, feedback, authentication, export, and administrative
+              pages.
             </td>
           </tr>
           <tr>
@@ -218,10 +222,10 @@
       </li>
       <li>
         No AI training on user or learner data: Quaint Studios LLC will not use your account
-        details, child learning profiles, lesson progress, preferences, or correspondence to train,
-        fine-tune, or evaluate artificial intelligence or machine learning models, will not
-        authorize any service provider to do so, and does not send learner data to third-party
-        runtime AI APIs.
+        details, child learning profiles, lesson progress, preferences, feedback messages, or email
+        correspondence to train, fine-tune, or evaluate artificial intelligence or machine learning
+        models, will not authorize any service provider to do so, and does not send learner data to
+        third-party runtime AI APIs.
       </li>
       <li>
         No social feeds or public uploads: studytree.org includes no user-to-user chat, comments,
@@ -279,9 +283,9 @@
     <h3>Registered accounts</h3>
     <p>
       Creating an account is optional. To limit blast radius and make account deletion clean,
-      StudyTree separates core account records (used for authentication, roles, security, and
-      parental consent verification) from an isolated per-user learning database created exclusively
-      for your account.
+      StudyTree separates core account records (used for authentication, roles, security, parental
+      consent verification, and optional adult feedback threads) from an isolated per-user learning
+      database created exclusively for your account.
     </p>
     <p>In our core account records (hosted in the United States), we store:</p>
     <ul>
@@ -322,8 +326,8 @@
         strictly to enforce our 24-month inactive-account deletion schedule.
       </li>
       <li>
-        Anti-abuse rate limits: Short-lived request counters (1 minute to 1 hour) keyed strictly by
-        non-reversible cryptographic digests that rotate daily for IP-based limits. No raw IP
+        Anti-abuse rate limits: Short-lived request counters (15 seconds to 24 hours) keyed strictly
+        by non-reversible cryptographic digests that rotate daily for IP-based limits. No raw IP
         addresses, email addresses, or user IDs are stored in rate-limit records.
       </li>
       <li>
@@ -334,6 +338,19 @@
         timestamps (eligible 12 hours after confirmation and sent automatically on the next daily
         cycle, typically 12 to 36 hours later). No child names, child IDs, child progress, or raw
         verification tokens are stored in core account records.
+      </li>
+      <li>
+        Adult feedback threads and messages: Available strictly to signed-in adults (18 and older)
+        and disabled unconditionally whenever a parent-managed child learning profile is active. If
+        you voluntarily start a private 1-to-1 feedback thread with StudyTree administrators, we
+        store your plain-text messages, topic, any occasional plain-text administrator replies,
+        thread status and activity timestamps, and your optional email reply-notification preference
+        (off by default; requires a verified email address), paired with stateless signed turn-off
+        links so you can stop email alerts without signing in. Feedback threads accept plain text
+        only (no file uploads, no user-to-user chat, and no public visibility). Authorized StudyTree
+        administrators can view and reply to submitted threads inside administrative tools. Please
+        do not include children&rsquo;s full names, birth dates, schools, passwords, or sensitive
+        medical or financial information in free-text feedback.
       </li>
     </ul>
 
@@ -370,14 +387,19 @@
 
     <h3>Transactional emails and human correspondence</h3>
     <p>
-      StudyTree sends automated transactional emails exclusively from no-reply@notify.studytree.org
-      for six account and safety events: email address verification, password reset, permanent
-      account deletion confirmation, parental consent Direct Notice and verification, a delayed
-      parental consent confirmatory follow-up (eligible 12 hours after confirmation and sent
-      automatically on the next daily cycle, typically 12 to 36 hours later), and confirmation when
-      a new child learning profile is added. Every transactional email disables open and click
-      tracking pixels, contains no promotional content (16 CFR &sect; 316.3), and includes Quaint
-      Studios LLC&rsquo;s Tampa postal address.
+      StudyTree sends automated transactional and requested service emails exclusively from
+      no-reply@notify.studytree.org for six core account and safety events &mdash; email address
+      verification, password reset, permanent account deletion confirmation, parental consent Direct
+      Notice and verification, a delayed parental consent confirmatory follow-up (eligible 12 hours
+      after confirmation and sent automatically on the next daily cycle, typically 12 to 36 hours
+      later), and confirmation when a new child learning profile is added &mdash; plus two strictly
+      optional adult feedback notifications if you opt in on a verified adult account: a
+      confirmation when you enable feedback email notifications, and an alert when a StudyTree
+      administrator replies to your thread. Feedback notification emails never echo your message
+      text or administrator reply text (they notify you to sign in to view your thread) and can be
+      turned off anytime in one click in-app or via the link in the email. Every transactional email
+      disables open and click tracking pixels, contains no promotional content (16 CFR &sect;
+      316.3), and includes Quaint Studios LLC&rsquo;s Tampa postal address.
     </p>
     <p>
       If you email any human mailbox at @studytree.org (<!-- eslint-disable svelte/no-navigation-without-resolve --><a
@@ -436,8 +458,8 @@
             <td>
               <code>HttpOnly</code>, <code>SameSite=Lax</code>, <code>Secure</code> (on HTTPS),
               <code>Path=/</code> cookie holding a session-bound signed pointer to an active child learning
-              profile. Keeps child mode enforced on the server and analytics disabled for that browser
-              session.
+              profile. Keeps child mode enforced on the server, unconditionally blocks adult-only feedback
+              pages, and keeps analytics disabled for that browser session.
             </td>
             <td>
               Up to 7 days (cryptographically bound to the current session); invalidated immediately
@@ -505,16 +527,19 @@
       <li>
         Every visitor (including anonymous guests) on Stage 1 child-directed lessons (including the
         <a href={resolve('/learn/math/subitizing')} class="legal-link">Stage 1 Subitizing lesson</a>
-        and all future Stage 1 lessons). Note: if an unauthenticated visitor or adult account in self
-        mode clicks a lesson card on the public
-        <a href={resolve('/')} class="legal-link">home page</a> or
-        <a href={resolve('/learn')} class="legal-link">Learn hub</a>, an aggregate lesson-launch
-        click may be counted on the hub page before entering the zero-analytics Stage 1 lesson.
+        overview and practice pages and all future Stage 1 lessons). Note: if an unauthenticated visitor
+        or adult account in self mode visits or clicks a lesson card on the public
+        <a href={resolve('/')} class="legal-link">home page</a>,
+        <a href={resolve('/learn')} class="legal-link">Learn hub</a>, or
+        <a href={resolve('/learn/math')} class="legal-link">Mathematics subject hub</a>, an
+        aggregate page view or lesson-launch click may be counted on the hub page before entering
+        the zero-analytics Stage 1 lesson pages.
       </li>
       <li>
-        Every visitor on account, family, authentication, export, and administrative pages
-        (including <a href={resolve('/account')} class="legal-link">Account Settings</a> and
-        <a href={resolve('/family')} class="legal-link">Family Settings</a>). Public
+        Every visitor on account, family, feedback, authentication, export, and administrative pages
+        (including <a href={resolve('/account')} class="legal-link">Account Settings</a>,
+        <a href={resolve('/family')} class="legal-link">Family Settings</a>, and the adult feedback
+        inbox and notification turn-off page). Public
         <a href={resolve('/login')} class="legal-link">sign-in</a> and
         <a href={resolve('/signup')} class="legal-link">sign-up</a> pages remain outside this blocked
         list for unauthenticated visitors while remaining blocked for signed-in minors and child profiles.
@@ -566,9 +591,10 @@
             </td>
             <td>
               Account identity, salted password hashes, sessions (no IP/UA), roles, role audit
-              records, hashed rate-limit counters, parental consent verification state; isolated
-              per-user age band, layout preferences, child learning profiles, household lock
-              settings, and lesson completion summaries.
+              records, hashed rate-limit counters, parental consent verification state, optional
+              adult feedback threads, plain-text messages, and feedback notification preferences;
+              isolated per-user age band, layout preferences, child learning profiles, household
+              lock settings, and lesson completion summaries.
             </td>
             <td>
               United States (US East). Governing Turso/Supabase Data Processing Addendum
@@ -587,8 +613,9 @@
             <td>
               Cookieless, non-PII aggregate metrics from permitted public/adult pages (Plausible
               CE); recipient email, display name (or child nickname in the parent-only
-              child-profile-added confirmation email), and transactional message payloads with short
-              operational delivery metadata (Self-Hosted Plunk).
+              child-profile-added confirmation email), and transactional or opt-in adult feedback
+              alert payloads (without echoing feedback message contents) with short operational
+              delivery metadata (Self-Hosted Plunk).
             </td>
             <td>
               Germany (European Union datacenter), contracted under OVH US LLC. OVHcloud US DPA
@@ -603,8 +630,8 @@
             </td>
             <td>
               Recipient email address, display name (or child nickname in the parent-only
-              profile-added confirmation), and transactional email bodies (open and click tracking
-              disabled).
+              profile-added confirmation), and transactional or opt-in adult feedback alert bodies
+              (without echoing feedback message contents; open and click tracking disabled).
             </td>
             <td>
               United States (US East). AWS GDPR DPA (incorporated via AWS Service Terms),
@@ -739,9 +766,11 @@
         sibling-to-sibling switching is off by default), and while an exit lock (password or
         optional server-signed multiplication check) is enabled, the server locks access to account,
         family, export, and administrative pages (failing closed if settings cannot be read). Those
-        server-side route locks are turned off only if the parent explicitly switches the household
-        exit lock to unlocked one-click switching. While a child profile is active, StudyTree shows
-        a clear, child-friendly indicator on the
+        server-side route locks for account, family, export, and administrative pages are turned off
+        only if the parent explicitly switches the household exit lock to unlocked one-click
+        switching; adult-only feedback pages always remain unconditionally blocked whenever a child
+        learning profile is active, regardless of your exit-lock setting. While a child profile is
+        active, StudyTree shows a clear, child-friendly indicator on the
         <a href={resolve('/learn')} class="legal-link">Learn hub</a> and at lesson completion explaining
         that a parent or guardian can view and manage their progress (aligned with UK Age Appropriate
         Design Code Standard 11).
@@ -779,7 +808,10 @@
         under 13 created a standalone account by entering an inaccurate age band. For incidental under-13
         reports, we immediately disable account access and analytics, use minimal verification that collects
         no additional child personal information, complete permanent erasure within 72 hours (and always
-        within 7 business days), and delete verification correspondence within 30 days once closed.
+        within 7 business days), and delete verification correspondence within 30 days once closed. If
+        unsolicited personal information about a child under 13 is accidentally included in a feedback
+        message (or submitted by a child under 13), we promptly redact or permanently delete it upon discovery
+        or request within the same 72-hour (and always within 7 business days) timeframe.
       </li>
     </ul>
 
@@ -795,8 +827,9 @@
       </li>
       <li>
         Teen accounts cannot self-assign Parent or Instructor roles, cannot open
-        <a href={resolve('/family')} class="legal-link">Family Settings</a> child-profile tools, and
-        store no IP addresses or User-Agent strings on session records.
+        <a href={resolve('/family')} class="legal-link">Family Settings</a> child-profile tools,
+        cannot access the adult-only feedback inbox, and store no IP addresses or User-Agent strings
+        on session records.
         <a href={resolve('/account')} class="legal-link">Account Settings</a> shows read-only privacy
         protection status and how to request an age-band correction.
       </li>
@@ -859,8 +892,8 @@
               confirmation email), emailed request via
               <!-- eslint-disable-next-line svelte/no-navigation-without-resolve -->
               <a href="mailto:privacy@studytree.org" class="legal-link">privacy@studytree.org</a>,
-              or our automated daily retention job (cascading core-record removal plus atomic drop
-              of the isolated learning database).
+              or our automated daily retention job (permanent removal of core account records,
+              including any feedback threads, plus atomic drop of the isolated learning database).
             </td>
           </tr>
           <tr>
@@ -891,7 +924,7 @@
               IP buckets).
             </td>
             <td>
-              1 minute to 1 hour active window; expired counters are purged automatically (<strong>
+              15 seconds to 24 hours active window; expired counters are purged automatically (<strong>
                 within 24 hours after window expiration
               </strong>).
             </td>
@@ -928,6 +961,31 @@
             <td>
               Unconfirmed expired records purged by our automated daily retention job; active
               records deleted immediately upon consent revocation or account erasure.
+            </td>
+          </tr>
+          <tr>
+            <td>Adult feedback threads, plain-text messages, and notification preferences</td>
+            <td>
+              Receive voluntary adult product feedback, allow occasional StudyTree administrator
+              replies, and honor opt-in reply email alerts.
+            </td>
+            <td>
+              Up to <strong>12 months (365 days)</strong> after the last message in the thread (<strong>
+                365 to 366 days
+              </strong>), except threads explicitly preserved for critical product, safety, or legal
+              follow-up, or shorter if you delete your account earlier. Any unsolicited personal
+              information about a child under 13 is redacted or deleted promptly upon discovery or
+              request (within <strong>72 hours</strong>, and always within
+              <strong>7 business days</strong>).
+            </td>
+            <td>
+              Deleted immediately when you delete your account in
+              <a href={resolve('/account')} class="legal-link">Account Settings</a> (regardless of
+              any preservation hold); purged automatically by our daily retention job after 365 days
+              of thread inactivity or 24-month account dormancy, or redacted and removed upon
+              request via
+              <!-- eslint-disable-next-line svelte/no-navigation-without-resolve -->
+              <a href="mailto:privacy@studytree.org" class="legal-link">privacy@studytree.org</a>.
             </td>
           </tr>
           <tr>
@@ -1052,8 +1110,8 @@
         account (or teen account for an eligible learner who meets their country&rsquo;s digital
         consent age and whose parent or guardian has reviewed and accepted our Terms), managing
         sign-in sessions, syncing your lesson completion summaries, saving your Learn hub layout,
-        sending account verification and password-reset emails, and responding to account support
-        requests.
+        sending account verification and password-reset emails, operating the optional adult
+        feedback inbox when you initiate a thread, and responding to account support requests.
       </li>
       <li>
         Consent and parental authorization (Art. 6(1)(a) and Art. 8): Processing parent-managed
@@ -1063,7 +1121,11 @@
         <a href={resolve('/family')} class="legal-link">Family Settings</a> or via
         <!-- eslint-disable-next-line svelte/no-navigation-without-resolve -->
         <a href="mailto:privacy@studytree.org" class="legal-link">privacy@studytree.org</a>,
-        triggering immediate deletion of child profiles and child progress).
+        triggering immediate deletion of child profiles and child progress). We also rely on your
+        opt-in consent (Art. 6(1)(a)) to send optional feedback confirmation and administrator-reply
+        email notifications to your verified adult email address; you may withdraw that consent at
+        any time in one click inside the feedback inbox or via the link in any notification email
+        without affecting your access to StudyTree.
       </li>
       <li>
         Legal obligation (Art. 6(1)(c)): Storing your age band to enforce statutory youth-privacy
@@ -1074,9 +1136,10 @@
       <li>
         Legitimate interests (Art. 6(1)(f)): Protecting studytree.org against abuse and network
         attacks (Cloudflare edge security and distributed abuse throttling), maintaining a
-        365-day-scrubbed role security audit log, answering general non-account emails sent to
-        @studytree.org, and gathering cookieless, non-PII aggregate page statistics via self-hosted
-        Plausible CE on our Germany (EU) server on permitted public and adult pages.
+        365-day-scrubbed role security audit log, reading and triaging voluntary adult product
+        feedback to improve StudyTree, answering general non-account emails sent to @studytree.org,
+        and gathering cookieless, non-PII aggregate page statistics via self-hosted Plausible CE on
+        our Germany (EU) server on permitted public and adult pages.
       </li>
     </ul>
     <p>
@@ -1155,7 +1218,10 @@
       <a href={resolve('/family')} class="legal-link">Family Settings</a>), and to object to
       processing based on legitimate interests. StudyTree does not make solely automated decisions
       that produce legal or similarly significant effects. Where processing relies on consent
-      (including parental consent for child profiles), you may withdraw consent at any time.
+      (including parental consent for child profiles and optional adult feedback email
+      notifications), you may withdraw consent at any time. Your JSON export in
+      <a href={resolve('/account')} class="legal-link">Account Settings</a> includes any stored adult
+      feedback threads associated with your account.
     </p>
     <p>
       We respond to EEA and UK rights requests within 1 month (targeting 14 days). For unusually

@@ -21,6 +21,8 @@ import {
 import { createControlDb, type ControlDb } from '#lib/server/db/control/client.ts';
 import { ensureControlSchema } from '#lib/server/db/control/ddl.ts';
 import {
+  feedbackMessage,
+  feedbackThread,
   parentalConsent,
   rateLimitBucket,
   roleAuditLog,
@@ -36,6 +38,11 @@ import {
   createOrRefreshPendingParentalConsent,
 } from '#lib/server/family/store.ts';
 import {
+  createFeedbackThread,
+  setFeedbackAutoPurgeEnabled,
+  setThreadPreserved,
+} from '#lib/server/feedback/store.ts';
+import {
   createLocalTenantDriver,
   createTenantDb,
   createTenantDbRouter,
@@ -46,9 +53,12 @@ import { createChildProfile, upsertFamilySettings } from '#lib/server/family/sto
 import { recordLessonCompletion } from '#lib/server/progress/store.ts';
 import {
   AUDIT_PII_RETENTION_MS,
+  FEEDBACK_PURGE_BATCH_LIMIT,
+  FEEDBACK_RETENTION_MS,
   INACTIVE_ACCOUNT_RETENTION_MS,
   SESSION_RETENTION_GRACE_MS,
   VERIFICATION_RETENTION_GRACE_MS,
+  purgeExpiredFeedbackThreads,
   runRetentionPurge,
 } from '#lib/server/retention/purge.ts';
 import { handleScheduledRetention } from '#lib/server/retention/scheduled.ts';
@@ -281,6 +291,8 @@ describe('retention purge boundaries and dormant account rules', () => {
       dormantAdminsSkipped: 1,
       expiredParentalConsentsDeleted: 0,
       parentalConsentFollowUpsSent: 0,
+      feedbackThreadsDeleted: 0,
+      feedbackMessagesDeleted: 0,
     });
 
     const remainingBuckets = await controlDb.select().from(rateLimitBucket);
@@ -579,6 +591,8 @@ describe('tenant drop safety, scheduled worker env resilience, and operator CLIs
       dormantAdminsSkipped: 0,
       expiredParentalConsentsDeleted: 0,
       parentalConsentFollowUpsSent: 0,
+      feedbackThreadsDeleted: 0,
+      feedbackMessagesDeleted: 0,
     });
 
     const localUrlResult = await handleScheduledRetention(
@@ -599,6 +613,8 @@ describe('tenant drop safety, scheduled worker env resilience, and operator CLIs
       dormantAdminsSkipped: 0,
       expiredParentalConsentsDeleted: 0,
       parentalConsentFollowUpsSent: 0,
+      feedbackThreadsDeleted: 0,
+      feedbackMessagesDeleted: 0,
     });
 
     const logged = JSON.stringify(warnSpy.mock.calls);
@@ -691,6 +707,8 @@ describe('tenant drop safety, scheduled worker env resilience, and operator CLIs
     expect(retentionResult.message).toContain('dormantAdminsSkipped=0');
     expect(retentionResult.message).toContain('expiredParentalConsentsDeleted=0');
     expect(retentionResult.message).toContain('parentalConsentFollowUpsSent=0');
+    expect(retentionResult.message).toContain('feedbackThreadsDeleted=0');
+    expect(retentionResult.message).toContain('feedbackMessagesDeleted=0');
   });
 
   it('purges pending consents older than 72h, preserves fresh pending consents, and sends 12h delayed follow-ups exactly once', async () => {
@@ -823,5 +841,113 @@ describe('tenant drop safety, scheduled worker env resilience, and operator CLIs
     expect(secondSummary.expiredParentalConsentsDeleted).toBe(0);
     expect(secondSummary.parentalConsentFollowUpsSent).toBe(0);
     expect(sentFollowUps).toHaveLength(1);
+  });
+
+  it('enforces 365-day feedback retention with per-thread preservation, global pause, and 100-thread batch bound', async () => {
+    const { controlDb, tenantRouter } = await createRetentionHarness();
+    expect(FEEDBACK_RETENTION_MS).toBe(365 * DAY_MS);
+    expect(FEEDBACK_PURGE_BATCH_LIMIT).toBe(100);
+
+    const runAt = new Date('2029-06-01T03:00:00.000Z');
+    const runAtMs = runAt.getTime();
+    const userId = createEntityId('user');
+    await controlDb.insert(user).values({
+      id: userId,
+      name: 'Feedback Retention User',
+      email: 'fb-retention@studytree.example',
+      createdAt: new Date(runAtMs - 400 * DAY_MS),
+    });
+    await recordUserSignIn(controlDb, userId, new Date(runAtMs - 10 * DAY_MS));
+
+    const freshThread = await createFeedbackThread(controlDb, {
+      userId,
+      topic: 'feedback',
+      body: 'Recent note within 364 days',
+      now: new Date(runAtMs - 364 * DAY_MS),
+    });
+    const expiredUnpreserved = await createFeedbackThread(controlDb, {
+      userId,
+      topic: 'bug',
+      body: 'Expired unpreserved note past 366 days',
+      now: new Date(runAtMs - 366 * DAY_MS),
+    });
+    const expiredPreserved = await createFeedbackThread(controlDb, {
+      userId,
+      topic: 'curriculum',
+      body: 'Expired preserved note past 366 days',
+      now: new Date(runAtMs - 366 * DAY_MS),
+    });
+    expect(freshThread.ok && expiredUnpreserved.ok && expiredPreserved.ok).toBe(true);
+    if (!freshThread.ok || !expiredUnpreserved.ok || !expiredPreserved.ok) {
+      return;
+    }
+
+    await setThreadPreserved(controlDb, expiredPreserved.thread.id, true);
+
+    await setFeedbackAutoPurgeEnabled(controlDb, false, userId, runAt);
+    const pausedSummary = await runRetentionPurge({ controlDb, tenantRouter }, runAt);
+    expect(pausedSummary.feedbackThreadsDeleted).toBe(0);
+    expect(pausedSummary.feedbackMessagesDeleted).toBe(0);
+    expect(await controlDb.select().from(feedbackThread)).toHaveLength(3);
+
+    await setFeedbackAutoPurgeEnabled(controlDb, true, userId, runAt);
+    const activeSummary = await runRetentionPurge({ controlDb, tenantRouter }, runAt);
+    expect(activeSummary.feedbackThreadsDeleted).toBe(1);
+    expect(activeSummary.feedbackMessagesDeleted).toBe(1);
+
+    const remainingThreads = await controlDb.select().from(feedbackThread);
+    expect(remainingThreads.map((row) => row.id).sort()).toEqual(
+      [freshThread.thread.id, expiredPreserved.thread.id].sort(),
+    );
+    expect(
+      await controlDb
+        .select()
+        .from(feedbackMessage)
+        .where(eq(feedbackMessage.threadId, expiredUnpreserved.thread.id)),
+    ).toHaveLength(0);
+
+    const batchRows: Array<typeof feedbackThread.$inferInsert> = [];
+    const batchMsgs: Array<typeof feedbackMessage.$inferInsert> = [];
+    const expiredAt = new Date(runAtMs - 370 * DAY_MS);
+    for (let i = 0; i < 105; i += 1) {
+      const tid = createEntityId('feedbackThread');
+      batchRows.push({
+        id: tid,
+        userId,
+        topic: 'hello',
+        status: 'closed',
+        notifyByEmail: false,
+        preserved: false,
+        messageCount: 1,
+        lastMessageAt: new Date(expiredAt.getTime() + i * 1000),
+        lastSenderRole: 'user',
+        createdAt: expiredAt,
+        updatedAt: expiredAt,
+      });
+      batchMsgs.push({
+        id: createEntityId('feedbackMessage'),
+        threadId: tid,
+        senderRole: 'user',
+        senderUserId: userId,
+        body: `Batch note #${i}`,
+        createdAt: expiredAt,
+      });
+    }
+    await controlDb.insert(feedbackThread).values(batchRows);
+    await controlDb.insert(feedbackMessage).values(batchMsgs);
+
+    const firstBatch = await purgeExpiredFeedbackThreads(controlDb, runAt);
+    expect(firstBatch).toEqual({
+      threadsDeleted: FEEDBACK_PURGE_BATCH_LIMIT,
+      messagesDeleted: FEEDBACK_PURGE_BATCH_LIMIT,
+      skippedBecausePaused: false,
+    });
+
+    const secondBatch = await purgeExpiredFeedbackThreads(controlDb, runAt);
+    expect(secondBatch).toEqual({
+      threadsDeleted: 5,
+      messagesDeleted: 5,
+      skippedBecausePaused: false,
+    });
   });
 });

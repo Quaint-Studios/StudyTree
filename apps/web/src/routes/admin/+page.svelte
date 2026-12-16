@@ -1,7 +1,7 @@
 <script lang="ts">
   import { goto } from '$app/navigation';
   import { resolve } from '$app/paths';
-  import { Clock, LoaderCircle, Search, UsersRound, X } from '@lucide/svelte';
+  import { Clock, LoaderCircle, MessageSquare, Search, UsersRound, X } from '@lucide/svelte';
   import type { Role } from '#lib/domain/auth/index.ts';
   import AlertBanner from '#lib/components/atoms/AlertBanner.svelte';
   import Button from '#lib/components/atoms/Button.svelte';
@@ -206,6 +206,11 @@
       <span>Audit History</span>
       <span class="tab-count">{data.audit.totalCount.toLocaleString()}</span>
     </button>
+
+    <a href={resolve('/admin/feedback')} class="admin-tab" role="tab" aria-selected="false">
+      <MessageSquare size={15} strokeWidth={1.8} aria-hidden="true" />
+      <span>Feedback</span>
+    </a>
   </div>
 
   {#if data.params.tab === 'accounts'}
@@ -527,7 +532,7 @@
 
   .admin-tabs {
     display: inline-grid;
-    grid-template-columns: repeat(2, auto);
+    grid-template-columns: repeat(3, auto);
     gap: 3px;
     padding: 3px;
     height: 44px;
@@ -821,7 +826,7 @@
 
     .admin-tabs {
       display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
+      grid-template-columns: repeat(3, minmax(0, 1fr));
       width: 100%;
     }
 

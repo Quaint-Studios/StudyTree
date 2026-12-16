@@ -367,3 +367,103 @@ export function renderChildProfileAddedTemplate(
     text,
   };
 }
+
+export interface FeedbackEmailTemplateInput {
+  readonly displayName: string;
+  readonly feedbackUrl: string;
+  readonly unsubscribeUrl: string;
+}
+
+/**
+ * Renders the zero-echo confirmation email sent when a verified adult opts into email alerts
+ * for a feedback conversation. Never accepts or interpolates user or admin message text.
+ */
+export function buildFeedbackConfirmationEmail(
+  input: FeedbackEmailTemplateInput,
+): RenderedEmailTemplate {
+  const safeName = sanitizeDisplayName(input.displayName);
+  const safeFeedbackUrl = validateTemplateActionUrl(input.feedbackUrl);
+  const safeUnsubscribeUrl = validateTemplateActionUrl(input.unsubscribeUrl);
+  const escapedName = escapeHtml(safeName);
+  const escapedFeedbackUrl = escapeHtml(safeFeedbackUrl);
+  const escapedUnsubscribeUrl = escapeHtml(safeUnsubscribeUrl);
+  const subject = 'We received your StudyTree note';
+
+  const bodyHtml = [
+    '<h1 style="margin:0 0 12px 0;font-size:21px;line-height:1.25;color:#111915;">We received your note</h1>',
+    `<p style="margin:0 0 14px 0;font-size:15px;color:#2C3831;">Hi ${escapedName},</p>`,
+    '<p style="margin:0 0 14px 0;font-size:15px;color:#2C3831;">Thank you for writing to StudyTree. Kris and the StudyTree team read every note and reply when we can, usually within a few days.</p>',
+    '<p style="margin:0 0 18px 0;font-size:14px;color:#2C3831;">Because you turned on email alerts for this conversation, we will email you here if our team replies. For privacy, message text is kept inside StudyTree and is never included in emails.</p>',
+    `<p style="margin:0 0 20px 0;"><a href="${escapedFeedbackUrl}" style="display:inline-block;padding:11px 18px;background-color:#1F6E43;color:#FFFFFF;text-decoration:none;border-radius:8px;font-size:14px;font-weight:600;">View Your Note</a></p>`,
+    '<p style="margin:0 0 10px 0;font-size:13px;color:#55635B;">Or copy and paste this link into your browser:</p>',
+    `<p style="margin:0 0 16px 0;font-size:13px;word-break:break-all;color:#1F6E43;"><a href="${escapedFeedbackUrl}" style="color:#1F6E43;">${escapedFeedbackUrl}</a></p>`,
+    `<p style="margin:0;font-size:13px;color:#55635B;">Want to stop email alerts for this conversation? <a href="${escapedUnsubscribeUrl}" style="color:#1F6E43;text-decoration:underline;">Turn off email alerts</a>.</p>`,
+  ].join('\n');
+
+  const text = [
+    `Hi ${safeName},`,
+    '',
+    'Thank you for writing to StudyTree. Kris and the StudyTree team read every note and reply when we can, usually within a few days.',
+    'Because you turned on email alerts for this conversation, we will email you here if our team replies. For privacy, message text is kept inside StudyTree and is never included in emails.',
+    '',
+    'View your note in StudyTree:',
+    safeFeedbackUrl,
+    '',
+    'Turn off email alerts for this conversation:',
+    safeUnsubscribeUrl,
+    '',
+    'This is a transactional account notice from StudyTree.',
+    CANONICAL_POSTAL_FOOTER,
+  ].join('\n');
+
+  return {
+    subject,
+    html: wrapTransactionalHtml(subject, bodyHtml),
+    text,
+  };
+}
+
+/**
+ * Renders the zero-echo notification email sent when a StudyTree admin replies to a feedback
+ * thread with email alerts enabled. Never accepts or interpolates user or admin message text.
+ */
+export function buildFeedbackReplyEmail(input: FeedbackEmailTemplateInput): RenderedEmailTemplate {
+  const safeName = sanitizeDisplayName(input.displayName);
+  const safeFeedbackUrl = validateTemplateActionUrl(input.feedbackUrl);
+  const safeUnsubscribeUrl = validateTemplateActionUrl(input.unsubscribeUrl);
+  const escapedName = escapeHtml(safeName);
+  const escapedFeedbackUrl = escapeHtml(safeFeedbackUrl);
+  const escapedUnsubscribeUrl = escapeHtml(safeUnsubscribeUrl);
+  const subject = 'New reply to your StudyTree note';
+
+  const bodyHtml = [
+    '<h1 style="margin:0 0 12px 0;font-size:21px;line-height:1.25;color:#111915;">New reply from the StudyTree team</h1>',
+    `<p style="margin:0 0 14px 0;font-size:15px;color:#2C3831;">Hi ${escapedName},</p>`,
+    '<p style="margin:0 0 18px 0;font-size:15px;color:#2C3831;">The StudyTree team replied to your feedback note. For privacy, message text is kept inside StudyTree and is never included in emails.</p>',
+    `<p style="margin:0 0 20px 0;"><a href="${escapedFeedbackUrl}" style="display:inline-block;padding:11px 18px;background-color:#1F6E43;color:#FFFFFF;text-decoration:none;border-radius:8px;font-size:14px;font-weight:600;">Read Reply in StudyTree</a></p>`,
+    '<p style="margin:0 0 10px 0;font-size:13px;color:#55635B;">Or copy and paste this link into your browser:</p>',
+    `<p style="margin:0 0 16px 0;font-size:13px;word-break:break-all;color:#1F6E43;"><a href="${escapedFeedbackUrl}" style="color:#1F6E43;">${escapedFeedbackUrl}</a></p>`,
+    `<p style="margin:0;font-size:13px;color:#55635B;">Want to stop email alerts for this conversation? <a href="${escapedUnsubscribeUrl}" style="color:#1F6E43;text-decoration:underline;">Turn off email alerts</a>.</p>`,
+  ].join('\n');
+
+  const text = [
+    `Hi ${safeName},`,
+    '',
+    'The StudyTree team replied to your feedback note. For privacy, message text is kept inside StudyTree and is never included in emails.',
+    '',
+    'Read the reply in StudyTree:',
+    safeFeedbackUrl,
+    '',
+    'Turn off email alerts for this conversation:',
+    safeUnsubscribeUrl,
+    '',
+    'This is a transactional account notice from StudyTree.',
+    CANONICAL_POSTAL_FOOTER,
+  ].join('\n');
+
+  return {
+    subject,
+    html: wrapTransactionalHtml(subject, bodyHtml),
+    text,
+  };
+}

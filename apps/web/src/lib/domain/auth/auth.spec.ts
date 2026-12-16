@@ -101,7 +101,7 @@ describe('auth domain capabilities and role mutation rules', () => {
       instructor: ['instructor:classroom'],
       reviewer: ['curriculum:review'],
       moderator: ['community:moderate'],
-      admin: ['admin:roles', 'admin:audit_read'],
+      admin: ['admin:roles', 'admin:audit_read', 'admin:feedback'],
     };
 
     expect(Object.keys(ROLE_CAPABILITIES).sort()).toEqual([...ROLES].sort());

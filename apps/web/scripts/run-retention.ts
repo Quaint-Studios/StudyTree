@@ -116,7 +116,9 @@ export async function runRetentionCli(
     `dormantAccountsDeleted=${summary.dormantAccountsDeleted}, ` +
     `dormantAdminsSkipped=${summary.dormantAdminsSkipped}, ` +
     `expiredParentalConsentsDeleted=${summary.expiredParentalConsentsDeleted}, ` +
-    `parentalConsentFollowUpsSent=${summary.parentalConsentFollowUpsSent}.`;
+    `parentalConsentFollowUpsSent=${summary.parentalConsentFollowUpsSent}, ` +
+    `feedbackThreadsDeleted=${summary.feedbackThreadsDeleted}, ` +
+    `feedbackMessagesDeleted=${summary.feedbackMessagesDeleted}.`;
 
   return {
     ok: true,

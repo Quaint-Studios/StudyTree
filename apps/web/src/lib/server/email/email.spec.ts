@@ -4,6 +4,8 @@ import {
   DEFAULT_EMAIL_FROM,
   DEFAULT_EMAIL_FROM_NAME,
   EmailDeliveryError,
+  buildFeedbackConfirmationEmail,
+  buildFeedbackReplyEmail,
   createMockEmailSender,
   createPlunkEmailSender,
   renderAccountDeletedTemplate,
@@ -480,6 +482,73 @@ describe('transactional email templates XSS defense and CAN-SPAM purity', () => 
       expect(tpl.text).toContain('transactional account notice');
       expect(tpl.html).not.toMatch(/\b(donate|subscribe|newsletter|promo|discount|sale)\b/i);
       expect(tpl.text).not.toMatch(/\b(donate|subscribe|newsletter|promo|discount|sale)\b/i);
+    }
+  });
+
+  it('renders zero-echo feedback confirmation and reply emails safely with Tampa footer, links, XSS escaping, and URL validation', () => {
+    const hostileName = '"><script>alert(1)</script>&\'';
+    const feedbackUrl = 'https://studytree.org/feedback';
+    const unsubscribeUrl = 'https://studytree.org/feedback/unsubscribe?token=v1.payload.sig';
+
+    const confirmTpl = buildFeedbackConfirmationEmail({
+      displayName: hostileName,
+      feedbackUrl,
+      unsubscribeUrl,
+    });
+    const replyTpl = buildFeedbackReplyEmail({
+      displayName: hostileName,
+      feedbackUrl,
+      unsubscribeUrl,
+    });
+
+    expect(confirmTpl.subject).toBe('We received your StudyTree note');
+    expect(replyTpl.subject).toBe('New reply to your StudyTree note');
+
+    for (const tpl of [confirmTpl, replyTpl]) {
+      expect(tpl.html).not.toContain('<script');
+      expect(tpl.html).not.toMatch(/<img\b/i);
+      expect(tpl.html).not.toMatch(/<[^>]*\bonerror=/i);
+      expect(tpl.html).toContain(CANONICAL_POSTAL_FOOTER);
+      expect(tpl.text).toContain(CANONICAL_POSTAL_FOOTER);
+      expect(tpl.html).toContain(feedbackUrl);
+      expect(tpl.text).toContain(feedbackUrl);
+      expect(tpl.html).toContain(unsubscribeUrl);
+      expect(tpl.text).toContain(unsubscribeUrl);
+      expect(tpl.html).toContain('never included in emails');
+      expect(tpl.text).toContain('never included in emails');
+      expect(tpl.html).not.toMatch(/\b(donate|subscribe|newsletter|promo|discount|sale)\b/i);
+      expect(tpl.text).not.toMatch(/\b(donate|subscribe|newsletter|promo|discount|sale)\b/i);
+    }
+
+    for (const badUrl of ['javascript:alert(1)', 'http://evil.example/feedback', '']) {
+      expect(() =>
+        buildFeedbackConfirmationEmail({
+          displayName: 'Maya',
+          feedbackUrl: badUrl,
+          unsubscribeUrl,
+        }),
+      ).toThrow();
+      expect(() =>
+        buildFeedbackConfirmationEmail({
+          displayName: 'Maya',
+          feedbackUrl,
+          unsubscribeUrl: badUrl,
+        }),
+      ).toThrow();
+      expect(() =>
+        buildFeedbackReplyEmail({
+          displayName: 'Maya',
+          feedbackUrl: badUrl,
+          unsubscribeUrl,
+        }),
+      ).toThrow();
+      expect(() =>
+        buildFeedbackReplyEmail({
+          displayName: 'Maya',
+          feedbackUrl,
+          unsubscribeUrl: badUrl,
+        }),
+      ).toThrow();
     }
   });
 });

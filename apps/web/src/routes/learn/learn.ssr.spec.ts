@@ -50,6 +50,7 @@ const baseGuestData = {
   analyticsAllowedByAccount: true,
   activeLearner: selfActiveLearner,
   canAccessFamily: false,
+  canAccessFeedback: false,
   familySettings: DEFAULT_FAMILY_SETTINGS,
   childProfiles: [] as ChildProfileSummary[],
 };

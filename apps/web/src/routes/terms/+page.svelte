@@ -33,7 +33,7 @@
     <div class="legal-dates">
       <span>Effective date: December 14, 2026</span>
       <span class="legal-dates__sep" aria-hidden="true">|</span>
-      <span>Last updated: December 14, 2026</span>
+      <span>Last updated: December 16, 2026</span>
     </div>
     <p class="legal-intro">
       Welcome to StudyTree&trade; (<a href={resolve('/')} class="legal-link">studytree.org</a>), a
@@ -201,7 +201,10 @@
       summaries across devices in an isolated per-user database, export your data as JSON, and
       permanently delete your account. Verified adult accounts with the Parent role can also manage
       under-13 child learning profiles in
-      <a href={resolve('/family')} class="legal-link">Family Settings</a>.
+      <a href={resolve('/family')} class="legal-link">Family Settings</a>, and adult accounts (18
+      and older, outside active child mode) may use our private in-app feedback inbox to send
+      plain-text messages to StudyTree administrators (with optional email reply notifications for
+      verified email addresses).
     </p>
     <p>If you create an account, you agree to:</p>
     <ul>
@@ -244,6 +247,20 @@
         nonprofit status).
       </li>
       <li>Transmit malware or use the Hosted Service for unlawful purposes.</li>
+      <li>
+        Misuse the adult feedback inbox to send spam, automated floods, harassment, threats, hate
+        speech, or unlawful material, or submit sensitive personal information (such as passwords,
+        financial or medical records, or personal details about children such as full names, birth
+        dates, or schools). The feedback inbox is not monitored 24/7 and must not be used for
+        emergencies (contact local emergency services instead) or for formal legal, copyright,
+        security, or privacy notices (which must be sent to
+        <!-- eslint-disable svelte/no-navigation-without-resolve -->
+        <a href="mailto:contact@studytree.org" class="legal-link">contact@studytree.org</a>,
+        <a href="mailto:privacy@studytree.org" class="legal-link">privacy@studytree.org</a>, or
+        <a href="tel:+18137733339" class="legal-link">
+          +1 (813) 773-3339
+        </a><!-- eslint-enable svelte/no-navigation-without-resolve -->).
+      </li>
     </ul>
     <p>
       Lawfully downloading, cloning, forking, adapting, redistributing, commercially reusing, or
@@ -267,13 +284,26 @@
       <code>CC0-1.0</code>).
     </p>
     <p>
-      If you email us informal suggestions, bug reports, or ideas about StudyTree, that feedback is
-      non-confidential, and you grant Quaint Studios LLC a non-exclusive, worldwide, royalty-free,
-      irrevocable, sublicensable license to use, modify, and incorporate it into StudyTree
+      <strong>Private adult feedback inbox and emailed suggestions:</strong> Signed-in adults (18
+      and older, outside active child mode) may share informal product feedback, bug reports, or
+      ideas with StudyTree administrators through the private in-app feedback inbox or by email.
+      While your in-app feedback thread stays private between you and authorized StudyTree
+      administrators (and is never published publicly or shared with other users), any product
+      suggestions, bug reports, or ideas you submit are non-confidential for intellectual property
+      purposes, and you grant Quaint Studios LLC a non-exclusive, worldwide, royalty-free,
+      irrevocable, sublicensable license to use, modify, and incorporate them into StudyTree
       (including releasing improvements under <code>AGPL-3.0-only</code>, <code>CC-BY-SA-4.0</code>,
       or <code>CC0-1.0</code>) without obligation or compensation to you. Any personal details you
       include remain protected under our
       <a href={resolve('/privacy')} class="legal-link">Privacy Policy</a>.
+    </p>
+    <p>
+      <strong>No guaranteed reply time and not for emergencies:</strong> StudyTree administrators review
+      feedback as capacity permits, may respond at their discretion, have no obligation to respond, and
+      provide no guaranteed response timeframe or 24/7 service-level agreement (SLA). We may close or
+      remove inactive or abusive threads. The feedback inbox is not monitored 24/7, does not provide medical,
+      mental-health, legal, or emergency assistance, and is not a channel for formal legal notices, dispute
+      notices, copyright claims, unauthorized-access reports, or statutory privacy requests.
     </p>
   </section>
 
@@ -329,7 +359,8 @@
           EXPRESS, IMPLIED, OR STATUTORY, INCLUDING IMPLIED WARRANTIES OF MERCHANTABILITY, FITNESS
           FOR A PARTICULAR PURPOSE, OR NON-INFRINGEMENT.
         </strong> StudyTree lessons support self-paced learning and do not represent formal school accreditation,
-        guaranteed academic outcomes, or professional advice.
+        guaranteed academic outcomes, or professional advice, and any informal administrator replies in
+        the feedback inbox are provided for general informational purposes only.
       </p>
 
       <h3>Limitation of liability</h3>
@@ -369,16 +400,18 @@
       <a href={resolve('/account')} class="legal-link">Account Settings</a> (or by contacting
       <!-- eslint-disable-next-line svelte/no-navigation-without-resolve -->
       <a href="mailto:privacy@studytree.org" class="legal-link">privacy@studytree.org</a>). Account
-      deletion removes your core account records, sessions, and isolated learning database in
-      accordance with our <a href={resolve('/privacy')} class="legal-link">Privacy Policy</a>.
-      Accounts with no sign-in activity for 24 months (730 days) are automatically erased on the
-      next daily retention cycle under our published retention schedule.
+      deletion removes your core account records, feedback threads, sessions, and isolated learning
+      database in accordance with our
+      <a href={resolve('/privacy')} class="legal-link">Privacy Policy</a>. Accounts with no sign-in
+      activity for 24 months (730 days) are automatically erased on the next daily retention cycle
+      under our published retention schedule.
     </p>
     <p>
-      We may suspend or terminate a hosted account if it violates these Terms, abuses studytree.org
-      infrastructure, circumvents age-eligibility or child-mode controls, misrepresents parental
-      authority, or creates a security risk. Where practical and lawful, we will let you know why
-      and give you a fair opportunity to resolve the issue.
+      We may restrict access to the feedback inbox or suspend or terminate a hosted account if it
+      violates these Terms, abuses studytree.org infrastructure or the feedback inbox, circumvents
+      age-eligibility or child-mode controls, misrepresents parental authority, or creates a
+      security risk. Where practical and lawful, we will let you know why and give you a fair
+      opportunity to resolve the issue.
     </p>
     <p>
       Suspending or terminating a hosted account affects only access to your account on

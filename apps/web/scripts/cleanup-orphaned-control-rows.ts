@@ -11,6 +11,10 @@ export interface OrphanedControlRowCounts {
   readonly userActivity: number;
   readonly parentalConsent: number;
   readonly userRoleGrantedBy: number;
+  readonly feedbackMessage: number;
+  readonly feedbackThread: number;
+  readonly feedbackMessageSenderUserId: number;
+  readonly controlSettingUpdatedBy: number;
 }
 
 export interface OrphanedControlRowPlan {
@@ -100,7 +104,11 @@ function buildOrphanPlan(counts: OrphanedControlRowCounts): OrphanedControlRowPl
     counts.userTenant +
     counts.userActivity +
     counts.parentalConsent +
-    counts.userRoleGrantedBy;
+    counts.userRoleGrantedBy +
+    counts.feedbackMessage +
+    counts.feedbackThread +
+    counts.feedbackMessageSenderUserId +
+    counts.controlSettingUpdatedBy;
 
   return {
     counts,
@@ -117,6 +125,10 @@ export function formatOrphanedControlRowPlan(plan: OrphanedControlRowPlan): stri
     `  user_activity: ${plan.counts.userActivity}`,
     `  parental_consent: ${plan.counts.parentalConsent}`,
     `  user_role.granted_by: ${plan.counts.userRoleGrantedBy}`,
+    `  feedback_message: ${plan.counts.feedbackMessage}`,
+    `  feedback_thread: ${plan.counts.feedbackThread}`,
+    `  feedback_message.sender_user_id: ${plan.counts.feedbackMessageSenderUserId}`,
+    `  control_setting.updated_by: ${plan.counts.controlSettingUpdatedBy}`,
     `  total: ${plan.totalOrphanedRows}`,
   ];
   return lines.join('\n');
@@ -137,6 +149,10 @@ export async function planOrphanedControlRowCleanup(
     userActivityResult,
     parentalConsentResult,
     userRoleGrantedByResult,
+    feedbackMessageResult,
+    feedbackThreadResult,
+    feedbackMessageSenderUserIdResult,
+    controlSettingUpdatedByResult,
   ] = await Promise.all([
     client.execute(
       'SELECT COUNT(*) AS total FROM session WHERE user_id NOT IN (SELECT id FROM user)',
@@ -159,6 +175,18 @@ export async function planOrphanedControlRowCleanup(
     client.execute(
       'SELECT COUNT(*) AS total FROM user_role WHERE user_id IN (SELECT id FROM user) AND granted_by IS NOT NULL AND granted_by NOT IN (SELECT id FROM user)',
     ),
+    client.execute(
+      'SELECT COUNT(*) AS total FROM feedback_message WHERE thread_id NOT IN (SELECT id FROM feedback_thread) OR thread_id IN (SELECT id FROM feedback_thread WHERE user_id NOT IN (SELECT id FROM user))',
+    ),
+    client.execute(
+      'SELECT COUNT(*) AS total FROM feedback_thread WHERE user_id NOT IN (SELECT id FROM user)',
+    ),
+    client.execute(
+      'SELECT COUNT(*) AS total FROM feedback_message WHERE thread_id IN (SELECT id FROM feedback_thread WHERE user_id IN (SELECT id FROM user)) AND sender_user_id IS NOT NULL AND sender_user_id NOT IN (SELECT id FROM user)',
+    ),
+    client.execute(
+      'SELECT COUNT(*) AS total FROM control_setting WHERE updated_by IS NOT NULL AND updated_by NOT IN (SELECT id FROM user)',
+    ),
   ]);
 
   return buildOrphanPlan({
@@ -169,6 +197,10 @@ export async function planOrphanedControlRowCleanup(
     userActivity: readCount(userActivityResult),
     parentalConsent: readCount(parentalConsentResult),
     userRoleGrantedBy: readCount(userRoleGrantedByResult),
+    feedbackMessage: readCount(feedbackMessageResult),
+    feedbackThread: readCount(feedbackThreadResult),
+    feedbackMessageSenderUserId: readCount(feedbackMessageSenderUserIdResult),
+    controlSettingUpdatedBy: readCount(controlSettingUpdatedByResult),
   });
 }
 
@@ -200,6 +232,18 @@ export async function cleanupOrphanedControlRows(client: Client): Promise<Orphan
     const deletedParentalConsent = await tx.execute(
       'DELETE FROM parental_consent WHERE user_id NOT IN (SELECT id FROM user)',
     );
+    const deletedFeedbackMessages = await tx.execute(
+      'DELETE FROM feedback_message WHERE thread_id NOT IN (SELECT id FROM feedback_thread) OR thread_id IN (SELECT id FROM feedback_thread WHERE user_id NOT IN (SELECT id FROM user))',
+    );
+    const deletedFeedbackThreads = await tx.execute(
+      'DELETE FROM feedback_thread WHERE user_id NOT IN (SELECT id FROM user)',
+    );
+    const clearedFeedbackSenders = await tx.execute(
+      'UPDATE feedback_message SET sender_user_id = NULL WHERE sender_user_id IS NOT NULL AND sender_user_id NOT IN (SELECT id FROM user)',
+    );
+    const clearedSettingUpdaters = await tx.execute(
+      'UPDATE control_setting SET updated_by = NULL WHERE updated_by IS NOT NULL AND updated_by NOT IN (SELECT id FROM user)',
+    );
 
     await tx.commit();
 
@@ -211,6 +255,10 @@ export async function cleanupOrphanedControlRows(client: Client): Promise<Orphan
       userActivity: deletedUserActivity.rowsAffected,
       parentalConsent: deletedParentalConsent.rowsAffected,
       userRoleGrantedBy: clearedGrantedBy.rowsAffected,
+      feedbackMessage: deletedFeedbackMessages.rowsAffected,
+      feedbackThread: deletedFeedbackThreads.rowsAffected,
+      feedbackMessageSenderUserId: clearedFeedbackSenders.rowsAffected,
+      controlSettingUpdatedBy: clearedSettingUpdaters.rowsAffected,
     });
   } catch (err) {
     await tx.rollback().catch(() => undefined);

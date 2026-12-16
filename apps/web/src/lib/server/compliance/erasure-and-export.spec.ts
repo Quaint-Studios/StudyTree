@@ -24,6 +24,9 @@ import { createControlDb, type ControlDb } from '#lib/server/db/control/client.t
 import { ensureControlSchema } from '#lib/server/db/control/ddl.ts';
 import {
   account,
+  controlSetting,
+  feedbackMessage,
+  feedbackThread,
   parentalConsent,
   roleAuditLog,
   session,
@@ -46,6 +49,12 @@ import {
   listChildProfiles,
   upsertFamilySettings,
 } from '#lib/server/family/store.ts';
+import {
+  addAdminReply,
+  createFeedbackThread,
+  setFeedbackAutoPurgeEnabled,
+  setThreadPreserved,
+} from '#lib/server/feedback/store.ts';
 import { listAllLessonProgress, recordLessonCompletion } from '#lib/server/progress/store.ts';
 import {
   cleanupOrphanedControlRows,
@@ -334,6 +343,52 @@ describe('Control DB right-to-erasure under PRAGMA foreign_keys = OFF', () => {
       practiceMode: 'steady',
     });
 
+    await setFeedbackAutoPurgeEnabled(
+      controlDb,
+      false,
+      userA.id,
+      new Date('2026-12-10T10:20:00.000Z'),
+    );
+
+    const threadAUnpreserved = await createFeedbackThread(controlDb, {
+      userId: userA.id,
+      topic: 'feedback',
+      body: 'Alice unpreserved thread',
+      now: new Date('2026-12-10T10:25:00.000Z'),
+    });
+    expect(threadAUnpreserved.ok).toBe(true);
+    const threadAPreserved = await createFeedbackThread(controlDb, {
+      userId: userA.id,
+      topic: 'bug',
+      body: 'Alice preserved thread must still be erased on account deletion',
+      now: new Date('2026-12-10T10:26:00.000Z'),
+    });
+    expect(threadAPreserved.ok).toBe(true);
+    if (threadAPreserved.ok) {
+      await setThreadPreserved(controlDb, threadAPreserved.thread.id, true);
+      await addAdminReply(controlDb, {
+        threadId: threadAPreserved.thread.id,
+        adminUserId: userB.id,
+        body: 'Bob admin reply inside Alice preserved thread',
+        now: new Date('2026-12-10T10:27:00.000Z'),
+      });
+    }
+
+    const threadB = await createFeedbackThread(controlDb, {
+      userId: userB.id,
+      topic: 'curriculum',
+      body: 'Bob surviving feedback thread',
+      now: new Date('2026-12-11T10:25:00.000Z'),
+    });
+    expect(threadB.ok).toBe(true);
+    const threadBId = threadB.ok ? threadB.thread.id : 'fbt_fallback';
+    await addAdminReply(controlDb, {
+      threadId: threadBId,
+      adminUserId: userA.id,
+      body: 'Alice admin reply inside Bob surviving thread',
+      now: new Date('2026-12-11T10:26:00.000Z'),
+    });
+
     expect(await readForeignKeysPragma(client)).toBe(0);
 
     const erased = await eraseUserAccount(controlDb, tenantRouter, userA.id);
@@ -362,6 +417,50 @@ describe('Control DB right-to-erasure under PRAGMA foreign_keys = OFF', () => {
     expect(
       await controlDb.select().from(parentalConsent).where(eq(parentalConsent.userId, userA.id)),
     ).toHaveLength(0);
+    expect(
+      await controlDb.select().from(feedbackThread).where(eq(feedbackThread.userId, userA.id)),
+    ).toHaveLength(0);
+    expect(
+      await controlDb
+        .select()
+        .from(feedbackMessage)
+        .where(eq(feedbackMessage.senderUserId, userA.id)),
+    ).toHaveLength(0);
+    if (threadAUnpreserved.ok) {
+      expect(
+        await controlDb
+          .select()
+          .from(feedbackMessage)
+          .where(eq(feedbackMessage.threadId, threadAUnpreserved.thread.id)),
+      ).toHaveLength(0);
+    }
+    if (threadAPreserved.ok) {
+      expect(
+        await controlDb
+          .select()
+          .from(feedbackMessage)
+          .where(eq(feedbackMessage.threadId, threadAPreserved.thread.id)),
+      ).toHaveLength(0);
+    }
+
+    const bobFeedbackThreads = await controlDb
+      .select()
+      .from(feedbackThread)
+      .where(eq(feedbackThread.userId, userB.id));
+    expect(bobFeedbackThreads).toHaveLength(1);
+    const bobFeedbackMessages = await controlDb
+      .select()
+      .from(feedbackMessage)
+      .where(eq(feedbackMessage.threadId, threadBId));
+    expect(bobFeedbackMessages).toHaveLength(2);
+    const bobUserMsg = bobFeedbackMessages.find((m) => m.senderRole === 'user');
+    const aliceAdminReplyOnBob = bobFeedbackMessages.find((m) => m.senderRole === 'admin');
+    expect(bobUserMsg?.senderUserId).toBe(userB.id);
+    expect(aliceAdminReplyOnBob?.senderUserId).toBeNull();
+
+    const settingRows = await controlDb.select().from(controlSetting);
+    expect(settingRows).toHaveLength(1);
+    expect(settingRows[0]?.updatedBy).toBeNull();
 
     const remainingVerifications = await controlDb.select().from(verification);
     expect(remainingVerifications).toHaveLength(4);
@@ -446,6 +545,8 @@ describe('Control DB right-to-erasure under PRAGMA foreign_keys = OFF', () => {
 
     const ERASED_USER_TABLES = [
       'account',
+      'feedback_message',
+      'feedback_thread',
       'parental_consent',
       'session',
       'user',
@@ -455,7 +556,7 @@ describe('Control DB right-to-erasure under PRAGMA foreign_keys = OFF', () => {
       'verification',
     ] as const;
     const SCRUBBED_AUDIT_TABLES = ['role_audit_log'] as const;
-    const NON_USER_TABLES = ['rate_limit_bucket'] as const;
+    const NON_USER_TABLES = ['control_setting', 'rate_limit_bucket'] as const;
 
     const classified = [...ERASED_USER_TABLES, ...SCRUBBED_AUDIT_TABLES, ...NON_USER_TABLES];
     expect(new Set(classified).size).toBe(classified.length);
@@ -660,6 +761,35 @@ describe('manual orphaned Control DB row cleanup CLI helpers', () => {
       new Date('2026-12-02T00:05:00.000Z'),
     );
 
+    const ghostThread = await createFeedbackThread(controlDb, {
+      userId: ghostUser.id,
+      topic: 'feedback',
+      body: 'Orphaned ghost feedback thread',
+      now: new Date('2026-12-01T00:10:00.000Z'),
+    });
+    expect(ghostThread.ok).toBe(true);
+    const liveThread = await createFeedbackThread(controlDb, {
+      userId: liveUser.id,
+      topic: 'hello',
+      body: 'Live user feedback thread',
+      now: new Date('2026-12-02T00:10:00.000Z'),
+    });
+    expect(liveThread.ok).toBe(true);
+    if (liveThread.ok) {
+      await addAdminReply(controlDb, {
+        threadId: liveThread.thread.id,
+        adminUserId: ghostUser.id,
+        body: 'Ghost admin reply on live user thread',
+        now: new Date('2026-12-02T00:15:00.000Z'),
+      });
+    }
+    await setFeedbackAutoPurgeEnabled(
+      controlDb,
+      true,
+      ghostUser.id,
+      new Date('2026-12-01T00:20:00.000Z'),
+    );
+
     const auditCountBefore = (await controlDb.select().from(roleAuditLog)).length;
     expect(auditCountBefore).toBeGreaterThanOrEqual(3);
 
@@ -678,8 +808,12 @@ describe('manual orphaned Control DB row cleanup CLI helpers', () => {
         userActivity: 1,
         parentalConsent: 1,
         userRoleGrantedBy: 1,
+        feedbackMessage: 1,
+        feedbackThread: 1,
+        feedbackMessageSenderUserId: 1,
+        controlSettingUpdatedBy: 1,
       },
-      totalOrphanedRows: 9,
+      totalOrphanedRows: 13,
     });
 
     const dryRunResult = await runCleanupOrphanedControlRows({ client });
@@ -725,6 +859,19 @@ describe('manual orphaned Control DB row cleanup CLI helpers', () => {
     expect(await controlDb.select().from(userTenant)).toHaveLength(1);
     expect(await controlDb.select().from(userActivity)).toHaveLength(1);
     expect(await controlDb.select().from(parentalConsent)).toHaveLength(1);
+    expect(await controlDb.select().from(feedbackThread)).toHaveLength(1);
+
+    const survivingFeedbackMessages = await controlDb.select().from(feedbackMessage);
+    expect(survivingFeedbackMessages).toHaveLength(2);
+    expect(
+      survivingFeedbackMessages.find((row) => row.senderRole === 'admin')?.senderUserId,
+    ).toBeNull();
+    expect(survivingFeedbackMessages.find((row) => row.senderRole === 'user')?.senderUserId).toBe(
+      liveUser.id,
+    );
+    const survivingSettings = await controlDb.select().from(controlSetting);
+    expect(survivingSettings).toHaveLength(1);
+    expect(survivingSettings[0]?.updatedBy).toBeNull();
 
     const survivingRoles = await controlDb.select().from(userRole);
     expect(survivingRoles).toHaveLength(1);

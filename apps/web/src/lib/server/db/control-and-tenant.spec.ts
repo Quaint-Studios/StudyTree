@@ -1133,6 +1133,9 @@ describe('additive Control DB schema sync and legacy upgrades', () => {
         'user_activity',
         'rate_limit_bucket',
         'parental_consent',
+        'feedback_thread',
+        'feedback_message',
+        'control_setting',
       ]);
       expect(planBefore.missingColumns).toEqual(['role_audit_log.actor_pii_scrubbed']);
       expect(planBefore.missingIndexes).toEqual([
@@ -1141,6 +1144,12 @@ describe('additive Control DB schema sync and legacy upgrades', () => {
         'rate_limit_bucket_window_end_at_idx',
         'parental_consent_status_expires_idx',
         'parental_consent_followup_idx',
+        'feedback_thread_user_last_msg_idx',
+        'feedback_thread_admin_triage_idx',
+        'feedback_thread_retention_idx',
+        'feedback_message_thread_created_idx',
+        'feedback_message_sender_user_id_idx',
+        'control_setting_updated_by_idx',
       ]);
       expect(planBefore.missingIndexes).not.toContain('session_userId_idx');
       expect(planBefore.missingIndexes).not.toContain('account_userId_idx');
@@ -1153,7 +1162,7 @@ describe('additive Control DB schema sync and legacy upgrades', () => {
       expect(dryRunResult.remaining).toEqual(planBefore);
 
       const postDryRunMaster = await client.execute(
-        "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('user_activity', 'rate_limit_bucket', 'parental_consent')",
+        "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('user_activity', 'rate_limit_bucket', 'parental_consent', 'feedback_thread', 'feedback_message', 'control_setting')",
       );
       expect(postDryRunMaster.rows).toHaveLength(0);
       const postDryRunCols = await client.execute('PRAGMA table_info(role_audit_log)');

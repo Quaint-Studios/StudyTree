@@ -2,7 +2,15 @@
   import { afterNavigate, goto, refreshAll } from '$app/navigation';
   import { resolve } from '$app/paths';
   import { page } from '$app/state';
-  import { BookOpen, ChevronDown, LogOut, Settings, Shield, Users } from '@lucide/svelte';
+  import {
+    BookOpen,
+    ChevronDown,
+    LogOut,
+    MessageSquare,
+    Settings,
+    Shield,
+    Users,
+  } from '@lucide/svelte';
   import type { Role } from '#lib/domain/auth/index.ts';
   import type { ChildProfileSummary } from '#lib/domain/family/index.ts';
   import Avatar from '#lib/components/atoms/Avatar.svelte';
@@ -20,6 +28,7 @@
     roles: readonly Role[];
     isAdmin?: boolean;
     canAccessFamily?: boolean;
+    canAccessFeedback?: boolean;
     childProfiles?: readonly ChildProfileSummary[];
     open?: boolean;
     onopenchange?: (open: boolean) => void;
@@ -31,6 +40,7 @@
     roles,
     isAdmin,
     canAccessFamily = false,
+    canAccessFeedback = false,
     childProfiles = [],
     open = $bindable(false),
     onopenchange,
@@ -214,6 +224,22 @@
           </a>
         {/if}
 
+        {#if canAccessFeedback}
+          <a
+            href={resolve('/feedback')}
+            role="menuitem"
+            class="am-item"
+            class:am-item--current={currentPath === '/feedback' ||
+              currentPath.startsWith('/feedback/')}
+            onclick={() => setOpen(false)}
+          >
+            <span class="am-item__icon" aria-hidden="true">
+              <MessageSquare size={16} strokeWidth={1.75} />
+            </span>
+            <span>Feedback &amp; Notes</span>
+          </a>
+        {/if}
+
         <a
           href={resolve('/account')}
           role="menuitem"
@@ -232,7 +258,7 @@
             href={resolve('/admin')}
             role="menuitem"
             class="am-item"
-            class:am-item--current={currentPath === '/admin'}
+            class:am-item--current={currentPath === '/admin' || currentPath.startsWith('/admin/')}
             onclick={() => setOpen(false)}
           >
             <span class="am-item__icon" aria-hidden="true">

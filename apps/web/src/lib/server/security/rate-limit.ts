@@ -7,6 +7,7 @@ import { sanitizeErrorForLog } from '#lib/server/logging/sanitize.ts';
 const SECOND_MS = 1_000;
 const MINUTE_MS = 60 * SECOND_MS;
 const HOUR_MS = 60 * MINUTE_MS;
+const DAY_MS = 24 * HOUR_MS;
 
 const HMAC_DOMAIN_PREFIX = 'studytree:rate-limit:v1';
 const VITEST_FALLBACK_SECRET = 'vitest-rate-limit-hmac-fallback-secret-do-not-use-in-prod';
@@ -195,6 +196,54 @@ export const RATE_LIMIT_POLICIES = {
     subjectKind: 'user',
     limit: 10,
     windowMs: 15 * MINUTE_MS,
+  },
+  feedbackCreateThreadBurst: {
+    scope: 'feedback_create_thread_burst',
+    subjectKind: 'user',
+    limit: 1,
+    windowMs: 60 * SECOND_MS,
+  },
+  feedbackCreateThreadDay: {
+    scope: 'feedback_create_thread_day',
+    subjectKind: 'user',
+    limit: 3,
+    windowMs: DAY_MS,
+  },
+  feedbackReplyBurst: {
+    scope: 'feedback_reply_burst',
+    subjectKind: 'user',
+    limit: 1,
+    windowMs: 15 * SECOND_MS,
+  },
+  feedbackReplyHour: {
+    scope: 'feedback_reply_hour',
+    subjectKind: 'user',
+    limit: 10,
+    windowMs: HOUR_MS,
+  },
+  feedbackNotifyOptInBurst: {
+    scope: 'feedback_notify_opt_in_burst',
+    subjectKind: 'user',
+    limit: 1,
+    windowMs: 60 * SECOND_MS,
+  },
+  feedbackNotifyOptInDay: {
+    scope: 'feedback_notify_opt_in_day',
+    subjectKind: 'user',
+    limit: 3,
+    windowMs: DAY_MS,
+  },
+  feedbackUnsubscribeIp: {
+    scope: 'feedback_unsubscribe_ip',
+    subjectKind: 'ip',
+    limit: 20,
+    windowMs: 15 * MINUTE_MS,
+  },
+  adminFeedbackMutations: {
+    scope: 'admin_feedback_mutations',
+    subjectKind: 'user',
+    limit: 60,
+    windowMs: 5 * MINUTE_MS,
   },
 } as const satisfies Record<string, RateLimitPolicy>;
 

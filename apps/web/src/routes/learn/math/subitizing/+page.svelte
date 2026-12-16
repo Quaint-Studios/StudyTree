@@ -1,5 +1,4 @@
 <script lang="ts">
-  import type { Path } from '$app/types';
   import { resolve } from '$app/paths';
   import { ArrowLeft, ArrowRight, ChevronDown, Play, RotateCcw } from '@lucide/svelte';
   import {
@@ -169,7 +168,7 @@
                 <div class="fits-subitem__left">
                   {#if unit.status === 'ready' && unit.overviewHref}
                     <a
-                      href={resolve(unit.overviewHref as Path)}
+                      href={resolve(unit.overviewHref as '/')}
                       class="fits-subitem__title fits-subitem__title--link"
                     >
                       {unit.num}. {unit.title}

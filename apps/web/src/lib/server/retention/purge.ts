@@ -1,4 +1,8 @@
-import { and, asc, eq, isNotNull, isNull, lt, lte, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNotNull, isNull, lt, lte, sql } from 'drizzle-orm';
+import {
+  FEEDBACK_AUTO_PURGE_SETTING_KEY,
+  FEEDBACK_RETENTION_DAYS,
+} from '#lib/domain/feedback/index.ts';
 import {
   GDPR_REDACTED_ACTOR_LABEL,
   GDPR_REDACTED_EMAIL,
@@ -8,6 +12,9 @@ import {
 } from '#lib/server/auth/roles.ts';
 import type { ControlDb } from '#lib/server/db/control/client.ts';
 import {
+  controlSetting,
+  feedbackMessage,
+  feedbackThread,
   parentalConsent,
   rateLimitBucket,
   roleAuditLog,
@@ -26,6 +33,8 @@ export const SESSION_RETENTION_GRACE_MS = 7 * DAY_MS;
 export const VERIFICATION_RETENTION_GRACE_MS = DAY_MS;
 export const AUDIT_PII_RETENTION_MS = 365 * DAY_MS;
 export const INACTIVE_ACCOUNT_RETENTION_MS = 730 * DAY_MS;
+export const FEEDBACK_RETENTION_MS = FEEDBACK_RETENTION_DAYS * DAY_MS;
+export const FEEDBACK_PURGE_BATCH_LIMIT = 100;
 
 export interface ParentalConsentFollowUpPayload {
   readonly userId: string;
@@ -59,6 +68,76 @@ export interface RetentionPurgeSummary {
   readonly dormantAdminsSkipped: number;
   readonly expiredParentalConsentsDeleted: number;
   readonly parentalConsentFollowUpsSent: number;
+  readonly feedbackThreadsDeleted: number;
+  readonly feedbackMessagesDeleted: number;
+}
+
+export interface FeedbackRetentionPurgeResult {
+  readonly threadsDeleted: number;
+  readonly messagesDeleted: number;
+  readonly skippedBecausePaused: boolean;
+}
+
+/**
+ * Purges up to 100 unpreserved feedback threads inactive for more than 365 days,
+ * explicitly deleting their messages before deleting the thread rows.
+ * Performs zero thread writes when the global auto-purge control setting is paused.
+ */
+export async function purgeExpiredFeedbackThreads(
+  db: ControlDb,
+  now: Date = new Date(),
+): Promise<FeedbackRetentionPurgeResult> {
+  const [autoPurgeRow] = await db
+    .select({ value: controlSetting.value })
+    .from(controlSetting)
+    .where(eq(controlSetting.key, FEEDBACK_AUTO_PURGE_SETTING_KEY))
+    .limit(1);
+
+  if (autoPurgeRow?.value === 'false') {
+    return {
+      threadsDeleted: 0,
+      messagesDeleted: 0,
+      skippedBecausePaused: true,
+    };
+  }
+
+  const cutoff = new Date(now.getTime() - FEEDBACK_RETENTION_MS);
+  const expiredThreads = await db
+    .select({ id: feedbackThread.id })
+    .from(feedbackThread)
+    .where(and(eq(feedbackThread.preserved, false), lt(feedbackThread.lastMessageAt, cutoff)))
+    .orderBy(asc(feedbackThread.lastMessageAt), asc(feedbackThread.id))
+    .limit(FEEDBACK_PURGE_BATCH_LIMIT);
+
+  if (expiredThreads.length === 0) {
+    return {
+      threadsDeleted: 0,
+      messagesDeleted: 0,
+      skippedBecausePaused: false,
+    };
+  }
+
+  const expiredIds = expiredThreads.map((row) => row.id);
+  const deleted = await db.transaction(async (tx) => {
+    const deletedMessages = await tx
+      .delete(feedbackMessage)
+      .where(inArray(feedbackMessage.threadId, expiredIds))
+      .returning({ id: feedbackMessage.id });
+    const deletedThreads = await tx
+      .delete(feedbackThread)
+      .where(inArray(feedbackThread.id, expiredIds))
+      .returning({ id: feedbackThread.id });
+    return {
+      threadsDeleted: deletedThreads.length,
+      messagesDeleted: deletedMessages.length,
+    };
+  });
+
+  return {
+    threadsDeleted: deleted.threadsDeleted,
+    messagesDeleted: deleted.messagesDeleted,
+    skippedBecausePaused: false,
+  };
 }
 
 function resolveFamilyUrl(rawOrigin: string | undefined): string {
@@ -232,6 +311,8 @@ export async function runRetentionPurge(
     }
   }
 
+  const feedbackPurge = await purgeExpiredFeedbackThreads(deps.controlDb, now);
+
   return {
     sessionsDeleted: deletedSessions.length,
     verificationsDeleted: deletedVerifications.length,
@@ -242,5 +323,7 @@ export async function runRetentionPurge(
     dormantAdminsSkipped,
     expiredParentalConsentsDeleted: deletedExpiredConsents.length,
     parentalConsentFollowUpsSent,
+    feedbackThreadsDeleted: feedbackPurge.threadsDeleted,
+    feedbackMessagesDeleted: feedbackPurge.messagesDeleted,
   };
 }

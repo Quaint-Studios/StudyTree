@@ -44,6 +44,8 @@ const ZERO_RETENTION_SUMMARY: RetentionPurgeSummary = {
   dormantAdminsSkipped: 0,
   expiredParentalConsentsDeleted: 0,
   parentalConsentFollowUpsSent: 0,
+  feedbackThreadsDeleted: 0,
+  feedbackMessagesDeleted: 0,
 };
 
 function normalizeRemoteLibsqlUrl(rawUrl: string | undefined): string {

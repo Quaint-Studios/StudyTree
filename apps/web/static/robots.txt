@@ -2,6 +2,7 @@ User-agent: *
 Disallow: /admin
 Disallow: /account
 Disallow: /family
+Disallow: /feedback
 Disallow: /logout
 Disallow: /verify-email
 Disallow: /forgot-password

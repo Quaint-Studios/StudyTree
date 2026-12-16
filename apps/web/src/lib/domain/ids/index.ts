@@ -10,6 +10,8 @@ export {
   type EntityId,
   type EntityIdGenerator,
   type EntityKind,
+  type FeedbackMessageId,
+  type FeedbackThreadId,
   type IdPrefix,
   type RoleAuditId,
   type SessionId,

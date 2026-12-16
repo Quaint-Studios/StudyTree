@@ -1,4 +1,4 @@
-import { desc, eq, or } from 'drizzle-orm';
+import { asc, desc, eq, inArray, or } from 'drizzle-orm';
 import type { AgeBand, LearnLayout, Role } from '#lib/domain/auth/index.ts';
 import {
   DEFAULT_FAMILY_SETTINGS,
@@ -6,6 +6,13 @@ import {
   type FamilySettings,
   type ParentalConsentSummary,
 } from '#lib/domain/family/index.ts';
+import {
+  FEEDBACK_TEAM_DISPLAY_NAME,
+  REDACTED_MESSAGE_PLACEHOLDER,
+  type FeedbackSenderRole,
+  type FeedbackThreadStatus,
+  type FeedbackTopic,
+} from '#lib/domain/feedback/index.ts';
 import type {
   LessonCompletionTier,
   LessonPracticeMode,
@@ -16,6 +23,8 @@ import { getLearnerProfile } from '#lib/server/auth/profile.ts';
 import { getUserRoles } from '#lib/server/auth/roles.ts';
 import type { ControlDb } from '#lib/server/db/control/client.ts';
 import {
+  feedbackMessage,
+  feedbackThread,
   roleAuditLog,
   session,
   user,
@@ -94,6 +103,28 @@ export interface UserDataExportAuditEntry {
   readonly isActor: boolean;
 }
 
+export interface UserDataExportFeedbackMessage {
+  readonly id: string;
+  readonly senderRole: FeedbackSenderRole;
+  readonly senderLabel: 'You' | typeof FEEDBACK_TEAM_DISPLAY_NAME;
+  readonly body: string;
+  readonly redacted: boolean;
+  readonly createdAt: string;
+}
+
+export interface UserDataExportFeedbackThread {
+  readonly id: string;
+  readonly topic: FeedbackTopic;
+  readonly status: FeedbackThreadStatus;
+  readonly notifyByEmail: boolean;
+  readonly notifyOptInAt: string | null;
+  readonly createdAt: string;
+  readonly updatedAt: string;
+  readonly lastMessageAt: string;
+  readonly closedAt: string | null;
+  readonly messages: readonly UserDataExportFeedbackMessage[];
+}
+
 export interface UserDataExport {
   readonly exportedAt: string;
   readonly account: UserDataExportAccount;
@@ -103,6 +134,7 @@ export interface UserDataExport {
   readonly familySettings: FamilySettings;
   readonly childProfiles: readonly ChildProfileSummary[];
   readonly lessonProgress: readonly UserDataExportLessonProgress[];
+  readonly feedbackThreads: readonly UserDataExportFeedbackThread[];
   readonly sessions: readonly UserDataExportSession[];
   readonly auditLog: readonly UserDataExportAuditEntry[];
 }
@@ -135,33 +167,88 @@ export async function buildUserDataExport(
     return null;
   }
 
-  const [lastSignInAt, roles, parentalConsentSummary, sessionRows, auditRows] = await Promise.all([
-    getUserLastSignInAt(deps.controlDb, userId),
-    getUserRoles(deps.controlDb, userId),
-    getParentalConsent(deps.controlDb, userId),
-    deps.controlDb
+  const [lastSignInAt, roles, parentalConsentSummary, sessionRows, auditRows, feedbackThreadRows] =
+    await Promise.all([
+      getUserLastSignInAt(deps.controlDb, userId),
+      getUserRoles(deps.controlDb, userId),
+      getParentalConsent(deps.controlDb, userId),
+      deps.controlDb
+        .select({
+          id: session.id,
+          createdAt: session.createdAt,
+          updatedAt: session.updatedAt,
+          expiresAt: session.expiresAt,
+        })
+        .from(session)
+        .where(eq(session.userId, userId))
+        .orderBy(desc(session.createdAt), desc(session.id)),
+      deps.controlDb
+        .select({
+          id: roleAuditLog.id,
+          action: roleAuditLog.action,
+          role: roleAuditLog.role,
+          createdAt: roleAuditLog.createdAt,
+          targetUserId: roleAuditLog.targetUserId,
+          actorUserId: roleAuditLog.actorUserId,
+        })
+        .from(roleAuditLog)
+        .where(or(eq(roleAuditLog.targetUserId, userId), eq(roleAuditLog.actorUserId, userId)))
+        .orderBy(desc(roleAuditLog.createdAt), desc(roleAuditLog.id)),
+      deps.controlDb
+        .select({
+          id: feedbackThread.id,
+          topic: feedbackThread.topic,
+          status: feedbackThread.status,
+          notifyByEmail: feedbackThread.notifyByEmail,
+          notifyOptInAt: feedbackThread.notifyOptInAt,
+          createdAt: feedbackThread.createdAt,
+          updatedAt: feedbackThread.updatedAt,
+          lastMessageAt: feedbackThread.lastMessageAt,
+          closedAt: feedbackThread.closedAt,
+        })
+        .from(feedbackThread)
+        .where(eq(feedbackThread.userId, userId))
+        .orderBy(desc(feedbackThread.createdAt), desc(feedbackThread.id)),
+    ]);
+
+  const feedbackMessagesByThread = new Map<string, UserDataExportFeedbackMessage[]>();
+  if (feedbackThreadRows.length > 0) {
+    const feedbackMessageRows = await deps.controlDb
       .select({
-        id: session.id,
-        createdAt: session.createdAt,
-        updatedAt: session.updatedAt,
-        expiresAt: session.expiresAt,
+        id: feedbackMessage.id,
+        threadId: feedbackMessage.threadId,
+        senderRole: feedbackMessage.senderRole,
+        body: feedbackMessage.body,
+        redactedAt: feedbackMessage.redactedAt,
+        createdAt: feedbackMessage.createdAt,
       })
-      .from(session)
-      .where(eq(session.userId, userId))
-      .orderBy(desc(session.createdAt), desc(session.id)),
-    deps.controlDb
-      .select({
-        id: roleAuditLog.id,
-        action: roleAuditLog.action,
-        role: roleAuditLog.role,
-        createdAt: roleAuditLog.createdAt,
-        targetUserId: roleAuditLog.targetUserId,
-        actorUserId: roleAuditLog.actorUserId,
-      })
-      .from(roleAuditLog)
-      .where(or(eq(roleAuditLog.targetUserId, userId), eq(roleAuditLog.actorUserId, userId)))
-      .orderBy(desc(roleAuditLog.createdAt), desc(roleAuditLog.id)),
-  ]);
+      .from(feedbackMessage)
+      .where(
+        inArray(
+          feedbackMessage.threadId,
+          feedbackThreadRows.map((row) => row.id),
+        ),
+      )
+      .orderBy(asc(feedbackMessage.createdAt), asc(feedbackMessage.id));
+
+    for (const row of feedbackMessageRows) {
+      const redacted = row.redactedAt !== null;
+      const mapped: UserDataExportFeedbackMessage = {
+        id: row.id,
+        senderRole: row.senderRole,
+        senderLabel: row.senderRole === 'admin' ? FEEDBACK_TEAM_DISPLAY_NAME : 'You',
+        body: redacted ? REDACTED_MESSAGE_PLACEHOLDER : row.body,
+        redacted,
+        createdAt: row.createdAt.toISOString(),
+      };
+      const existing = feedbackMessagesByThread.get(row.threadId);
+      if (existing) {
+        existing.push(mapped);
+      } else {
+        feedbackMessagesByThread.set(row.threadId, [mapped]);
+      }
+    }
+  }
 
   let tenantDb: TenantDb;
   try {
@@ -245,6 +332,18 @@ export async function buildUserDataExport(
     familySettings: familySettingsExport,
     childProfiles: childProfilesExport,
     lessonProgress: lessonProgressExport,
+    feedbackThreads: feedbackThreadRows.map((row) => ({
+      id: row.id,
+      topic: row.topic,
+      status: row.status,
+      notifyByEmail: row.notifyByEmail,
+      notifyOptInAt: row.notifyOptInAt ? row.notifyOptInAt.toISOString() : null,
+      createdAt: row.createdAt.toISOString(),
+      updatedAt: row.updatedAt.toISOString(),
+      lastMessageAt: row.lastMessageAt.toISOString(),
+      closedAt: row.closedAt ? row.closedAt.toISOString() : null,
+      messages: feedbackMessagesByThread.get(row.id) ?? [],
+    })),
     sessions: sessionRows.map((row) => ({
       id: row.id,
       createdAt: row.createdAt.toISOString(),

@@ -68,11 +68,18 @@ describe('entity-id domain module', () => {
   it('rejects cross-entity prefix confusion', () => {
     const tenantId = createEntityId('tenant');
     const userId = createEntityId('user');
+    const feedbackThreadId = createEntityId('feedbackThread');
+    const feedbackMessageId = createEntityId('feedbackMessage');
 
     expect(isEntityId('tenant', tenantId)).toBe(true);
     expect(isEntityId('user', tenantId)).toBe(false);
     expect(isEntityId('tenant', userId)).toBe(false);
     expect(isEntityId('roleAudit', userId)).toBe(false);
+    expect(isEntityId('feedbackThread', feedbackThreadId)).toBe(true);
+    expect(isEntityId('feedbackMessage', feedbackMessageId)).toBe(true);
+    expect(isEntityId('feedbackThread', feedbackMessageId)).toBe(false);
+    expect(isEntityId('feedbackMessage', feedbackThreadId)).toBe(false);
+    expect(isEntityId('feedbackThread', userId)).toBe(false);
   });
 
   it('rejects malformed IDs, invalid Crockford characters, and invalid timestamps', () => {

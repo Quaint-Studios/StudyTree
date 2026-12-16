@@ -1,5 +1,4 @@
 <script lang="ts">
-  import type { Path } from '$app/types';
   import { afterNavigate } from '$app/navigation';
   import { resolve } from '$app/paths';
   import { page } from '$app/state';
@@ -109,6 +108,7 @@
       isAdmin={data.isAdmin}
       activeLearner={data.activeLearner}
       canAccessFamily={data.canAccessFamily}
+      canAccessFeedback={data.canAccessFeedback}
       familySettings={data.familySettings}
       childProfiles={data.childProfiles}
       {isDrawerOpen}
@@ -136,7 +136,7 @@
 
 <div style="display:none">
   {#each locales as locale (locale)}
-    <a href={resolve(localizeHref(page.url.pathname, { locale }).replace(/^\/+/, '') as Path)}>
+    <a href={resolve(localizeHref(page.url.pathname, { locale }).replace(/^\/+/, '') as '/')}>
       {locale}
     </a>
   {/each}

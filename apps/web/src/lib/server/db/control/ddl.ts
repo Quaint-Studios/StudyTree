@@ -128,6 +128,45 @@ export const CONTROL_DDL_STATEMENTS: readonly string[] = [
 	)`,
   `CREATE INDEX IF NOT EXISTS parental_consent_status_expires_idx ON parental_consent (status, expires_at)`,
   `CREATE INDEX IF NOT EXISTS parental_consent_followup_idx ON parental_consent (status, follow_up_sent_at, follow_up_due_at)`,
+  `CREATE TABLE IF NOT EXISTS feedback_thread (
+		id TEXT PRIMARY KEY NOT NULL,
+		user_id TEXT NOT NULL REFERENCES user(id) ON DELETE CASCADE,
+		topic TEXT NOT NULL DEFAULT 'feedback',
+		status TEXT NOT NULL DEFAULT 'open',
+		notify_by_email INTEGER NOT NULL DEFAULT 0,
+		notify_opt_in_at INTEGER,
+		preserved INTEGER NOT NULL DEFAULT 0,
+		message_count INTEGER NOT NULL DEFAULT 0,
+		last_message_at INTEGER NOT NULL,
+		last_sender_role TEXT NOT NULL,
+		last_reply_email_sent_at INTEGER,
+		admin_read_at INTEGER,
+		user_read_at INTEGER,
+		closed_at INTEGER,
+		created_at INTEGER NOT NULL DEFAULT (cast(unixepoch('subsecond') * 1000 as integer)),
+		updated_at INTEGER NOT NULL DEFAULT (cast(unixepoch('subsecond') * 1000 as integer))
+	)`,
+  `CREATE INDEX IF NOT EXISTS feedback_thread_user_last_msg_idx ON feedback_thread (user_id, last_message_at)`,
+  `CREATE INDEX IF NOT EXISTS feedback_thread_admin_triage_idx ON feedback_thread (status, last_sender_role, last_message_at)`,
+  `CREATE INDEX IF NOT EXISTS feedback_thread_retention_idx ON feedback_thread (preserved, last_message_at)`,
+  `CREATE TABLE IF NOT EXISTS feedback_message (
+		id TEXT PRIMARY KEY NOT NULL,
+		thread_id TEXT NOT NULL REFERENCES feedback_thread(id) ON DELETE CASCADE,
+		sender_role TEXT NOT NULL,
+		sender_user_id TEXT REFERENCES user(id) ON DELETE SET NULL,
+		body TEXT NOT NULL,
+		redacted_at INTEGER,
+		created_at INTEGER NOT NULL DEFAULT (cast(unixepoch('subsecond') * 1000 as integer))
+	)`,
+  `CREATE INDEX IF NOT EXISTS feedback_message_thread_created_idx ON feedback_message (thread_id, created_at, id)`,
+  `CREATE INDEX IF NOT EXISTS feedback_message_sender_user_id_idx ON feedback_message (sender_user_id)`,
+  `CREATE TABLE IF NOT EXISTS control_setting (
+		key TEXT PRIMARY KEY NOT NULL,
+		value TEXT NOT NULL,
+		updated_by TEXT REFERENCES user(id) ON DELETE SET NULL,
+		updated_at INTEGER NOT NULL DEFAULT (cast(unixepoch('subsecond') * 1000 as integer))
+	)`,
+  `CREATE INDEX IF NOT EXISTS control_setting_updated_by_idx ON control_setting (updated_by)`,
 ];
 
 export const CONTROL_COLUMN_MIGRATIONS: readonly ControlColumnMigration[] = [

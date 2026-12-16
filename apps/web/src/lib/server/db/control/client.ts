@@ -1,5 +1,6 @@
 import { createClient, type Client } from '@libsql/client';
 import { drizzle, type LibSQLDatabase } from 'drizzle-orm/libsql';
+import { building } from '$app/env';
 import { DATABASE_AUTH_TOKEN, DATABASE_URL } from '$app/env/private';
 import * as schema from './schema.ts';
 
@@ -18,10 +19,13 @@ export function createControlDb(client: Client): ControlDb {
 }
 
 const resolvedControlUrl = normalizeLibsqlUrl(DATABASE_URL);
+const isTestOrBuild = building || Boolean(import.meta.env.VITEST);
 const defaultControlUrl =
-  Boolean(import.meta.env.VITEST) &&
+  isTestOrBuild &&
   (!DATABASE_URL || resolvedControlUrl.startsWith('file:') || resolvedControlUrl === ':memory:')
-    ? 'https://vitest.invalid'
+    ? building
+      ? 'https://build.invalid'
+      : 'https://vitest.invalid'
     : resolvedControlUrl;
 
 const controlClient = createClient({

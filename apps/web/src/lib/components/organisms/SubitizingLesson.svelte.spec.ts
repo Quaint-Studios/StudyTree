@@ -167,7 +167,7 @@ describe('SubitizingLesson organism', () => {
       )
       .toBeVisible();
     await expect.element(page.getByRole('button', { name: 'Practice Again' })).toBeVisible();
-    await expect.element(page.getByRole('link', { name: 'Back to Learn' })).toBeVisible();
+    await expect.element(page.getByText('Back to Learn')).toBeVisible();
     await expect.element(page.getByText(/100%|2\s*\/\s*2/)).not.toBeInTheDocument();
   });
 

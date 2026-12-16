@@ -89,9 +89,9 @@
     <div class="ws-sec__head">
       <div class="ws-sec__head-copy">
         <h2 class="ws-sec__title" id="math-track-heading">Foundations of Mathematics</h2>
-        <span class="ws-sec__meta">Stages 1 to 7</span>
+        <span class="ws-sec__meta">Stages 1 to 6</span>
       </div>
-      <span class="ws-sec__meta">Stages 1 to 7 &middot; Structured progression</span>
+      <span class="ws-sec__meta">Structured progression</span>
     </div>
 
     <TrackStepCard

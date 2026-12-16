@@ -189,7 +189,7 @@
         <h2 class="ws-sec__title" id="track-heading">
           {currentSubject.trackTitle ?? currentSubject.title}
         </h2>
-        <span class="ws-sec__meta">Stages 1 to 7</span>
+        <span class="ws-sec__meta">Stages 1 to 6</span>
       </div>
       <Button variant="outline" size="sm" href={resolve('/learn/math')}>
         <span>All Math stages</span>
@@ -205,7 +205,7 @@
         <div class="track-footer-bar__sub">
           {stageGroups.length > 1
             ? 'Showing Stage 1 and Stage 2 preview'
-            : 'Showing Stage 1 preview'} &middot; 7 developmental stages planned
+            : 'Showing Stage 1 preview'} &middot; 6 developmental stages planned
         </div>
       </div>
       <Button variant="outline" size="sm" href={resolve('/learn/math')}>

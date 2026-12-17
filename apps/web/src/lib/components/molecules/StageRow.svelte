@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { resolve } from '$app/paths';
   import { DEVELOPMENTAL_STAGES, type DevelopmentalStage } from '#lib/domain/curriculum/catalog.ts';
 
   type Props = {
@@ -13,14 +14,20 @@
   <ol class="stage-ol">
     {#each stages as stage (stage.stageNumber)}
       <li class="stage-item">
-        <div class="stage-node-wrap">
-          <span class="stage-node" aria-hidden="true">{stage.num}</span>
-        </div>
-        <div class="stage-copy">
-          <span class="stage-kicker">{stage.stageLabel}</span>
-          <h3 class="stage-name">{stage.name}</h3>
-          <p class="stage-desc">{stage.description}</p>
-        </div>
+        <a
+          href={resolve(`/learn/math#stage-${stage.stageNumber}` as '/')}
+          class="stage-link"
+          aria-label={`Explore ${stage.fullLabel} in Mathematics`}
+        >
+          <div class="stage-node-wrap">
+            <span class="stage-node" aria-hidden="true">{stage.num}</span>
+          </div>
+          <div class="stage-copy">
+            <span class="stage-kicker">{stage.stageLabel}</span>
+            <h3 class="stage-name">{stage.name}</h3>
+            <p class="stage-desc">{stage.description}</p>
+          </div>
+        </a>
       </li>
     {/each}
   </ol>
@@ -43,12 +50,35 @@
 
   .stage-item {
     position: relative;
+    display: flex;
+  }
+
+  .stage-link {
+    width: 100%;
+    height: 100%;
     padding: 24px 22px 26px;
     display: flex;
     flex-direction: column;
     align-items: center;
     text-align: center;
     gap: var(--space-sm);
+    text-decoration: none;
+    color: inherit;
+    transition: background-color 140ms ease;
+  }
+
+  .stage-link:hover {
+    background-color: var(--color-surface-hover);
+  }
+
+  .stage-link:hover .stage-name {
+    color: var(--color-brand-subtle-fg);
+  }
+
+  .stage-link:focus-visible {
+    outline: 2px solid var(--color-brand);
+    outline-offset: -2px;
+    background-color: var(--color-surface-hover);
   }
 
   .stage-item:nth-child(n + 4) {
@@ -157,12 +187,15 @@
     }
 
     .stage-item {
+      border-top: 1px solid var(--color-border-subtle);
+    }
+
+    .stage-link {
       flex-direction: row;
       align-items: center;
       text-align: left;
       padding: 18px;
       gap: 14px;
-      border-top: 1px solid var(--color-border-subtle);
     }
 
     .stage-item:first-child {
@@ -221,6 +254,12 @@
       max-width: none;
       font-size: 0.8125rem;
       margin-top: 2px;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .stage-link {
+      transition: none;
     }
   }
 </style>

@@ -1,5 +1,9 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
+const SUBITIZING_COURSE_PATH = '/learn/math/subitizing';
+const SUBITIZING_LESSON_PATH = '/learn/math/subitizing/flash-and-five-frames';
+const SUBITIZING_PRACTICE_PATH = '/learn/math/subitizing/flash-and-five-frames/practice';
+
 interface Box {
   readonly x: number;
   readonly y: number;
@@ -64,7 +68,7 @@ async function waitForFeedbackSheetSettled(page: Page): Promise<void> {
   });
 }
 
-test.describe('/learn/math/subitizing E2E & responsive layout contracts', () => {
+test.describe('Mathematics 4-level Subitizing E2E & responsive layout contracts', () => {
   test('renders distraction-free guest lesson and preserves /learn shell chrome', async ({
     page,
   }) => {
@@ -89,7 +93,7 @@ test.describe('/learn/math/subitizing E2E & responsive layout contracts', () => 
     await expect(page.getByText('Ready', { exact: true })).toHaveCount(0);
 
     await page.getByRole('link', { name: 'Start Lesson' }).first().click();
-    await page.waitForURL('**/learn/math/subitizing/practice');
+    await page.waitForURL(`**${SUBITIZING_PRACTICE_PATH}`);
     await waitForStableRender(page);
 
     await expect(page.getByRole('navigation', { name: 'Main Navigation' })).toHaveCount(0);
@@ -115,11 +119,20 @@ test.describe('/learn/math/subitizing E2E & responsive layout contracts', () => 
     await page.getByRole('button', { name: 'Next' }).click();
     await expect(page.getByText('2 of 8')).toBeVisible();
 
-    await page.goto('/learn/math/subitizing');
+    await page.goto(SUBITIZING_COURSE_PATH);
     await waitForStableRender(page);
     await expect(page.getByRole('navigation', { name: 'Main Navigation' })).toBeVisible();
     await expect(page.getByRole('contentinfo', { name: 'Site footer' })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Subitizing', level: 1 })).toBeVisible();
+    await expect(page.getByText('Units & lessons')).toBeVisible();
+
+    await page.goto(SUBITIZING_LESSON_PATH);
+    await waitForStableRender(page);
+    await expect(page.getByRole('navigation', { name: 'Main Navigation' })).toBeVisible();
+    await expect(page.getByRole('contentinfo', { name: 'Site footer' })).toBeVisible();
+    await expect(
+      page.getByRole('heading', { name: 'Flash & Five-Frames (1 to 8)', level: 1 }),
+    ).toBeVisible();
     await expect(page.getByText('What happens in the 8 rounds')).toBeVisible();
 
     expect(pageErrors).toEqual([]);
@@ -128,7 +141,7 @@ test.describe('/learn/math/subitizing E2E & responsive layout contracts', () => 
   test('switches Light and Dark themes with flat matte keycap surfaces', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.emulateMedia({ colorScheme: 'light' });
-    await page.goto('/learn/math/subitizing/practice');
+    await page.goto(SUBITIZING_PRACTICE_PATH);
     await waitForStableRender(page);
 
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
@@ -166,7 +179,7 @@ test.describe('/learn/math/subitizing E2E & responsive layout contracts', () => 
 
   test('keeps non-overlapping bounds, zero overflow, and zero CLS on Desktop', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto('/learn/math/subitizing/practice');
+    await page.goto(SUBITIZING_PRACTICE_PATH);
     await waitForStableRender(page);
     await installClsObserver(page);
 
@@ -202,7 +215,7 @@ test.describe('/learn/math/subitizing E2E & responsive layout contracts', () => 
     page,
   }) => {
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.goto('/learn/math/subitizing/practice');
+    await page.goto(SUBITIZING_PRACTICE_PATH);
     await waitForStableRender(page);
     await installClsObserver(page);
 
@@ -239,7 +252,7 @@ test.describe('/learn/math/subitizing E2E & responsive layout contracts', () => 
     page,
   }) => {
     await page.setViewportSize({ width: 844, height: 390 });
-    await page.goto('/learn/math/subitizing/practice');
+    await page.goto(SUBITIZING_PRACTICE_PATH);
     await waitForStableRender(page);
     await installClsObserver(page);
 

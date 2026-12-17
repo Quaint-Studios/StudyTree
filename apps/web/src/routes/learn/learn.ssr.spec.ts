@@ -97,9 +97,12 @@ describe('/learn molecules and 3-layout SSR contracts', () => {
     expect(banner.body).not.toContain('noreferrer');
     expect(banner.body).toContain('aria-label="Lesson curriculum note is in review on GitHub"');
     expect(banner.body).toContain('Start Lesson');
-    expect(banner.body).toContain('Overview');
+    expect(banner.body).toContain('View Course');
+    expect(banner.body).toContain('Next lesson:');
+    expect(banner.body).toContain('Flash &amp; Five-Frames');
     expect(banner.body).toContain('href="/learn/math/subitizing"');
-    expect(banner.body).toContain('href="/learn/math/subitizing/practice"');
+    expect(banner.body).toContain('href="/learn/math/subitizing/flash-and-five-frames"');
+    expect(banner.body).toContain('href="/learn/math/subitizing/flash-and-five-frames/practice"');
 
     const splitReady = render(LessonLaunchCard, {
       props: { lesson: readyLesson, variant: 'split' },
@@ -111,7 +114,9 @@ describe('/learn molecules and 3-layout SSR contracts', () => {
     expect(splitReady.body).toContain('target="_blank"');
     expect(splitReady.body).toContain('rel="noopener"');
     expect(splitReady.body).not.toContain('noreferrer');
-    expect(splitReady.body).toContain('href="/learn/math/subitizing/practice"');
+    expect(splitReady.body).toContain(
+      'href="/learn/math/subitizing/flash-and-five-frames/practice"',
+    );
 
     const splitUpcoming = render(LessonLaunchCard, {
       props: { lesson: upcomingLesson, variant: 'split' },
@@ -147,10 +152,11 @@ describe('/learn molecules and 3-layout SSR contracts', () => {
     expect(body).toContain('Subitizing');
     expect(body).toContain('Spatial Sense &amp; Object Relations');
     expect(body).toContain('Counting &amp; Cardinality');
-    expect(body).toContain('Overview');
+    expect(body).toContain('View Course');
     expect(body).toContain('Start Lesson');
     expect(body).toContain('href="/learn/math/subitizing"');
-    expect(body).toContain('href="/learn/math/subitizing/practice"');
+    expect(body).toContain('href="/learn/math/spatial-sense"');
+    expect(body).toContain('href="/learn/math/subitizing/flash-and-five-frames/practice"');
     expect(body).not.toMatch(/>\s*Ready\s*</);
     expect(body).toContain('In Review');
     expect(body).toContain(`href="${SUBITIZING_REVIEW_URL}"`);
@@ -175,8 +181,11 @@ describe('/learn molecules and 3-layout SSR contracts', () => {
     expect(grouped.body).toContain('Leads to 3');
     expect(grouped.body).toContain('aria-expanded="false"');
     expect(grouped.body).toContain('Coming soon');
+    expect(grouped.body).toContain('View Course');
     expect(grouped.body).toContain('href="/learn/math/subitizing"');
-    expect(grouped.body).toContain('href="/learn/math/subitizing/practice"');
+    expect(grouped.body).toContain('href="/learn/math/spatial-sense"');
+    expect(grouped.body).toContain('href="/learn/math/number-sense-place-value"');
+    expect(grouped.body).toContain('href="/learn/math/subitizing/flash-and-five-frames/practice"');
   });
 
   it('QuickPreferencesPopover shows All Account Settings only when signed in and omits mono echoes', () => {

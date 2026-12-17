@@ -212,8 +212,10 @@ describe('root layout CSP compliance and Plausible gating parity', () => {
   it('omits both Plausible init and Plausible script on child-directed routes, private routes, and minor/child sessions', () => {
     const blockedRoutes = [
       '/learn/math/subitizing',
-      '/learn/math/subitizing/practice',
-      '/learn/math/subitizing/practice/',
+      '/learn/math/subitizing/flash-and-five-frames',
+      '/learn/math/subitizing/flash-and-five-frames/practice',
+      '/learn/math/subitizing/flash-and-five-frames/practice/',
+      '/learn/math/algebra-i/unit-1/practice',
       '/account',
       '/family',
       '/feedback',
@@ -256,8 +258,16 @@ describe('root layout CSP compliance and Plausible gating parity', () => {
     }
   });
 
-  it('renders Navbar and Footer on /learn, /learn/math, and /learn/math/subitizing, and isolates only /practice routes', () => {
-    for (const pathname of ['/learn', '/learn/math', '/learn/math/subitizing']) {
+  it('renders Navbar and Footer on catalog/overview routes and isolates only 4-level /practice routes', () => {
+    const standardChromeRoutes = [
+      '/learn',
+      '/learn/math',
+      '/learn/math/subitizing',
+      '/learn/math/subitizing/flash-and-five-frames',
+      '/learn/math/subitizing/practice',
+    ];
+
+    for (const pathname of standardChromeRoutes) {
       mockedPage.url = new URL(`https://studytree.org${pathname}`);
       const { body } = render(RootLayout, {
         props: makeLayoutProps(true),
@@ -276,11 +286,11 @@ describe('root layout CSP compliance and Plausible gating parity', () => {
     }
 
     for (const pathname of [
-      '/learn/math/subitizing/practice',
-      '/learn/math/subitizing/practice/',
+      '/learn/math/subitizing/flash-and-five-frames/practice',
+      '/learn/math/subitizing/flash-and-five-frames/practice/',
     ]) {
       mockedPage.url = new URL(`https://studytree.org${pathname}`);
-      const { body } = render(RootLayout, {
+      const { body, head } = render(RootLayout, {
         props: makeLayoutProps(true),
       });
 
@@ -290,6 +300,7 @@ describe('root layout CSP compliance and Plausible gating parity', () => {
       expect(body, `${pathname} should use study surface`).toContain('data-surface="study"');
       expect(body, `${pathname} must omit Navbar`).not.toContain('Main Navigation');
       expect(body, `${pathname} must omit Footer`).not.toContain('Site footer');
+      expect(head, `${pathname} must omit Plausible script`).not.toContain(PLAUSIBLE_SCRIPT_SRC);
     }
   });
 });

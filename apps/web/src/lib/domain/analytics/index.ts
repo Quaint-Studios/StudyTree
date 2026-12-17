@@ -5,6 +5,7 @@ export {
   isAnalyticsAllowed,
   isAnalyticsAllowedByAccount,
   isAnalyticsAllowedForPath,
+  isChildDirectedAnalyticsBlockedPath,
   sanitizePageviewUrl,
   type AnalyticsRouteContext,
 } from './policy.ts';

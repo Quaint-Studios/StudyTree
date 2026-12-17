@@ -18,6 +18,8 @@ import {
   buildFaqPageNode,
   buildLandingJsonLd,
   buildLearnJsonLd,
+  buildMathCourseJsonLd,
+  buildMathLessonJsonLd,
   buildMathSubjectJsonLd,
   buildOrganizationNode,
   buildPressJsonLd,
@@ -166,7 +168,9 @@ describe('SEO structured data (JSON-LD) builders', () => {
         description: MATH_CURRICULUM_LESSONS[0]?.description,
         url: 'https://studytree.org/learn/math/subitizing',
       });
-      expect(collection.mainEntity.itemListElement[1]?.url).toBeUndefined();
+      expect(collection.mainEntity.itemListElement[1]?.url).toBe(
+        'https://studytree.org/learn/math/spatial-sense',
+      );
     }
 
     const breadcrumb = math['@graph'][2];
@@ -234,6 +238,154 @@ describe('SEO structured data (JSON-LD) builders', () => {
       expect(faqPage.mainEntity).toHaveLength(4);
       expect(faqPage.mainEntity[0]?.name).toBe(SUBITIZING_OVERVIEW_CONTENT.faqs[0]?.question);
     }
+  });
+
+  it('builds Course Hub JSON-LD graph with Course, hasPart, and 4-level BreadcrumbList', () => {
+    const courseGraph = buildMathCourseJsonLd({
+      slug: 'subitizing',
+      title: 'Subitizing',
+      description: 'Recognize small quantities of 1 to 8 at a glance.',
+      educationalLevel: 'Pre-K to Grade 1',
+      lessons: [
+        {
+          title: 'Flash & Five-Frames (1 to 8)',
+          description: 'Eight untimed interactive rounds.',
+          overviewHref: '/learn/math/subitizing/flash-and-five-frames',
+        },
+        {
+          title: 'Scattered vs. dice patterns (1 to 4)',
+          description: 'Planned lesson.',
+          overviewHref: null,
+        },
+        {
+          title: 'Practice guard check',
+          description: 'Must never emit practice URL.',
+          overviewHref: '/learn/math/subitizing/flash-and-five-frames/practice',
+        },
+      ],
+    });
+
+    expect(courseGraph['@context']).toBe('https://schema.org');
+    expect(courseGraph['@graph'].map((node) => node['@type'])).toEqual([
+      'EducationalOrganization',
+      'Course',
+      'BreadcrumbList',
+    ]);
+
+    const courseNode = courseGraph['@graph'][1];
+    expect(courseNode['@type']).toBe('Course');
+    if (courseNode['@type'] === 'Course') {
+      expect(courseNode['@id']).toBe('https://studytree.org/learn/math/subitizing#course');
+      expect(courseNode.name).toBe('Subitizing');
+      expect(courseNode.url).toBe('https://studytree.org/learn/math/subitizing');
+      expect(courseNode.educationalLevel).toBe('Pre-K to Grade 1');
+      expect(courseNode.about).toBe('Mathematics');
+      expect(courseNode.isAccessibleForFree).toBe(true);
+      expect(courseNode.license).toBe(CC_BY_SA_4_URL);
+      expect(courseNode.inLanguage).toBe('en');
+      expect(courseNode.provider).toEqual({ '@id': STUDY_TREE_ORG_ID });
+      expect(courseNode.hasPart).toEqual([
+        {
+          '@type': 'LearningResource',
+          name: 'Flash & Five-Frames (1 to 8)',
+          description: 'Eight untimed interactive rounds.',
+          url: 'https://studytree.org/learn/math/subitizing/flash-and-five-frames',
+        },
+        {
+          '@type': 'LearningResource',
+          name: 'Scattered vs. dice patterns (1 to 4)',
+          description: 'Planned lesson.',
+        },
+        {
+          '@type': 'LearningResource',
+          name: 'Practice guard check',
+          description: 'Must never emit practice URL.',
+        },
+      ]);
+    }
+
+    const breadcrumb = courseGraph['@graph'][2];
+    if (breadcrumb['@type'] === 'BreadcrumbList') {
+      expect(breadcrumb.itemListElement.map((item) => item.name)).toEqual([
+        'Home',
+        'Learn',
+        'Mathematics',
+        'Subitizing',
+      ]);
+      expect(breadcrumb.itemListElement.map((item) => item.item)).toEqual([
+        'https://studytree.org/',
+        'https://studytree.org/learn',
+        'https://studytree.org/learn/math',
+        'https://studytree.org/learn/math/subitizing',
+      ]);
+    }
+  });
+
+  it('builds Lesson Overview JSON-LD graph with LearningResource, 5-level BreadcrumbList, and optional FAQPage', () => {
+    const lessonGraph = buildMathLessonJsonLd({
+      courseSlug: 'subitizing',
+      courseTitle: 'Subitizing',
+      lessonSlug: 'flash-and-five-frames',
+      title: 'Flash & Five-Frames (1 to 8)',
+      description: SUBITIZING_OVERVIEW_CONTENT.seoDescription,
+      educationalLevel: 'Pre-K to Grade 1',
+      teaches: ['Perceptual subitizing (1 to 4)', 'Five-frames and ten-frames'],
+      faqs: SUBITIZING_OVERVIEW_CONTENT.faqs,
+    });
+
+    expect(lessonGraph['@context']).toBe('https://schema.org');
+    expect(lessonGraph['@graph'].map((node) => node['@type'])).toEqual([
+      'EducationalOrganization',
+      'LearningResource',
+      'BreadcrumbList',
+      'FAQPage',
+    ]);
+
+    const resource = lessonGraph['@graph'][1];
+    if (resource['@type'] === 'LearningResource') {
+      expect(resource.name).toBe('Flash & Five-Frames (1 to 8)');
+      expect(resource.url).toBe(
+        'https://studytree.org/learn/math/subitizing/flash-and-five-frames',
+      );
+      expect(resource.teaches).toEqual([
+        'Perceptual subitizing (1 to 4)',
+        'Five-frames and ten-frames',
+      ]);
+      expect(resource.license).toBe(CC_BY_SA_4_URL);
+      expect(resource.isAccessibleForFree).toBe(true);
+    }
+
+    const breadcrumb = lessonGraph['@graph'][2];
+    if (breadcrumb['@type'] === 'BreadcrumbList') {
+      expect(breadcrumb.itemListElement.map((item) => item.name)).toEqual([
+        'Home',
+        'Learn',
+        'Mathematics',
+        'Subitizing',
+        'Flash & Five-Frames (1 to 8)',
+      ]);
+      expect(breadcrumb.itemListElement.map((item) => item.item)).toEqual([
+        'https://studytree.org/',
+        'https://studytree.org/learn',
+        'https://studytree.org/learn/math',
+        'https://studytree.org/learn/math/subitizing',
+        'https://studytree.org/learn/math/subitizing/flash-and-five-frames',
+      ]);
+    }
+
+    const withoutFaq = buildMathLessonJsonLd({
+      courseSlug: 'algebra-i',
+      courseTitle: 'Algebra I',
+      lessonSlug: 'factoring-quadratics',
+      title: 'Factoring Quadratics',
+      description: 'Factor quadratic polynomials with visual area models.',
+      educationalLevel: 'High School (Ages 14 to 18)',
+    });
+    expect(withoutFaq['@graph'].map((node) => node['@type'])).toEqual([
+      'EducationalOrganization',
+      'LearningResource',
+      'BreadcrumbList',
+    ]);
   });
 
   it('builds /press JSON-LD graph with press ContactPoint, WebPage, and BreadcrumbList', () => {

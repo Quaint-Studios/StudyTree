@@ -59,7 +59,13 @@
   const safeReviewUrl = $derived(getSafeReviewUrl(lesson));
   const resolvedIcon = $derived<SubjectIconKey>(icon ?? SUBJECT_ICONS[lesson.subjectId] ?? 'pi');
   const learnPath = resolve('/learn');
-  const overviewHref = $derived(isReady && lesson.overviewHref ? lesson.overviewHref : null);
+  const courseHref = $derived(lesson.courseHref ?? (isReady ? lesson.overviewHref : null));
+  const nextLessonHref = $derived(
+    isReady && lesson.overviewHref && lesson.overviewHref !== courseHref
+      ? lesson.overviewHref
+      : null,
+  );
+  const nextLessonTitle = $derived(lesson.featuredLessonTitle ?? null);
   const actionHref = $derived(
     href ??
       lesson.practiceHref ??
@@ -91,8 +97,8 @@
 {/snippet}
 
 {#snippet lessonTitle()}
-  {#if overviewHref}
-    <a href={resolve(overviewHref as '/')} class="launch-title-link">{lesson.title}</a>
+  {#if courseHref}
+    <a href={resolve(courseHref as '/')} class="launch-title-link">{lesson.title}</a>
   {:else}
     {lesson.title}
   {/if}
@@ -236,13 +242,21 @@
           {/if}
         </div>
         <p class="launch-desc">{lesson.description}</p>
+        {#if nextLessonHref && nextLessonTitle}
+          <p class="launch-next">
+            <span>Next lesson:</span>
+            <a href={resolve(nextLessonHref as '/')} class="launch-next__link">
+              {nextLessonTitle}
+            </a>
+          </p>
+        {/if}
       </div>
     </div>
     <div class="launch-cta">
-      {#if overviewHref}
-        <Button variant="outline" size="md" href={resolve(overviewHref as '/')}>
+      {#if courseHref}
+        <Button variant="outline" size="md" href={resolve(courseHref as '/')}>
           <BookOpen size={15} strokeWidth={1.9} aria-hidden="true" />
-          <span>Overview</span>
+          <span>View Course</span>
         </Button>
       {/if}
       {@render actionControl()}
@@ -357,6 +371,35 @@
     line-height: 1.55;
     color: var(--color-text-secondary);
     max-width: 54ch;
+  }
+
+  .launch-next {
+    margin-top: 2px;
+    font-size: 13px;
+    line-height: 1.45;
+    color: var(--color-text-muted);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+
+  .launch-next__link {
+    font-weight: 600;
+    color: var(--color-brand-subtle-fg);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    transition: color var(--transition-fast);
+  }
+
+  .launch-next__link:hover {
+    color: var(--color-text);
+  }
+
+  .launch-next__link:focus-visible {
+    outline: 2px solid var(--color-brand);
+    outline-offset: 2px;
+    border-radius: 4px;
   }
 
   .launch-desc--centered {
@@ -539,7 +582,8 @@
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .launch-title-link {
+    .launch-title-link,
+    .launch-next__link {
       transition: none;
     }
   }

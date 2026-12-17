@@ -1,4 +1,5 @@
 import type { AgeBand } from '#lib/domain/auth/roles.ts';
+import { STAGE_1_MATH_COURSE_SLUGS } from '#lib/domain/curriculum/math-courses.ts';
 import { normalizeOrigin, normalizeRoutePath } from '#lib/domain/seo/sitemap.ts';
 
 /**
@@ -8,10 +9,12 @@ export const PLAUSIBLE_SCRIPT_SRC =
   'https://plausible.quaintstudios.com/js/pa-OaHEC4li7oRM-aDd6MdEP.js';
 
 /**
- * Child-directed Stage 1 lesson routes where analytics must never load or fire,
+ * Child-directed Stage 1 course routes where analytics must never load or fire,
  * even for unauthenticated guest sessions on shared family devices.
  */
-export const CHILD_DIRECTED_ROUTE_PREFIXES: readonly string[] = ['/learn/math/subitizing'];
+export const CHILD_DIRECTED_ROUTE_PREFIXES: readonly string[] = Object.freeze(
+  STAGE_1_MATH_COURSE_SLUGS.map((slug) => `/learn/math/${slug}`),
+);
 
 /**
  * Private authenticated and administrative routes excluded from analytics.
@@ -32,21 +35,74 @@ export interface AnalyticsRouteContext {
   readonly accountAllowed: boolean;
 }
 
-const BLOCKED_ROUTE_PREFIXES: readonly string[] = [
-  ...CHILD_DIRECTED_ROUTE_PREFIXES,
-  ...PRIVATE_ROUTE_PREFIXES,
-].map((prefix) => normalizeRoutePath(prefix).toLowerCase());
+const NORMALIZED_CHILD_DIRECTED_PREFIXES: readonly string[] = CHILD_DIRECTED_ROUTE_PREFIXES.map(
+  (prefix) => normalizeRoutePath(prefix).toLowerCase(),
+);
+
+const NORMALIZED_PRIVATE_PREFIXES: readonly string[] = PRIVATE_ROUTE_PREFIXES.map((prefix) =>
+  normalizeRoutePath(prefix).toLowerCase(),
+);
 
 // eslint-disable-next-line no-control-regex
 const UNSAFE_PATH_CHAR_PATTERN = /[\u0000-\u001f\u007f\\]/;
 
-function matchesBlockedPrefix(normalizedLowerPath: string): boolean {
-  for (const prefix of BLOCKED_ROUTE_PREFIXES) {
+function matchesAnyPrefix(normalizedLowerPath: string, prefixes: readonly string[]): boolean {
+  for (const prefix of prefixes) {
     if (normalizedLowerPath === prefix || normalizedLowerPath.startsWith(`${prefix}/`)) {
       return true;
     }
   }
   return false;
+}
+
+function matchesLearnPracticePath(normalizedLowerPath: string): boolean {
+  if (!normalizedLowerPath.startsWith('/learn/')) {
+    return false;
+  }
+  return normalizedLowerPath.endsWith('/practice') || normalizedLowerPath.includes('/practice/');
+}
+
+function parseNormalizedPathVariants(
+  pathname: string,
+): { readonly raw: string; readonly decoded: string } | null {
+  if (typeof pathname !== 'string' || UNSAFE_PATH_CHAR_PATTERN.test(pathname)) {
+    return null;
+  }
+
+  const raw = normalizeRoutePath(pathname).toLowerCase();
+
+  let decodedPathname: string;
+  try {
+    decodedPathname = decodeURIComponent(pathname);
+  } catch {
+    return null;
+  }
+
+  if (UNSAFE_PATH_CHAR_PATTERN.test(decodedPathname)) {
+    return null;
+  }
+
+  const decoded = normalizeRoutePath(decodedPathname).toLowerCase();
+  return { raw, decoded };
+}
+
+/**
+ * Returns true when a pathname is blocked from analytics because it targets a
+ * Stage 1 child-directed course (or any subpath beneath it), any interactive
+ * /practice route under /learn/, or a malformed/unsafe pathname (fail closed).
+ */
+export function isChildDirectedAnalyticsBlockedPath(pathname: string): boolean {
+  const variants = parseNormalizedPathVariants(pathname);
+  if (!variants) {
+    return true;
+  }
+
+  return (
+    matchesAnyPrefix(variants.raw, NORMALIZED_CHILD_DIRECTED_PREFIXES) ||
+    matchesAnyPrefix(variants.decoded, NORMALIZED_CHILD_DIRECTED_PREFIXES) ||
+    matchesLearnPracticePath(variants.raw) ||
+    matchesLearnPracticePath(variants.decoded)
+  );
 }
 
 /**
@@ -69,32 +125,23 @@ export function isAnalyticsAllowedByAccount(
 
 /**
  * Determines whether a route pathname is eligible for anonymous analytics.
- * Fails closed on child-directed lessons, private routes, malformed encodings,
- * backslashes, and control characters.
+ * Fails closed on Stage 1 child-directed courses, interactive practice routes,
+ * private routes, malformed encodings, backslashes, and control characters.
  */
 export function isAnalyticsAllowedForPath(pathname: string): boolean {
-  if (typeof pathname !== 'string' || UNSAFE_PATH_CHAR_PATTERN.test(pathname)) {
+  const variants = parseNormalizedPathVariants(pathname);
+  if (!variants) {
     return false;
   }
 
-  const normalizedRaw = normalizeRoutePath(pathname).toLowerCase();
-  if (matchesBlockedPrefix(normalizedRaw)) {
+  if (isChildDirectedAnalyticsBlockedPath(pathname)) {
     return false;
   }
 
-  let decodedPathname: string;
-  try {
-    decodedPathname = decodeURIComponent(pathname);
-  } catch {
-    return false;
-  }
-
-  if (UNSAFE_PATH_CHAR_PATTERN.test(decodedPathname)) {
-    return false;
-  }
-
-  const normalizedDecoded = normalizeRoutePath(decodedPathname).toLowerCase();
-  return !matchesBlockedPrefix(normalizedDecoded);
+  return !(
+    matchesAnyPrefix(variants.raw, NORMALIZED_PRIVATE_PREFIXES) ||
+    matchesAnyPrefix(variants.decoded, NORMALIZED_PRIVATE_PREFIXES)
+  );
 }
 
 /**

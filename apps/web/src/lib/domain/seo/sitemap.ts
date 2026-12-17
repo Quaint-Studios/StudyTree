@@ -15,6 +15,7 @@ export const PUBLIC_SITEMAP_ROUTES: readonly SitemapRoute[] = [
   { path: '/learn', changefreq: 'weekly', priority: '0.9' },
   { path: '/learn/math', changefreq: 'weekly', priority: '0.85' },
   { path: '/learn/math/subitizing', changefreq: 'weekly', priority: '0.8' },
+  { path: '/learn/math/subitizing/flash-and-five-frames', changefreq: 'weekly', priority: '0.8' },
   { path: '/press', changefreq: 'monthly', priority: '0.7' },
   { path: '/privacy', changefreq: 'monthly', priority: '0.5' },
   { path: '/terms', changefreq: 'monthly', priority: '0.5' },

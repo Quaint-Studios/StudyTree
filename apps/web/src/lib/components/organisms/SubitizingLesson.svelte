@@ -2,6 +2,7 @@
   import { untrack } from 'svelte';
   import { resolve } from '$app/paths';
   import { Check, RotateCcw, X } from '@lucide/svelte';
+  import { SUBITIZING_OVERVIEW_HREF } from '#lib/domain/curriculum/catalog.ts';
   import {
     getCurrentRound,
     initSubitizing,
@@ -23,7 +24,6 @@
   import LessonHeader from '#lib/components/molecules/LessonHeader.svelte';
   import NumberKeyPad from '#lib/components/molecules/NumberKeyPad.svelte';
 
-  type ExitRoute = '/learn' | '/learn/math/subitizing' | '/';
   type ProgressSyncStatus = 'idle' | 'saving' | 'saved' | 'error';
 
   type Props = {
@@ -31,9 +31,17 @@
     activeChildName?: string | null;
     initialSeed?: number;
     spec?: SubitizingLessonSpec;
-    exitHref?: ExitRoute;
-    overviewHref?: '/learn/math/subitizing' | null;
+    exitHref?: string;
+    overviewHref?: string | null;
   };
+
+  function resolveSafeInternalHref(href: string, fallback: string): string {
+    const trimmed = href.trim();
+    if (trimmed.startsWith('/') && !trimmed.startsWith('//') && !trimmed.includes('\\')) {
+      return resolve(trimmed as '/');
+    }
+    return resolve(fallback as '/');
+  }
 
   let {
     isGuest = true,
@@ -41,8 +49,12 @@
     initialSeed,
     spec,
     exitHref = '/learn',
-    overviewHref = null,
+    overviewHref = SUBITIZING_OVERVIEW_HREF,
   }: Props = $props();
+
+  const normalizedExitPath = $derived(exitHref.trim());
+  const resolvedExitHref = $derived(resolveSafeInternalHref(normalizedExitPath, '/learn'));
+  const isLearnHomeExit = $derived(normalizedExitPath === '/learn' || normalizedExitPath === '/');
 
   let lessonState = $state<SubitizingState>(
     untrack(() => initSubitizing({ spec, seed: initialSeed }).state),
@@ -585,8 +597,8 @@
               Practice Again
             </Button>
           {:else}
-            <Button variant="outline" size="md" fullWidth href={resolve(exitHref)}>
-              {exitHref === '/learn/math/subitizing' ? 'Lesson Overview' : 'Back to Learn'}
+            <Button variant="outline" size="md" fullWidth href={resolvedExitHref}>
+              {isLearnHomeExit ? 'Back to Learn' : 'Lesson Overview'}
             </Button>
           {/if}
         </div>

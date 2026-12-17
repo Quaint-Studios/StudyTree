@@ -1,0 +1,460 @@
+<script lang="ts">
+  import { resolve } from '$app/paths';
+  import { ArrowLeft, Play, RotateCcw } from '@lucide/svelte';
+  import { analytics } from '#lib/client/analytics.ts';
+  import { getSafeReviewUrl } from '#lib/domain/curriculum/catalog.ts';
+  import {
+    getDirectMathCourseDependents,
+    getDirectMathCoursePrerequisites,
+    getMathStageDefinition,
+  } from '#lib/domain/curriculum/math-courses.ts';
+  import type { CurriculumLessonDetail } from '#lib/domain/curriculum/math-manifests.ts';
+  import type { LessonProgressSummary } from '#lib/domain/progress/index.ts';
+  import { OG_IMAGES } from '#lib/domain/seo/metadata.ts';
+  import { buildMathCourseJsonLd } from '#lib/domain/seo/structured-data.ts';
+  import Badge from '#lib/components/atoms/Badge.svelte';
+  import Breadcrumb from '#lib/components/atoms/Breadcrumb.svelte';
+  import Button from '#lib/components/atoms/Button.svelte';
+  import ReviewStatusPill from '#lib/components/atoms/ReviewStatusPill.svelte';
+  import SeoHead from '#lib/components/atoms/SeoHead.svelte';
+  import CurriculumFitCard from '#lib/components/molecules/CurriculumFitCard.svelte';
+  import GuideHeroCard, {
+    type GuideHeroFact,
+  } from '#lib/components/molecules/GuideHeroCard.svelte';
+  import type { PageData } from './$types';
+
+  type Props = {
+    data: PageData;
+  };
+
+  let { data }: Props = $props();
+
+  const manifest = $derived(data.manifest);
+  const course = $derived(manifest.course);
+  const stage = $derived(getMathStageDefinition(course.stageNumber));
+  const safeReviewUrl = $derived(getSafeReviewUrl(course));
+  const directPrerequisites = $derived(getDirectMathCoursePrerequisites(course.id));
+  const directDependents = $derived(getDirectMathCourseDependents(course.id));
+  const progressByLessonId = $derived(data.lessonProgressById ?? {});
+
+  const allLessons = $derived(manifest.units.flatMap((unit) => unit.lessons));
+  const firstReadyLesson = $derived<CurriculumLessonDetail | null>(
+    allLessons.find((lesson) => lesson.status === 'ready' && lesson.practiceHref !== null) ?? null,
+  );
+
+  function getLessonProgress(lessonId: string): LessonProgressSummary | null {
+    if (!Object.hasOwn(progressByLessonId, lessonId)) {
+      return null;
+    }
+    return progressByLessonId[lessonId] ?? null;
+  }
+
+  const primaryProgress = $derived(
+    firstReadyLesson ? getLessonProgress(firstReadyLesson.progressLessonId) : null,
+  );
+  const primaryBadgeLabel = $derived(
+    primaryProgress ? (primaryProgress.status === 'mastered' ? 'Completed' : 'Practiced') : null,
+  );
+  const primaryActionLabel = $derived(primaryProgress ? 'Practice Again' : 'Start Lesson');
+
+  const heroFacts = $derived.by<readonly GuideHeroFact[]>(() => {
+    const facts: GuideHeroFact[] = [
+      { label: 'Stage', value: `${stage.shortTitle} (${stage.ageRange})` },
+      {
+        label: 'Units',
+        value: `${manifest.units.length} ${manifest.units.length === 1 ? 'unit' : 'units'}`,
+      },
+    ];
+    if (course.schoolEquivalents) {
+      facts.push({ label: 'Often called in school', value: course.schoolEquivalents });
+    }
+    return facts;
+  });
+
+  const courseJsonLd = $derived(
+    buildMathCourseJsonLd({
+      slug: course.slug,
+      title: course.title,
+      description: manifest.seoDescription,
+      educationalLevel: manifest.educationalLevel,
+      lessons: allLessons.map((lesson) => ({
+        title: lesson.title,
+        description: lesson.description,
+        overviewHref: lesson.overviewHref,
+      })),
+    }),
+  );
+</script>
+
+<SeoHead
+  title={manifest.seoTitle}
+  description={manifest.seoDescription}
+  path={manifest.courseHref}
+  robots="index, follow"
+  image={course.slug === 'subitizing' ? OG_IMAGES.subitizing : OG_IMAGES.general}
+  jsonLd={courseJsonLd}
+/>
+
+<article class="guide-page" aria-labelledby="course-hub-title">
+  <Breadcrumb
+    items={[
+      { label: 'Learn', href: '/learn' },
+      { label: 'Mathematics', href: '/learn/math' },
+      { label: course.title },
+    ]}
+  />
+
+  <GuideHeroCard
+    titleId="course-hub-title"
+    title={course.title}
+    excerpt={manifest.excerpt}
+    facts={heroFacts}
+  >
+    {#snippet meta()}
+      Stage {course.stageNumber} &middot; Course {course.num} &middot; Mathematics
+    {/snippet}
+
+    {#snippet badges()}
+      {#if primaryBadgeLabel}
+        <Badge tone="brand-soft" size="sm" label={primaryBadgeLabel} />
+      {/if}
+      {#if safeReviewUrl}
+        <ReviewStatusPill
+          href={safeReviewUrl}
+          onclick={() => analytics.track('Outbound Link Click', { target: 'curriculum_review' })}
+        />
+      {:else if course.status !== 'ready'}
+        <Badge tone="neutral" size="sm" label="Planned" />
+      {/if}
+    {/snippet}
+
+    {#snippet actions()}
+      {#if firstReadyLesson && firstReadyLesson.practiceHref}
+        <Button
+          variant="primary"
+          size="lg"
+          href={resolve(firstReadyLesson.practiceHref as '/')}
+          onclick={() => {
+            if (course.slug === 'subitizing') {
+              analytics.track('Lesson Launched', {
+                lesson: 'subitizing',
+                source: 'learn_track',
+              });
+            }
+          }}
+        >
+          {#if primaryProgress}
+            <RotateCcw size={16} strokeWidth={1.85} aria-hidden="true" />
+          {:else}
+            <Play size={16} strokeWidth={1.85} aria-hidden="true" />
+          {/if}
+          <span>{primaryActionLabel}</span>
+        </Button>
+      {/if}
+      <Button variant="outline" size="md" href={resolve('/learn/math')}>
+        <ArrowLeft size={15} strokeWidth={2} aria-hidden="true" />
+        <span>Back to Mathematics</span>
+      </Button>
+    {/snippet}
+  </GuideHeroCard>
+
+  <section class="units-card" aria-labelledby="units-heading">
+    <div class="units-card__head">
+      <h2 class="units-card__title" id="units-heading">Units &amp; lessons</h2>
+      <span class="units-card__count">
+        {manifest.units.length}
+        {manifest.units.length === 1 ? 'unit' : 'units'}
+        {#if manifest.readyLessonCount > 0}
+          &middot; {manifest.readyLessonCount} live
+        {/if}
+      </span>
+    </div>
+
+    <ol class="unit-list">
+      {#each manifest.units as unit (unit.id)}
+        <li class="unit-block">
+          <div class="unit-block__head">
+            <div class="unit-block__title-wrap">
+              <span class="unit-block__tag">{unit.label}</span>
+              <h3 class="unit-block__title">{unit.title}</h3>
+            </div>
+            {#if unit.lessons.length === 0}
+              <Badge tone="neutral" size="sm" label="Planned" />
+            {/if}
+          </div>
+          <p class="unit-block__desc">{unit.description}</p>
+
+          {#if unit.lessons.length > 0}
+            <ol class="lesson-sublist">
+              {#each unit.lessons as lesson (lesson.id)}
+                {@const isReady = lesson.status === 'ready'}
+                {@const lessonProgress = isReady
+                  ? getLessonProgress(lesson.progressLessonId)
+                  : null}
+                {@const lessonBadge = lessonProgress
+                  ? lessonProgress.status === 'mastered'
+                    ? 'Completed'
+                    : 'Practiced'
+                  : null}
+                {@const lessonActionLabel = lessonProgress ? 'Practice Again' : 'Start Lesson'}
+                {@const lessonReviewUrl = getSafeReviewUrl(lesson)}
+                <li class="lesson-row" class:lesson-row--ready={isReady}>
+                  <div class="lesson-row__copy">
+                    <div class="lesson-row__title-wrap">
+                      {#if isReady && lesson.overviewHref}
+                        <a
+                          href={resolve(lesson.overviewHref as '/')}
+                          class="lesson-row__title lesson-row__title--link"
+                        >
+                          {lesson.title}
+                        </a>
+                      {:else}
+                        <span class="lesson-row__title">{lesson.title}</span>
+                      {/if}
+                      {#if lessonBadge}
+                        <Badge tone="brand-soft" size="sm" label={lessonBadge} />
+                      {/if}
+                      {#if lessonReviewUrl}
+                        <ReviewStatusPill
+                          href={lessonReviewUrl}
+                          onclick={() =>
+                            analytics.track('Outbound Link Click', {
+                              target: 'curriculum_review',
+                            })}
+                        />
+                      {/if}
+                    </div>
+                    <p class="lesson-row__desc">{lesson.description}</p>
+                  </div>
+
+                  <div class="lesson-row__actions">
+                    {#if isReady}
+                      {#if lesson.overviewHref}
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          href={resolve(lesson.overviewHref as '/')}
+                        >
+                          Overview
+                        </Button>
+                      {/if}
+                      {#if lesson.practiceHref}
+                        <Button
+                          variant="primary"
+                          size="sm"
+                          href={resolve(lesson.practiceHref as '/')}
+                        >
+                          {#if lessonProgress}
+                            <RotateCcw size={14} strokeWidth={1.75} aria-hidden="true" />
+                          {:else}
+                            <Play size={14} strokeWidth={1.75} aria-hidden="true" />
+                          {/if}
+                          <span>{lessonActionLabel}</span>
+                        </Button>
+                      {/if}
+                    {:else}
+                      <Badge tone="neutral" size="sm" label="Planned" />
+                    {/if}
+                  </div>
+                </li>
+              {/each}
+            </ol>
+          {/if}
+        </li>
+      {/each}
+    </ol>
+  </section>
+
+  <CurriculumFitCard
+    heading="Where this course fits"
+    courseTitle={course.title}
+    stageNumber={course.stageNumber}
+    prerequisites={directPrerequisites}
+    dependents={directDependents}
+    bridgeNotes={manifest.prerequisiteBridgeNotes}
+    footerText={`Part of ${stage.title} in Mathematics`}
+  />
+</article>
+
+<style>
+  .guide-page {
+    width: 100%;
+    max-width: 780px;
+    margin: 0 auto;
+    padding: 4px 0 32px;
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+    min-width: 0;
+  }
+
+  .units-card {
+    background-color: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+    overflow: hidden;
+  }
+
+  .units-card__head {
+    padding: 18px 24px;
+    border-bottom: 1px solid var(--color-border-subtle);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+
+  .units-card__title {
+    font-family: var(--font-display);
+    font-size: 19px;
+    font-weight: 700;
+    letter-spacing: -0.015em;
+    color: var(--color-text);
+  }
+
+  .units-card__count {
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--color-text-muted);
+  }
+
+  .unit-list {
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .unit-block {
+    padding: 18px 24px;
+    border-top: 1px solid var(--color-border-subtle);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .unit-block:first-child {
+    border-top: none;
+  }
+
+  .unit-block__head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+
+  .unit-block__title-wrap {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+
+  .unit-block__tag {
+    font-family: var(--font-display);
+    font-size: 12.5px;
+    font-weight: 700;
+    color: var(--color-brand-subtle-fg);
+    white-space: nowrap;
+  }
+
+  .unit-block__title {
+    font-family: var(--font-display);
+    font-size: 16.5px;
+    font-weight: 600;
+    color: var(--color-text);
+  }
+
+  .unit-block__desc {
+    font-size: 14px;
+    line-height: 1.55;
+    color: var(--color-text-secondary);
+  }
+
+  .lesson-sublist {
+    list-style: none;
+    margin-top: 4px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .lesson-row {
+    padding: 12px 14px;
+    border-radius: var(--radius-sm);
+    background-color: var(--color-surface-subtle);
+    border: 1px solid var(--color-border-subtle);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+
+  .lesson-row--ready {
+    background-color: var(--color-surface);
+    border-color: var(--color-border);
+  }
+
+  .lesson-row__copy {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    flex: 1 1 280px;
+    min-width: 0;
+  }
+
+  .lesson-row__title-wrap {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .lesson-row__title {
+    font-family: var(--font-display);
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--color-text);
+    text-decoration: none;
+  }
+
+  .lesson-row__title--link:hover {
+    color: var(--color-brand-subtle-fg);
+  }
+
+  .lesson-row__title--link:focus-visible {
+    outline: 2px solid var(--color-brand);
+    outline-offset: 2px;
+    border-radius: 4px;
+  }
+
+  .lesson-row__desc {
+    font-size: 13px;
+    line-height: 1.48;
+    color: var(--color-text-secondary);
+  }
+
+  .lesson-row__actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    flex-shrink: 0;
+  }
+
+  @media (max-width: 640px) {
+    .guide-page {
+      padding: 0 0 24px;
+      gap: 20px;
+    }
+
+    .units-card__head,
+    .unit-block {
+      padding-left: 18px;
+      padding-right: 18px;
+    }
+  }
+</style>

@@ -22,7 +22,14 @@ describe('analytics policy constants and account eligibility', () => {
     expect(PLAUSIBLE_SCRIPT_SRC).toBe(
       'https://plausible.quaintstudios.com/js/pa-OaHEC4li7oRM-aDd6MdEP.js',
     );
-    expect(CHILD_DIRECTED_ROUTE_PREFIXES).toEqual(['/learn/math/subitizing']);
+    expect(CHILD_DIRECTED_ROUTE_PREFIXES).toEqual([
+      '/learn/math/subitizing',
+      '/learn/math/spatial-sense',
+      '/learn/math/counting-cardinality',
+      '/learn/math/pattern-recognition',
+      '/learn/math/comparative-measurement',
+      '/learn/math/shape-identification',
+    ]);
     expect(PRIVATE_ROUTE_PREFIXES).toEqual([
       '/account',
       '/admin',

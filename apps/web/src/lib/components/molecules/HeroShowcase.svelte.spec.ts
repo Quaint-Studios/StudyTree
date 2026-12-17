@@ -45,9 +45,9 @@ describe('HeroShowcase molecule', () => {
     const backBtn = page.getByRole('button', { name: 'Back' });
     await expect.element(backBtn).toBeVisible();
 
-    const fullLessonLink = page.getByRole('link', { name: 'Open Full Lesson' });
-    await expect.element(fullLessonLink).toBeVisible();
-    await expect.element(fullLessonLink).toHaveAttribute('href', '/learn/math/subitizing');
+    const viewCourseLink = page.getByRole('link', { name: 'View Course' });
+    await expect.element(viewCourseLink).toBeVisible();
+    await expect.element(viewCourseLink).toHaveAttribute('href', '/learn/math/subitizing');
 
     await expect.element(page.getByText('Stage 1 | Subitizing Preview')).not.toBeInTheDocument();
     await expect.element(page.getByText('Ready to see how many?')).toBeVisible();

@@ -1,21 +1,17 @@
 <script lang="ts">
   import { resolve } from '$app/paths';
   import { ArrowLeft } from '@lucide/svelte';
-  import {
-    getFeaturedLesson,
-    MATH_CURRICULUM_LESSONS,
-    MATH_STAGE_DEFINITIONS,
-  } from '#lib/domain/curriculum/catalog.ts';
-  import { groupLessonsByStage } from '#lib/domain/curriculum/dag.ts';
+  import { getFeaturedLesson } from '#lib/domain/curriculum/catalog.ts';
+  import { getMathCourseHref, MATH_COURSES } from '#lib/domain/curriculum/math-courses.ts';
   import { OG_IMAGES } from '#lib/domain/seo/metadata.ts';
   import { buildMathSubjectJsonLd } from '#lib/domain/seo/structured-data.ts';
   import Breadcrumb from '#lib/components/atoms/Breadcrumb.svelte';
   import Button from '#lib/components/atoms/Button.svelte';
   import SeoHead from '#lib/components/atoms/SeoHead.svelte';
   import LessonLaunchCard from '#lib/components/molecules/LessonLaunchCard.svelte';
-  import TrackStepCard from '#lib/components/molecules/TrackStepCard.svelte';
   import WorkspaceHeader from '#lib/components/molecules/WorkspaceHeader.svelte';
   import WorkspaceSection from '#lib/components/molecules/WorkspaceSection.svelte';
+  import MathCourseCatalog from '#lib/components/organisms/MathCourseCatalog.svelte';
   import type { PageData } from './$types';
 
   type Props = {
@@ -24,8 +20,14 @@
 
   let { data }: Props = $props();
 
-  const mathJsonLd = buildMathSubjectJsonLd(MATH_CURRICULUM_LESSONS);
-  const mathStageGroups = groupLessonsByStage(MATH_CURRICULUM_LESSONS, MATH_STAGE_DEFINITIONS);
+  const mathJsonLd = buildMathSubjectJsonLd(
+    MATH_COURSES.map((course) => ({
+      id: course.id,
+      title: course.title,
+      description: course.description,
+      courseHref: getMathCourseHref(course.slug),
+    })),
+  );
   const featuredLesson = getFeaturedLesson('math');
 
   const progressByLessonId = $derived(data.lessonProgressById ?? {});
@@ -37,12 +39,12 @@
 </script>
 
 <SeoHead
-  title="Mathematics Curriculum - Stages & Interactive Lessons | StudyTree"
-  description="Build number sense, spatial thinking, and problem solving stage by stage across structured Mathematics units."
+  title="Mathematics Curriculum - 6 Stages & 73 Courses | StudyTree"
+  description="Explore the full 6-stage StudyTree Mathematics curriculum from early number sense to graduate study, with clear prerequisites and interactive lessons."
   path="/learn/math"
   robots="index, follow"
   image={OG_IMAGES.general}
-  imageAlt="StudyTree Mathematics curriculum stages and interactive lessons"
+  imageAlt="StudyTree Mathematics curriculum across 6 developmental stages"
   jsonLd={mathJsonLd}
 />
 
@@ -51,7 +53,7 @@
 
   <WorkspaceHeader
     title="Mathematics"
-    subtitle="Build number sense, spatial thinking, and problem solving stage by stage. Start with the recommended lesson or browse units below."
+    subtitle="Build number sense, spatial thinking, and problem solving stage by stage. Start with the recommended lesson or browse all 73 planned courses across 6 stages below."
   >
     {#snippet actions()}
       <Button variant="outline" size="sm" href={resolve('/learn')}>
@@ -79,18 +81,7 @@
     </WorkspaceSection>
   {/if}
 
-  <WorkspaceSection
-    headingId="math-track-heading"
-    title="Foundations of Mathematics"
-    meta="Stages 1 to 6"
-    trailingMeta="Structured progression"
-  >
-    <TrackStepCard
-      stageGroups={mathStageGroups}
-      allLessons={MATH_CURRICULUM_LESSONS}
-      {progressByLessonId}
-    />
-  </WorkspaceSection>
+  <MathCourseCatalog {featuredLesson} {featuredLessonProgress} />
 </section>
 
 <style>

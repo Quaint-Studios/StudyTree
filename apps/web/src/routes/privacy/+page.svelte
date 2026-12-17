@@ -128,7 +128,10 @@
               Studios LLC. Blocked completely for accounts under 18, accounts with a missing or
               unreadable age band, active child learning profiles, Stage 1 child-directed lessons
               (including the
-              <a href={resolve('/learn/math/subitizing')} class="legal-link">
+              <a
+                href={resolve('/learn/math/[course]', { course: 'subitizing' })}
+                class="legal-link"
+              >
                 Stage 1 Subitizing lesson
               </a>), and all account, family, feedback, authentication, export, and administrative
               pages.
@@ -247,11 +250,12 @@
     </p>
     <p>
       On our
-      <a href={resolve('/learn/math/subitizing')} class="legal-link">Stage 1 Subitizing lesson</a>,
-      guest learning runs strictly inside temporary browser memory. Every round, answer, peek count,
-      response time, and diagnostic check stays on your device, makes no progress-sync network
-      requests, writes no cookies or <code>localStorage</code> entries, and disappears when you reload
-      or leave the page.
+      <a href={resolve('/learn/math/[course]', { course: 'subitizing' })} class="legal-link">
+        Stage 1 Subitizing lesson
+      </a>, guest learning runs strictly inside temporary browser memory. Every round, answer, peek
+      count, response time, and diagnostic check stays on your device, makes no progress-sync
+      network requests, writes no cookies or <code>localStorage</code> entries, and disappears when you
+      reload or leave the page.
     </p>
     <p>
       When your browser requests any page or static asset (such as images from
@@ -515,7 +519,9 @@
       </li>
       <li>
         Every visitor (including anonymous guests) on Stage 1 child-directed lessons (including the
-        <a href={resolve('/learn/math/subitizing')} class="legal-link">Stage 1 Subitizing lesson</a>
+        <a href={resolve('/learn/math/[course]', { course: 'subitizing' })} class="legal-link">
+          Stage 1 Subitizing lesson
+        </a>
         overview and practice pages and all future Stage 1 lessons). Note: if an unauthenticated visitor
         or adult account in self mode visits or clicks a lesson card on the public
         <a href={resolve('/')} class="legal-link">home page</a>,
@@ -689,8 +695,9 @@
     <p>
       Children under 13 can practice all StudyTree lessons without creating an account. On Stage 1
       child-directed lessons (such as the
-      <a href={resolve('/learn/math/subitizing')} class="legal-link">Stage 1 Subitizing lesson</a>),
-      guest practice runs strictly in browser memory with no lesson cookies, no
+      <a href={resolve('/learn/math/[course]', { course: 'subitizing' })} class="legal-link">
+        Stage 1 Subitizing lesson
+      </a>), guest practice runs strictly in browser memory with no lesson cookies, no
       <code>localStorage</code> writes, no analytics, and no visitor IP storage in StudyTree databases.
       Transient Cloudflare edge routing and 3-day operational logs operate solely for internal operations
       (site security, uptime, and error debugging under 16 CFR &sect;&sect; 312.5(c)(7) and 312.4(d)(3))

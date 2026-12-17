@@ -1,0 +1,200 @@
+import { describe, expect, it } from 'vitest';
+import { SUBITIZING_DEFAULT_SPEC } from '#lib/domain/exercises/subitizing/lesson-spec.ts';
+import { validateCurriculumSlugDag } from '#lib/domain/curriculum/dag.ts';
+import {
+  MATH_ALL_STAGE_DEFINITIONS,
+  MATH_COURSES,
+  STAGE_1_MATH_COURSES,
+  STAGE_1_MATH_COURSE_SLUGS,
+  filterMathCourses,
+  getDirectMathCourseDependents,
+  getDirectMathCoursePrerequisites,
+  getMathCourseById,
+  getMathCourseBySlug,
+  getMathCourseHref,
+  getMathCoursesByStage,
+  getMathLessonHref,
+  getMathLessonPracticeHref,
+  getMathStageDefinition,
+  getUpstreamMathCourseFoundations,
+} from '#lib/domain/curriculum/math-courses.ts';
+
+describe('73-course Mathematics subject index', () => {
+  it('contains all 73 courses across Stages 1 to 6 with exact stage counts and unique numbers 01..73', () => {
+    expect(MATH_COURSES).toHaveLength(73);
+    expect(MATH_ALL_STAGE_DEFINITIONS).toHaveLength(6);
+
+    expect(getMathCoursesByStage(1)).toHaveLength(6);
+    expect(getMathCoursesByStage(2)).toHaveLength(7);
+    expect(getMathCoursesByStage(3)).toHaveLength(6);
+    expect(getMathCoursesByStage(4)).toHaveLength(10);
+    expect(getMathCoursesByStage(5)).toHaveLength(17);
+    expect(getMathCoursesByStage(6)).toHaveLength(27);
+
+    expect(STAGE_1_MATH_COURSES).toHaveLength(6);
+    expect(STAGE_1_MATH_COURSE_SLUGS).toEqual([
+      'subitizing',
+      'spatial-sense',
+      'counting-cardinality',
+      'pattern-recognition',
+      'comparative-measurement',
+      'shape-identification',
+    ]);
+
+    const sortedNums = [...MATH_COURSES.map((course) => course.num)].sort();
+    const expectedNums = Array.from({ length: 73 }, (_, idx) => String(idx + 1).padStart(2, '0'));
+    expect(sortedNums).toEqual(expectedNums);
+
+    const stage4Courses = getMathCoursesByStage(4);
+    expect(stage4Courses.filter((c) => c.group === 'Core courses')).toHaveLength(7);
+    expect(stage4Courses.filter((c) => c.group === 'Electives')).toHaveLength(3);
+
+    const stage5Courses = getMathCoursesByStage(5);
+    expect(stage5Courses.filter((c) => c.group === 'Core courses')).toHaveLength(4);
+    expect(stage5Courses.filter((c) => c.group === 'Analysis & Geometry')).toHaveLength(5);
+    expect(stage5Courses.filter((c) => c.group === 'Algebra & Number Theory')).toHaveLength(2);
+    expect(stage5Courses.filter((c) => c.group === 'Discrete & Computing')).toHaveLength(3);
+    expect(stage5Courses.filter((c) => c.group === 'Probability & Applied Math')).toHaveLength(3);
+
+    const stage6Courses = getMathCoursesByStage(6);
+    expect(stage6Courses.filter((c) => c.group === 'Analysis & PDEs')).toHaveLength(5);
+    expect(
+      stage6Courses.filter((c) => c.group === 'Algebra, Representation & Number Theory'),
+    ).toHaveLength(7);
+    expect(stage6Courses.filter((c) => c.group === 'Topology & Geometry')).toHaveLength(8);
+    expect(
+      stage6Courses.filter((c) => c.group === 'Dynamics, Probability & Information'),
+    ).toHaveLength(3);
+    expect(
+      stage6Courses.filter((c) => c.group === 'Foundations & Mathematical Physics'),
+    ).toHaveLength(4);
+  });
+
+  it('passes full slug, reserved-slug, uniqueness, and acyclic DAG validation across all 73 courses', () => {
+    const result = validateCurriculumSlugDag(MATH_COURSES, 'course');
+    expect(result.valid).toBe(true);
+    expect(result.errors).toEqual([]);
+    expect(result.topologicalOrder).toHaveLength(73);
+
+    const indexById = new Map<string, number>(result.topologicalOrder.map((id, idx) => [id, idx]));
+    for (const course of MATH_COURSES) {
+      const coursePos = indexById.get(course.id);
+      expect(coursePos).toBeDefined();
+      for (const prereqId of course.prerequisiteIds) {
+        const prereqPos = indexById.get(prereqId);
+        expect(prereqPos).toBeDefined();
+        expect(prereqPos!).toBeLessThan(coursePos!);
+      }
+    }
+  });
+
+  it('uses plain-human labels with zero internal architecture jargon and keeps Subitizing review metadata in sync', () => {
+    const forbiddenJargon =
+      /\b(linear trunk|vertical spine|spine|branching pillars|knowledge frontier|encompassing credit)\b/i;
+
+    for (const stage of MATH_ALL_STAGE_DEFINITIONS) {
+      expect(stage.title).not.toMatch(forbiddenJargon);
+      expect(stage.layoutLabel).not.toMatch(forbiddenJargon);
+      for (const group of stage.groups) {
+        expect(group).not.toMatch(forbiddenJargon);
+      }
+    }
+
+    for (const course of MATH_COURSES) {
+      expect(course.group).not.toMatch(forbiddenJargon);
+      expect(course.title).not.toMatch(/^\d+[\s.:-]/);
+      expect(course.description).not.toMatch(forbiddenJargon);
+      expect(course.unitCount).toBeGreaterThanOrEqual(3);
+      expect(course.aliases.length).toBeGreaterThanOrEqual(2);
+
+      const stageDef = getMathStageDefinition(course.stageNumber);
+      expect(stageDef.groups).toContain(course.group);
+    }
+
+    const subitizing = getMathCourseBySlug('subitizing');
+    expect(subitizing).not.toBeNull();
+    expect(subitizing?.status).toBe('ready');
+    expect(subitizing?.featuredLessonSlug).toBe('flash-and-five-frames');
+    expect(subitizing?.reviewStatus).toBe(
+      SUBITIZING_DEFAULT_SPEC.reviewStatus === 'in-review' ? 'in-review' : 'reviewed',
+    );
+    expect(subitizing?.reviewUrl).toBe(SUBITIZING_DEFAULT_SPEC.reviewUrl);
+  });
+
+  it('resolves prototype-safe lookups, URL helpers, and course DAG traversals', () => {
+    expect(getMathCourseHref('subitizing')).toBe('/learn/math/subitizing');
+    expect(getMathLessonHref('subitizing', 'flash-and-five-frames')).toBe(
+      '/learn/math/subitizing/flash-and-five-frames',
+    );
+    expect(getMathLessonPracticeHref('subitizing', 'flash-and-five-frames')).toBe(
+      '/learn/math/subitizing/flash-and-five-frames/practice',
+    );
+
+    expect(getMathCourseBySlug('algebra-i')?.id).toBe('math-c20-algebra-i');
+    expect(getMathCourseById('math-c20-algebra-i')?.slug).toBe('algebra-i');
+    expect(getMathCourseBySlug('placement')).toBeNull();
+    expect(getMathCourseBySlug('progress')).toBeNull();
+    expect(getMathCourseBySlug('__proto__')).toBeNull();
+    expect(getMathCourseBySlug('constructor')).toBeNull();
+    expect(getMathCourseBySlug('../subitizing')).toBeNull();
+    expect(getMathCourseById('__proto__')).toBeNull();
+    expect(getMathCourseById('toString')).toBeNull();
+
+    const subitizingDependents = getDirectMathCourseDependents('math-c01-subitizing');
+    expect(subitizingDependents.map((c) => c.slug)).toEqual([
+      'counting-cardinality',
+      'pattern-recognition',
+      'number-sense-place-value',
+    ]);
+
+    const calc2Prereqs = getDirectMathCoursePrerequisites('math-c26-integral-calculus');
+    expect(calc2Prereqs.map((c) => c.slug)).toEqual(['differential-calculus']);
+
+    const algebraUpstream = getUpstreamMathCourseFoundations('math-c20-algebra-i');
+    expect(algebraUpstream.some((c) => c.slug === 'subitizing')).toBe(true);
+    expect(algebraUpstream.some((c) => c.slug === 'arithmetic')).toBe(true);
+    expect(algebraUpstream.some((c) => c.slug === 'order-of-operations')).toBe(true);
+  });
+
+  it('filters courses by query across titles, numbers, school equivalents, aliases, and stage filter', () => {
+    expect(filterMathCourses(MATH_COURSES, '', 'all')).toHaveLength(73);
+    expect(filterMathCourses(MATH_COURSES, '   ', 4)).toHaveLength(10);
+
+    const calc1Matches = filterMathCourses(MATH_COURSES, 'calc 1');
+    expect(calc1Matches.map((m) => m.course.slug)).toEqual([
+      'differential-calculus',
+      'integral-calculus',
+    ]);
+    expect(calc1Matches[0]?.matchedAlias).toBe('calc 1');
+
+    const apCalcBcMatches = filterMathCourses(MATH_COURSES, 'AP Calc BC');
+    expect(apCalcBcMatches.map((m) => m.course.slug)).toEqual(['integral-calculus']);
+    expect(apCalcBcMatches[0]?.matchedAlias).toBe('ap calc bc');
+
+    const calc3Matches = filterMathCourses(MATH_COURSES, 'Calculus 3');
+    expect(calc3Matches.map((m) => m.course.slug)).toEqual(['multivariable-calculus']);
+    expect(calc3Matches[0]?.matchedAlias).toBe('calculus 3');
+
+    const pemdasMatches = filterMathCourses(MATH_COURSES, 'PEMDAS');
+    expect(pemdasMatches.map((m) => m.course.slug)).toEqual(['order-of-operations']);
+    expect(pemdasMatches[0]?.matchedAlias).toBe('pemdas');
+
+    const ibMathMatches = filterMathCourses(MATH_COURSES, 'IB Math');
+    expect(ibMathMatches.map((m) => m.course.slug)).toEqual([
+      'differential-calculus',
+      'integral-calculus',
+    ]);
+
+    const byNumberMatches = filterMathCourses(MATH_COURSES, '47');
+    expect(byNumberMatches.map((m) => m.course.slug)).toEqual(['measure-theory']);
+
+    const stageScopedMatches = filterMathCourses(MATH_COURSES, 'algebra', 4);
+    expect(stageScopedMatches.every((m) => m.course.stageNumber === 4)).toBe(true);
+    expect(stageScopedMatches.map((m) => m.course.slug)).toContain('algebra-i');
+    expect(stageScopedMatches.map((m) => m.course.slug)).toContain('algebra-ii');
+
+    const directTitleMatch = filterMathCourses(MATH_COURSES, 'Subitizing');
+    expect(directTitleMatch).toHaveLength(1);
+    expect(directTitleMatch[0]?.matchedAlias).toBeNull();
+  });
+});

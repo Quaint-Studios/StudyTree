@@ -1,6 +1,6 @@
 <script lang="ts">
   import SeoHead from '#lib/components/atoms/SeoHead.svelte';
-  import SubitizingLesson from '#lib/components/organisms/SubitizingLesson.svelte';
+  import PracticeShell from '#lib/components/organisms/PracticeShell.svelte';
   import { OG_IMAGES } from '#lib/domain/seo/metadata.ts';
   import type { PageData } from './$types';
 
@@ -16,17 +16,18 @@
 </script>
 
 <SeoHead
-  title="Practice Subitizing | StudyTree"
-  description="Interactive Stage 1 subitizing practice rounds with brief flashes, five-frames, ten-frames, and untimed answers."
-  path="/learn/math/subitizing/practice"
-  canonicalPath="/learn/math/subitizing"
+  title={`Practice ${data.lesson.title} | StudyTree`}
+  description={data.lesson.description}
+  path={data.practiceHref}
+  canonicalPath={data.lessonHref}
   robots="noindex, follow"
-  image={OG_IMAGES.subitizing}
+  image={data.courseSlug === 'subitizing' ? OG_IMAGES.subitizing : OG_IMAGES.general}
 />
 
-<SubitizingLesson
+<PracticeShell
+  lesson={data.lesson}
+  lessonHref={data.lessonHref}
+  exitHref="/learn"
   isGuest={!data.user}
   {activeChildName}
-  exitHref="/learn"
-  overviewHref="/learn/math/subitizing"
 />

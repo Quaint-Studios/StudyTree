@@ -1,0 +1,118 @@
+import { describe, expect, it } from 'vitest';
+import { SUBITIZING_OVERVIEW_CONTENT } from '#lib/domain/curriculum/catalog.ts';
+import { isValidCurriculumSlug } from '#lib/domain/curriculum/dag.ts';
+import { MATH_COURSES } from '#lib/domain/curriculum/math-courses.ts';
+import {
+  hasBespokeMathCourseManifest,
+  loadMathCourseManifest,
+  loadMathLessonDetail,
+} from '#lib/domain/curriculum/math-manifests.ts';
+import { SUBITIZING_DEFAULT_SPEC } from '#lib/domain/exercises/subitizing/lesson-spec.ts';
+
+describe('lazy per-course Mathematics manifests', () => {
+  it('lazy-loads the bespoke Subitizing manifest with 4 units and canonical progress ID preservation', async () => {
+    expect(hasBespokeMathCourseManifest('subitizing')).toBe(true);
+    expect(hasBespokeMathCourseManifest('algebra-i')).toBe(false);
+    expect(hasBespokeMathCourseManifest('placement')).toBe(false);
+    expect(hasBespokeMathCourseManifest('__proto__')).toBe(false);
+
+    const manifest = await loadMathCourseManifest('subitizing');
+    expect(manifest).not.toBeNull();
+    expect(manifest?.isSynthesized).toBe(false);
+    expect(manifest?.course.slug).toBe('subitizing');
+    expect(manifest?.courseHref).toBe('/learn/math/subitizing');
+    expect(manifest?.featuredLessonSlug).toBe('flash-and-five-frames');
+    expect(manifest?.units).toHaveLength(4);
+    expect(manifest?.readyLessonCount).toBe(1);
+    expect(manifest?.totalLessonCount).toBe(6);
+
+    const seenLessonSlugs = new Set<string>();
+    const seenLessonIds = new Set<string>();
+    for (const unit of manifest?.units ?? []) {
+      for (const lesson of unit.lessons) {
+        expect(isValidCurriculumSlug(lesson.slug, 'lesson')).toBe(true);
+        expect(seenLessonSlugs.has(lesson.slug)).toBe(false);
+        expect(seenLessonIds.has(lesson.id)).toBe(false);
+        seenLessonSlugs.add(lesson.slug);
+        seenLessonIds.add(lesson.id);
+      }
+    }
+
+    const loaded = await loadMathLessonDetail('subitizing', 'flash-and-five-frames');
+    expect(loaded).not.toBeNull();
+    expect(loaded?.unit.unitNumber).toBe(1);
+    expect(loaded?.lesson.id).toBe(SUBITIZING_DEFAULT_SPEC.id);
+    expect(loaded?.lesson.progressLessonId).toBe('math-s1-01-subitizing');
+    expect(loaded?.lesson.engine).toBe('subitizing');
+    expect(loaded?.lesson.status).toBe('ready');
+    expect(loaded?.lesson.overviewHref).toBe('/learn/math/subitizing/flash-and-five-frames');
+    expect(loaded?.lesson.practiceHref).toBe(
+      '/learn/math/subitizing/flash-and-five-frames/practice',
+    );
+    expect(loaded?.lesson.overviewContent).toEqual(SUBITIZING_OVERVIEW_CONTENT);
+  });
+
+  it('synthesizes read-only upcoming course manifests cleanly for planned courses', async () => {
+    const algebraManifest = await loadMathCourseManifest('algebra-i');
+    expect(algebraManifest).not.toBeNull();
+    expect(algebraManifest?.isSynthesized).toBe(true);
+    expect(algebraManifest?.course.slug).toBe('algebra-i');
+    expect(algebraManifest?.courseHref).toBe('/learn/math/algebra-i');
+    expect(algebraManifest?.units).toHaveLength(6);
+    expect(algebraManifest?.readyLessonCount).toBe(0);
+    expect(algebraManifest?.units.every((u) => u.status === 'upcoming')).toBe(true);
+    expect(algebraManifest?.educationalLevel).toBe('High School (Ages 14 to 18)');
+
+    const calc2Manifest = await loadMathCourseManifest('integral-calculus');
+    expect(calc2Manifest).not.toBeNull();
+    expect(calc2Manifest?.isSynthesized).toBe(true);
+    expect(calc2Manifest?.units).toHaveLength(6);
+
+    const measureManifest = await loadMathCourseManifest('measure-theory');
+    expect(measureManifest).not.toBeNull();
+    expect(measureManifest?.educationalLevel).toBe('Graduate');
+
+    // Every one of the 73 courses resolves to a valid manifest.
+    for (const course of MATH_COURSES) {
+      const manifest = await loadMathCourseManifest(course.slug);
+      expect(manifest, course.slug).not.toBeNull();
+      expect(manifest?.units).toHaveLength(course.unitCount);
+    }
+  });
+
+  it('returns null for reserved slugs, unknown slugs, path traversal, and prototype keys', async () => {
+    const rejectedCourseSlugs = [
+      '',
+      'placement',
+      'progress',
+      'unknown-course',
+      'Subitizing',
+      '../subitizing',
+      'subitizing/practice',
+      '__proto__',
+      'constructor',
+      'prototype',
+    ];
+
+    for (const slug of rejectedCourseSlugs) {
+      expect(await loadMathCourseManifest(slug), slug).toBeNull();
+    }
+
+    const rejectedLessonSlugs = [
+      '',
+      'practice',
+      'unknown-lesson',
+      '../flash-and-five-frames',
+      'Flash-And-Five-Frames',
+      '__proto__',
+      'constructor',
+      'prototype',
+    ];
+
+    for (const lessonSlug of rejectedLessonSlugs) {
+      expect(await loadMathLessonDetail('subitizing', lessonSlug), lessonSlug).toBeNull();
+    }
+
+    expect(await loadMathLessonDetail('algebra-i', 'factoring-quadratics')).toBeNull();
+  });
+});

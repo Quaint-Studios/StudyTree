@@ -75,6 +75,8 @@ export interface CurriculumLesson {
   readonly status: LessonStatus;
   readonly statusLabel: 'Ready' | 'Soon';
   readonly href: string | null;
+  readonly courseHref?: string | null;
+  readonly featuredLessonTitle?: string;
   readonly overviewHref: string | null;
   readonly practiceHref: string | null;
   readonly prerequisiteIds: readonly string[];
@@ -392,8 +394,11 @@ export const MATH_STAGE_DEFINITIONS: readonly StageDefinition[] = [
   },
 ] as const;
 
-const SUBITIZING_OVERVIEW_HREF = `/learn/math/${SUBITIZING_DEFAULT_SPEC.slug}`;
-const SUBITIZING_PRACTICE_HREF = `${SUBITIZING_OVERVIEW_HREF}/practice`;
+export const SUBITIZING_COURSE_SLUG = SUBITIZING_DEFAULT_SPEC.slug;
+export const SUBITIZING_FEATURED_LESSON_SLUG = 'flash-and-five-frames';
+export const SUBITIZING_COURSE_HREF = `/learn/math/${SUBITIZING_COURSE_SLUG}`;
+export const SUBITIZING_OVERVIEW_HREF = `${SUBITIZING_COURSE_HREF}/${SUBITIZING_FEATURED_LESSON_SLUG}`;
+export const SUBITIZING_PRACTICE_HREF = `${SUBITIZING_OVERVIEW_HREF}/practice`;
 
 export const MATH_CURRICULUM_LESSONS: readonly CurriculumLesson[] = [
   {
@@ -414,6 +419,8 @@ export const MATH_CURRICULUM_LESSONS: readonly CurriculumLesson[] = [
     status: 'ready',
     statusLabel: 'Ready',
     href: SUBITIZING_PRACTICE_HREF,
+    courseHref: SUBITIZING_COURSE_HREF,
+    featuredLessonTitle: 'Flash & Five-Frames',
     overviewHref: SUBITIZING_OVERVIEW_HREF,
     practiceHref: SUBITIZING_PRACTICE_HREF,
     prerequisiteIds: SUBITIZING_DEFAULT_SPEC.prerequisites,
@@ -438,6 +445,7 @@ export const MATH_CURRICULUM_LESSONS: readonly CurriculumLesson[] = [
     status: 'upcoming',
     statusLabel: 'Soon',
     href: null,
+    courseHref: '/learn/math/spatial-sense',
     overviewHref: null,
     practiceHref: null,
     prerequisiteIds: [],
@@ -460,6 +468,7 @@ export const MATH_CURRICULUM_LESSONS: readonly CurriculumLesson[] = [
     status: 'upcoming',
     statusLabel: 'Soon',
     href: null,
+    courseHref: '/learn/math/counting-cardinality',
     overviewHref: null,
     practiceHref: null,
     prerequisiteIds: ['math-s1-01-subitizing'],
@@ -485,6 +494,7 @@ export const MATH_CURRICULUM_LESSONS: readonly CurriculumLesson[] = [
     status: 'upcoming',
     statusLabel: 'Soon',
     href: null,
+    courseHref: '/learn/math/pattern-recognition',
     overviewHref: null,
     practiceHref: null,
     prerequisiteIds: ['math-s1-01-subitizing'],
@@ -510,6 +520,7 @@ export const MATH_CURRICULUM_LESSONS: readonly CurriculumLesson[] = [
     status: 'upcoming',
     statusLabel: 'Soon',
     href: null,
+    courseHref: '/learn/math/comparative-measurement',
     overviewHref: null,
     practiceHref: null,
     prerequisiteIds: ['math-s1-02-spatial-sense', 'math-s1-03-counting-cardinality'],
@@ -532,6 +543,7 @@ export const MATH_CURRICULUM_LESSONS: readonly CurriculumLesson[] = [
     status: 'upcoming',
     statusLabel: 'Soon',
     href: null,
+    courseHref: '/learn/math/shape-identification',
     overviewHref: null,
     practiceHref: null,
     prerequisiteIds: ['math-s1-02-spatial-sense'],
@@ -553,6 +565,7 @@ export const MATH_CURRICULUM_LESSONS: readonly CurriculumLesson[] = [
     status: 'upcoming',
     statusLabel: 'Soon',
     href: null,
+    courseHref: '/learn/math/number-sense-place-value',
     overviewHref: null,
     practiceHref: null,
     prerequisiteIds: [
@@ -583,6 +596,7 @@ export const MATH_CURRICULUM_LESSONS: readonly CurriculumLesson[] = [
     status: 'upcoming',
     statusLabel: 'Soon',
     href: null,
+    courseHref: '/learn/math/elementary-measurement',
     overviewHref: null,
     practiceHref: null,
     prerequisiteIds: ['math-s1-05-comparative-measurement', 'math-s2-07-number-sense-place-value'],
@@ -605,6 +619,7 @@ export const MATH_CURRICULUM_LESSONS: readonly CurriculumLesson[] = [
     status: 'upcoming',
     statusLabel: 'Soon',
     href: null,
+    courseHref: '/learn/math/elementary-geometry',
     overviewHref: null,
     practiceHref: null,
     prerequisiteIds: ['math-s1-06-shape-identification'],

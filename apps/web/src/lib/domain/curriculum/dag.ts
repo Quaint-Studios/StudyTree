@@ -17,6 +17,42 @@ export interface StageDefinition {
 export type CurriculumDagErrorKind =
   'duplicate-id' | 'self-dependency' | 'unknown-prerequisite' | 'cycle';
 
+export type CurriculumSlugValidationKind = 'course' | 'lesson';
+
+export type CurriculumSlugErrorKind = 'invalid-slug' | 'reserved-slug' | 'duplicate-slug';
+
+export const RESERVED_COURSE_SLUGS = ['placement', 'progress'] as const;
+export const RESERVED_LESSON_SLUGS = ['practice'] as const;
+
+const FORBIDDEN_CURRICULUM_SLUG_KEYS: ReadonlySet<string> = new Set([
+  '__proto__',
+  'constructor',
+  'prototype',
+]);
+
+const RESERVED_COURSE_SLUG_SET: ReadonlySet<string> = new Set(RESERVED_COURSE_SLUGS);
+const RESERVED_LESSON_SLUG_SET: ReadonlySet<string> = new Set(RESERVED_LESSON_SLUGS);
+const CURRICULUM_SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const MAX_CURRICULUM_SLUG_LENGTH = 96;
+
+export interface CurriculumSlugDagNode extends CurriculumDagNode {
+  readonly slug: string;
+}
+
+export interface CurriculumCatalogValidationError {
+  readonly kind: CurriculumDagErrorKind | CurriculumSlugErrorKind;
+  readonly nodeId: string;
+  readonly slug?: string;
+  readonly prerequisiteId?: string;
+  readonly message: string;
+}
+
+export interface CurriculumCatalogValidationResult {
+  readonly valid: boolean;
+  readonly errors: readonly CurriculumCatalogValidationError[];
+  readonly topologicalOrder: readonly string[];
+}
+
 export interface CurriculumDagError {
   readonly kind: CurriculumDagErrorKind;
   readonly nodeId: string;
@@ -202,6 +238,100 @@ export function validateCurriculumDag(
     valid: errors.length === 0,
     errors,
     topologicalOrder,
+  };
+}
+
+/**
+ * Returns true when a slug matches lowercase kebab-case routing rules, avoids
+ * prototype-polluting keys and path traversal, and is not reserved for the target level.
+ */
+export function isValidCurriculumSlug(
+  slug: unknown,
+  kind: CurriculumSlugValidationKind,
+): slug is string {
+  if (typeof slug !== 'string') {
+    return false;
+  }
+  if (slug.length === 0 || slug.length > MAX_CURRICULUM_SLUG_LENGTH) {
+    return false;
+  }
+  if (!CURRICULUM_SLUG_PATTERN.test(slug)) {
+    return false;
+  }
+  if (FORBIDDEN_CURRICULUM_SLUG_KEYS.has(slug)) {
+    return false;
+  }
+  if (kind === 'course' && RESERVED_COURSE_SLUG_SET.has(slug)) {
+    return false;
+  }
+  if (kind === 'lesson' && RESERVED_LESSON_SLUG_SET.has(slug)) {
+    return false;
+  }
+  return true;
+}
+
+/**
+ * Validates slug format, reserved-slug exclusions, slug uniqueness, ID uniqueness,
+ * prerequisite integrity, and DAG acyclicity in one deterministic pass.
+ */
+export function validateCurriculumSlugDag(
+  nodes: readonly CurriculumSlugDagNode[],
+  kind: CurriculumSlugValidationKind = 'course',
+): CurriculumCatalogValidationResult {
+  const errors: CurriculumCatalogValidationError[] = [];
+  const seenSlugs = new Set<string>();
+  const reservedSet = kind === 'course' ? RESERVED_COURSE_SLUG_SET : RESERVED_LESSON_SLUG_SET;
+
+  for (const node of nodes) {
+    const slug = node.slug;
+    if (
+      typeof slug !== 'string' ||
+      slug.length === 0 ||
+      slug.length > MAX_CURRICULUM_SLUG_LENGTH ||
+      !CURRICULUM_SLUG_PATTERN.test(slug) ||
+      FORBIDDEN_CURRICULUM_SLUG_KEYS.has(slug)
+    ) {
+      errors.push({
+        kind: 'invalid-slug',
+        nodeId: node.id,
+        slug: typeof slug === 'string' ? slug : undefined,
+        message: `Curriculum ${kind} "${node.id}" has invalid slug "${String(slug)}".`,
+      });
+      continue;
+    }
+
+    if (reservedSet.has(slug)) {
+      errors.push({
+        kind: 'reserved-slug',
+        nodeId: node.id,
+        slug,
+        message: `Curriculum ${kind} "${node.id}" cannot use reserved slug "${slug}".`,
+      });
+      continue;
+    }
+
+    if (seenSlugs.has(slug)) {
+      errors.push({
+        kind: 'duplicate-slug',
+        nodeId: node.id,
+        slug,
+        message: `Duplicate curriculum ${kind} slug "${slug}".`,
+      });
+      continue;
+    }
+
+    seenSlugs.add(slug);
+  }
+
+  const dagResult = validateCurriculumDag(nodes);
+  for (const dagError of dagResult.errors) {
+    errors.push(dagError);
+  }
+
+  return {
+    valid: errors.length === 0,
+    errors,
+    topologicalOrder: dagResult.topologicalOrder,
   };
 }
 

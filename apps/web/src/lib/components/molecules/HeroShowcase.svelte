@@ -12,6 +12,7 @@
   } from '@lucide/svelte';
   import Button from '#lib/components/atoms/Button.svelte';
   import CelebrationVfx from '#lib/components/atoms/CelebrationVfx.svelte';
+  import { SUBITIZING_COURSE_HREF } from '#lib/domain/curriculum/catalog.ts';
   import { analytics } from '#lib/client/analytics.ts';
 
   type ShowcaseView = 'cards' | 'preview';
@@ -60,7 +61,7 @@
 
   const rawId = $props.id();
   const safeId = rawId.replace(/[^a-zA-Z0-9_-]/g, '');
-  const subitizingHref = resolve('/learn/math/subitizing');
+  const subitizingHref = resolve(SUBITIZING_COURSE_HREF as '/');
 
   let view = $state<ShowcaseView>('cards');
   let miniPhase = $state<PreviewPhase>('ready');
@@ -804,7 +805,7 @@
         </Button>
 
         <Button variant="primary" size="sm" href={subitizingHref} onclick={handleOpenFullLesson}>
-          <span>Open Full Lesson</span>
+          <span>View Course</span>
           <ArrowRight size={14} strokeWidth={2} aria-hidden="true" />
         </Button>
       </div>
@@ -906,7 +907,7 @@
                 href={subitizingHref}
                 onclick={handleOpenFullLesson}
               >
-                <span>Open Full Lesson</span>
+                <span>View Course</span>
                 <ArrowRight size={14} strokeWidth={2} aria-hidden="true" />
               </Button>
             {/if}

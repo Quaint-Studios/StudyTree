@@ -60,8 +60,9 @@
 </script>
 
 {#snippet unitChip(unit: CurriculumLesson)}
-  {#if unit.status === 'ready' && unit.overviewHref}
-    <a href={resolve(unit.overviewHref as '/')} class="unit-chip">
+  {@const chipHref = unit.courseHref ?? (unit.status === 'ready' ? unit.overviewHref : null)}
+  {#if chipHref}
+    <a href={resolve(chipHref as '/')} class="unit-chip">
       <span>{unit.num}. {unit.title}</span>
       <span class="unit-chip__stage">Stage {unit.stageNumber}</span>
     </a>
@@ -101,6 +102,7 @@
         <ol class="unit-ol">
           {#each group.lessons as unit (unit.id)}
             {@const isReady = unit.status === 'ready'}
+            {@const unitCourseHref = unit.courseHref ?? (isReady ? unit.overviewHref : null)}
             {@const safeReviewUrl = getSafeReviewUrl(unit)}
             {@const progress =
               isReady && Object.hasOwn(progressByLessonId, unit.id)
@@ -131,8 +133,8 @@
                 <div class="unit-content">
                   <div class="unit-copy">
                     <div class="unit-title-row">
-                      {#if isReady && unit.overviewHref}
-                        <a href={resolve(unit.overviewHref as '/')} class="unit-name">
+                      {#if unitCourseHref}
+                        <a href={resolve(unitCourseHref as '/')} class="unit-name">
                           {unit.title}
                         </a>
                       {:else}
@@ -178,13 +180,9 @@
 
                   <div class="unit-actions">
                     {#if isReady}
-                      {#if unit.overviewHref}
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          href={resolve(unit.overviewHref as '/')}
-                        >
-                          Overview
+                      {#if unitCourseHref}
+                        <Button variant="outline" size="sm" href={resolve(unitCourseHref as '/')}>
+                          View Course
                         </Button>
                       {/if}
                       {#if onStart}
@@ -299,8 +297,11 @@
           <div class="track-content">
             <div class="track-copy">
               <span class="track-kicker">{step.kicker}</span>
-              {#if isReady && step.overviewHref}
-                <a href={resolve(step.overviewHref as '/')} class="track-name track-name--link">
+              {#if step.courseHref ?? (isReady ? step.overviewHref : null)}
+                <a
+                  href={resolve((step.courseHref ?? step.overviewHref) as '/')}
+                  class="track-name track-name--link"
+                >
                   {step.title}
                 </a>
               {:else}
@@ -319,9 +320,13 @@
                 </div>
               {/if}
               {#if isReady}
-                {#if step.overviewHref}
-                  <Button variant="outline" size="sm" href={resolve(step.overviewHref as '/')}>
-                    Overview
+                {#if step.courseHref ?? step.overviewHref}
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    href={resolve((step.courseHref ?? step.overviewHref) as '/')}
+                  >
+                    View Course
                   </Button>
                 {/if}
                 {#if onStart}
@@ -560,11 +565,11 @@
     color: var(--color-text);
   }
 
-  .unit-row--ready a.unit-name:hover {
+  a.unit-name:hover {
     color: var(--color-brand-subtle-fg);
   }
 
-  .unit-row--ready a.unit-name:focus-visible {
+  a.unit-name:focus-visible {
     outline: 2px solid var(--color-brand);
     outline-offset: 2px;
     border-radius: 4px;

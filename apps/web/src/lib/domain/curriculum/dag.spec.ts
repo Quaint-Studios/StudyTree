@@ -1,12 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import { MATH_CURRICULUM_LESSONS, MATH_STAGE_DEFINITIONS } from '#lib/domain/curriculum/catalog.ts';
 import {
+  RESERVED_COURSE_SLUGS,
+  RESERVED_LESSON_SLUGS,
   getDirectDependents,
   getDirectPrerequisites,
   getUpstreamFoundations,
   groupLessonsByStage,
+  isValidCurriculumSlug,
   validateCurriculumDag,
+  validateCurriculumSlugDag,
   type CurriculumDagNode,
+  type CurriculumSlugDagNode,
 } from '#lib/domain/curriculum/dag.ts';
 
 describe('curriculum DAG validation and traversal', () => {
@@ -228,5 +233,70 @@ describe('curriculum DAG validation and traversal', () => {
     expect(getDirectPrerequisites(MATH_CURRICULUM_LESSONS, 'toString')).toEqual([]);
     expect(getDirectDependents(MATH_CURRICULUM_LESSONS, 'constructor')).toEqual([]);
     expect(getUpstreamFoundations(MATH_CURRICULUM_LESSONS, '__proto__')).toEqual([]);
+  });
+
+  it('validates curriculum slugs strictly against reserved slugs, traversal, and prototype keys', () => {
+    expect(RESERVED_COURSE_SLUGS).toEqual(['placement', 'progress']);
+    expect(RESERVED_LESSON_SLUGS).toEqual(['practice']);
+
+    expect(isValidCurriculumSlug('subitizing', 'course')).toBe(true);
+    expect(isValidCurriculumSlug('algebra-i', 'course')).toBe(true);
+    expect(isValidCurriculumSlug('flash-and-five-frames', 'lesson')).toBe(true);
+    expect(isValidCurriculumSlug('practice', 'course')).toBe(true);
+    expect(isValidCurriculumSlug('placement', 'lesson')).toBe(true);
+
+    const invalidForBoth: unknown[] = [
+      '',
+      ' ',
+      'Subitizing',
+      'algebra_i',
+      'algebra--i',
+      '-algebra',
+      'algebra-',
+      '../etc/passwd',
+      'a/b',
+      'a\\b',
+      'subitizing\u0000',
+      '__proto__',
+      'constructor',
+      'prototype',
+      'a'.repeat(97),
+      null,
+      undefined,
+      42,
+    ];
+
+    for (const candidate of invalidForBoth) {
+      expect(isValidCurriculumSlug(candidate, 'course'), String(candidate)).toBe(false);
+      expect(isValidCurriculumSlug(candidate, 'lesson'), String(candidate)).toBe(false);
+    }
+
+    for (const reserved of RESERVED_COURSE_SLUGS) {
+      expect(isValidCurriculumSlug(reserved, 'course')).toBe(false);
+    }
+    for (const reserved of RESERVED_LESSON_SLUGS) {
+      expect(isValidCurriculumSlug(reserved, 'lesson')).toBe(false);
+    }
+
+    const malformedCatalog: readonly CurriculumSlugDagNode[] = [
+      { id: 'n1', slug: 'placement', prerequisiteIds: [] },
+      { id: 'n2', slug: 'constructor', prerequisiteIds: [] },
+      { id: 'n3', slug: 'valid-course', prerequisiteIds: [] },
+      { id: 'n4', slug: 'valid-course', prerequisiteIds: ['n3'] },
+    ];
+    const slugResult = validateCurriculumSlugDag(malformedCatalog, 'course');
+    expect(slugResult.valid).toBe(false);
+    expect(slugResult.errors.map((error) => [error.kind, error.nodeId, error.slug])).toEqual([
+      ['reserved-slug', 'n1', 'placement'],
+      ['invalid-slug', 'n2', 'constructor'],
+      ['duplicate-slug', 'n4', 'valid-course'],
+    ]);
+
+    const lessonWithReservedSlug: readonly CurriculumSlugDagNode[] = [
+      { id: 'l1', slug: 'practice', prerequisiteIds: [] },
+    ];
+    const lessonResult = validateCurriculumSlugDag(lessonWithReservedSlug, 'lesson');
+    expect(lessonResult.valid).toBe(false);
+    expect(lessonResult.errors[0]?.kind).toBe('reserved-slug');
   });
 });

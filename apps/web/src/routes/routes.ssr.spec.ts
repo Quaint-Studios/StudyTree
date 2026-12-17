@@ -4,10 +4,11 @@ import { describe, expect, it } from 'vitest';
 import type { Role } from '#lib/domain/auth/index.ts';
 import {
   LANDING_FAQS,
-  MATH_CURRICULUM_LESSONS,
   SUBJECTS,
   SUBITIZING_OVERVIEW_CONTENT,
 } from '#lib/domain/curriculum/catalog.ts';
+import { MATH_COURSES } from '#lib/domain/curriculum/math-courses.ts';
+import { SUBITIZING_MANIFEST } from '#lib/domain/curriculum/manifests/subitizing.ts';
 import {
   DEFAULT_FAMILY_SETTINGS,
   EMPTY_PARENTAL_CONSENT_SUMMARY,
@@ -29,8 +30,9 @@ import {
 import LandingPage from './+page.svelte';
 import LearnPage from './learn/+page.svelte';
 import MathSubjectPage from './learn/math/+page.svelte';
-import SubitizingPage from './learn/math/subitizing/+page.svelte';
-import SubitizingPracticePage from './learn/math/subitizing/practice/+page.svelte';
+import MathCoursePage from './learn/math/[course]/+page.svelte';
+import MathLessonPage from './learn/math/[course]/[lesson]/+page.svelte';
+import MathPracticePage from './learn/math/[course]/[lesson]/practice/+page.svelte';
 import PressPage from './press/+page.svelte';
 import PrivacyPage from './privacy/+page.svelte';
 import TermsPage from './terms/+page.svelte';
@@ -1217,7 +1219,7 @@ describe('site-wide SSR SEO, privacy, manifest, and structured data contracts', 
     );
   });
 
-  it('enforces unique head metadata, exact robots directives, and valid JSON-LD across all 15 routes', () => {
+  it('enforces unique head metadata, exact robots directives, and valid JSON-LD across all 16 routes', () => {
     const accountFixtureData = {
       user: { id: 'usr_maya', name: 'Maya Chen', email: 'maya@studytree.example' },
       initialTheme: 'system' as const,
@@ -1232,6 +1234,9 @@ describe('site-wide SSR SEO, privacy, manifest, and structured data contracts', 
       familySummary: null,
     };
 
+    const subitizingUnit = SUBITIZING_MANIFEST.units[0];
+    const subitizingLesson = subitizingUnit.lessons[0];
+
     const mathRender = render(MathSubjectPage, {
       props: {
         data: {
@@ -1240,19 +1245,35 @@ describe('site-wide SSR SEO, privacy, manifest, and structured data contracts', 
         },
       },
     });
-    const subitizingRender = render(SubitizingPage, {
+    const subitizingCourseRender = render(MathCoursePage, {
       props: {
         data: {
           ...guestLayoutData,
+          manifest: SUBITIZING_MANIFEST,
+          lessonProgressById: {},
+        },
+      },
+    });
+    const subitizingLessonRender = render(MathLessonPage, {
+      props: {
+        data: {
+          ...guestLayoutData,
+          manifest: SUBITIZING_MANIFEST,
+          unit: subitizingUnit,
+          lesson: subitizingLesson,
           lessonProgress: null,
         },
       },
     });
-    const subitizingPracticeRender = render(SubitizingPracticePage, {
+    const subitizingPracticeRender = render(MathPracticePage, {
       props: {
         data: {
           ...guestLayoutData,
-          lessonId: 'math-s1-01-subitizing',
+          courseSlug: SUBITIZING_MANIFEST.course.slug,
+          courseTitle: SUBITIZING_MANIFEST.course.title,
+          lesson: subitizingLesson,
+          lessonHref: '/learn/math/subitizing/flash-and-five-frames',
+          practiceHref: '/learn/math/subitizing/flash-and-five-frames/practice',
         },
       },
     });
@@ -1270,7 +1291,8 @@ describe('site-wide SSR SEO, privacy, manifest, and structured data contracts', 
         },
       }).head,
       math: mathRender.head,
-      subitizing: subitizingRender.head,
+      subitizingCourse: subitizingCourseRender.head,
+      subitizingLesson: subitizingLessonRender.head,
       subitizingPractice: subitizingPracticeRender.head,
       press: render(PressPage).head,
       privacy: render(PrivacyPage).head,
@@ -1316,13 +1338,18 @@ describe('site-wide SSR SEO, privacy, manifest, and structured data contracts', 
       robots: 'index, follow',
       imageUrl: OG_IMAGES.general.url,
     });
-    assertUniqueHeadMetadata(routeRenders.subitizing, {
+    assertUniqueHeadMetadata(routeRenders.subitizingCourse, {
       canonical: 'https://studytree.org/learn/math/subitizing',
       robots: 'index, follow',
       imageUrl: OG_IMAGES.subitizing.url,
     });
+    assertUniqueHeadMetadata(routeRenders.subitizingLesson, {
+      canonical: 'https://studytree.org/learn/math/subitizing/flash-and-five-frames',
+      robots: 'index, follow',
+      imageUrl: OG_IMAGES.subitizing.url,
+    });
     assertUniqueHeadMetadata(routeRenders.subitizingPractice, {
-      canonical: 'https://studytree.org/learn/math/subitizing',
+      canonical: 'https://studytree.org/learn/math/subitizing/flash-and-five-frames',
       robots: 'noindex, follow',
       imageUrl: OG_IMAGES.subitizing.url,
     });
@@ -1400,45 +1427,77 @@ describe('site-wide SSR SEO, privacy, manifest, and structured data contracts', 
     const mathItemList = mathCollection?.['mainEntity'] as
       { '@type': string; numberOfItems: number; itemListElement: unknown[] } | undefined;
     expect(mathItemList?.['@type']).toBe('ItemList');
-    expect(mathItemList?.numberOfItems).toBe(MATH_CURRICULUM_LESSONS.length);
-    expect(mathItemList?.itemListElement).toHaveLength(MATH_CURRICULUM_LESSONS.length);
+    expect(mathItemList?.numberOfItems).toBe(MATH_COURSES.length);
+    expect(mathItemList?.itemListElement).toHaveLength(MATH_COURSES.length);
     const mathBreadcrumb = mathGraph.find((node) => node['@type'] === 'BreadcrumbList');
     expect((mathBreadcrumb?.['itemListElement'] as unknown[] | undefined)?.length).toBe(3);
 
-    const subitizingGraph = parseSingleJsonLdGraph(routeRenders.subitizing)['@graph'];
-    assertEducationalOrganizationNode(subitizingGraph);
-    const learningResource = subitizingGraph.find((node) => node['@type'] === 'LearningResource');
-    expect(learningResource?.['name']).toBe('Subitizing');
+    const subitizingCourseGraph = parseSingleJsonLdGraph(routeRenders.subitizingCourse)['@graph'];
+    assertEducationalOrganizationNode(subitizingCourseGraph);
+    const courseNode = subitizingCourseGraph.find((node) => node['@type'] === 'Course');
+    expect(courseNode?.['name']).toBe('Subitizing');
+    expect(courseNode?.['isAccessibleForFree']).toBe(true);
+    expect(courseNode?.['license']).toBe(CC_BY_SA_4_URL);
+    expect(courseNode?.['provider']).toEqual({ '@id': STUDY_TREE_ORG_ID });
+    const courseBreadcrumb = subitizingCourseGraph.find(
+      (node) => node['@type'] === 'BreadcrumbList',
+    );
+    expect((courseBreadcrumb?.['itemListElement'] as unknown[] | undefined)?.length).toBe(4);
+
+    const subitizingLessonGraph = parseSingleJsonLdGraph(routeRenders.subitizingLesson)['@graph'];
+    assertEducationalOrganizationNode(subitizingLessonGraph);
+    const learningResource = subitizingLessonGraph.find(
+      (node) => node['@type'] === 'LearningResource',
+    );
+    expect(learningResource?.['name']).toBe('Flash & Five-Frames (1 to 8)');
     expect(learningResource?.['isAccessibleForFree']).toBe(true);
     expect(learningResource?.['license']).toBe(CC_BY_SA_4_URL);
     expect(learningResource?.['provider']).toEqual({ '@id': STUDY_TREE_ORG_ID });
-    const subitizingBreadcrumb = subitizingGraph.find((node) => node['@type'] === 'BreadcrumbList');
-    expect((subitizingBreadcrumb?.['itemListElement'] as unknown[] | undefined)?.length).toBe(4);
-    const subitizingFaq = subitizingGraph.find((node) => node['@type'] === 'FAQPage');
+    const lessonBreadcrumb = subitizingLessonGraph.find(
+      (node) => node['@type'] === 'BreadcrumbList',
+    );
+    expect((lessonBreadcrumb?.['itemListElement'] as unknown[] | undefined)?.length).toBe(5);
+    const subitizingFaq = subitizingLessonGraph.find((node) => node['@type'] === 'FAQPage');
     expect((subitizingFaq?.['mainEntity'] as unknown[] | undefined)?.length).toBe(
       SUBITIZING_OVERVIEW_CONTENT.faqs.length,
     );
 
     expect(mathRender.body).toContain('Mathematics');
-    expect(mathRender.body).toContain('Stage 1: Early Foundations');
-    expect(mathRender.body).toContain('Stage 2: Elementary Foundations');
+    expect(mathRender.body).toContain('Stage 1: Early Childhood');
+    expect(mathRender.body).toContain('Stage 6: Graduate &amp; Beyond');
     expect(mathRender.body).toContain('href="/learn"');
     expect(mathRender.body).toContain('href="/learn/math/subitizing"');
-    expect(mathRender.body).toContain('href="/learn/math/subitizing/practice"');
+    expect(mathRender.body).toContain(
+      'href="/learn/math/subitizing/flash-and-five-frames/practice"',
+    );
 
-    expect(subitizingRender.body).toContain('What happens in the 8 rounds');
-    expect(subitizingRender.body).toContain('For parents and instructors');
-    expect(subitizingRender.body).toContain('Where this fits in Mathematics');
-    expect(subitizingRender.body).toContain('Before this');
-    expect(subitizingRender.body).toContain('Builds toward');
-    expect(subitizingRender.body).toContain('Common questions about subitizing');
-    expect(subitizingRender.body).toContain('href="/learn/math/subitizing/practice"');
-    expect(subitizingRender.body).toContain('href="/learn/math"');
-    expect(subitizingRender.body).not.toContain('plausible.quaintstudios.com');
+    expect(subitizingCourseRender.body).toContain('Units &amp; lessons');
+    expect(subitizingCourseRender.body).toContain('Where this course fits');
+    expect(subitizingCourseRender.body).toContain(
+      'href="/learn/math/subitizing/flash-and-five-frames"',
+    );
+    expect(subitizingCourseRender.body).toContain(
+      'href="/learn/math/subitizing/flash-and-five-frames/practice"',
+    );
+    expect(subitizingCourseRender.body).not.toContain('plausible.quaintstudios.com');
+
+    expect(subitizingLessonRender.body).toContain('What happens in the 8 rounds');
+    expect(subitizingLessonRender.body).toContain('For parents and instructors');
+    expect(subitizingLessonRender.body).toContain('Where this fits in Mathematics');
+    expect(subitizingLessonRender.body).toContain('Before this');
+    expect(subitizingLessonRender.body).toContain('Builds toward');
+    expect(subitizingLessonRender.body).toContain('Common questions about subitizing');
+    expect(subitizingLessonRender.body).toContain(
+      'href="/learn/math/subitizing/flash-and-five-frames/practice"',
+    );
+    expect(subitizingLessonRender.body).toContain('href="/learn/math/subitizing"');
+    expect(subitizingLessonRender.body).not.toContain('plausible.quaintstudios.com');
 
     expect(subitizingPracticeRender.body).toContain('Ready to see how many?');
     expect(subitizingPracticeRender.body).toContain('Show Dots');
-    expect(subitizingPracticeRender.body).toContain('href="/learn/math/subitizing"');
+    expect(subitizingPracticeRender.body).toContain(
+      'href="/learn/math/subitizing/flash-and-five-frames"',
+    );
     expect(subitizingPracticeRender.body).not.toContain('In Review');
     expect(subitizingPracticeRender.body).not.toContain('plausible.quaintstudios.com');
     expect(extractJsonLdScripts(routeRenders.subitizingPractice)).toHaveLength(0);

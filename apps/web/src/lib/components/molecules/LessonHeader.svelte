@@ -7,7 +7,6 @@
   } from '#lib/components/atoms/SegmentedControl.svelte';
 
   type DisplayMode = 'flash' | 'steady';
-  type ExitRoute = '/learn' | '/learn/math/subitizing' | '/';
 
   type Props = {
     title: string;
@@ -15,8 +14,8 @@
     current: number;
     total: number;
     steadyMode: boolean;
-    exitHref?: ExitRoute;
-    overviewHref?: '/learn/math/subitizing' | null;
+    exitHref?: string;
+    overviewHref?: string | null;
     animateSheen?: boolean;
     highlightControlKey?: number;
     onToggleSteady?: (enabled: boolean) => void;
@@ -27,6 +26,17 @@
     { value: 'flash', label: 'Flash' },
     { value: 'steady', label: 'Steady' },
   ];
+
+  function normalizeSafeInternalPath(href: string | null | undefined): string | null {
+    if (typeof href !== 'string') {
+      return null;
+    }
+    const trimmed = href.trim();
+    if (!trimmed.startsWith('/') || trimmed.startsWith('//') || trimmed.includes('\\')) {
+      return null;
+    }
+    return trimmed;
+  }
 
   let {
     title,
@@ -42,13 +52,19 @@
     class: className = '',
   }: Props = $props();
 
+  const safeExitPath = $derived(normalizeSafeInternalPath(exitHref) ?? '/learn');
+  const safeOverviewPath = $derived(normalizeSafeInternalPath(overviewHref));
+  const resolvedExitHref = $derived(resolve(safeExitPath as '/'));
+  const resolvedOverviewHref = $derived(safeOverviewPath ? resolve(safeOverviewPath as '/') : null);
+  const isLearnHomeExit = $derived(safeExitPath === '/learn' || safeExitPath === '/');
+
   const modeValue = $derived<DisplayMode>(steadyMode ? 'steady' : 'flash');
   const mobileModeLabel = $derived(steadyMode ? 'Steady view' : 'Quick flash');
-  const exitLabel = $derived(exitHref === '/learn/math/subitizing' ? 'Overview' : 'Learn');
-  const exitAriaLabel = $derived(
-    exitHref === '/learn/math/subitizing' ? 'Lesson overview' : 'Back to Learn',
+  const exitLabel = $derived(isLearnHomeExit ? 'Learn' : 'Overview');
+  const exitAriaLabel = $derived(isLearnHomeExit ? 'Back to Learn' : 'Lesson overview');
+  const showOverviewLink = $derived(
+    resolvedOverviewHref !== null && safeOverviewPath !== safeExitPath,
   );
-  const showOverviewLink = $derived(overviewHref !== null && overviewHref !== exitHref);
 
   function handleModeChange(next: DisplayMode) {
     onToggleSteady?.(next === 'steady');
@@ -62,14 +78,14 @@
 <header class="lesson-header {className}">
   <div class="lesson-header__top">
     <div class="lesson-header__left">
-      <a href={resolve(exitHref)} class="exit-link" aria-label={exitAriaLabel}>
+      <a href={resolvedExitHref} class="exit-link" aria-label={exitAriaLabel}>
         <span class="exit-link__arrow" aria-hidden="true">
           <ArrowLeft size={16} strokeWidth={1.85} />
         </span>
         <span class="exit-link__label">{exitLabel}</span>
       </a>
-      {#if showOverviewLink && overviewHref}
-        <a href={resolve(overviewHref)} class="overview-link" aria-label="Lesson overview">
+      {#if showOverviewLink && resolvedOverviewHref}
+        <a href={resolvedOverviewHref} class="overview-link" aria-label="Lesson overview">
           Lesson overview
         </a>
       {/if}

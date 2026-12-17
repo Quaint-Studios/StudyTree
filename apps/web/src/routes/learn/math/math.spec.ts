@@ -8,8 +8,9 @@ import { createTenantDb, type TenantDbRouter } from '#lib/server/db/tenant/route
 import { ACTIVE_PROFILE_COOKIE, signActiveProfileCookie } from '#lib/server/family/session.ts';
 import { recordLessonCompletion } from '#lib/server/progress/store.ts';
 import { _createMathSubjectLoad } from './+page.server.ts';
-import { _createSubitizingOverviewLoad } from './subitizing/+page.server.ts';
-import { _createSubitizingPracticeLoad } from './subitizing/practice/+page.server.ts';
+import { _createMathCourseLoad } from './[course]/+page.server.ts';
+import { _createMathLessonLoad } from './[course]/[lesson]/+page.server.ts';
+import { _createMathPracticeLoad } from './[course]/[lesson]/practice/+page.server.ts';
 
 type CookieDeleteOptions = Parameters<Cookies['delete']>[1];
 
@@ -63,15 +64,16 @@ const sampleSession = {
   updatedAt: new Date(),
 };
 
-describe('/learn/math, /learn/math/subitizing, and /practice server loads', () => {
-  it('skips tenant DB for guests on /learn/math and /learn/math/subitizing', async () => {
+describe('/learn/math dynamic course, lesson, and practice server loads', () => {
+  it('skips tenant DB for guests across /learn/math, course, lesson, and practice loads', async () => {
     const { client, router } = await createInMemoryTenantRouter();
     const getTenantSpy = vi.fn(router.getTenantDb);
     const deps = { tenantRouter: { ...router, getTenantDb: getTenantSpy } };
 
     const mathLoad = _createMathSubjectLoad(deps);
-    const overviewLoad = _createSubitizingOverviewLoad(deps);
-    const practiceLoad = _createSubitizingPracticeLoad();
+    const courseLoad = _createMathCourseLoad(deps);
+    const lessonLoad = _createMathLessonLoad(deps);
+    const practiceLoad = _createMathPracticeLoad();
 
     try {
       const mathData = await mathLoad({
@@ -80,14 +82,30 @@ describe('/learn/math, /learn/math/subitizing, and /practice server loads', () =
       });
       expect(mathData.lessonProgressById).toEqual({});
 
-      const overviewData = await overviewLoad({
+      const courseData = await courseLoad({
+        params: { course: 'subitizing' },
         locals: { user: undefined },
         cookies: makeCookies(),
       });
-      expect(overviewData.lessonProgress).toBeNull();
+      expect(courseData.manifest.course.slug).toBe('subitizing');
+      expect(courseData.lessonProgressById).toEqual({});
 
-      const practiceData = await practiceLoad();
-      expect(practiceData.lessonId).toBe(SUBITIZING_DEFAULT_SPEC.id);
+      const lessonData = await lessonLoad({
+        params: { course: 'subitizing', lesson: 'flash-and-five-frames' },
+        locals: { user: undefined },
+        cookies: makeCookies(),
+      });
+      expect(lessonData.lesson.progressLessonId).toBe(SUBITIZING_DEFAULT_SPEC.id);
+      expect(lessonData.lessonProgress).toBeNull();
+
+      const practiceData = await practiceLoad({
+        params: { course: 'subitizing', lesson: 'flash-and-five-frames' },
+      });
+      expect(practiceData.lesson.progressLessonId).toBe(SUBITIZING_DEFAULT_SPEC.id);
+      expect(practiceData.lessonHref).toBe('/learn/math/subitizing/flash-and-five-frames');
+      expect(practiceData.practiceHref).toBe(
+        '/learn/math/subitizing/flash-and-five-frames/practice',
+      );
 
       expect(getTenantSpy).not.toHaveBeenCalled();
     } finally {
@@ -95,7 +113,7 @@ describe('/learn/math, /learn/math/subitizing, and /practice server loads', () =
     }
   });
 
-  it('loads prototype-safe progress on /learn/math and subitizing progress on /learn/math/subitizing', async () => {
+  it('loads prototype-safe progress on /learn/math, [course], and [course]/[lesson]', async () => {
     const { client, db, router } = await createInMemoryTenantRouter();
     const completedAt = new Date('2026-12-15T12:00:00.000Z');
 
@@ -144,13 +162,22 @@ describe('/learn/math, /learn/math/subitizing, and /practice server loads', () =
       expect(Object.hasOwn(mathData.lessonProgressById, 'prototype')).toBe(false);
       expect(mathData.lessonProgressById[SUBITIZING_DEFAULT_SPEC.id]?.status).toBe('mastered');
 
-      const overviewLoad = _createSubitizingOverviewLoad({ tenantRouter: router });
-      const overviewData = await overviewLoad({
+      const courseLoad = _createMathCourseLoad({ tenantRouter: router });
+      const courseData = await courseLoad({
+        params: { course: 'subitizing' },
+        locals: { user: sampleUser, session: sampleSession },
+        cookies: makeCookies(),
+      });
+      expect(courseData.lessonProgressById[SUBITIZING_DEFAULT_SPEC.id]?.status).toBe('mastered');
+
+      const lessonLoad = _createMathLessonLoad({ tenantRouter: router });
+      const lessonData = await lessonLoad({
+        params: { course: 'subitizing', lesson: 'flash-and-five-frames' },
         locals: { user: sampleUser, session: sampleSession },
         cookies: makeCookies(),
       });
 
-      expect(overviewData.lessonProgress).toEqual({
+      expect(lessonData.lessonProgress).toEqual({
         profileId: 'self',
         lessonId: SUBITIZING_DEFAULT_SPEC.id,
         status: 'mastered',
@@ -166,7 +193,7 @@ describe('/learn/math, /learn/math/subitizing, and /practice server loads', () =
     }
   });
 
-  it('fails closed on /learn/math and /learn/math/subitizing during a child-mode Control DB outage', async () => {
+  it('fails closed on /learn/math, [course], and [course]/[lesson] during a child-mode Control DB outage', async () => {
     const { client, db, router } = await createInMemoryTenantRouter();
     const degradedControlClient = createClient({ url: ':memory:' });
     const degradedControlDb = createControlDb(degradedControlClient);
@@ -196,7 +223,8 @@ describe('/learn/math, /learn/math/subitizing, and /practice server loads', () =
         secret,
       };
       const mathLoad = _createMathSubjectLoad(deps);
-      const overviewLoad = _createSubitizingOverviewLoad(deps);
+      const courseLoad = _createMathCourseLoad(deps);
+      const lessonLoad = _createMathLessonLoad(deps);
 
       const mathOutageCookies = makeCookies({ [ACTIVE_PROFILE_COOKIE]: signedChildCookie });
       const mathOutage = await mathLoad({
@@ -206,31 +234,43 @@ describe('/learn/math, /learn/math/subitizing, and /practice server loads', () =
       expect(mathOutage.lessonProgressById).toEqual({});
       expect(mathOutageCookies.getDeleteCall(ACTIVE_PROFILE_COOKIE)).toBeUndefined();
 
-      const overviewOutageCookies = makeCookies({ [ACTIVE_PROFILE_COOKIE]: signedChildCookie });
-      const overviewOutage = await overviewLoad({
+      const courseOutageCookies = makeCookies({ [ACTIVE_PROFILE_COOKIE]: signedChildCookie });
+      const courseOutage = await courseLoad({
+        params: { course: 'subitizing' },
         locals: { user: sampleUser, session: sampleSession },
-        cookies: overviewOutageCookies,
+        cookies: courseOutageCookies,
       });
-      expect(overviewOutage.lessonProgress).toBeNull();
-      expect(overviewOutageCookies.getDeleteCall(ACTIVE_PROFILE_COOKIE)).toBeUndefined();
+      expect(courseOutage.lessonProgressById).toEqual({});
+      expect(courseOutageCookies.getDeleteCall(ACTIVE_PROFILE_COOKIE)).toBeUndefined();
+
+      const lessonOutageCookies = makeCookies({ [ACTIVE_PROFILE_COOKIE]: signedChildCookie });
+      const lessonOutage = await lessonLoad({
+        params: { course: 'subitizing', lesson: 'flash-and-five-frames' },
+        locals: { user: sampleUser, session: sampleSession },
+        cookies: lessonOutageCookies,
+      });
+      expect(lessonOutage.lessonProgress).toBeNull();
+      expect(lessonOutageCookies.getDeleteCall(ACTIVE_PROFILE_COOKIE)).toBeUndefined();
 
       const missingSessionCookies = makeCookies({ [ACTIVE_PROFILE_COOKIE]: signedChildCookie });
-      const overviewMissingSession = await overviewLoad({
+      const lessonMissingSession = await lessonLoad({
+        params: { course: 'subitizing', lesson: 'flash-and-five-frames' },
         locals: { user: sampleUser },
         cookies: missingSessionCookies,
       });
-      expect(overviewMissingSession.lessonProgress).toBeNull();
+      expect(lessonMissingSession.lessonProgress).toBeNull();
       expect(missingSessionCookies.getDeleteCall(ACTIVE_PROFILE_COOKIE)).toBeUndefined();
 
       const tamperedCookies = makeCookies({
         [ACTIVE_PROFILE_COOKIE]: 'v1.chd_0123456789abcdef0123456789abcdef.tampered',
       });
-      const overviewTampered = await overviewLoad({
+      const lessonTampered = await lessonLoad({
+        params: { course: 'subitizing', lesson: 'flash-and-five-frames' },
         locals: { user: sampleUser, session: sampleSession },
         cookies: tamperedCookies,
       });
       expect(tamperedCookies.getDeleteCall(ACTIVE_PROFILE_COOKIE)).toEqual({ path: '/' });
-      expect(overviewTampered.lessonProgress?.status).toBe('mastered');
+      expect(lessonTampered.lessonProgress?.status).toBe('mastered');
     } finally {
       warnSpy.mockRestore();
       degradedControlClient.close();

@@ -26,15 +26,19 @@
   let isAccountMenuOpen = $state(false);
   let menuButtonEl: HTMLButtonElement | undefined = $state();
 
+  const MATH_PRACTICE_PATH_RE = /^\/learn\/math\/[^/]+\/[^/]+\/practice\/?$/;
+
   function normalizePathname(pathname: string): string {
     const stripped = pathname.replace(/\/+$/, '');
     return stripped.length > 0 ? stripped : '/';
   }
 
+  function isMathPracticeRoute(pathname: string): boolean {
+    return MATH_PRACTICE_PATH_RE.test(pathname);
+  }
+
   const normalizedPath = $derived(normalizePathname(page.url.pathname));
-  const isActiveLesson = $derived(
-    normalizedPath.startsWith('/learn/') && normalizedPath.endsWith('/practice'),
-  );
+  const isActiveLesson = $derived(isMathPracticeRoute(normalizedPath));
   const isStudySurface = $derived(normalizedPath === '/learn' || isActiveLesson);
   const analyticsActive = $derived(
     isAnalyticsAllowed({

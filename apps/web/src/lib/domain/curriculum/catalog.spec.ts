@@ -115,9 +115,10 @@ describe('curriculum catalog', () => {
     expect(featured?.kicker).toBe(SUBITIZING_DEFAULT_SPEC.meta);
     expect(featured?.meta).toBe(`Foundations of Mathematics | ${SUBITIZING_DEFAULT_SPEC.meta}`);
     expect(featured?.status).toBe('ready');
-    expect(featured?.href).toBe('/learn/math/subitizing/practice');
-    expect(featured?.overviewHref).toBe('/learn/math/subitizing');
-    expect(featured?.practiceHref).toBe('/learn/math/subitizing/practice');
+    expect(featured?.href).toBe('/learn/math/subitizing/flash-and-five-frames/practice');
+    expect(featured?.courseHref).toBe('/learn/math/subitizing');
+    expect(featured?.overviewHref).toBe('/learn/math/subitizing/flash-and-five-frames');
+    expect(featured?.practiceHref).toBe('/learn/math/subitizing/flash-and-five-frames/practice');
     expect(featured?.prerequisiteIds).toEqual(SUBITIZING_DEFAULT_SPEC.prerequisites);
     expect(featured?.reviewStatus).toBe(
       SUBITIZING_DEFAULT_SPEC.reviewStatus === 'in-review' ? 'in-review' : 'reviewed',

@@ -26,6 +26,8 @@
   import LessonLaunchCard from '#lib/components/molecules/LessonLaunchCard.svelte';
   import QuickPreferencesPopover from '#lib/components/molecules/QuickPreferencesPopover.svelte';
   import TrackStepCard from '#lib/components/molecules/TrackStepCard.svelte';
+  import WorkspaceHeader from '#lib/components/molecules/WorkspaceHeader.svelte';
+  import WorkspaceSection from '#lib/components/molecules/WorkspaceSection.svelte';
   import type { ActionData, PageData } from './$types';
 
   type Props = {
@@ -161,41 +163,35 @@
 
 {#snippet startHereSection()}
   {#if featuredLesson}
-    <section class="ws-sec" aria-labelledby="start-here-heading">
-      <div class="ws-sec__head">
-        <div class="ws-sec__head-copy">
-          <h2 class="ws-sec__title" id="start-here-heading">
-            {featuredLessonProgress ? 'Up next' : 'Start here'}
-          </h2>
-          <span class="ws-sec__meta">
-            Stage {featuredLesson.stageNumber} &middot; {currentSubject.title}
-          </span>
-        </div>
-      </div>
+    <WorkspaceSection
+      headingId="start-here-heading"
+      title={featuredLessonProgress ? 'Up next' : 'Start here'}
+    >
+      {#snippet meta()}
+        Stage {featuredLesson.stageNumber} &middot; {currentSubject.title}
+      {/snippet}
       <LessonLaunchCard
         lesson={featuredLesson}
         variant="banner"
         icon={currentSubject.icon}
         progress={featuredLessonProgress}
       />
-    </section>
+    </WorkspaceSection>
   {/if}
 {/snippet}
 
 {#snippet trackRailSection(stageGroups: readonly CurriculumStageGroup<CurriculumLesson>[])}
-  <section class="ws-sec" aria-labelledby="track-heading">
-    <div class="ws-sec__head">
-      <div class="ws-sec__head-copy">
-        <h2 class="ws-sec__title" id="track-heading">
-          {currentSubject.trackTitle ?? currentSubject.title}
-        </h2>
-        <span class="ws-sec__meta">Stages 1 to 6</span>
-      </div>
+  <WorkspaceSection
+    headingId="track-heading"
+    title={currentSubject.trackTitle ?? currentSubject.title}
+    meta="Stages 1 to 6"
+  >
+    {#snippet action()}
       <Button variant="outline" size="sm" href={resolve('/learn/math')}>
         <span>All Math stages</span>
         <ArrowRight size={15} strokeWidth={2} aria-hidden="true" />
       </Button>
-    </div>
+    {/snippet}
 
     <TrackStepCard {stageGroups} allLessons={MATH_CURRICULUM_LESSONS} {progressByLessonId} />
 
@@ -213,7 +209,7 @@
         <ArrowRight size={15} strokeWidth={2} aria-hidden="true" />
       </Button>
     </div>
-  </section>
+  </WorkspaceSection>
 {/snippet}
 
 <section class="learn-page" data-layout={learnLayout} aria-label="Learner Home">
@@ -241,26 +237,25 @@
     </section>
   {/if}
 
-  <header class="ws-head-row">
-    <div class="ws-head">
-      <h1 class="ws-title">
-        {activeChild
-          ? `Welcome back, ${activeChild.nickname}`
-          : data.user
-            ? `Welcome back, ${data.user.name}`
-            : 'Start learning'}
-      </h1>
-      <p class="ws-sub">What would you like to learn today?</p>
-    </div>
-
-    <QuickPreferencesPopover
-      layout={learnLayout}
-      isSignedIn={Boolean(data.user)}
-      layoutAction="?/setLayout"
-      onLayoutChange={handleLayoutChange}
-      onLayoutSynced={handleLayoutSynced}
-    />
-  </header>
+  <WorkspaceHeader
+    title={activeChild
+      ? `Welcome back, ${activeChild.nickname}`
+      : data.user
+        ? `Welcome back, ${data.user.name}`
+        : 'Start learning'}
+    subtitle="What would you like to learn today?"
+    wrapActions={false}
+  >
+    {#snippet actions()}
+      <QuickPreferencesPopover
+        layout={learnLayout}
+        isSignedIn={Boolean(data.user)}
+        layoutAction="?/setLayout"
+        onLayoutChange={handleLayoutChange}
+        onLayoutSynced={handleLayoutSynced}
+      />
+    {/snippet}
+  </WorkspaceHeader>
 
   {#if !data.user && !isChildMode}
     <AlertBanner
@@ -300,14 +295,11 @@
     {@render startHereSection()}
     {@render trackRailSection(mathStageGroups)}
 
-    <section class="ws-sec" aria-labelledby="more-subj-heading">
-      <div class="ws-sec__head">
-        <div class="ws-sec__head-copy">
-          <h2 class="ws-sec__title" id="more-subj-heading">More subjects coming soon</h2>
-          <span class="ws-sec__meta">Expanding as curriculum grows</span>
-        </div>
-      </div>
-
+    <WorkspaceSection
+      headingId="more-subj-heading"
+      title="More subjects coming soon"
+      meta="Expanding as curriculum grows"
+    >
       <div class="shelf-grid">
         {#each upcomingSubjects as subj (subj.id)}
           <article class="shelf-card">
@@ -329,7 +321,7 @@
           </article>
         {/each}
       </div>
-    </section>
+    </WorkspaceSection>
   {:else if learnLayout === 'compact'}
     <div class="subj-tabs" role="tablist" aria-label="Curriculum subjects">
       {#each SUBJECTS as subj, idx (subj.id)}
@@ -401,15 +393,10 @@
   {:else}
     {@render startHereSection()}
 
-    <section class="ws-sec" aria-labelledby="hub-heading">
-      <div class="ws-sec__head">
-        <div class="ws-sec__head-copy">
-          <h2 class="ws-sec__title" id="hub-heading">Subjects</h2>
-          <span class="ws-sec__meta">
-            {activeSubjects.length} available &middot; {upcomingSubjects.length} coming soon
-          </span>
-        </div>
-      </div>
+    <WorkspaceSection headingId="hub-heading" title="Subjects">
+      {#snippet meta()}
+        {activeSubjects.length} available &middot; {upcomingSubjects.length} coming soon
+      {/snippet}
 
       <div class="hub-grid">
         {#each SUBJECTS as subj (subj.id)}
@@ -448,7 +435,7 @@
           {/if}
         {/each}
       </div>
-    </section>
+    </WorkspaceSection>
 
     {@render trackRailSection(mathStageOnePreview)}
   {/if}
@@ -477,13 +464,6 @@
     flex-direction: column;
     gap: 28px;
     min-width: 0;
-  }
-
-  .ws-head-row {
-    display: flex;
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: 16px;
   }
 
   .child-banner {
@@ -525,65 +505,6 @@
     font-size: 13px;
     line-height: 1.45;
     color: var(--color-text-secondary);
-  }
-
-  .ws-head {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    min-width: 0;
-  }
-
-  .ws-title {
-    font-family: var(--font-display);
-    font-size: 32px;
-    font-weight: 700;
-    line-height: 1.18;
-    letter-spacing: -0.025em;
-    color: var(--color-text);
-  }
-
-  .ws-sub {
-    font-size: 15.5px;
-    line-height: 1.55;
-    color: var(--color-text-secondary);
-    max-width: 60ch;
-  }
-
-  .ws-sec {
-    display: flex;
-    flex-direction: column;
-    gap: 14px;
-    min-width: 0;
-  }
-
-  .ws-sec__head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px 16px;
-    flex-wrap: wrap;
-  }
-
-  .ws-sec__head-copy {
-    display: flex;
-    align-items: baseline;
-    gap: 10px;
-    flex-wrap: wrap;
-  }
-
-  .ws-sec__title {
-    font-family: var(--font-display);
-    font-size: 20px;
-    font-weight: 600;
-    line-height: 1.25;
-    letter-spacing: -0.015em;
-    color: var(--color-text);
-  }
-
-  .ws-sec__meta {
-    font-size: 12.5px;
-    color: var(--color-text-muted);
   }
 
   .track-footer-bar {
@@ -976,14 +897,6 @@
     .learn-page {
       padding: 0 0 24px;
       gap: 22px;
-    }
-
-    .ws-title {
-      font-size: 26px;
-    }
-
-    .ws-sub {
-      font-size: 14.5px;
     }
 
     .compact-panel {

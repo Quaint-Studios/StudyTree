@@ -2,7 +2,6 @@
   import { enhance } from '$app/forms';
   import { goto } from '$app/navigation';
   import { resolve } from '$app/paths';
-  import { X } from '@lucide/svelte';
   import {
     FEEDBACK_TOPICS,
     FEEDBACK_TOPIC_LABELS,
@@ -14,6 +13,9 @@
   import Badge from '#lib/components/atoms/Badge.svelte';
   import Button from '#lib/components/atoms/Button.svelte';
   import SeoHead from '#lib/components/atoms/SeoHead.svelte';
+  import FeedbackMessageList from '#lib/components/molecules/FeedbackMessageList.svelte';
+  import ModalDialog from '#lib/components/molecules/ModalDialog.svelte';
+  import WorkspaceHeader from '#lib/components/molecules/WorkspaceHeader.svelte';
   import type { ActionData, PageData } from './$types';
 
   type Props = {
@@ -34,7 +36,6 @@
   let submittingAction = $state<string | null>(null);
   let emailModalTarget = $state<EmailOptInModalTarget | null>(null);
   let dismissedAlert = $state<string | null>(null);
-  let msgStackEl: HTMLDivElement | undefined = $state();
 
   const showComposer = $derived(composerOpen || data.threads.length === 0);
   const atOpenLimit = $derived(data.openThreadCount >= data.maxOpenThreads);
@@ -88,31 +89,6 @@
     }
   });
 
-  $effect(() => {
-    const threadId = activeThread?.id;
-    const msgCount = activeThread?.messages.length ?? 0;
-    if (threadId && msgCount > 0 && msgStackEl) {
-      msgStackEl.scrollTop = msgStackEl.scrollHeight;
-    }
-  });
-
-  function formatTimestamp(iso: string): string {
-    const parsed = new Date(iso);
-    if (Number.isNaN(parsed.getTime())) {
-      return iso;
-    }
-    try {
-      return new Intl.DateTimeFormat('en-US', {
-        month: 'short',
-        day: 'numeric',
-        hour: 'numeric',
-        minute: '2-digit',
-      }).format(parsed);
-    } catch {
-      return iso;
-    }
-  }
-
   function handleComposerNotifyClick() {
     if (!data.emailVerified) {
       return;
@@ -123,16 +99,7 @@
     }
     emailModalTarget = { kind: 'composer' };
   }
-
-  function handleWindowKeydown(event: KeyboardEvent) {
-    if (emailModalTarget && event.key === 'Escape' && submittingAction === null) {
-      event.preventDefault();
-      emailModalTarget = null;
-    }
-  }
 </script>
-
-<svelte:window onkeydown={handleWindowKeydown} />
 
 <SeoHead
   title="Feedback & Notes | StudyTree"
@@ -141,6 +108,18 @@
   robots="noindex, nofollow"
   image={OG_IMAGES.general}
 />
+
+{#snippet headerActions()}
+  <Button
+    variant={showComposer ? 'outline' : 'primary'}
+    size="sm"
+    onclick={() => {
+      composerOpen = !composerOpen;
+    }}
+  >
+    {showComposer ? 'Close new note' : '+ New note'}
+  </Button>
+{/snippet}
 
 {#if data.accessStatus === 'under_18'}
   <section class="guard-page" aria-labelledby="feedback-guard-heading">
@@ -158,28 +137,11 @@
   </section>
 {:else}
   <section class="feedback-page">
-    <header class="page-head">
-      <div class="page-head__copy">
-        <h1 class="page-title">Feedback &amp; direct notes</h1>
-        <p class="page-sub">
-          Our founder Kris and the StudyTree team read every note and reply when we can. Share
-          feedback, flag a snag, or just say hi.
-        </p>
-      </div>
-      {#if data.threads.length > 0}
-        <div class="page-head__actions">
-          <Button
-            variant={showComposer ? 'outline' : 'primary'}
-            size="sm"
-            onclick={() => {
-              composerOpen = !composerOpen;
-            }}
-          >
-            {showComposer ? 'Close new note' : '+ New note'}
-          </Button>
-        </div>
-      {/if}
-    </header>
+    <WorkspaceHeader
+      title="Feedback & direct notes"
+      subtitle="Our founder Kris and the StudyTree team read every note and reply when we can. Share feedback, flag a snag, or just say hi."
+      actions={data.threads.length > 0 ? headerActions : undefined}
+    />
 
     {#if visibleAlert}
       <AlertBanner
@@ -419,28 +381,14 @@
             </nav>
           {/if}
 
-          <div class="msg-stack" bind:this={msgStackEl} aria-label="Conversation messages">
-            {#each activeThread.messages as message (message.id)}
-              <article
-                class="msg-card"
-                class:msg-card--team={message.senderRole === 'admin'}
-                class:msg-card--purged={message.redacted}
-              >
-                <div class="msg-card__head">
-                  <span class="msg-card__sender">
-                    <span>{message.senderLabel}</span>
-                    {#if message.senderRole === 'admin'}
-                      <Badge tone="brand-soft" size="sm" label="Team" />
-                    {/if}
-                  </span>
-                  <time class="msg-card__time" datetime={message.createdAt}>
-                    {formatTimestamp(message.createdAt)}
-                  </time>
-                </div>
-                <p class="msg-card__body">{message.body}</p>
-              </article>
-            {/each}
-          </div>
+          <FeedbackMessageList
+            messages={activeThread.messages}
+            scrollKey={activeThread.id}
+            variant="user"
+            fixedHeight={true}
+            ariaLabel="Conversation messages"
+            showTeamBadge={true}
+          />
 
           {#if activeThread.status === 'open' && activeThread.messageCount < data.maxMessagesPerThread}
             <form
@@ -504,97 +452,74 @@
   </section>
 {/if}
 
-{#if emailModalTarget}
-  <div
-    class="modal-backdrop"
-    role="presentation"
-    onclick={(event) => {
-      if (event.target === event.currentTarget && submittingAction === null) {
+<ModalDialog
+  open={emailModalTarget !== null}
+  title="Turn on email notifications?"
+  titleId="email-opt-in-title"
+  closeDisabled={submittingAction !== null}
+  onclose={() => {
+    emailModalTarget = null;
+  }}
+>
+  <p>
+    We will use your verified account email (<strong>{data.accountEmail}</strong>) for this
+    conversation:
+  </p>
+  <ul class="modal-dialog__list">
+    <li>Send a confirmation email when your note is received.</li>
+    <li>
+      Email you when the StudyTree team posts a reply (with zero message text echoed in the email).
+    </li>
+    <li>
+      You can turn this off anytime in one click inside StudyTree or from any notification email.
+    </li>
+  </ul>
+
+  {#snippet actions()}
+    <Button
+      variant="outline"
+      size="sm"
+      disabled={submittingAction !== null}
+      onclick={() => {
         emailModalTarget = null;
-      }
-    }}
-  >
-    <div class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="email-opt-in-title">
-      <div class="modal-dialog__head">
-        <h2 class="modal-dialog__title" id="email-opt-in-title">Turn on email notifications?</h2>
-        <button
-          type="button"
-          class="modal-dialog__close"
-          aria-label="Close dialog"
-          disabled={submittingAction !== null}
-          onclick={() => {
-            emailModalTarget = null;
-          }}
-        >
-          <X size={16} strokeWidth={1.9} aria-hidden="true" />
-        </button>
-      </div>
+      }}
+    >
+      Cancel
+    </Button>
 
-      <div class="modal-dialog__body">
-        <p>
-          We will use your verified account email (<strong>{data.accountEmail}</strong>) for this
-          conversation:
-        </p>
-        <ul class="modal-dialog__list">
-          <li>Send a confirmation email when your note is received.</li>
-          <li>
-            Email you when the StudyTree team posts a reply (with zero message text echoed in the
-            email).
-          </li>
-          <li>
-            You can turn this off anytime in one click inside StudyTree or from any notification
-            email.
-          </li>
-        </ul>
-      </div>
-
-      <div class="modal-dialog__actions">
-        <Button
-          variant="outline"
-          size="sm"
-          disabled={submittingAction !== null}
-          onclick={() => {
+    {#if emailModalTarget?.kind === 'composer'}
+      <Button
+        variant="primary"
+        size="sm"
+        onclick={() => {
+          composerNotify = true;
+          emailModalTarget = null;
+        }}
+      >
+        Turn on email alerts
+      </Button>
+    {:else if emailModalTarget}
+      <form
+        method="POST"
+        action="?/setEmailAlerts"
+        use:enhance={() => {
+          submittingAction = 'setEmailAlerts';
+          return async ({ update }) => {
+            await update({ reset: false });
+            submittingAction = null;
             emailModalTarget = null;
-          }}
-        >
-          Cancel
+          };
+        }}
+      >
+        <input type="hidden" name="threadId" value={emailModalTarget.threadId} />
+        <input type="hidden" name="enabled" value="true" />
+        <Button type="submit" variant="primary" size="sm" disabled={submittingAction !== null}>
+          {submittingAction === 'setEmailAlerts' ? 'Turning on...' : 'Turn on email alerts'}
         </Button>
-
-        {#if emailModalTarget.kind === 'composer'}
-          <Button
-            variant="primary"
-            size="sm"
-            onclick={() => {
-              composerNotify = true;
-              emailModalTarget = null;
-            }}
-          >
-            Turn on email alerts
-          </Button>
-        {:else}
-          <form
-            method="POST"
-            action="?/setEmailAlerts"
-            use:enhance={() => {
-              submittingAction = 'setEmailAlerts';
-              return async ({ update }) => {
-                await update({ reset: false });
-                submittingAction = null;
-                emailModalTarget = null;
-              };
-            }}
-          >
-            <input type="hidden" name="threadId" value={emailModalTarget.threadId} />
-            <input type="hidden" name="enabled" value="true" />
-            <Button type="submit" variant="primary" size="sm" disabled={submittingAction !== null}>
-              {submittingAction === 'setEmailAlerts' ? 'Turning on...' : 'Turn on email alerts'}
-            </Button>
-          </form>
-        {/if}
-      </div>
-    </div>
-  </div>
-{/if}
+      </form>
+    {/if}
+  {/snippet}
+</ModalDialog>
 
 <style>
   .guard-page {
@@ -624,43 +549,6 @@
     display: flex;
     flex-direction: column;
     gap: 22px;
-  }
-
-  .page-head {
-    display: flex;
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: 14px;
-    flex-wrap: wrap;
-  }
-
-  .page-head__copy {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-  }
-
-  .page-head__actions {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    flex-wrap: wrap;
-  }
-
-  .page-title {
-    font-family: var(--font-display);
-    font-size: 30px;
-    font-weight: 700;
-    line-height: 1.18;
-    letter-spacing: -0.025em;
-    color: var(--color-text);
-  }
-
-  .page-sub {
-    font-size: 15px;
-    line-height: 1.58;
-    color: var(--color-text-secondary);
-    max-width: 62ch;
   }
 
   .card {
@@ -902,72 +790,6 @@
     flex-wrap: wrap;
   }
 
-  .msg-stack {
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-    height: 360px;
-    overflow-y: auto;
-    overscroll-behavior: contain;
-    padding: 4px 6px 6px 2px;
-    scrollbar-width: thin;
-  }
-
-  .msg-card {
-    padding: 16px 18px;
-    border-radius: var(--radius-md);
-    background-color: var(--color-surface-subtle);
-    border: 1px solid var(--color-border-subtle);
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-  }
-
-  .msg-card--team {
-    background-color: var(--color-brand-subtle);
-    border-color: var(--color-brand-subtle-border);
-  }
-
-  .msg-card--purged {
-    background-color: var(--color-surface-subtle);
-    border-style: dashed;
-    color: var(--color-text-muted);
-    font-style: italic;
-  }
-
-  .msg-card__head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-    flex-wrap: wrap;
-    font-size: 12.5px;
-  }
-
-  .msg-card__sender {
-    font-weight: 700;
-    color: var(--color-text);
-    display: inline-flex;
-    align-items: center;
-    gap: 7px;
-  }
-
-  .msg-card__time {
-    color: var(--color-text-muted);
-  }
-
-  .msg-card__body {
-    font-size: 14.5px;
-    line-height: 1.62;
-    color: var(--color-text);
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
-  }
-
-  .msg-card--purged .msg-card__body {
-    color: var(--color-text-muted);
-  }
-
   .reply-dock {
     display: flex;
     flex-direction: column;
@@ -1001,72 +823,6 @@
     border: 0;
   }
 
-  .modal-backdrop {
-    position: fixed;
-    inset: 0;
-    z-index: var(--z-drawer);
-    background-color: rgba(18, 18, 16, 0.54);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 20px;
-  }
-
-  .modal-dialog {
-    width: 100%;
-    max-width: 460px;
-    background-color: var(--color-surface-elevated);
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-lg);
-    box-shadow: var(--shadow-lg);
-    padding: 22px 24px;
-    display: flex;
-    flex-direction: column;
-    gap: 14px;
-  }
-
-  .modal-dialog__head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-  }
-
-  .modal-dialog__title {
-    font-family: var(--font-display);
-    font-size: 20px;
-    font-weight: 700;
-    color: var(--color-text);
-  }
-
-  .modal-dialog__close {
-    width: 32px;
-    height: 32px;
-    border-radius: 8px;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    color: var(--color-text-secondary);
-  }
-
-  .modal-dialog__close:hover:not(:disabled) {
-    background-color: var(--color-surface-hover);
-    color: var(--color-text);
-  }
-
-  .modal-dialog__body {
-    font-size: 14px;
-    line-height: 1.58;
-    color: var(--color-text-secondary);
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-  }
-
-  .modal-dialog__body strong {
-    color: var(--color-text);
-  }
-
   .modal-dialog__list {
     padding-left: 18px;
     display: flex;
@@ -1075,28 +831,12 @@
     font-size: 13.5px;
   }
 
-  .modal-dialog__actions {
-    display: flex;
-    justify-content: flex-end;
-    gap: 10px;
-    padding-top: 6px;
-    flex-wrap: wrap;
-  }
-
   @media (max-width: 640px) {
-    .page-title {
-      font-size: 25px;
-    }
-
     .card__head,
     .card__body,
     .card__foot {
       padding-left: 16px;
       padding-right: 16px;
-    }
-
-    .msg-stack {
-      height: 290px;
     }
 
     .textarea {

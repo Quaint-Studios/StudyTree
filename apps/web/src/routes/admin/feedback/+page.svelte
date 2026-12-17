@@ -1,7 +1,6 @@
 <script lang="ts">
   import { enhance } from '$app/forms';
   import { resolve } from '$app/paths';
-  import { Clock, MessageSquare, UsersRound, X } from '@lucide/svelte';
   import {
     FEEDBACK_TEAM_DISPLAY_NAME,
     FEEDBACK_TOPIC_LABELS,
@@ -13,6 +12,13 @@
   import { ROLE_BADGE_TONES, ROLE_LABELS } from '#lib/components/atoms/badge.ts';
   import Button from '#lib/components/atoms/Button.svelte';
   import SeoHead from '#lib/components/atoms/SeoHead.svelte';
+  import AdminTabBar from '#lib/components/molecules/AdminTabBar.svelte';
+  import FeedbackMessageList, {
+    formatFeedbackTimestamp,
+    type FeedbackMessageItem,
+  } from '#lib/components/molecules/FeedbackMessageList.svelte';
+  import ModalDialog from '#lib/components/molecules/ModalDialog.svelte';
+  import WorkspaceHeader from '#lib/components/molecules/WorkspaceHeader.svelte';
   import type { ActionData, PageData } from './$types';
   import type { AdminFeedbackQueueFilter } from './+page.server.ts';
 
@@ -27,9 +33,22 @@
   let submittingAction = $state<string | null>(null);
   let pendingPurgeMessageId = $state<string | null>(null);
   let dismissedMessage = $state<string | null>(null);
-  let msgStackEl: HTMLDivElement | undefined = $state();
 
   const selected = $derived(data.selectedThread);
+
+  const selectedMessages: readonly FeedbackMessageItem[] = $derived(
+    selected
+      ? selected.messages.map((message) => ({
+          id: message.id,
+          senderRole: message.senderRole,
+          senderLabel:
+            message.senderRole === 'admin' ? FEEDBACK_TEAM_DISPLAY_NAME : selected.userName,
+          body: message.body,
+          redacted: message.redactedAt !== null,
+          createdAt: message.createdAt,
+        }))
+      : [],
+  );
 
   const activeAlert = $derived(
     form?.message && form.message !== dismissedMessage
@@ -40,14 +59,6 @@
   $effect(() => {
     if (form?.message) {
       dismissedMessage = null;
-    }
-  });
-
-  $effect(() => {
-    const threadId = selected?.id;
-    const msgCount = selected?.messages.length ?? 0;
-    if (threadId && msgCount > 0 && msgStackEl) {
-      msgStackEl.scrollTop = msgStackEl.scrollHeight;
     }
   });
 
@@ -74,33 +85,7 @@
     const base = resolve('/admin/feedback');
     return qs.length > 0 ? `${base}?${qs}` : base;
   }
-
-  function formatTimestamp(iso: string): string {
-    const parsed = new Date(iso);
-    if (Number.isNaN(parsed.getTime())) {
-      return iso;
-    }
-    try {
-      return new Intl.DateTimeFormat('en-US', {
-        month: 'short',
-        day: 'numeric',
-        hour: 'numeric',
-        minute: '2-digit',
-      }).format(parsed);
-    } catch {
-      return iso;
-    }
-  }
-
-  function handleWindowKeydown(event: KeyboardEvent) {
-    if (pendingPurgeMessageId && event.key === 'Escape' && submittingAction === null) {
-      event.preventDefault();
-      pendingPurgeMessageId = null;
-    }
-  }
 </script>
-
-<svelte:window onkeydown={handleWindowKeydown} />
 
 <SeoHead
   title="Admin Feedback Inbox | StudyTree"
@@ -111,29 +96,14 @@
 />
 
 <section class="admin-fb-page">
-  <header class="ws-head">
-    <div>
-      <h1 class="ws-title">Admin console</h1>
-      <p class="ws-sub">Manage user notes, reply directly, and control 365-day retention holds.</p>
-    </div>
-
-    <div class="admin-tabs" role="tablist" aria-label="Admin sections">
-      <a href={resolve('/admin')} class="admin-tab" role="tab" aria-selected="false">
-        <UsersRound size={15} strokeWidth={1.8} aria-hidden="true" />
-        <span>Accounts</span>
-      </a>
-      <!-- eslint-disable-next-line svelte/no-navigation-without-resolve -->
-      <a href={`${resolve('/admin')}?tab=audit`} class="admin-tab" role="tab" aria-selected="false">
-        <Clock size={15} strokeWidth={1.8} aria-hidden="true" />
-        <span>Audit History</span>
-      </a>
-      <a href={resolve('/admin/feedback')} class="admin-tab" role="tab" aria-selected="true">
-        <MessageSquare size={15} strokeWidth={1.8} aria-hidden="true" />
-        <span>Feedback</span>
-        <span class="tab-count">{data.counts.needsReply}</span>
-      </a>
-    </div>
-  </header>
+  <WorkspaceHeader
+    title="Admin console"
+    subtitle="Manage user notes, reply directly, and control 365-day retention holds."
+  >
+    {#snippet actions()}
+      <AdminTabBar activeTab="feedback" feedbackCount={data.counts.needsReply} />
+    {/snippet}
+  </WorkspaceHeader>
 
   {#if activeAlert}
     <AlertBanner
@@ -247,7 +217,7 @@
                   <span>{item.userName}</span>
                 </span>
                 <time class="queue-item__time" datetime={item.lastMessageAt}>
-                  {formatTimestamp(item.lastMessageAt)}
+                  {formatFeedbackTimestamp(item.lastMessageAt)}
                 </time>
               </div>
               <div class="queue-item__badges">
@@ -362,41 +332,28 @@
         </div>
 
         <div class="card__body">
-          <div class="msg-stack" bind:this={msgStackEl} aria-label="Thread messages">
-            {#each selected.messages as message (message.id)}
-              <article
-                class="msg-card"
-                class:msg-card--team={message.senderRole === 'admin'}
-                class:msg-card--purged={message.redactedAt !== null}
-              >
-                <div class="msg-card__head">
-                  <span class="msg-card__sender">
-                    {message.senderRole === 'admin'
-                      ? FEEDBACK_TEAM_DISPLAY_NAME
-                      : selected.userName}
-                  </span>
-                  <div class="msg-card__tools">
-                    <time class="msg-card__time" datetime={message.createdAt}>
-                      {formatTimestamp(message.createdAt)}
-                    </time>
-                    {#if message.redactedAt === null && message.senderRole === 'user'}
-                      <Button
-                        variant="danger-outline"
-                        size="xs"
-                        disabled={submittingAction !== null}
-                        onclick={() => {
-                          pendingPurgeMessageId = message.id;
-                        }}
-                      >
-                        Purge PII
-                      </Button>
-                    {/if}
-                  </div>
-                </div>
-                <p class="msg-card__body">{message.body}</p>
-              </article>
-            {/each}
-          </div>
+          <FeedbackMessageList
+            messages={selectedMessages}
+            scrollKey={selected.id}
+            variant="admin"
+            fixedHeight={true}
+            ariaLabel="Thread messages"
+          >
+            {#snippet messageAction(message)}
+              {#if !message.redacted && message.senderRole === 'user'}
+                <Button
+                  variant="danger-outline"
+                  size="xs"
+                  disabled={submittingAction !== null}
+                  onclick={() => {
+                    pendingPurgeMessageId = message.id;
+                  }}
+                >
+                  Purge PII
+                </Button>
+              {/if}
+            {/snippet}
+          </FeedbackMessageList>
 
           <form
             method="POST"
@@ -459,75 +416,52 @@
   </div>
 </section>
 
-{#if pendingPurgeMessageId}
-  <div
-    class="modal-backdrop"
-    role="presentation"
-    onclick={(event) => {
-      if (event.target === event.currentTarget && submittingAction === null) {
+<ModalDialog
+  open={pendingPurgeMessageId !== null}
+  title="Purge message text?"
+  titleId="purge-pii-title"
+  maxWidth="452px"
+  closeDisabled={submittingAction !== null}
+  onclose={() => {
+    pendingPurgeMessageId = null;
+  }}
+>
+  <p>
+    This permanently replaces the message body with a redacted tombstone so any accidentally shared
+    child PII or sensitive personal details are removed immediately.
+  </p>
+
+  {#snippet actions()}
+    <Button
+      variant="outline"
+      size="sm"
+      disabled={submittingAction !== null}
+      onclick={() => {
         pendingPurgeMessageId = null;
-      }
-    }}
-  >
-    <div class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="purge-pii-title">
-      <div class="modal-dialog__head">
-        <h2 class="modal-dialog__title" id="purge-pii-title">Purge message text?</h2>
-        <button
-          type="button"
-          class="modal-dialog__close"
-          aria-label="Close dialog"
-          disabled={submittingAction !== null}
-          onclick={() => {
-            pendingPurgeMessageId = null;
-          }}
-        >
-          <X size={16} strokeWidth={1.9} aria-hidden="true" />
-        </button>
-      </div>
+      }}
+    >
+      Cancel
+    </Button>
 
-      <p class="modal-dialog__body">
-        This permanently replaces the message body with a redacted tombstone so any accidentally
-        shared child PII or sensitive personal details are removed immediately.
-      </p>
-
-      <div class="modal-dialog__actions">
-        <Button
-          variant="outline"
-          size="sm"
-          disabled={submittingAction !== null}
-          onclick={() => {
-            pendingPurgeMessageId = null;
-          }}
-        >
-          Cancel
-        </Button>
-
-        <form
-          method="POST"
-          action="?/purgeMessage"
-          use:enhance={() => {
-            submittingAction = 'purgeMessage';
-            return async ({ update }) => {
-              await update({ reset: false });
-              submittingAction = null;
-              pendingPurgeMessageId = null;
-            };
-          }}
-        >
-          <input type="hidden" name="messageId" value={pendingPurgeMessageId} />
-          <Button
-            type="submit"
-            variant="danger-outline"
-            size="sm"
-            disabled={submittingAction !== null}
-          >
-            {submittingAction === 'purgeMessage' ? 'Purging...' : 'Permanently purge text'}
-          </Button>
-        </form>
-      </div>
-    </div>
-  </div>
-{/if}
+    <form
+      method="POST"
+      action="?/purgeMessage"
+      use:enhance={() => {
+        submittingAction = 'purgeMessage';
+        return async ({ update }) => {
+          await update({ reset: false });
+          submittingAction = null;
+          pendingPurgeMessageId = null;
+        };
+      }}
+    >
+      <input type="hidden" name="messageId" value={pendingPurgeMessageId ?? ''} />
+      <Button type="submit" variant="danger-outline" size="sm" disabled={submittingAction !== null}>
+        {submittingAction === 'purgeMessage' ? 'Purging...' : 'Permanently purge text'}
+      </Button>
+    </form>
+  {/snippet}
+</ModalDialog>
 
 <style>
   .admin-fb-page {
@@ -539,85 +473,6 @@
     flex-direction: column;
     gap: 20px;
     min-width: 0;
-  }
-
-  .ws-head {
-    display: flex;
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: 14px;
-    flex-wrap: wrap;
-  }
-
-  .ws-title {
-    font-family: var(--font-display);
-    font-size: 32px;
-    font-weight: 700;
-    line-height: 1.18;
-    letter-spacing: -0.025em;
-    color: var(--color-text);
-  }
-
-  .ws-sub {
-    font-size: 15px;
-    line-height: 1.55;
-    color: var(--color-text-secondary);
-    max-width: 64ch;
-    margin-top: 6px;
-  }
-
-  .admin-tabs {
-    display: inline-grid;
-    grid-template-columns: repeat(3, auto);
-    gap: 3px;
-    padding: 3px;
-    height: 44px;
-    border-radius: 11px;
-    background-color: var(--color-surface-subtle);
-    border: 1px solid var(--color-border);
-    box-shadow: var(--color-track-shadow);
-    align-self: flex-start;
-  }
-
-  .admin-tab {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 7px;
-    height: 36px;
-    padding: 0 16px;
-    border-radius: 8px;
-    font-size: 13.5px;
-    font-weight: 500;
-    color: var(--color-text-secondary);
-    border: 1px solid transparent;
-    white-space: nowrap;
-    text-decoration: none;
-  }
-
-  .admin-tab:hover {
-    color: var(--color-text);
-  }
-
-  .admin-tab[aria-selected='true'] {
-    background-color: var(--color-btn-outline-bg);
-    color: var(--color-text);
-    font-weight: 600;
-    border-color: var(--color-btn-outline-border);
-    box-shadow:
-      0 1.5px 0 0 var(--color-btn-outline-lip),
-      inset 0 1px 0 0 var(--color-btn-sheen);
-  }
-
-  .tab-count {
-    font-family: var(--font-mono);
-    font-variant-numeric: tabular-nums;
-    font-size: 11px;
-    font-weight: 600;
-    padding: 2px 6px;
-    border-radius: var(--radius-full);
-    background-color: var(--color-brand-subtle);
-    color: var(--color-brand-subtle-fg);
   }
 
   .retention-bar {
@@ -851,73 +706,6 @@
     flex-wrap: wrap;
   }
 
-  .msg-stack {
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-    height: 360px;
-    overflow-y: auto;
-    overscroll-behavior: contain;
-    padding: 4px 6px 6px 2px;
-    scrollbar-width: thin;
-  }
-
-  .msg-card {
-    padding: 15px 17px;
-    border-radius: var(--radius-md);
-    background-color: var(--color-surface-subtle);
-    border: 1px solid var(--color-border-subtle);
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-  }
-
-  .msg-card--team {
-    background-color: var(--color-brand-subtle);
-    border-color: var(--color-brand-subtle-border);
-  }
-
-  .msg-card--purged {
-    border-style: dashed;
-    font-style: italic;
-  }
-
-  .msg-card__head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-    flex-wrap: wrap;
-    font-size: 12.5px;
-  }
-
-  .msg-card__sender {
-    font-weight: 700;
-    color: var(--color-text);
-  }
-
-  .msg-card__tools {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-  }
-
-  .msg-card__time {
-    color: var(--color-text-muted);
-  }
-
-  .msg-card__body {
-    font-size: 14.5px;
-    line-height: 1.62;
-    color: var(--color-text);
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
-  }
-
-  .msg-card--purged .msg-card__body {
-    color: var(--color-text-muted);
-  }
-
   .reply-dock {
     display: flex;
     flex-direction: column;
@@ -970,99 +758,13 @@
     flex-wrap: wrap;
   }
 
-  .modal-backdrop {
-    position: fixed;
-    inset: 0;
-    z-index: var(--z-drawer);
-    background-color: rgba(18, 18, 16, 0.54);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 20px;
-  }
-
-  .modal-dialog {
-    width: 100%;
-    max-width: 452px;
-    background-color: var(--color-surface-elevated);
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-lg);
-    box-shadow: var(--shadow-lg);
-    padding: 22px 24px;
-    display: flex;
-    flex-direction: column;
-    gap: 14px;
-  }
-
-  .modal-dialog__head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-  }
-
-  .modal-dialog__title {
-    font-family: var(--font-display);
-    font-size: 20px;
-    font-weight: 700;
-    color: var(--color-text);
-  }
-
-  .modal-dialog__close {
-    width: 32px;
-    height: 32px;
-    border-radius: 8px;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    color: var(--color-text-secondary);
-  }
-
-  .modal-dialog__close:hover:not(:disabled) {
-    background-color: var(--color-surface-hover);
-    color: var(--color-text);
-  }
-
-  .modal-dialog__body {
-    font-size: 14px;
-    line-height: 1.58;
-    color: var(--color-text-secondary);
-  }
-
-  .modal-dialog__actions {
-    display: flex;
-    justify-content: flex-end;
-    gap: 10px;
-    padding-top: 6px;
-    flex-wrap: wrap;
-  }
-
   @media (max-width: 900px) {
     .admin-split {
       grid-template-columns: minmax(0, 1fr);
     }
-
-    .admin-tabs {
-      display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-      width: 100%;
-    }
-
-    .admin-tab {
-      padding: 0 8px;
-      font-size: 13px;
-    }
   }
 
   @media (max-width: 640px) {
-    .ws-title {
-      font-size: 26px;
-    }
-
-    .msg-stack {
-      height: 290px;
-    }
-
     .textarea {
       font-size: 16px;
     }

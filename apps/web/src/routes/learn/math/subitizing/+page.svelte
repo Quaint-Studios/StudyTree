@@ -1,8 +1,7 @@
 <script lang="ts">
   import { resolve } from '$app/paths';
-  import { ArrowLeft, ArrowRight, ChevronDown, Play, RotateCcw } from '@lucide/svelte';
+  import { ArrowLeft, ArrowRight, Play, RotateCcw } from '@lucide/svelte';
   import {
-    getExternalLinkRel,
     getPrerequisiteBridgeNote,
     getSafeReviewUrl,
     MATH_CURRICULUM_LESSONS,
@@ -13,8 +12,11 @@
   import { OG_IMAGES } from '#lib/domain/seo/metadata.ts';
   import { buildSubitizingJsonLd } from '#lib/domain/seo/structured-data.ts';
   import Badge from '#lib/components/atoms/Badge.svelte';
+  import Breadcrumb from '#lib/components/atoms/Breadcrumb.svelte';
   import Button from '#lib/components/atoms/Button.svelte';
+  import ReviewStatusPill from '#lib/components/atoms/ReviewStatusPill.svelte';
   import SeoHead from '#lib/components/atoms/SeoHead.svelte';
+  import FaqCard from '#lib/components/molecules/FaqCard.svelte';
   import type { PageData } from './$types';
 
   type Props = {
@@ -48,13 +50,13 @@
 />
 
 <article class="guide-page" aria-labelledby="subitizing-overview-title">
-  <nav class="crumbs" aria-label="Breadcrumb">
-    <a href={resolve('/learn')}>Learn</a>
-    <span aria-hidden="true">/</span>
-    <a href={resolve('/learn/math')}>Mathematics</a>
-    <span aria-hidden="true">/</span>
-    <span class="crumbs__current" aria-current="page">{subitizingLesson.title}</span>
-  </nav>
+  <Breadcrumb
+    items={[
+      { label: 'Learn', href: '/learn' },
+      { label: 'Mathematics', href: '/learn/math' },
+      { label: subitizingLesson.title },
+    ]}
+  />
 
   <header class="guide-hero">
     <div class="guide-hero__top">
@@ -66,18 +68,7 @@
           <Badge tone="brand-soft" size="sm" label={progressBadgeLabel} />
         {/if}
         {#if safeReviewUrl}
-          <!-- eslint-disable svelte/no-navigation-without-resolve -->
-          <a
-            href={safeReviewUrl}
-            target="_blank"
-            rel={getExternalLinkRel(safeReviewUrl)}
-            class="review-pill"
-            aria-label="Lesson curriculum note is in review on GitHub"
-          >
-            <!-- eslint-enable svelte/no-navigation-without-resolve -->
-            <span class="review-pill__dot" aria-hidden="true"></span>
-            <span>In Review</span>
-          </a>
+          <ReviewStatusPill href={safeReviewUrl} />
         {/if}
       </div>
     </div>
@@ -203,19 +194,12 @@
         {SUBITIZING_OVERVIEW_CONTENT.faqHeading}
       </h2>
     </div>
-    <div class="faq-list">
-      {#each SUBITIZING_OVERVIEW_CONTENT.faqs as faq, index (faq.id)}
-        <details class="faq-item" open={index === 0}>
-          <summary>
-            <span>{faq.question}</span>
-            <span class="faq-item__chev" aria-hidden="true">
-              <ChevronDown size={15} strokeWidth={2.1} />
-            </span>
-          </summary>
-          <p class="faq-item__ans">{faq.answer}</p>
-        </details>
-      {/each}
-    </div>
+    <FaqCard
+      items={SUBITIZING_OVERVIEW_CONTENT.faqs}
+      mode="multiple"
+      variant="embedded"
+      defaultOpenId={SUBITIZING_OVERVIEW_CONTENT.faqs[0]?.id ?? null}
+    />
   </section>
 
   <section class="guide-foot-cta" aria-label="Start practicing Subitizing">
@@ -244,39 +228,6 @@
     flex-direction: column;
     gap: 24px;
     min-width: 0;
-  }
-
-  .crumbs {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    font-size: 13px;
-    font-weight: 500;
-    color: var(--color-text-muted);
-    flex-wrap: wrap;
-  }
-
-  .crumbs a {
-    color: var(--color-text-secondary);
-    text-decoration: none;
-    transition: color 140ms ease;
-  }
-
-  .crumbs a:hover {
-    color: var(--color-text);
-    text-decoration: underline;
-    text-underline-offset: 3px;
-  }
-
-  .crumbs a:focus-visible {
-    outline: 2px solid var(--color-brand);
-    outline-offset: 2px;
-    border-radius: 4px;
-  }
-
-  .crumbs__current {
-    color: var(--color-text);
-    font-weight: 600;
   }
 
   .guide-hero {
@@ -346,42 +297,6 @@
     gap: 12px;
     flex-wrap: wrap;
     padding-top: 6px;
-  }
-
-  .review-pill {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    height: 24px;
-    padding: 0 9px;
-    border-radius: var(--radius-full);
-    font-family: var(--font-sans);
-    font-size: 11px;
-    font-weight: 600;
-    line-height: 1;
-    white-space: nowrap;
-    text-decoration: none;
-    background-color: var(--color-warning-subtle);
-    border: 1px solid var(--color-warning-border);
-    color: var(--color-warning-fg);
-    transition: filter 140ms ease;
-  }
-
-  .review-pill:hover {
-    filter: brightness(0.95);
-  }
-
-  .review-pill:focus-visible {
-    outline: 2px solid var(--color-brand);
-    outline-offset: 2px;
-  }
-
-  .review-pill__dot {
-    width: 6px;
-    height: 6px;
-    border-radius: var(--radius-full);
-    background-color: var(--color-warning-dot);
-    flex-shrink: 0;
   }
 
   .guide-card {
@@ -570,60 +485,6 @@
     white-space: nowrap;
   }
 
-  .faq-list {
-    display: flex;
-    flex-direction: column;
-  }
-
-  .faq-item {
-    border-top: 1px solid var(--color-border-subtle);
-  }
-
-  .faq-item:first-child {
-    border-top: none;
-  }
-
-  .faq-item summary {
-    list-style: none;
-    padding: 16px 24px;
-    font-size: 15px;
-    font-weight: 600;
-    color: var(--color-text);
-    cursor: pointer;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 14px;
-  }
-
-  .faq-item summary::-webkit-details-marker {
-    display: none;
-  }
-
-  .faq-item summary:focus-visible {
-    outline: 2px solid var(--color-brand);
-    outline-offset: -2px;
-  }
-
-  .faq-item__chev {
-    display: inline-flex;
-    align-items: center;
-    color: var(--color-text-muted);
-    transition: transform 160ms ease;
-    flex-shrink: 0;
-  }
-
-  .faq-item[open] .faq-item__chev {
-    transform: rotate(180deg);
-  }
-
-  .faq-item__ans {
-    padding: 0 24px 18px;
-    font-size: 14.5px;
-    line-height: 1.62;
-    color: var(--color-text-secondary);
-  }
-
   .guide-foot-cta {
     background-color: var(--color-brand-subtle);
     border: 1px solid var(--color-brand-subtle-border);
@@ -672,9 +533,7 @@
     .guide-card__body,
     .guide-card__foot,
     .round-row,
-    .fits-row,
-    .faq-item summary,
-    .faq-item__ans {
+    .fits-row {
       padding-left: 18px;
       padding-right: 18px;
     }
@@ -687,14 +546,6 @@
 
     .guide-foot-cta {
       padding: 20px 18px;
-    }
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    .crumbs a,
-    .review-pill,
-    .faq-item__chev {
-      transition: none;
     }
   }
 </style>

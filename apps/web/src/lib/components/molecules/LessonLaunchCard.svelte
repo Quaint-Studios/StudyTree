@@ -11,7 +11,6 @@
     RotateCcw,
   } from '@lucide/svelte';
   import {
-    getExternalLinkRel,
     getSafeReviewUrl,
     type CurriculumLesson,
     type SubjectIconKey,
@@ -20,6 +19,7 @@
   import type { LessonProgressSummary } from '#lib/domain/progress/index.ts';
   import Badge from '#lib/components/atoms/Badge.svelte';
   import Button from '#lib/components/atoms/Button.svelte';
+  import ReviewStatusPill from '#lib/components/atoms/ReviewStatusPill.svelte';
   import { analytics } from '#lib/client/analytics.ts';
 
   type Props = {
@@ -136,19 +136,10 @@
 
 {#snippet reviewPill()}
   {#if safeReviewUrl}
-    <!-- eslint-disable svelte/no-navigation-without-resolve -->
-    <a
+    <ReviewStatusPill
       href={safeReviewUrl}
-      target="_blank"
-      rel={getExternalLinkRel(safeReviewUrl)}
-      class="review-pill"
-      aria-label="Lesson curriculum note is in review on GitHub"
       onclick={() => analytics.track('Outbound Link Click', { target: 'curriculum_review' })}
-    >
-      <!-- eslint-enable svelte/no-navigation-without-resolve -->
-      <span class="review-pill__dot" aria-hidden="true"></span>
-      <span>In Review</span>
-    </a>
+    />
   {/if}
 {/snippet}
 
@@ -390,42 +381,6 @@
     white-space: nowrap;
   }
 
-  .review-pill {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    height: 24px;
-    padding: 0 9px;
-    border-radius: var(--radius-full);
-    font-family: var(--font-sans);
-    font-size: 11px;
-    font-weight: 600;
-    line-height: 1;
-    white-space: nowrap;
-    text-decoration: none;
-    background-color: var(--color-warning-subtle);
-    border: 1px solid var(--color-warning-border);
-    color: var(--color-warning-fg);
-    transition: filter 140ms ease;
-  }
-
-  .review-pill:hover {
-    filter: brightness(0.95);
-  }
-
-  .review-pill:focus-visible {
-    outline: 2px solid var(--color-brand);
-    outline-offset: 2px;
-  }
-
-  .review-pill__dot {
-    width: 6px;
-    height: 6px;
-    border-radius: var(--radius-full);
-    background-color: var(--color-warning-dot);
-    flex-shrink: 0;
-  }
-
   /* Split catalog card variant with CSS subgrid alignment across rows */
   .launch-split {
     background-color: var(--color-surface);
@@ -584,8 +539,7 @@
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .launch-title-link,
-    .review-pill {
+    .launch-title-link {
       transition: none;
     }
   }

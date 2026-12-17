@@ -1,7 +1,7 @@
 <script lang="ts">
   import { goto } from '$app/navigation';
   import { resolve } from '$app/paths';
-  import { Clock, LoaderCircle, MessageSquare, Search, UsersRound, X } from '@lucide/svelte';
+  import { Clock, LoaderCircle, Search, UsersRound, X } from '@lucide/svelte';
   import type { Role } from '#lib/domain/auth/index.ts';
   import AlertBanner from '#lib/components/atoms/AlertBanner.svelte';
   import Button from '#lib/components/atoms/Button.svelte';
@@ -10,10 +10,12 @@
   import { OG_IMAGES } from '#lib/domain/seo/metadata.ts';
   import AdminAuditRow from '#lib/components/molecules/AdminAuditRow.svelte';
   import AdminRoleRow from '#lib/components/molecules/AdminRoleRow.svelte';
+  import AdminTabBar from '#lib/components/molecules/AdminTabBar.svelte';
   import ConfirmDialog, {
     type ConfirmRoleMutationRequest,
   } from '#lib/components/molecules/ConfirmDialog.svelte';
   import Pagination from '#lib/components/molecules/Pagination.svelte';
+  import WorkspaceHeader from '#lib/components/molecules/WorkspaceHeader.svelte';
   import type { ActionData, PageData } from './$types';
 
   type Props = {
@@ -155,12 +157,10 @@
 />
 
 <section class="admin-page">
-  <header class="ws-head">
-    <h1 class="ws-title">Role Management</h1>
-    <p class="ws-sub">
-      Grant or revoke Reviewer, Moderator, and Admin roles with confirmation and full audit history.
-    </p>
-  </header>
+  <WorkspaceHeader
+    title="Role Management"
+    subtitle="Grant or revoke Reviewer, Moderator, and Admin roles with confirmation and full audit history."
+  />
 
   {#if activeAlert}
     <AlertBanner
@@ -174,44 +174,24 @@
     />
   {/if}
 
-  <div class="admin-tabs" role="tablist" aria-label="Admin sections">
-    <button
-      type="button"
-      class="admin-tab"
-      role="tab"
-      aria-selected={data.params.tab === 'accounts'}
-      onclick={() =>
+  <AdminTabBar
+    activeTab={data.params.tab}
+    accountsCount={data.accounts.totalCount}
+    auditCount={data.audit.totalCount}
+    onSelectAdminTab={(tab) => {
+      if (tab === 'accounts') {
         void navigateWithParams(
           { tab: 'accounts', q: '', role: 'all', page: 1 },
           { resetScroll: true },
-        )}
-    >
-      <UsersRound size={15} strokeWidth={1.8} aria-hidden="true" />
-      <span>Accounts</span>
-      <span class="tab-count">{data.accounts.totalCount.toLocaleString()}</span>
-    </button>
-
-    <button
-      type="button"
-      class="admin-tab"
-      role="tab"
-      aria-selected={data.params.tab === 'audit'}
-      onclick={() =>
+        );
+      } else {
         void navigateWithParams(
           { tab: 'audit', q: '', auditRole: 'all', action: 'all', page: 1 },
           { resetScroll: true },
-        )}
-    >
-      <Clock size={15} strokeWidth={1.8} aria-hidden="true" />
-      <span>Audit History</span>
-      <span class="tab-count">{data.audit.totalCount.toLocaleString()}</span>
-    </button>
-
-    <a href={resolve('/admin/feedback')} class="admin-tab" role="tab" aria-selected="false">
-      <MessageSquare size={15} strokeWidth={1.8} aria-hidden="true" />
-      <span>Feedback</span>
-    </a>
-  </div>
+        );
+      }
+    }}
+  />
 
   {#if data.params.tab === 'accounts'}
     <section class="data-card" aria-label="Accounts role management">
@@ -508,81 +488,6 @@
     min-width: 0;
   }
 
-  .ws-head {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-  }
-
-  .ws-title {
-    font-family: var(--font-display);
-    font-size: 32px;
-    font-weight: 700;
-    line-height: 1.18;
-    letter-spacing: -0.025em;
-    color: var(--color-text);
-  }
-
-  .ws-sub {
-    font-size: 15px;
-    line-height: 1.55;
-    color: var(--color-text-secondary);
-    max-width: 64ch;
-  }
-
-  .admin-tabs {
-    display: inline-grid;
-    grid-template-columns: repeat(3, auto);
-    gap: 3px;
-    padding: 3px;
-    height: 44px;
-    border-radius: 11px;
-    background-color: var(--color-surface-subtle);
-    border: 1px solid var(--color-border);
-    box-shadow: var(--color-track-shadow);
-    align-self: flex-start;
-  }
-
-  .admin-tab {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 7px;
-    height: 36px;
-    padding: 0 16px;
-    border-radius: 8px;
-    font-size: 13.5px;
-    font-weight: 500;
-    color: var(--color-text-secondary);
-    border: 1px solid transparent;
-    white-space: nowrap;
-  }
-
-  .admin-tab:hover {
-    color: var(--color-text);
-  }
-
-  .admin-tab[aria-selected='true'] {
-    background-color: var(--color-btn-outline-bg);
-    color: var(--color-text);
-    font-weight: 600;
-    border-color: var(--color-btn-outline-border);
-    box-shadow:
-      0 1.5px 0 0 var(--color-btn-outline-lip),
-      inset 0 1px 0 0 var(--color-btn-sheen);
-  }
-
-  .tab-count {
-    font-family: var(--font-mono);
-    font-variant-numeric: tabular-nums;
-    font-size: 11px;
-    font-weight: 600;
-    padding: 2px 6px;
-    border-radius: var(--radius-full);
-    background-color: var(--color-surface-subtle);
-    color: var(--color-text-muted);
-  }
-
   .data-card {
     background-color: var(--color-surface);
     border: 1px solid var(--color-border);
@@ -814,25 +719,6 @@
     .admin-page {
       padding: 4px 0 0;
       gap: 16px;
-    }
-
-    .ws-title {
-      font-size: 26px;
-    }
-
-    .ws-sub {
-      font-size: 14px;
-    }
-
-    .admin-tabs {
-      display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-      width: 100%;
-    }
-
-    .admin-tab {
-      padding: 0 8px;
-      font-size: 13px;
     }
 
     .data-card {

@@ -12,6 +12,7 @@
   import TextField from '#lib/components/atoms/TextField.svelte';
   import { OG_IMAGES } from '#lib/domain/seo/metadata.ts';
   import AgeBandSelector from '#lib/components/molecules/AgeBandSelector.svelte';
+  import AuthCardShell from '#lib/components/molecules/AuthCardShell.svelte';
   import RoleOptionCard from '#lib/components/molecules/RoleOptionCard.svelte';
   import type { ActionData, PageData } from './$types';
 
@@ -73,227 +74,175 @@
   image={OG_IMAGES.general}
 />
 
-<section class="auth-page">
-  <div class="auth-card">
-    <header class="auth-card__head">
-      <h1 class="auth-card__title">Create your free account</h1>
-      <p class="auth-card__sub">
-        Save your progress across devices and pick up right where you left off.
-      </p>
-    </header>
+<AuthCardShell
+  title="Create your free account"
+  subtitle="Save your progress across devices and pick up right where you left off."
+  maxWidth="md"
+>
+  {#if form?.formError}
+    <AlertBanner tone="error" compact message={form.formError} />
+  {/if}
 
-    {#if form?.formError}
-      <AlertBanner tone="error" compact message={form.formError} />
-    {/if}
-
-    <form
-      method="POST"
-      class="auth-form"
-      novalidate
-      use:enhance={({ cancel }) => {
-        if (ageBand === 'under_13') {
-          cancel();
-          return;
+  <form
+    method="POST"
+    class="auth-form"
+    novalidate
+    use:enhance={({ cancel }) => {
+      if (ageBand === 'under_13') {
+        cancel();
+        return;
+      }
+      submitting = true;
+      const submittedAgeBand = ageBand;
+      const submittedParent = submittedAgeBand === '18_plus' && parentRole;
+      const submittedInstructor = submittedAgeBand === '18_plus' && instructorRole;
+      return async ({ result, update }) => {
+        if (result.type === 'redirect' && submittedAgeBand === '18_plus') {
+          analytics.track('Signup Completed', {
+            role_group: resolveSignupRoleGroup({
+              parent: submittedParent,
+              instructor: submittedInstructor,
+            }),
+          });
         }
-        submitting = true;
-        const submittedAgeBand = ageBand;
-        const submittedParent = submittedAgeBand === '18_plus' && parentRole;
-        const submittedInstructor = submittedAgeBand === '18_plus' && instructorRole;
-        return async ({ result, update }) => {
-          if (result.type === 'redirect' && submittedAgeBand === '18_plus') {
-            analytics.track('Signup Completed', {
-              role_group: resolveSignupRoleGroup({
-                parent: submittedParent,
-                instructor: submittedInstructor,
-              }),
-            });
-          }
-          await update();
-          submitting = false;
-        };
-      }}
-    >
-      <input type="hidden" name="redirectTo" value={redirectTo} />
+        await update();
+        submitting = false;
+      };
+    }}
+  >
+    <input type="hidden" name="redirectTo" value={redirectTo} />
 
-      <AgeBandSelector bind:value={ageBand} error={fieldErrors.ageBand} />
+    <AgeBandSelector bind:value={ageBand} error={fieldErrors.ageBand} />
 
-      {#if !isUnder13}
-        <TextField
-          id="signup-name"
-          name="displayName"
-          label="Display name"
-          bind:value={displayName}
-          placeholder="First name or nickname"
-          hint="Shown in your menu. You do not need to use your full legal name."
-          error={fieldErrors.displayName}
-          autocomplete="nickname"
-          maxlength={80}
-          required
-        />
+    {#if !isUnder13}
+      <TextField
+        id="signup-name"
+        name="displayName"
+        label="Display name"
+        bind:value={displayName}
+        placeholder="First name or nickname"
+        hint="Shown in your menu. You do not need to use your full legal name."
+        error={fieldErrors.displayName}
+        autocomplete="nickname"
+        maxlength={80}
+        required
+      />
 
-        <TextField
-          id="signup-email"
-          name="email"
-          type="email"
-          label="Email"
-          bind:value={email}
-          placeholder="you@example.com"
-          error={fieldErrors.email}
-          autocomplete="email"
-          maxlength={254}
-          required
-        />
+      <TextField
+        id="signup-email"
+        name="email"
+        type="email"
+        label="Email"
+        bind:value={email}
+        placeholder="you@example.com"
+        error={fieldErrors.email}
+        autocomplete="email"
+        maxlength={254}
+        required
+      />
 
-        <TextField
-          id="signup-password"
-          name="password"
-          type="password"
-          label="Password"
-          bind:value={password}
-          placeholder="At least 8 characters"
-          hint="Use at least 8 characters."
-          error={fieldErrors.password}
-          autocomplete="new-password"
-          maxlength={128}
-          required
-        />
+      <TextField
+        id="signup-password"
+        name="password"
+        type="password"
+        label="Password"
+        bind:value={password}
+        placeholder="At least 8 characters"
+        hint="Use at least 8 characters."
+        error={fieldErrors.password}
+        autocomplete="new-password"
+        maxlength={128}
+        required
+      />
 
-        {#if isAdult}
-          <hr class="auth-divider" />
+      {#if isAdult}
+        <hr class="auth-divider" />
 
-          <div class="roles-section">
-            <div class="roles-section__head">
-              <h2 class="roles-section__title">Optional extra roles</h2>
-              <p class="roles-section__hint">
-                Every account includes Learner access. You can also turn on Parent tools now, or opt
-                in early to the Instructor role for upcoming educator tools.
-              </p>
-            </div>
-
-            {#if fieldErrors.roles}
-              <AlertBanner tone="error" compact message={fieldErrors.roles} />
-            {/if}
-
-            <div class="roles-section__list">
-              <RoleOptionCard
-                role="parent"
-                title="Parent"
-                description="Support a younger learner and follow along with their progress."
-                bind:checked={parentRole}
-              />
-              <RoleOptionCard
-                role="instructor"
-                title="Instructor"
-                description="Opt in early for upcoming educator tools for classrooms and study groups (in development)."
-                bind:checked={instructorRole}
-              />
-            </div>
-          </div>
-        {:else if fieldErrors.roles}
-          <AlertBanner tone="error" compact message={fieldErrors.roles} />
-        {/if}
-
-        <div class="terms-consent">
-          <label
-            class="terms-consent__row {fieldErrors.termsAccepted
-              ? 'terms-consent__row--error'
-              : ''}"
-            for="signup-terms-accepted"
-          >
-            <input
-              id="signup-terms-accepted"
-              class="terms-consent__input"
-              type="checkbox"
-              name="termsAccepted"
-              value="on"
-              bind:checked={termsAccepted}
-              required
-              aria-invalid={fieldErrors.termsAccepted ? 'true' : undefined}
-              aria-describedby={fieldErrors.termsAccepted ? 'signup-terms-error' : undefined}
-            />
-            <span class="terms-consent__copy">
-              <span>
-                I agree to the
-                <a class="terms-consent__link" href={resolve('/terms')}>Terms of Service</a>
-                and acknowledge the
-                <a class="terms-consent__link" href={resolve('/privacy')}>Privacy Policy</a>.
-              </span>
-              {#if isTeen}
-                <span class="terms-consent__teen-note">
-                  If you are 13 to 17, please review these with a parent or guardian before creating
-                  an account.
-                </span>
-              {/if}
-            </span>
-          </label>
-
-          {#if fieldErrors.termsAccepted}
-            <p id="signup-terms-error" class="terms-consent__error" role="alert">
-              <CircleExclamationPoint size={14} strokeWidth={2} aria-hidden="true" />
-              <span>{fieldErrors.termsAccepted}</span>
+        <div class="roles-section">
+          <div class="roles-section__head">
+            <h2 class="roles-section__title">Optional extra roles</h2>
+            <p class="roles-section__hint">
+              Every account includes Learner access. You can also turn on Parent tools now, or opt
+              in early to the Instructor role for upcoming educator tools.
             </p>
+          </div>
+
+          {#if fieldErrors.roles}
+            <AlertBanner tone="error" compact message={fieldErrors.roles} />
           {/if}
+
+          <div class="roles-section__list">
+            <RoleOptionCard
+              role="parent"
+              title="Parent"
+              description="Support a younger learner and follow along with their progress."
+              bind:checked={parentRole}
+            />
+            <RoleOptionCard
+              role="instructor"
+              title="Instructor"
+              description="Opt in early for upcoming educator tools for classrooms and study groups (in development)."
+              bind:checked={instructorRole}
+            />
+          </div>
         </div>
-
-        <Button type="submit" variant="primary" size="lg" fullWidth disabled={submitting}>
-          {submitting ? 'Creating account...' : 'Create Account'}
-        </Button>
+      {:else if fieldErrors.roles}
+        <AlertBanner tone="error" compact message={fieldErrors.roles} />
       {/if}
-    </form>
 
-    <footer class="auth-card__foot">
-      <span>Already have an account?</span>
-      <a class="auth-card__link" href={resolve('/login')}>Sign In</a>
-    </footer>
-  </div>
-</section>
+      <div class="terms-consent">
+        <label
+          class="terms-consent__row {fieldErrors.termsAccepted ? 'terms-consent__row--error' : ''}"
+          for="signup-terms-accepted"
+        >
+          <input
+            id="signup-terms-accepted"
+            class="terms-consent__input"
+            type="checkbox"
+            name="termsAccepted"
+            value="on"
+            bind:checked={termsAccepted}
+            required
+            aria-invalid={fieldErrors.termsAccepted ? 'true' : undefined}
+            aria-describedby={fieldErrors.termsAccepted ? 'signup-terms-error' : undefined}
+          />
+          <span class="terms-consent__copy">
+            <span>
+              I agree to the
+              <a class="terms-consent__link" href={resolve('/terms')}>Terms of Service</a>
+              and acknowledge the
+              <a class="terms-consent__link" href={resolve('/privacy')}>Privacy Policy</a>.
+            </span>
+            {#if isTeen}
+              <span class="terms-consent__teen-note">
+                If you are 13 to 17, please review these with a parent or guardian before creating
+                an account.
+              </span>
+            {/if}
+          </span>
+        </label>
+
+        {#if fieldErrors.termsAccepted}
+          <p id="signup-terms-error" class="terms-consent__error" role="alert">
+            <CircleExclamationPoint size={14} strokeWidth={2} aria-hidden="true" />
+            <span>{fieldErrors.termsAccepted}</span>
+          </p>
+        {/if}
+      </div>
+
+      <Button type="submit" variant="primary" size="lg" fullWidth disabled={submitting}>
+        {submitting ? 'Creating account...' : 'Create Account'}
+      </Button>
+    {/if}
+  </form>
+
+  {#snippet footer()}
+    <span>Already have an account?</span>
+    <a class="auth-card__link" href={resolve('/login')}>Sign In</a>
+  {/snippet}
+</AuthCardShell>
 
 <style>
-  .auth-page {
-    width: 100%;
-    max-width: 496px;
-    margin: 0 auto;
-    padding: 16px 0 32px;
-  }
-
-  .auth-card {
-    background-color: var(--color-surface);
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-lg);
-    padding: 32px;
-    box-shadow: var(--shadow-sm);
-    display: flex;
-    flex-direction: column;
-    gap: 24px;
-  }
-
-  .auth-card__head {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-  }
-
-  .auth-card__title {
-    font-family: var(--font-display);
-    font-size: 28px;
-    font-weight: 700;
-    line-height: 1.18;
-    letter-spacing: -0.025em;
-    color: var(--color-text);
-  }
-
-  .auth-card__sub {
-    font-size: 14.5px;
-    line-height: 1.55;
-    color: var(--color-text-secondary);
-  }
-
-  .auth-form {
-    display: flex;
-    flex-direction: column;
-    gap: 18px;
-  }
-
   .auth-divider {
     border: none;
     border-top: 1px solid var(--color-border-subtle);
@@ -416,44 +365,6 @@
   .terms-consent__error :global(svg) {
     flex-shrink: 0;
     margin-top: 1px;
-  }
-
-  .auth-card__foot {
-    padding-top: 18px;
-    border-top: 1px solid var(--color-border-subtle);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 6px;
-    flex-wrap: wrap;
-    font-size: 14px;
-    color: var(--color-text-secondary);
-  }
-
-  .auth-card__link {
-    font-weight: 600;
-    color: var(--color-brand-subtle-fg);
-    text-decoration: underline;
-    text-underline-offset: 3px;
-  }
-
-  .auth-card__link:hover {
-    opacity: 0.85;
-  }
-
-  @media (max-width: 520px) {
-    .auth-page {
-      padding: 0 0 16px;
-    }
-
-    .auth-card {
-      padding: 22px 18px;
-      gap: 20px;
-    }
-
-    .auth-card__title {
-      font-size: 24px;
-    }
   }
 
   @media (prefers-reduced-motion: reduce) {

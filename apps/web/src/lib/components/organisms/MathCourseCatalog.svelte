@@ -50,6 +50,8 @@
     'PEMDAS',
   ];
 
+  const READY_COURSE_COUNT = MATH_COURSES.filter((course) => course.status === 'ready').length;
+
   const STAGE_COUNTS: Readonly<Record<MathStageNumber, number>> = {
     1: MATH_COURSES.filter((course) => course.stageNumber === 1).length,
     2: MATH_COURSES.filter((course) => course.stageNumber === 2).length,
@@ -399,7 +401,7 @@
   meta="{MATH_COURSES.length} courses across 6 stages"
   trailingMeta={hasActiveFilter
     ? `Showing ${filteredMatches.length} of ${MATH_COURSES.length}`
-    : '1 live | 72 planned'}
+    : `${READY_COURSE_COUNT} live | ${MATH_COURSES.length - READY_COURSE_COUNT} planned`}
 >
   <div class="catalog-controls">
     <div class="search-field">

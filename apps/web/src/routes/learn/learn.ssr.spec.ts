@@ -123,7 +123,7 @@ describe('/learn molecules and 3-layout SSR contracts', () => {
     });
     expect(splitUpcoming.body).toContain('launch-split');
     expect(splitUpcoming.body).toContain('Stage 1 | Lesson 2');
-    expect(splitUpcoming.body).toContain('Spatial Sense &amp; Object Relations');
+    expect(splitUpcoming.body).toContain('Counting &amp; Cardinality');
     expect(splitUpcoming.body).toContain('Soon');
     expect(splitUpcoming.body).not.toMatch(/>\s*Ready\s*</);
     expect(splitUpcoming.body).not.toContain('In Review');

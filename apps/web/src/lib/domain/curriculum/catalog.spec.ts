@@ -39,6 +39,9 @@ describe('curriculum catalog', () => {
     ]);
     expect(upcoming.every((subject) => subject.statusLabel === 'Soon')).toBe(true);
     expect(getSubjectById('math')?.trackTitle).toBe('Foundations of Mathematics');
+    expect(getSubjectById('math')?.stages).toBe(
+      'Pre-K to Advanced Level (77 planned courses; Stage 1 live)',
+    );
   });
 
   it('exposes 6 sequential developmental stages, 4 pillars, 4 FAQs, and 3 layout options', () => {
@@ -67,22 +70,22 @@ describe('curriculum catalog', () => {
     expect(STAGE_1_MATH_LESSONS).toHaveLength(6);
     expect(MATH_CURRICULUM_LESSONS.map((lesson) => lesson.id)).toEqual([
       'math-s1-01-subitizing',
-      'math-s1-02-spatial-sense',
       'math-s1-03-counting-cardinality',
       'math-s1-04-pattern-recognition',
-      'math-s1-05-comparative-measurement',
+      'math-s1-02-spatial-sense',
       'math-s1-06-shape-identification',
+      'math-s1-05-comparative-measurement',
       'math-s2-07-number-sense-place-value',
       'math-s2-10-elementary-measurement',
       'math-s2-11-elementary-geometry',
     ]);
     expect(MATH_CURRICULUM_LESSONS.map((lesson) => lesson.slug)).toEqual([
       'subitizing',
-      'spatial-sense',
       'counting-cardinality',
       'pattern-recognition',
-      'comparative-measurement',
+      'spatial-sense',
       'shape-identification',
+      'comparative-measurement',
       'number-sense-place-value',
       'elementary-measurement',
       'elementary-geometry',
@@ -95,8 +98,8 @@ describe('curriculum catalog', () => {
       '05',
       '06',
       '07',
-      '10',
       '11',
+      '12',
     ]);
 
     for (const lesson of MATH_CURRICULUM_LESSONS) {

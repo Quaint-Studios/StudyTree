@@ -24,11 +24,11 @@ describe('analytics policy constants and account eligibility', () => {
     );
     expect(CHILD_DIRECTED_ROUTE_PREFIXES).toEqual([
       '/learn/math/subitizing',
-      '/learn/math/spatial-sense',
       '/learn/math/counting-cardinality',
       '/learn/math/pattern-recognition',
-      '/learn/math/comparative-measurement',
+      '/learn/math/spatial-sense',
       '/learn/math/shape-identification',
+      '/learn/math/comparative-measurement',
     ]);
     expect(PRIVATE_ROUTE_PREFIXES).toEqual([
       '/account',

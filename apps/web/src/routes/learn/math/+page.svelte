@@ -39,7 +39,7 @@
 </script>
 
 <SeoHead
-  title="Mathematics Curriculum - 6 Stages & 73 Courses | StudyTree"
+  title={`Mathematics Curriculum - 6 Stages & ${MATH_COURSES.length} Courses | StudyTree`}
   description="Explore the full 6-stage StudyTree Mathematics curriculum from early number sense to graduate study, with clear prerequisites and interactive lessons."
   path="/learn/math"
   robots="index, follow"
@@ -53,7 +53,7 @@
 
   <WorkspaceHeader
     title="Mathematics"
-    subtitle="Build number sense, spatial thinking, and problem solving stage by stage. Start with the recommended lesson or browse all 73 planned courses across 6 stages below."
+    subtitle={`Build number sense, spatial thinking, and problem solving stage by stage. Start with the recommended lesson or browse all ${MATH_COURSES.length} planned courses across 6 stages below.`}
   >
     {#snippet actions()}
       <Button variant="outline" size="sm" href={resolve('/learn')}>

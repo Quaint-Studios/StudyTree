@@ -58,7 +58,7 @@ describe('lazy per-course Mathematics manifests', () => {
     expect(algebraManifest?.isSynthesized).toBe(true);
     expect(algebraManifest?.course.slug).toBe('algebra-i');
     expect(algebraManifest?.courseHref).toBe('/learn/math/algebra-i');
-    expect(algebraManifest?.units).toHaveLength(6);
+    expect(algebraManifest?.units).toHaveLength(5);
     expect(algebraManifest?.readyLessonCount).toBe(0);
     expect(algebraManifest?.units.every((u) => u.status === 'upcoming')).toBe(true);
     expect(algebraManifest?.educationalLevel).toBe('High School (Ages 14 to 18)');
@@ -72,7 +72,7 @@ describe('lazy per-course Mathematics manifests', () => {
     expect(measureManifest).not.toBeNull();
     expect(measureManifest?.educationalLevel).toBe('Graduate');
 
-    // Every one of the 73 courses resolves to a valid manifest.
+    // Every one of the 77 courses resolves to a valid manifest.
     for (const course of MATH_COURSES) {
       const manifest = await loadMathCourseManifest(course.slug);
       expect(manifest, course.slug).not.toBeNull();

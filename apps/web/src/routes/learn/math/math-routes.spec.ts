@@ -157,12 +157,12 @@ describe('4-level Mathematics dynamic route server 404 boundaries', () => {
     });
     expect(result.manifest.course.slug).toBe('algebra-i');
     expect(result.manifest.isSynthesized).toBe(true);
-    expect(result.manifest.units).toHaveLength(6);
+    expect(result.manifest.units).toHaveLength(5);
   });
 });
 
 describe('4-level Mathematics SSR contracts and bundle boundaries', () => {
-  it('keeps /learn/math lightweight without importing per-course manifests and renders all 73 courses across 6 stages', () => {
+  it('keeps /learn/math lightweight without importing per-course manifests and renders all 77 courses across 6 stages', () => {
     expect(MATH_HUB_SOURCE).not.toContain('math-manifests.ts');
     expect(MATH_HUB_SOURCE).not.toContain('manifests/subitizing.ts');
     expect(MATH_CATALOG_SOURCE).not.toContain('math-manifests.ts');
@@ -177,7 +177,8 @@ describe('4-level Mathematics SSR contracts and bundle boundaries', () => {
       },
     });
 
-    expect(body).toContain('All 6 stages (73)');
+    expect(body).toContain('All 6 stages (77)');
+    expect(body).toContain('1 live | 76 planned');
     expect(body).toContain('id="stage-1"');
     expect(body).toContain('id="stage-6"');
     expect(body).toContain('Stage 1: Early Childhood');
@@ -195,7 +196,7 @@ describe('4-level Mathematics SSR contracts and bundle boundaries', () => {
     expect(body).not.toContain('/learn/math/placement');
     expect(body).not.toContain('/learn/math/subitizing/practice');
     expect(body).not.toMatch(/Linear trunk|Branching pillars|Knowledge frontier/i);
-    expect(MATH_COURSES).toHaveLength(73);
+    expect(MATH_COURSES).toHaveLength(77);
   });
 
   it('renders /learn/math/subitizing Course Hub with 4 units, Course JSON-LD, and ready actions', async () => {
@@ -237,7 +238,7 @@ describe('4-level Mathematics SSR contracts and bundle boundaries', () => {
     expect(body).toContain('href="/learn/math/subitizing/flash-and-five-frames"');
     expect(body).toContain('href="/learn/math/subitizing/flash-and-five-frames/practice"');
     expect(body).toContain('Where this course fits');
-    expect(body).toContain('03. Counting &amp; Cardinality');
+    expect(body).toContain('02. Counting &amp; Cardinality');
     expect(body).toContain('href="/learn/math/counting-cardinality"');
     expect(body).toContain('Start Lesson');
 

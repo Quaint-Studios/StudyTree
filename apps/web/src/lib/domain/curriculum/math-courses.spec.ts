@@ -19,9 +19,9 @@ import {
   getUpstreamMathCourseFoundations,
 } from '#lib/domain/curriculum/math-courses.ts';
 
-describe('73-course Mathematics subject index', () => {
-  it('contains all 73 courses across Stages 1 to 6 with exact stage counts and unique numbers 01..73', () => {
-    expect(MATH_COURSES).toHaveLength(73);
+describe('77-course Mathematics subject index', () => {
+  it('contains all 77 courses across Stages 1 to 6 with exact stage counts and unique numbers 01..77', () => {
+    expect(MATH_COURSES).toHaveLength(77);
     expect(MATH_ALL_STAGE_DEFINITIONS).toHaveLength(6);
 
     expect(getMathCoursesByStage(1)).toHaveLength(6);
@@ -29,20 +29,20 @@ describe('73-course Mathematics subject index', () => {
     expect(getMathCoursesByStage(3)).toHaveLength(6);
     expect(getMathCoursesByStage(4)).toHaveLength(10);
     expect(getMathCoursesByStage(5)).toHaveLength(17);
-    expect(getMathCoursesByStage(6)).toHaveLength(27);
+    expect(getMathCoursesByStage(6)).toHaveLength(31);
 
     expect(STAGE_1_MATH_COURSES).toHaveLength(6);
     expect(STAGE_1_MATH_COURSE_SLUGS).toEqual([
       'subitizing',
-      'spatial-sense',
       'counting-cardinality',
       'pattern-recognition',
-      'comparative-measurement',
+      'spatial-sense',
       'shape-identification',
+      'comparative-measurement',
     ]);
 
     const sortedNums = [...MATH_COURSES.map((course) => course.num)].sort();
-    const expectedNums = Array.from({ length: 73 }, (_, idx) => String(idx + 1).padStart(2, '0'));
+    const expectedNums = Array.from({ length: 77 }, (_, idx) => String(idx + 1).padStart(2, '0'));
     expect(sortedNums).toEqual(expectedNums);
 
     const stage4Courses = getMathCoursesByStage(4);
@@ -57,24 +57,24 @@ describe('73-course Mathematics subject index', () => {
     expect(stage5Courses.filter((c) => c.group === 'Probability & Applied Math')).toHaveLength(3);
 
     const stage6Courses = getMathCoursesByStage(6);
-    expect(stage6Courses.filter((c) => c.group === 'Analysis & PDEs')).toHaveLength(5);
+    expect(stage6Courses.filter((c) => c.group === 'Analysis & PDEs')).toHaveLength(7);
     expect(
       stage6Courses.filter((c) => c.group === 'Algebra, Representation & Number Theory'),
     ).toHaveLength(7);
     expect(stage6Courses.filter((c) => c.group === 'Topology & Geometry')).toHaveLength(8);
     expect(
       stage6Courses.filter((c) => c.group === 'Dynamics, Probability & Information'),
-    ).toHaveLength(3);
+    ).toHaveLength(5);
     expect(
       stage6Courses.filter((c) => c.group === 'Foundations & Mathematical Physics'),
     ).toHaveLength(4);
   });
 
-  it('passes full slug, reserved-slug, uniqueness, and acyclic DAG validation across all 73 courses', () => {
+  it('passes full slug, reserved-slug, uniqueness, and acyclic DAG validation across all 77 courses', () => {
     const result = validateCurriculumSlugDag(MATH_COURSES, 'course');
     expect(result.valid).toBe(true);
     expect(result.errors).toEqual([]);
-    expect(result.topologicalOrder).toHaveLength(73);
+    expect(result.topologicalOrder).toHaveLength(77);
 
     const indexById = new Map<string, number>(result.topologicalOrder.map((id, idx) => [id, idx]));
     for (const course of MATH_COURSES) {
@@ -86,6 +86,31 @@ describe('73-course Mathematics subject index', () => {
         expect(prereqPos!).toBeLessThan(coursePos!);
       }
     }
+
+    // Verify key cross-stage and graduate prerequisite invariants.
+    const euclideanGeomPrereqs = getDirectMathCoursePrerequisites('math-c21-euclidean-geometry');
+    expect(euclideanGeomPrereqs.map((c) => [c.num, c.slug])).toEqual([
+      ['12', 'elementary-geometry'],
+      ['18', 'coordinate-geometry'],
+      ['20', 'algebra-i'],
+    ]);
+
+    const repTheoryPrereqs = getDirectMathCoursePrerequisites('math-c51-representation-theory');
+    expect(repTheoryPrereqs.map((c) => c.num)).toEqual(['31', '36', '52']);
+
+    const lieGroupsPrereqs = getDirectMathCoursePrerequisites('math-c52-lie-groups-algebras');
+    expect(lieGroupsPrereqs.map((c) => c.num)).toEqual(['31', '36', '55']);
+
+    const stochasticPrereqs = getDirectMathCoursePrerequisites('math-c64-stochastic-calculus');
+    expect(stochasticPrereqs.map((c) => c.num)).toEqual(['33', '74']);
+
+    // Stage 4 electives 27 and 28 must not hard-block Stage 5 core or upper-division courses.
+    const stage5BlockedByElectives = getMathCoursesByStage(5).filter(
+      (c) =>
+        c.prerequisiteIds.includes('math-c27-introductory-statistics') ||
+        c.prerequisiteIds.includes('math-c28-discrete-mathematics'),
+    );
+    expect(stage5BlockedByElectives).toEqual([]);
   });
 
   it('uses plain-human labels with zero internal architecture jargon and keeps Subitizing review metadata in sync', () => {
@@ -157,7 +182,7 @@ describe('73-course Mathematics subject index', () => {
   });
 
   it('filters courses by query across titles, numbers, school equivalents, aliases, and stage filter', () => {
-    expect(filterMathCourses(MATH_COURSES, '', 'all')).toHaveLength(73);
+    expect(filterMathCourses(MATH_COURSES, '', 'all')).toHaveLength(77);
     expect(filterMathCourses(MATH_COURSES, '   ', 4)).toHaveLength(10);
 
     const calc1Matches = filterMathCourses(MATH_COURSES, 'calc 1');
@@ -181,9 +206,42 @@ describe('73-course Mathematics subject index', () => {
 
     const ibMathMatches = filterMathCourses(MATH_COURSES, 'IB Math');
     expect(ibMathMatches.map((m) => m.course.slug)).toEqual([
+      'algebra-ii',
+      'trigonometry',
+      'precalculus',
       'differential-calculus',
       'integral-calculus',
+      'introductory-statistics',
     ]);
+
+    const gcseHigherMatches = filterMathCourses(MATH_COURSES, 'gcse higher');
+    expect(gcseHigherMatches.map((m) => m.course.slug)).toContain('algebra-i');
+    expect(gcseHigherMatches.find((m) => m.course.slug === 'algebra-i')?.matchedAlias).toBe(
+      'gcse higher',
+    );
+
+    const apPrecalcMatches = filterMathCourses(MATH_COURSES, 'ap precalculus');
+    expect(apPrecalcMatches.map((m) => m.course.slug)).toEqual(['precalculus']);
+
+    const soaFamMatches = filterMathCourses(MATH_COURSES, 'soa fam');
+    expect(soaFamMatches.map((m) => m.course.slug)).toEqual(['actuarial-mathematics']);
+
+    const riemannSurfacesMatches = filterMathCourses(MATH_COURSES, 'riemann surfaces');
+    expect(riemannSurfacesMatches.map((m) => m.course.slug)).toContain('graduate-complex-analysis');
+
+    const highDimProbMatches = filterMathCourses(MATH_COURSES, 'high dimensional probability');
+    expect(highDimProbMatches.map((m) => m.course.slug)).toContain('measure-theoretic-probability');
+
+    const shapesStage1Matches = filterMathCourses(MATH_COURSES, 'shapes', 1);
+    expect(shapesStage1Matches.map((m) => m.course.slug)).toContain('shape-identification');
+    expect(shapesStage1Matches.map((m) => m.course.slug)).not.toContain('spatial-sense');
+
+    const harmonic = getMathCourseBySlug('harmonic-analysis');
+    expect(harmonic?.aliases).not.toContain('wavelets');
+    expect(harmonic?.description.toLowerCase()).not.toContain('groups');
+
+    const dynamical = getMathCourseBySlug('dynamical-systems-ergodic-theory');
+    expect(dynamical?.aliases).not.toContain('bifurcations');
 
     const byNumberMatches = filterMathCourses(MATH_COURSES, '47');
     expect(byNumberMatches.map((m) => m.course.slug)).toEqual(['measure-theory']);

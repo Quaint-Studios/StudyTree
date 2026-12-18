@@ -169,7 +169,7 @@ describe('SEO structured data (JSON-LD) builders', () => {
         url: 'https://studytree.org/learn/math/subitizing',
       });
       expect(collection.mainEntity.itemListElement[1]?.url).toBe(
-        'https://studytree.org/learn/math/spatial-sense',
+        'https://studytree.org/learn/math/counting-cardinality',
       );
     }
 

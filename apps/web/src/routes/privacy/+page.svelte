@@ -87,8 +87,10 @@
             <th scope="row">Guest learning (all ages)</th>
             <td>
               Anyone, including children under 13, can open and practice lessons without an account.
-              Guest lesson rounds stay strictly in temporary browser memory and disappear when you
-              reload or leave the page.
+              By default, guest lesson rounds stay strictly in temporary browser memory and
+              disappear when you reload or leave the page; if you explicitly choose to save progress
+              locally on your device, only a minimal, non-identifying completion summary is stored
+              in your browser.
             </td>
           </tr>
           <tr>
@@ -252,10 +254,17 @@
       On our
       <a href={resolve('/learn/math/[course]', { course: 'subitizing' })} class="legal-link">
         Stage 1 Subitizing lesson
-      </a>, guest learning runs strictly inside temporary browser memory. Every round, answer, peek
-      count, response time, and diagnostic check stays on your device, makes no progress-sync
-      network requests, writes no cookies or <code>localStorage</code> entries, and disappears when you
-      reload or leave the page.
+      </a>, by default, guest learning runs strictly inside temporary browser memory. Every round,
+      answer, peek count, response time, and diagnostic check stays on your device, makes no
+      progress-sync network requests, writes no cookies or browser storage, and disappears when you
+      reload or leave the page. If you explicitly choose to save progress on your device (either
+      once or by turning on &ldquo;Always save on this device&rdquo;), StudyTree stores only a
+      minimal, non-identifying lesson completion summary (lesson identifier, completion tier,
+      practice mode, and session count, with zero user IDs, device IDs, timestamps, or personal
+      information) in your browser&rsquo;s <code>localStorage</code> under
+      <code>st_guest_progress</code>. That local summary never leaves your browser unless you later
+      sign in and confirm saving it to an account, and you can export it as JSON or clear it at any
+      time.
     </p>
     <p>
       When your browser requests any page or static asset (such as images from
@@ -414,9 +423,10 @@
   <section id="section-4" class="legal-section" aria-labelledby="heading-section-4">
     <h2 id="heading-section-4">4. Cookies, browser storage, and cookieless analytics</h2>
     <p>
-      StudyTree uses only strictly necessary authentication and child-mode cookies plus functional
-      interface preference storage. We do not use advertising cookies, third-party analytics
-      cookies, <code>sessionStorage</code>, or <code>IndexedDB</code>.
+      StudyTree uses only strictly necessary authentication and child-mode cookies, functional
+      interface preference storage, and optional opt-in local guest progress storage. We do not use
+      advertising cookies, third-party analytics cookies, <code>sessionStorage</code>, or
+      <code>IndexedDB</code>.
     </p>
 
     <div class="table-scroll" role="region" aria-label="Cookies and browser storage table">
@@ -488,6 +498,22 @@
               content on page load.
             </td>
             <td>Until set to &ldquo;system&rdquo; (removed) or cleared in your browser.</td>
+          </tr>
+          <tr>
+            <td>Browser <code>localStorage</code> (opt-in functional)</td>
+            <td><code>st_guest_progress</code></td>
+            <td>
+              Written only if you explicitly choose &ldquo;Save on this device&rdquo; or
+              &ldquo;Always save on this device.&rdquo; Stores a minimal, non-identifying guest
+              lesson summary (lesson ID, best/last tier, practice mode, session count, and your
+              local auto-save preference) so you can keep, export as JSON, clear, or later claim
+              guest progress into an account. Contains no user ID, device ID, or personal
+              information and is never sent to StudyTree servers while browsing as a guest.
+            </td>
+            <td>
+              Until you click &ldquo;Clear,&rdquo; claim it into a signed-in account, or clear your
+              browser storage.
+            </td>
           </tr>
         </tbody>
       </table>
@@ -697,11 +723,14 @@
       child-directed lessons (such as the
       <a href={resolve('/learn/math/[course]', { course: 'subitizing' })} class="legal-link">
         Stage 1 Subitizing lesson
-      </a>), guest practice runs strictly in browser memory with no lesson cookies, no
-      <code>localStorage</code> writes, no analytics, and no visitor IP storage in StudyTree databases.
-      Transient Cloudflare edge routing and 3-day operational logs operate solely for internal operations
-      (site security, uptime, and error debugging under 16 CFR &sect;&sect; 312.5(c)(7) and 312.4(d)(3))
-      and are never used to profile, advertise to, or contact any individual.
+      </a>), guest practice runs strictly in browser memory by default with no lesson cookies, no
+      passive <code>localStorage</code> writes, no analytics, and no visitor IP storage in StudyTree databases.
+      If a learner or parent explicitly turns on local device saving, only non-identifying lesson completion
+      facts (with no user or device identifier) are stored locally in the browser and are never sent to
+      StudyTree servers without an adult or 13+ account sign-in and explicit confirmation. Transient Cloudflare
+      edge routing and 3-day operational logs operate solely for internal operations (site security, uptime,
+      and error debugging under 16 CFR &sect;&sect; 312.5(c)(7) and 312.4(d)(3)) and are never used to
+      profile, advertise to, or contact any individual.
     </p>
     <p>
       StudyTree does not allow children under 13 to create standalone accounts. If someone selects

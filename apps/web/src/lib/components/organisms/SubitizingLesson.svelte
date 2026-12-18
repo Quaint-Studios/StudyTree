@@ -20,6 +20,7 @@
   import Button from '#lib/components/atoms/Button.svelte';
   import CelebrationVfx from '#lib/components/atoms/CelebrationVfx.svelte';
   import DotFlashCanvas from '#lib/components/molecules/DotFlashCanvas.svelte';
+  import GuestSaveStrip from '#lib/components/molecules/GuestSaveStrip.svelte';
   import LessonFeedbackCard from '#lib/components/molecules/LessonFeedbackCard.svelte';
   import LessonHeader from '#lib/components/molecules/LessonHeader.svelte';
   import NumberKeyPad from '#lib/components/molecules/NumberKeyPad.svelte';
@@ -603,11 +604,14 @@
           {/if}
         </div>
 
-        {#if isGuest}
-          <p class="complete-guest">
-            Parents and learners 13+ can create a free account to save progress across devices.
-          </p>
-        {:else if progressSyncStatus !== 'idle'}
+        {#if isGuest && lessonState.completionTier !== null}
+          <GuestSaveStrip
+            lessonId={lessonState.spec.id}
+            completionTier={lessonState.completionTier}
+            practiceMode={lessonState.steadyMode ? 'steady' : 'flash'}
+            sessionNumber={lessonState.sessionNumber}
+          />
+        {:else if !isGuest && progressSyncStatus !== 'idle'}
           <div class="complete-sync" role="status" aria-live="polite">
             {#if progressSyncStatus === 'saving'}
               <span class="complete-sync__text">Saving progress...</span>
@@ -926,13 +930,6 @@
     width: 100%;
     max-width: 360px;
     margin-top: 6px;
-  }
-
-  .complete-guest {
-    font-size: 12.5px;
-    line-height: 1.5;
-    color: var(--color-text-muted);
-    margin-top: 4px;
   }
 
   .complete-sync {

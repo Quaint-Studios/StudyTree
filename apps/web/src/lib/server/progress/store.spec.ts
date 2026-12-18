@@ -5,6 +5,8 @@ import { ensureTenantSchema } from '#lib/server/db/tenant/ddl.ts';
 import { createTenantDb, type TenantDb } from '#lib/server/db/tenant/router.ts';
 import { lessonProgress } from '#lib/server/db/tenant/schema.ts';
 import {
+  MAX_STORED_SESSIONS,
+  claimGuestLessonProgress,
   listAllLessonProgress,
   listLessonProgress,
   recordLessonCompletion,
@@ -697,5 +699,174 @@ describe('tenant lesson_progress store', () => {
       lastTier: 'growing',
       lastMode: 'flash',
     });
+  });
+
+  it('claims guest progress atomically, merges monotonically without downgrading bestTier, preserves createdAt, and cleans legacy aliases', async () => {
+    const { client, tenantDb } = await createTenantHarness();
+    const tOld = new Date('2026-12-10T08:00:00.000Z');
+    const tClaim = new Date('2026-12-18T09:00:00.000Z');
+
+    await seedRawProgressRow(client, {
+      profileId: 'self',
+      lessonId: 'subitizing',
+      status: 'mastered',
+      sessionsCompleted: 3,
+      bestTier: 'strong',
+      lastTier: 'strong',
+      lastMode: 'flash',
+      lastCompletedAt: tOld,
+      createdAt: tOld,
+      updatedAt: tOld,
+    });
+
+    await seedRawProgressRow(client, {
+      profileId: 'chd_other',
+      lessonId: 'subitizing',
+      status: 'completed',
+      sessionsCompleted: 1,
+      bestTier: 'growing',
+      lastTier: 'growing',
+      lastMode: 'steady',
+      lastCompletedAt: tOld,
+      createdAt: tOld,
+      updatedAt: tOld,
+    });
+
+    const claimed = await claimGuestLessonProgress(
+      tenantDb,
+      [
+        {
+          lessonId: 'subitizing',
+          bestTier: 'tricky',
+          lastTier: 'tricky',
+          lastMode: 'steady',
+          sessionsCompleted: 2,
+        },
+        {
+          lessonId: 'math-s1-01-subitizing',
+          bestTier: 'growing',
+          lastTier: 'growing',
+          lastMode: 'steady',
+          sessionsCompleted: 4,
+        },
+      ],
+      { profileId: 'self', now: tClaim },
+    );
+
+    expect(claimed).toEqual([
+      {
+        profileId: 'self',
+        lessonId: 'math-s1-01-subitizing',
+        status: 'mastered',
+        sessionsCompleted: 9,
+        bestTier: 'strong',
+        lastTier: 'growing',
+        lastMode: 'steady',
+        lastCompletedAt: tClaim.toISOString(),
+        updatedAt: tClaim.toISOString(),
+      },
+    ]);
+
+    const rawRows = await tenantDb.select().from(lessonProgress);
+    const byKey = new Map(rawRows.map((row) => [`${row.profileId}:${row.lessonId}`, row]));
+    expect([...byKey.keys()].sort()).toEqual([
+      'chd_other:subitizing',
+      'self:math-s1-01-subitizing',
+    ]);
+    expect(byKey.get('self:math-s1-01-subitizing')?.createdAt.getTime()).toBe(tOld.getTime());
+  });
+
+  it('rejects empty, invalid, or out-of-range claimGuestLessonProgress inputs cleanly', async () => {
+    const { tenantDb } = await createTenantHarness();
+
+    await expect(claimGuestLessonProgress(tenantDb, [])).rejects.toThrow(
+      'Invalid guest progress entries.',
+    );
+
+    await expect(
+      claimGuestLessonProgress(tenantDb, [
+        {
+          lessonId: 'unknown-lesson',
+          bestTier: 'strong',
+          lastTier: 'strong',
+          lastMode: 'flash',
+          sessionsCompleted: 1,
+        },
+      ]),
+    ).rejects.toThrow('Invalid lesson identifier.');
+
+    await expect(
+      claimGuestLessonProgress(tenantDb, [
+        {
+          lessonId: 'math-s1-01-subitizing',
+          bestTier: 'strong',
+          lastTier: 'strong',
+          lastMode: 'flash',
+          sessionsCompleted: 0,
+        },
+      ]),
+    ).rejects.toThrow('Invalid completed session count.');
+
+    await expect(
+      claimGuestLessonProgress(
+        tenantDb,
+        [
+          {
+            lessonId: 'math-s1-01-subitizing',
+            bestTier: 'strong',
+            lastTier: 'strong',
+            lastMode: 'flash',
+            sessionsCompleted: 1,
+          },
+        ],
+        { profileId: ' bad ' },
+      ),
+    ).rejects.toThrow('Invalid progress profile identifier.');
+  });
+
+  it('clamps summed sessionsCompleted at MAX_STORED_SESSIONS without integer overflow', async () => {
+    const { client, tenantDb } = await createTenantHarness();
+    const t0 = new Date('2026-12-10T08:00:00.000Z');
+    const t1 = new Date('2026-12-18T10:00:00.000Z');
+    const t2 = new Date('2026-12-18T10:05:00.000Z');
+
+    await seedRawProgressRow(client, {
+      profileId: 'self',
+      lessonId: 'math-s1-01-subitizing',
+      status: 'mastered',
+      sessionsCompleted: MAX_STORED_SESSIONS - 1,
+      bestTier: 'strong',
+      lastTier: 'strong',
+      lastMode: 'flash',
+      lastCompletedAt: t0,
+      createdAt: t0,
+      updatedAt: t0,
+    });
+
+    const claimed = await claimGuestLessonProgress(
+      tenantDb,
+      [
+        {
+          lessonId: 'math-s1-01-subitizing',
+          bestTier: 'strong',
+          lastTier: 'strong',
+          lastMode: 'flash',
+          sessionsCompleted: 50,
+        },
+      ],
+      { profileId: 'self', now: t1 },
+    );
+    expect(claimed[0]?.sessionsCompleted).toBe(MAX_STORED_SESSIONS);
+
+    const recorded = await recordLessonCompletion(
+      tenantDb,
+      {
+        lessonId: 'math-s1-01-subitizing',
+        completionTier: 'strong',
+        practiceMode: 'flash',
+      },
+      { profileId: 'self', now: t2 },
+    );
+    expect(recorded.sessionsCompleted).toBe(MAX_STORED_SESSIONS);
   });
 });

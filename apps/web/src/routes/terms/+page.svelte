@@ -123,7 +123,8 @@
     <h2 id="heading-section-2">2. Eligibility, parents, child learning profiles, and minors</h2>
     <p>
       Learners of any age may use StudyTree&rsquo;s public guest lessons without creating an
-      account. Using public guest lessons stays strictly in temporary browser memory and does not
+      account. By default, using public guest lessons stays strictly in temporary browser memory
+      (with optional opt-in local browser saving only if you explicitly choose it) and does not
       require waiving statutory youth or consumer protections.
     </p>
 

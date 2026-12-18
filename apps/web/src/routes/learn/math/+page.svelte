@@ -1,8 +1,11 @@
 <script lang="ts">
   import { resolve } from '$app/paths';
   import { ArrowLeft } from '@lucide/svelte';
+  import { readGuestProgress } from '#lib/client/guest-progress.ts';
   import { getFeaturedLesson } from '#lib/domain/curriculum/catalog.ts';
   import { getMathCourseHref, MATH_COURSES } from '#lib/domain/curriculum/math-courses.ts';
+  import { toGuestProgressSummaryMap } from '#lib/domain/progress/guest.ts';
+  import type { LessonProgressSummary } from '#lib/domain/progress/index.ts';
   import { OG_IMAGES } from '#lib/domain/seo/metadata.ts';
   import { buildMathSubjectJsonLd } from '#lib/domain/seo/structured-data.ts';
   import Breadcrumb from '#lib/components/atoms/Breadcrumb.svelte';
@@ -30,7 +33,22 @@
   );
   const featuredLesson = getFeaturedLesson('math');
 
-  const progressByLessonId = $derived(data.lessonProgressById ?? {});
+  let guestProgressById = $state<Record<string, LessonProgressSummary> | null>(null);
+
+  $effect(() => {
+    if (!data.user) {
+      const store = readGuestProgress();
+      guestProgressById = store ? toGuestProgressSummaryMap(store) : null;
+    } else {
+      guestProgressById = null;
+    }
+  });
+
+  const progressByLessonId = $derived(
+    data.user
+      ? (data.lessonProgressById ?? {})
+      : (guestProgressById ?? data.lessonProgressById ?? {}),
+  );
   const featuredLessonProgress = $derived(
     featuredLesson && Object.hasOwn(progressByLessonId, featuredLesson.id)
       ? (progressByLessonId[featuredLesson.id] ?? null)

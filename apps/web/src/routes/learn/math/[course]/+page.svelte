@@ -2,6 +2,7 @@
   import { resolve } from '$app/paths';
   import { ArrowLeft, Play, RotateCcw } from '@lucide/svelte';
   import { analytics } from '#lib/client/analytics.ts';
+  import { readGuestProgress } from '#lib/client/guest-progress.ts';
   import { getSafeReviewUrl } from '#lib/domain/curriculum/catalog.ts';
   import {
     getDirectMathCourseDependents,
@@ -9,6 +10,7 @@
     getMathStageDefinition,
   } from '#lib/domain/curriculum/math-courses.ts';
   import type { CurriculumLessonDetail } from '#lib/domain/curriculum/math-manifests.ts';
+  import { toGuestProgressSummaryMap } from '#lib/domain/progress/guest.ts';
   import type { LessonProgressSummary } from '#lib/domain/progress/index.ts';
   import { OG_IMAGES } from '#lib/domain/seo/metadata.ts';
   import { buildMathCourseJsonLd } from '#lib/domain/seo/structured-data.ts';
@@ -35,7 +37,22 @@
   const safeReviewUrl = $derived(getSafeReviewUrl(course));
   const directPrerequisites = $derived(getDirectMathCoursePrerequisites(course.id));
   const directDependents = $derived(getDirectMathCourseDependents(course.id));
-  const progressByLessonId = $derived(data.lessonProgressById ?? {});
+  let guestProgressById = $state<Record<string, LessonProgressSummary> | null>(null);
+
+  $effect(() => {
+    if (!data.user) {
+      const store = readGuestProgress();
+      guestProgressById = store ? toGuestProgressSummaryMap(store) : null;
+    } else {
+      guestProgressById = null;
+    }
+  });
+
+  const progressByLessonId = $derived(
+    data.user
+      ? (data.lessonProgressById ?? {})
+      : (guestProgressById ?? data.lessonProgressById ?? {}),
+  );
 
   const allLessons = $derived(manifest.units.flatMap((unit) => unit.lessons));
   const firstReadyLesson = $derived<CurriculumLessonDetail | null>(

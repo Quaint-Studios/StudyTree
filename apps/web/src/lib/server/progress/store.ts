@@ -1,5 +1,10 @@
 import { and, asc, eq, inArray } from 'drizzle-orm';
 import {
+  MAX_GUEST_PROGRESS_ENTRIES,
+  MAX_GUEST_SESSIONS_PER_ENTRY,
+  type GuestLessonProgressEntry,
+} from '#lib/domain/progress/guest.ts';
+import {
   DEFAULT_PROGRESS_PROFILE_ID,
   deriveProgressStatus,
   getLessonIdAliases,
@@ -18,6 +23,18 @@ import type { TenantDb } from '#lib/server/db/tenant/router.ts';
 import { lessonProgress, type LessonProgressRow } from '#lib/server/db/tenant/schema.ts';
 
 const MAX_PROFILE_ID_LENGTH = 64;
+export const MAX_STORED_SESSIONS = 1_000_000;
+
+function clampStoredSessions(value: number): number {
+  if (!Number.isFinite(value)) {
+    return 0;
+  }
+  return Math.max(0, Math.min(MAX_STORED_SESSIONS, Math.trunc(value)));
+}
+
+function addStoredSessions(current: number, delta: number): number {
+  return Math.min(MAX_STORED_SESSIONS, clampStoredSessions(current) + clampStoredSessions(delta));
+}
 
 export interface RecordLessonCompletionOptions {
   readonly profileId?: string;
@@ -76,9 +93,7 @@ function normalizeStoredRow(row: LessonProgressRow): NormalizedProgressRecord {
   const canonicalLessonId = resolveStoredLessonId(row.lessonId);
   const lastTier = normalizeStoredTier(row.lastTier);
   const bestTier = pickHigherTier(normalizeStoredTier(row.bestTier), lastTier);
-  const sessionsCompleted = Number.isFinite(row.sessionsCompleted)
-    ? Math.max(0, Math.trunc(row.sessionsCompleted))
-    : 0;
+  const sessionsCompleted = clampStoredSessions(row.sessionsCompleted);
   return {
     profileId: row.profileId,
     lessonId: canonicalLessonId,
@@ -125,7 +140,7 @@ function mergeNormalizedRecords(
     lessonId: current.lessonId,
     rawLessonId: latest.rawLessonId,
     isCanonicalRow: latest.isCanonicalRow,
-    sessionsCompleted: current.sessionsCompleted + incoming.sessionsCompleted,
+    sessionsCompleted: addStoredSessions(current.sessionsCompleted, incoming.sessionsCompleted),
     bestTier,
     lastTier: latest.lastTier,
     lastMode: latest.lastMode,
@@ -267,7 +282,7 @@ export async function recordLessonCompletion(
 
     for (const existing of existingRows) {
       const normalizedExisting = normalizeStoredRow(existing);
-      totalSessions += normalizedExisting.sessionsCompleted;
+      totalSessions = addStoredSessions(totalSessions, normalizedExisting.sessionsCompleted);
       mergedBestTier = pickHigherTier(mergedBestTier, normalizedExisting.bestTier);
       const existingCreatedAtMs = toTimestampMs(existing.createdAt);
       if (Number.isFinite(existingCreatedAtMs) && existingCreatedAtMs < earliestCreatedAtMs) {
@@ -275,7 +290,7 @@ export async function recordLessonCompletion(
       }
     }
 
-    const nextSessionsCompleted = totalSessions + 1;
+    const nextSessionsCompleted = addStoredSessions(totalSessions, 1);
     const nextStatus = deriveProgressStatus(mergedBestTier);
     const createdAt = new Date(earliestCreatedAtMs);
 
@@ -324,5 +339,178 @@ export async function recordLessonCompletion(
     }
 
     return toLessonProgressSummary(normalizeStoredRow(upserted));
+  });
+}
+
+function normalizeClaimEntries(
+  entries: readonly GuestLessonProgressEntry[],
+): GuestLessonProgressEntry[] {
+  if (
+    !Array.isArray(entries) ||
+    entries.length === 0 ||
+    entries.length > MAX_GUEST_PROGRESS_ENTRIES
+  ) {
+    throw new Error('Invalid guest progress entries.');
+  }
+
+  const mergedByLessonId = new Map<string, GuestLessonProgressEntry>();
+  for (const entry of entries) {
+    const canonicalLessonId = normalizeLessonId(entry?.lessonId);
+    if (canonicalLessonId === null) {
+      throw new Error('Invalid lesson identifier.');
+    }
+    const parsedBestTier = normalizeCompletionTier(entry?.bestTier);
+    if (parsedBestTier === null) {
+      throw new Error('Invalid best completion tier.');
+    }
+    const parsedLastTier = normalizeCompletionTier(entry?.lastTier);
+    if (parsedLastTier === null) {
+      throw new Error('Invalid last completion tier.');
+    }
+    if (!isLessonPracticeMode(entry?.lastMode)) {
+      throw new Error('Invalid practice mode.');
+    }
+    if (
+      typeof entry?.sessionsCompleted !== 'number' ||
+      !Number.isInteger(entry.sessionsCompleted) ||
+      entry.sessionsCompleted < 1 ||
+      entry.sessionsCompleted > MAX_GUEST_SESSIONS_PER_ENTRY
+    ) {
+      throw new Error('Invalid completed session count.');
+    }
+
+    const normalized: GuestLessonProgressEntry = {
+      lessonId: canonicalLessonId,
+      bestTier: pickHigherTier(parsedBestTier, parsedLastTier),
+      lastTier: parsedLastTier,
+      lastMode: entry.lastMode,
+      sessionsCompleted: entry.sessionsCompleted,
+    };
+
+    const existing = mergedByLessonId.get(canonicalLessonId);
+    if (existing) {
+      mergedByLessonId.set(canonicalLessonId, {
+        lessonId: canonicalLessonId,
+        bestTier: pickHigherTier(existing.bestTier, normalized.bestTier),
+        lastTier: normalized.lastTier,
+        lastMode: normalized.lastMode,
+        sessionsCompleted: Math.min(
+          MAX_GUEST_SESSIONS_PER_ENTRY,
+          existing.sessionsCompleted + normalized.sessionsCompleted,
+        ),
+      });
+    } else {
+      mergedByLessonId.set(canonicalLessonId, normalized);
+    }
+  }
+
+  return Array.from(mergedByLessonId.values()).sort((a, b) =>
+    a.lessonId < b.lessonId ? -1 : a.lessonId > b.lessonId ? 1 : 0,
+  );
+}
+
+/**
+ * Atomically merges one or more local guest progress entries into a single profile
+ * inside one tenant database transaction. Preserves monotonic bestTier and mastered
+ * status, preserves earliest createdAt, removes legacy alias rows for the claimed
+ * lessons on that profile, and returns normalized summaries in canonical lesson order.
+ */
+export async function claimGuestLessonProgress(
+  tenantDb: TenantDb,
+  entries: readonly GuestLessonProgressEntry[],
+  options: RecordLessonCompletionOptions = {},
+): Promise<LessonProgressSummary[]> {
+  const profileId = assertValidProfileId(
+    options.profileId !== undefined ? options.profileId : DEFAULT_PROGRESS_PROFILE_ID,
+  );
+  const normalizedEntries = normalizeClaimEntries(entries);
+
+  const now = options.now ?? new Date();
+  const nowMs = now.getTime();
+  if (!Number.isFinite(nowMs)) {
+    throw new Error('Invalid completion timestamp.');
+  }
+  const timestamp = new Date(nowMs);
+
+  return tenantDb.transaction(async (tx) => {
+    const claimedSummaries: LessonProgressSummary[] = [];
+
+    for (const entry of normalizedEntries) {
+      const aliasIds = [...getLessonIdAliases(entry.lessonId)];
+      const legacyAliasIds = aliasIds.filter((id) => id !== entry.lessonId);
+
+      const existingRows = await tx
+        .select()
+        .from(lessonProgress)
+        .where(
+          and(eq(lessonProgress.profileId, profileId), inArray(lessonProgress.lessonId, aliasIds)),
+        );
+
+      let totalSessions = 0;
+      let mergedBestTier: LessonCompletionTier = entry.bestTier;
+      let earliestCreatedAtMs = nowMs;
+
+      for (const existing of existingRows) {
+        const normalizedExisting = normalizeStoredRow(existing);
+        totalSessions = addStoredSessions(totalSessions, normalizedExisting.sessionsCompleted);
+        mergedBestTier = pickHigherTier(mergedBestTier, normalizedExisting.bestTier);
+        const existingCreatedAtMs = toTimestampMs(existing.createdAt);
+        if (Number.isFinite(existingCreatedAtMs) && existingCreatedAtMs < earliestCreatedAtMs) {
+          earliestCreatedAtMs = existingCreatedAtMs;
+        }
+      }
+
+      const nextSessionsCompleted = addStoredSessions(totalSessions, entry.sessionsCompleted);
+      const nextStatus = deriveProgressStatus(mergedBestTier);
+      const createdAt = new Date(earliestCreatedAtMs);
+
+      const [upserted] = await tx
+        .insert(lessonProgress)
+        .values({
+          profileId,
+          lessonId: entry.lessonId,
+          status: nextStatus,
+          sessionsCompleted: nextSessionsCompleted,
+          bestTier: mergedBestTier,
+          lastTier: entry.lastTier,
+          lastMode: entry.lastMode,
+          lastCompletedAt: timestamp,
+          createdAt,
+          updatedAt: timestamp,
+        })
+        .onConflictDoUpdate({
+          target: [lessonProgress.profileId, lessonProgress.lessonId],
+          set: {
+            status: nextStatus,
+            sessionsCompleted: nextSessionsCompleted,
+            bestTier: mergedBestTier,
+            lastTier: entry.lastTier,
+            lastMode: entry.lastMode,
+            lastCompletedAt: timestamp,
+            createdAt,
+            updatedAt: timestamp,
+          },
+        })
+        .returning();
+
+      if (!upserted) {
+        throw new Error('Failed to claim guest lesson progress.');
+      }
+
+      if (legacyAliasIds.length > 0) {
+        await tx
+          .delete(lessonProgress)
+          .where(
+            and(
+              eq(lessonProgress.profileId, profileId),
+              inArray(lessonProgress.lessonId, legacyAliasIds),
+            ),
+          );
+      }
+
+      claimedSummaries.push(toLessonProgressSummary(normalizeStoredRow(upserted)));
+    }
+
+    return claimedSummaries;
   });
 }

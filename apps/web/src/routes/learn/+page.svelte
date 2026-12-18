@@ -14,7 +14,12 @@
     type SubjectIconKey,
     type SubjectId,
   } from '#lib/domain/curriculum/catalog.ts';
+  import { readGuestProgress } from '#lib/client/guest-progress.ts';
   import { groupLessonsByStage, type CurriculumStageGroup } from '#lib/domain/curriculum/dag.ts';
+  import {
+    toGuestProgressSummaryMap,
+    type GuestProgressStore,
+  } from '#lib/domain/progress/guest.ts';
   import AlertBanner from '#lib/components/atoms/AlertBanner.svelte';
   import Badge from '#lib/components/atoms/Badge.svelte';
   import Button from '#lib/components/atoms/Button.svelte';
@@ -23,11 +28,13 @@
   import { OG_IMAGES } from '#lib/domain/seo/metadata.ts';
   import { buildLearnJsonLd } from '#lib/domain/seo/structured-data.ts';
   import ExitLockModal from '#lib/components/molecules/ExitLockModal.svelte';
+  import GuestProgressBar from '#lib/components/molecules/GuestProgressBar.svelte';
   import LessonLaunchCard from '#lib/components/molecules/LessonLaunchCard.svelte';
   import QuickPreferencesPopover from '#lib/components/molecules/QuickPreferencesPopover.svelte';
   import TrackStepCard from '#lib/components/molecules/TrackStepCard.svelte';
   import WorkspaceHeader from '#lib/components/molecules/WorkspaceHeader.svelte';
   import WorkspaceSection from '#lib/components/molecules/WorkspaceSection.svelte';
+  import GuestProgressClaimBanner from '#lib/components/organisms/GuestProgressClaimBanner.svelte';
   import type { ActionData, PageData } from './$types';
 
   type Props = {
@@ -42,6 +49,15 @@
   let tabEls: (HTMLButtonElement | undefined)[] = $state([]);
   let exitModalOpen = $state(false);
   let switchingToParent = $state(false);
+  let guestProgressStore = $state<GuestProgressStore | null>(null);
+
+  $effect(() => {
+    if (!data.user) {
+      guestProgressStore = readGuestProgress();
+    } else {
+      guestProgressStore = null;
+    }
+  });
 
   const activeSubjects = getActiveSubjects();
   const upcomingSubjects = getUpcomingSubjects();
@@ -98,7 +114,13 @@
   });
 
   const featuredLesson = $derived(getFeaturedLesson(currentSubject.id));
-  const progressByLessonId = $derived(data.lessonProgressById ?? {});
+  const progressByLessonId = $derived(
+    data.user
+      ? (data.lessonProgressById ?? {})
+      : guestProgressStore
+        ? toGuestProgressSummaryMap(guestProgressStore)
+        : (data.lessonProgressById ?? {}),
+  );
   const featuredLessonProgress = $derived(
     featuredLesson && Object.hasOwn(progressByLessonId, featuredLesson.id)
       ? (progressByLessonId[featuredLesson.id] ?? null)
@@ -257,7 +279,21 @@
     {/snippet}
   </WorkspaceHeader>
 
-  {#if !data.user && !isChildMode}
+  {#if data.user}
+    <GuestProgressClaimBanner
+      userName={data.user.name}
+      {isChildMode}
+      childProfiles={siblingProfiles}
+      onclaimed={() => refreshAll()}
+    />
+  {:else if !isChildMode}
+    <GuestProgressBar
+      store={guestProgressStore}
+      onchange={(nextStore) => {
+        guestProgressStore = nextStore;
+      }}
+    />
+
     <AlertBanner
       tone="info"
       title="Exploring as a guest"

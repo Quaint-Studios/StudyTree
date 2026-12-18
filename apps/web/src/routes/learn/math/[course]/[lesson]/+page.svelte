@@ -2,6 +2,7 @@
   import { resolve } from '$app/paths';
   import { ArrowLeft, Play, RotateCcw } from '@lucide/svelte';
   import { analytics } from '#lib/client/analytics.ts';
+  import { readGuestProgress } from '#lib/client/guest-progress.ts';
   import { getSafeReviewUrl } from '#lib/domain/curriculum/catalog.ts';
   import {
     getDirectMathCourseDependents,
@@ -9,6 +10,8 @@
     getMathLessonHref,
     getMathStageDefinition,
   } from '#lib/domain/curriculum/math-courses.ts';
+  import { toGuestProgressSummaryMap } from '#lib/domain/progress/guest.ts';
+  import type { LessonProgressSummary } from '#lib/domain/progress/index.ts';
   import { OG_IMAGES } from '#lib/domain/seo/metadata.ts';
   import { buildMathLessonJsonLd } from '#lib/domain/seo/structured-data.ts';
   import Badge from '#lib/components/atoms/Badge.svelte';
@@ -40,7 +43,26 @@
   const directPrerequisites = $derived(getDirectMathCoursePrerequisites(course.id));
   const directDependents = $derived(getDirectMathCourseDependents(course.id));
 
-  const lessonProgress = $derived(data.lessonProgress ?? null);
+  let guestProgressById = $state<Record<string, LessonProgressSummary> | null>(null);
+
+  $effect(() => {
+    if (!data.user) {
+      const store = readGuestProgress();
+      guestProgressById = store ? toGuestProgressSummaryMap(store) : null;
+    } else {
+      guestProgressById = null;
+    }
+  });
+
+  const lessonProgress = $derived.by(() => {
+    if (data.user) {
+      return data.lessonProgress ?? null;
+    }
+    if (guestProgressById && Object.hasOwn(guestProgressById, lesson.progressLessonId)) {
+      return guestProgressById[lesson.progressLessonId] ?? null;
+    }
+    return data.lessonProgress ?? null;
+  });
   const hasProgress = $derived(lessonProgress !== null);
   const progressBadgeLabel = $derived(
     lessonProgress ? (lessonProgress.status === 'mastered' ? 'Completed' : 'Practiced') : null,

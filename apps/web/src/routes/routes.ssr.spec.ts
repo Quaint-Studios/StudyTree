@@ -1055,6 +1055,11 @@ describe('auth and workspace route SSR privacy and UI contracts', () => {
       'unconditionally blocked whenever a child learning profile is active',
     );
     expect(normalizedPrivacy).toContain('Mathematics subject hub');
+    expect(normalizedPrivacy).toContain('st_guest_progress');
+    expect(normalizedPrivacy).toContain('opt-in functional');
+    expect(normalizedPrivacy).toContain('no passive <code>localStorage</code> writes');
+    expect(normalizedPrivacy).toContain('optional opt-in local guest progress storage');
+    expect(normalizedPrivacy).not.toContain('clear it at any time in one click');
     expect(normalizedPrivacy).toContain('365 to 366 days');
     expect(normalizedPrivacy).toContain(
       '5004 E Fowler Ave, Ste C #349, Tampa, FL 33617, United States',
@@ -1118,6 +1123,7 @@ describe('auth and workspace route SSR privacy and UI contracts', () => {
     const terms = render(TermsPage);
     const normalizedTerms = terms.body.replace(/\s+/g, ' ');
     expect(normalizedTerms).toContain('Terms of Service');
+    expect(normalizedTerms).toContain('optional opt-in local browser saving');
     expect(normalizedTerms).toContain('Effective date: December 14, 2026');
     expect(normalizedTerms).toContain('Last updated: December 16, 2026');
     expect(normalizedTerms).toContain('Private adult feedback inbox and emailed suggestions');

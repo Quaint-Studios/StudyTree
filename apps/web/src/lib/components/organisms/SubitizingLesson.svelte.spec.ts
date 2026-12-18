@@ -159,13 +159,17 @@ describe('SubitizingLesson organism', () => {
     await expect
       .element(page.getByText('You spotted small groups and parts at a glance.'))
       .toBeVisible();
+    await expect.element(page.getByRole('button', { name: 'Save on this device' })).toBeVisible();
     await expect
-      .element(
-        page.getByText(
-          'Parents and learners 13+ can create a free account to save progress across devices.',
-        ),
-      )
-      .toBeVisible();
+      .element(page.getByRole('checkbox', { name: 'Always save on this device' }))
+      .not.toBeChecked();
+    await expect
+      .element(page.getByRole('link', { name: 'create a free account' }))
+      .toHaveAttribute('href', '/signup?redirectTo=/learn');
+    await expect
+      .element(page.getByRole('link', { name: 'sign in' }))
+      .toHaveAttribute('href', '/login?redirectTo=/learn');
+    expect(window.localStorage.getItem('st_guest_progress')).toBeNull();
     await expect.element(page.getByRole('button', { name: 'Practice Again' })).toBeVisible();
     await expect.element(page.getByText('Back to Learn')).toBeVisible();
     await expect.element(page.getByText(/100%|2\s*\/\s*2/)).not.toBeInTheDocument();
@@ -195,11 +199,7 @@ describe('SubitizingLesson organism', () => {
       .toBeVisible();
     await expect.element(page.getByRole('heading', { name: 'Nice work!' })).not.toBeInTheDocument();
     await expect
-      .element(
-        page.getByText(
-          'Parents and learners 13+ can create a free account to save progress across devices.',
-        ),
-      )
+      .element(page.getByRole('button', { name: 'Save on this device' }))
       .not.toBeInTheDocument();
 
     await page.getByRole('button', { name: 'Try Steady View' }).click();

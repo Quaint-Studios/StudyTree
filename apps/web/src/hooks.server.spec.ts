@@ -21,7 +21,12 @@ vi.mock('@sveltejs/kit/hooks', () => ({
     },
 }));
 
-import { applyBaselineSecurityHeaders, handle, isBlockedAuthApiRequest } from './hooks.server.ts';
+import {
+  applyBaselineSecurityHeaders,
+  handle,
+  isBlockedAuthApiRequest,
+  resolveReferrerPolicy,
+} from './hooks.server.ts';
 
 describe('isBlockedAuthApiRequest path and method lockdown', () => {
   it('blocks direct HTTP mutations, reads, case variants, slashes, traversal, and percent-encoding on /api/auth', () => {
@@ -126,7 +131,7 @@ describe('isBlockedAuthApiRequest path and method lockdown', () => {
       expect(response.headers.get('permissions-policy')).toBe(
         'camera=(), microphone=(), geolocation=()',
       );
-      expect(response.headers.get('referrer-policy')).toBe('strict-origin-when-cross-origin');
+      expect(response.headers.get('referrer-policy')).toBe('no-referrer');
       expect(response.headers.get('strict-transport-security')).toBe(
         'max-age=31536000; includeSubDomains',
       );
@@ -190,6 +195,38 @@ describe('applyBaselineSecurityHeaders global response hardening', () => {
     expect(cloned.headers.get('strict-transport-security')).toBe(
       'max-age=31536000; includeSubDomains',
     );
+  });
+
+  it('keeps strict-origin-when-cross-origin on public adult pages and tightens child, practice, auth, and private routes to no-referrer', () => {
+    for (const publicPath of ['/', '/learn', '/learn/math', '/press', '/privacy', '/terms']) {
+      expect(resolveReferrerPolicy(publicPath), publicPath).toBe('strict-origin-when-cross-origin');
+      const res = applyBaselineSecurityHeaders(new Response('ok'), 'https:', publicPath);
+      expect(res.headers.get('referrer-policy'), publicPath).toBe(
+        'strict-origin-when-cross-origin',
+      );
+    }
+
+    for (const privateOrChildPath of [
+      '/learn/math/subitizing',
+      '/learn/math/subitizing/flash-and-five-frames',
+      '/learn/math/subitizing/flash-and-five-frames/practice',
+      '/learn/math/algebra-i/unit-1/practice',
+      '/learn/math/placement',
+      '/learn/progress',
+      '/learn/progress/claim',
+      '/login',
+      '/signup',
+      '/account',
+      '/family',
+      '/family/consent',
+      '/feedback',
+      '/admin',
+      '/api/auth/get-session',
+    ]) {
+      expect(resolveReferrerPolicy(privateOrChildPath), privateOrChildPath).toBe('no-referrer');
+      const res = applyBaselineSecurityHeaders(new Response('ok'), 'https:', privateOrChildPath);
+      expect(res.headers.get('referrer-policy'), privateOrChildPath).toBe('no-referrer');
+    }
   });
 });
 

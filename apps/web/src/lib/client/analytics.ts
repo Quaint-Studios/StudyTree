@@ -1,5 +1,7 @@
 import {
+  PLAUSIBLE_EVENT_ENDPOINT,
   isAnalyticsAllowed,
+  isAnalyticsAllowedForPath,
   sanitizePageviewUrl,
   validateAnalyticsEvent,
   type AnalyticsEventName,
@@ -12,8 +14,22 @@ export interface PlausibleOptions {
   readonly url?: string;
 }
 
+export interface PlausibleRequestPayload {
+  readonly u?: string;
+  readonly [key: string]: unknown;
+}
+
+export type PlausibleTransformRequest = (
+  payload: PlausibleRequestPayload,
+) => PlausibleRequestPayload | null;
+
 export interface PlausibleInitOptions {
+  readonly endpoint?: string;
   readonly autoCapturePageviews?: boolean;
+  readonly outboundLinks?: boolean;
+  readonly fileDownloads?: boolean;
+  readonly formSubmissions?: boolean;
+  readonly transformRequest?: PlausibleTransformRequest;
 }
 
 export interface PlausibleFn {
@@ -23,7 +39,10 @@ export interface PlausibleFn {
   o?: Record<string, unknown>;
 }
 
-export type AnalyticsWindow = Window & { plausible?: PlausibleFn };
+export type AnalyticsWindow = Window & {
+  plausible?: PlausibleFn;
+  __stPlausibleTransformRequest?: PlausibleTransformRequest;
+};
 
 export type GetAnalyticsWindow = () => AnalyticsWindow | undefined;
 
@@ -33,7 +52,8 @@ function defaultGetWindow(): AnalyticsWindow | undefined {
 
 /**
  * Privacy-first Plausible client facade that enforces account and route
- * eligibility, manual query-free SPA pageviews, and strict event allowlisting.
+ * eligibility, explicit endpoint configuration, disabled auto-listeners,
+ * fail-closed transformRequest gating, and strict event allowlisting.
  */
 export class StudyTreeAnalytics {
   private readonly getWindow: GetAnalyticsWindow;
@@ -53,9 +73,59 @@ export class StudyTreeAnalytics {
     }
   }
 
+  private bindTransformGate(win: AnalyticsWindow): PlausibleTransformRequest {
+    const gate: PlausibleTransformRequest = (payload) => this.transformRequest(payload);
+    try {
+      win.__stPlausibleTransformRequest = gate;
+    } catch {
+      // Ignore read-only window objects in restricted contexts.
+    }
+    return gate;
+  }
+
+  transformRequest(payload: PlausibleRequestPayload): PlausibleRequestPayload | null {
+    if (!this.isAllowed()) {
+      return null;
+    }
+
+    if (typeof payload !== 'object' || payload === null || Array.isArray(payload)) {
+      return null;
+    }
+
+    const win = this.resolveWindow();
+    if (!win) {
+      return null;
+    }
+
+    try {
+      const livePathname =
+        typeof win.location?.pathname === 'string' && win.location.pathname.length > 0
+          ? win.location.pathname
+          : this.pathname;
+
+      if (!isAnalyticsAllowedForPath(livePathname)) {
+        return null;
+      }
+
+      const origin = typeof win.location?.origin === 'string' ? win.location.origin : '';
+      const cleanUrl = sanitizePageviewUrl(origin, livePathname);
+      return {
+        ...payload,
+        u: cleanUrl,
+      };
+    } catch {
+      return null;
+    }
+  }
+
   configure(context: AnalyticsRouteContext): void {
     this.accountAllowed = context.accountAllowed;
     this.pathname = context.pathname;
+
+    const win = this.resolveWindow();
+    if (win) {
+      this.bindTransformGate(win);
+    }
   }
 
   isAllowed(pathname?: string): boolean {
@@ -76,7 +146,13 @@ export class StudyTreeAnalytics {
     }
 
     try {
-      if (typeof win.plausible === 'function' && win.plausible.o?.autoCapturePageviews === false) {
+      const gate = this.bindTransformGate(win);
+
+      if (
+        typeof win.plausible === 'function' &&
+        win.plausible.o?.autoCapturePageviews === false &&
+        win.plausible.o?.endpoint === PLAUSIBLE_EVENT_ENDPOINT
+      ) {
         this.initializedWindows.add(win);
         return;
       }
@@ -96,7 +172,14 @@ export class StudyTreeAnalytics {
         };
       }
 
-      win.plausible.init?.({ autoCapturePageviews: false });
+      win.plausible.init?.({
+        endpoint: PLAUSIBLE_EVENT_ENDPOINT,
+        autoCapturePageviews: false,
+        outboundLinks: false,
+        fileDownloads: false,
+        formSubmissions: false,
+        transformRequest: gate,
+      });
       this.initializedWindows.add(win);
     } catch {
       // Ignore analytics initialization errors in restricted browser contexts.

@@ -6,14 +6,18 @@ import {
   type PlausibleInitOptions,
   type PlausibleOptions,
 } from './analytics.ts';
-import type { AnalyticsEventName } from '#lib/domain/analytics/index.ts';
+import { PLAUSIBLE_EVENT_ENDPOINT, type AnalyticsEventName } from '#lib/domain/analytics/index.ts';
 
 function createMockWindow(options?: {
   readonly origin?: string;
+  readonly pathname?: string;
   readonly plausible?: PlausibleFn;
 }): AnalyticsWindow {
   const win = {
-    location: { origin: options?.origin ?? 'https://studytree.org' },
+    location: {
+      origin: options?.origin ?? 'https://studytree.org',
+      pathname: options?.pathname ?? '/',
+    },
   } as unknown as AnalyticsWindow;
 
   if (options?.plausible) {
@@ -45,7 +49,14 @@ describe('StudyTreeAnalytics client facade', () => {
 
     client.initQueue();
     expect(typeof win.plausible).toBe('function');
-    expect(win.plausible?.o).toEqual({ autoCapturePageviews: false });
+    expect(win.plausible?.o).toMatchObject({
+      endpoint: PLAUSIBLE_EVENT_ENDPOINT,
+      autoCapturePageviews: false,
+      outboundLinks: false,
+      fileDownloads: false,
+      formSubmissions: false,
+    });
+    expect(typeof win.plausible?.o?.transformRequest).toBe('function');
 
     const initSpy = vi.fn<(opts?: PlausibleInitOptions) => void>();
     if (win.plausible) {
@@ -71,8 +82,68 @@ describe('StudyTreeAnalytics client facade', () => {
     client.track('Theme Changed', { theme: 'dark' });
 
     expect(initSpy).toHaveBeenCalledTimes(1);
-    expect(initSpy).toHaveBeenCalledWith({ autoCapturePageviews: false });
+    expect(initSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        endpoint: PLAUSIBLE_EVENT_ENDPOINT,
+        autoCapturePageviews: false,
+        outboundLinks: false,
+        fileDownloads: false,
+        formSubmissions: false,
+        transformRequest: expect.any(Function),
+      }),
+    );
     expect(callSpy).toHaveBeenCalledTimes(2);
+  });
+
+  it('drops Plausible beacons via transformRequest on blocked routes or accounts and sanitizes URLs on allowed routes', () => {
+    const { plausible, initSpy } = createPlausibleSpy();
+    const win = createMockWindow({
+      origin: 'https://studytree.org',
+      pathname: '/learn',
+      plausible,
+    });
+    const client = new StudyTreeAnalytics(() => win);
+    client.configure({ pathname: '/learn', accountAllowed: true });
+    client.initQueue();
+
+    const initArgs = initSpy.mock.calls[0]?.[0];
+    expect(typeof initArgs?.transformRequest).toBe('function');
+
+    const sanitized = initArgs?.transformRequest?.({
+      n: 'pageview',
+      u: 'https://studytree.org/learn?token=secret#frag',
+    });
+    expect(sanitized).toEqual({
+      n: 'pageview',
+      u: 'https://studytree.org/learn',
+    });
+
+    // SPA navigation onto a Stage 1 child-directed route immediately drops any queued/engagement beacon.
+    (win.location as { pathname: string }).pathname = '/learn/math/subitizing';
+    expect(
+      initArgs?.transformRequest?.({
+        n: 'engagement',
+        u: 'https://studytree.org/learn/math/subitizing',
+      }),
+    ).toBeNull();
+
+    client.configure({ pathname: '/learn/math/subitizing', accountAllowed: true });
+    expect(
+      win.__stPlausibleTransformRequest?.({
+        n: 'engagement',
+        u: 'https://studytree.org/learn/math/subitizing',
+      }),
+    ).toBeNull();
+
+    // Switching to a disallowed account drops beacons even on public routes.
+    (win.location as { pathname: string }).pathname = '/';
+    client.configure({ pathname: '/', accountAllowed: false });
+    expect(
+      win.__stPlausibleTransformRequest?.({
+        n: 'pageview',
+        u: 'https://studytree.org/',
+      }),
+    ).toBeNull();
   });
 
   it('strips query strings and hash fragments before dispatching pageviews on public routes', () => {

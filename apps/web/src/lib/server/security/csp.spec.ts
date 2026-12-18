@@ -3,7 +3,7 @@ import vm from 'node:vm';
 import { createRawSnippet } from 'svelte';
 import { render } from 'svelte/server';
 import { describe, expect, it, vi } from 'vitest';
-import { PLAUSIBLE_SCRIPT_SRC } from '#lib/domain/analytics/index.ts';
+import { PLAUSIBLE_EVENT_ENDPOINT, PLAUSIBLE_SCRIPT_SRC } from '#lib/domain/analytics/index.ts';
 import type { Role } from '#lib/domain/auth/index.ts';
 import {
   DEFAULT_FAMILY_SETTINGS,
@@ -149,14 +149,40 @@ describe('app.html and static Plausible initializer CSP compliance', () => {
       o?: Record<string, unknown>;
     }
 
-    const sandboxWindow: { plausible?: MockPlausibleFn } = {};
+    const sandboxWindow: {
+      plausible?: MockPlausibleFn;
+      __stPlausibleTransformRequest?: (payload: Record<string, unknown>) => unknown;
+    } = {};
     const context = vm.createContext({ window: sandboxWindow });
 
     vm.runInContext(PLAUSIBLE_INIT_SOURCE, context);
 
     expect(typeof sandboxWindow.plausible).toBe('function');
     expect(typeof sandboxWindow.plausible?.init).toBe('function');
-    expect(sandboxWindow.plausible?.o).toEqual({ autoCapturePageviews: false });
+    expect(sandboxWindow.plausible?.o).toMatchObject({
+      endpoint: PLAUSIBLE_EVENT_ENDPOINT,
+      autoCapturePageviews: false,
+      outboundLinks: false,
+      fileDownloads: false,
+      formSubmissions: false,
+    });
+    expect(typeof sandboxWindow.plausible?.o?.transformRequest).toBe('function');
+
+    // Fails closed before the client analytics gate attaches.
+    const transformFn = sandboxWindow.plausible?.o?.transformRequest as (
+      payload: Record<string, unknown>,
+    ) => unknown;
+    expect(transformFn({ n: 'pageview', u: 'https://studytree.org/' })).toBeNull();
+
+    // Delegates once the client analytics gate registers on window.
+    sandboxWindow.__stPlausibleTransformRequest = (payload) => ({
+      ...payload,
+      u: 'https://studytree.org/learn',
+    });
+    expect(transformFn({ n: 'pageview', u: 'https://studytree.org/learn?secret=1' })).toEqual({
+      n: 'pageview',
+      u: 'https://studytree.org/learn',
+    });
 
     sandboxWindow.plausible?.('pageview', { url: 'https://studytree.org/' });
     expect(sandboxWindow.plausible?.q).toEqual([['pageview', { url: 'https://studytree.org/' }]]);

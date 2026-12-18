@@ -1,5 +1,6 @@
 import { sequence, type Handle } from '@sveltejs/kit/hooks';
 import { building } from '$app/env';
+import { isAnalyticsAllowedForPath } from '#lib/domain/analytics/index.ts';
 import { auth } from '#lib/server/auth/index.ts';
 import { getUserRoles } from '#lib/server/auth/roles.ts';
 import { controlDb } from '#lib/server/db/control/client.ts';
@@ -65,22 +66,58 @@ const BASELINE_SECURITY_HEADERS: ReadonlyArray<readonly [string, string]> = [
   ['X-Content-Type-Options', 'nosniff'],
   ['X-Frame-Options', 'DENY'],
   ['Permissions-Policy', 'camera=(), microphone=(), geolocation=()'],
-  ['Referrer-Policy', 'strict-origin-when-cross-origin'],
+];
+
+const NO_REFERRER_ROUTE_PREFIXES: readonly string[] = [
+  '/login',
+  '/signup',
+  '/learn/progress',
+  '/learn/math/placement',
 ];
 
 const HSTS_HEADER_VALUE = 'max-age=31536000; includeSubDomains';
 
 /**
+ * Selects the Referrer-Policy value for a route. Public adult pages preserve
+ * origin-only referrers (strict-origin-when-cross-origin), while child-directed,
+ * practice, auth, and private routes emit no-referrer.
+ */
+export function resolveReferrerPolicy(
+  pathname: string,
+): 'no-referrer' | 'strict-origin-when-cross-origin' {
+  if (isBlockedAuthApiRequest(pathname) || !isAnalyticsAllowedForPath(pathname)) {
+    return 'no-referrer';
+  }
+
+  const normalized = normalizeAuthPathname(pathname);
+  for (const prefix of NO_REFERRER_ROUTE_PREFIXES) {
+    if (normalized === prefix || normalized.startsWith(`${prefix}/`)) {
+      return 'no-referrer';
+    }
+  }
+
+  return 'strict-origin-when-cross-origin';
+}
+
+/**
  * Applies baseline HTTP security headers without overwriting stricter route-specific headers.
  * Clones the response cleanly when the incoming Headers instance is immutable.
  */
-export function applyBaselineSecurityHeaders(response: Response, protocol: string): Response {
+export function applyBaselineSecurityHeaders(
+  response: Response,
+  protocol: string,
+  pathname = '/',
+): Response {
   const additions: Array<readonly [string, string]> = [];
 
   for (const [name, value] of BASELINE_SECURITY_HEADERS) {
     if (!response.headers.has(name)) {
       additions.push([name, value]);
     }
+  }
+
+  if (!response.headers.has('Referrer-Policy')) {
+    additions.push(['Referrer-Policy', resolveReferrerPolicy(pathname)]);
   }
 
   if (protocol.toLowerCase() === 'https:' && !response.headers.has('Strict-Transport-Security')) {
@@ -135,6 +172,7 @@ const handleBetterAuth: Handle = async ({ event, resolve }) => {
         },
       ),
       event.url.protocol,
+      event.url.pathname,
     );
   }
 
@@ -161,7 +199,7 @@ const handleBetterAuth: Handle = async ({ event, resolve }) => {
     }
 
     const response = await svelteKitHandler({ event, resolve, auth, building });
-    return applyBaselineSecurityHeaders(response, event.url.protocol);
+    return applyBaselineSecurityHeaders(response, event.url.protocol, event.url.pathname);
   } finally {
     tenantDbCache.clear();
   }

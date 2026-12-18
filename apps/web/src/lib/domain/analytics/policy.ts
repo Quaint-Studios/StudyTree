@@ -9,6 +9,11 @@ export const PLAUSIBLE_SCRIPT_SRC =
   'https://plausible.quaintstudios.com/js/pa-OaHEC4li7oRM-aDd6MdEP.js';
 
 /**
+ * Explicit Plausible event ingestion endpoint matching CSP connect-src.
+ */
+export const PLAUSIBLE_EVENT_ENDPOINT = 'https://plausible.quaintstudios.com/api/event';
+
+/**
  * Child-directed Stage 1 course routes where analytics must never load or fire,
  * even for unauthenticated guest sessions on shared family devices.
  */

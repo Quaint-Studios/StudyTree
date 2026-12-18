@@ -1,5 +1,5 @@
-// Initializes the Plausible queue with automatic pageview capture disabled so
-// StudyTree sends sanitized query-free SPA pageviews only on permitted routes.
+// Initializes the Plausible queue with an explicit StudyTree endpoint,
+// automatic trackers disabled, and a fail-closed request transformer gate.
 window.plausible =
   window.plausible ||
   function (...args) {
@@ -12,6 +12,24 @@ window.plausible.init =
     window.plausible.o = options || {};
   };
 
-if (!window.plausible.o || window.plausible.o.autoCapturePageviews !== false) {
-  window.plausible.init({ autoCapturePageviews: false });
+function transformStudyTreePlausibleRequest(payload) {
+  if (typeof window.__stPlausibleTransformRequest === 'function') {
+    return window.__stPlausibleTransformRequest(payload);
+  }
+  return null;
+}
+
+if (
+  !window.plausible.o ||
+  window.plausible.o.autoCapturePageviews !== false ||
+  window.plausible.o.endpoint !== 'https://plausible.quaintstudios.com/api/event'
+) {
+  window.plausible.init({
+    endpoint: 'https://plausible.quaintstudios.com/api/event',
+    autoCapturePageviews: false,
+    outboundLinks: false,
+    fileDownloads: false,
+    formSubmissions: false,
+    transformRequest: transformStudyTreePlausibleRequest,
+  });
 }

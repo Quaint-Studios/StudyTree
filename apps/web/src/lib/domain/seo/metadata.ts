@@ -4,7 +4,11 @@ export const SITE_NAME = 'StudyTree';
 export const SITE_ORIGIN = 'https://studytree.org';
 export const ASSETS_ORIGIN = 'https://assets.studytree.org';
 
-export type RobotsDirective = 'index, follow' | 'noindex, follow' | 'noindex, nofollow';
+export type RobotsDirective =
+  | 'index, follow'
+  | 'noindex, follow'
+  | 'noindex, nofollow'
+  | 'noindex, nofollow, noarchive, nosnippet';
 export type OgType = 'website' | 'article';
 export type TwitterCard = 'summary_large_image' | 'summary';
 
@@ -90,6 +94,7 @@ const ALLOWED_ROBOTS = new Set<RobotsDirective>([
   'index, follow',
   'noindex, follow',
   'noindex, nofollow',
+  'noindex, nofollow, noarchive, nosnippet',
 ]);
 const ALLOWED_OG_TYPES = new Set<OgType>(['website', 'article']);
 const ALLOWED_TWITTER_CARDS = new Set<TwitterCard>(['summary_large_image', 'summary']);

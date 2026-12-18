@@ -3,7 +3,6 @@
   import { resolve } from '$app/paths';
   import { page } from '$app/state';
   import { locales, localizeHref } from '#lib/paraglide/runtime.js';
-  import favicon from '#lib/assets/favicon.svg';
   import { analytics } from '#lib/client/analytics.ts';
   import { initTheme } from '#lib/client/theme.svelte.ts';
   import { isAnalyticsAllowed, PLAUSIBLE_SCRIPT_SRC } from '#lib/domain/analytics/index.ts';
@@ -89,7 +88,6 @@
 </script>
 
 <svelte:head>
-  <link rel="icon" href={favicon} />
   {#if analyticsActive}
     <script defer src="/plausible-init.js"></script>
     <script defer src={PLAUSIBLE_SCRIPT_SRC}></script>

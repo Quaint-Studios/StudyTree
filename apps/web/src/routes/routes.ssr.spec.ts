@@ -1535,4 +1535,32 @@ describe('site-wide SSR SEO, privacy, manifest, and structured data contracts', 
     expect(extractJsonLdScripts(routeRenders.resetPassword)).toHaveLength(0);
     expect(extractJsonLdScripts(routeRenders.verifyEmail)).toHaveLength(0);
   });
+
+  it('declares stable crawlable ICO, SVG, and 96x96 PNG favicons in app.html backed by static files', () => {
+    const appHtml = readFileSync(new URL('../app.html', import.meta.url), 'utf8');
+    const layoutSource = readFileSync(new URL('./+layout.svelte', import.meta.url), 'utf8');
+
+    expect(appHtml).toContain('<link rel="icon" href="/favicon.ico" sizes="48x48" />');
+    expect(appHtml).toContain('<link rel="icon" href="/favicon.svg" type="image/svg+xml" />');
+    expect(appHtml).toContain(
+      '<link rel="icon" href="/favicon-96x96.png" type="image/png" sizes="96x96" />',
+    );
+    expect(layoutSource).not.toContain('rel="icon"');
+    expect(layoutSource).not.toContain('favicon.svg');
+
+    const ico = readFileSync(new URL('../../static/favicon.ico', import.meta.url));
+    expect(ico.readUInt16LE(0)).toBe(0);
+    expect(ico.readUInt16LE(2)).toBe(1);
+    expect(ico.readUInt16LE(4)).toBe(3);
+    expect([ico.readUInt8(6), ico.readUInt8(22), ico.readUInt8(38)]).toEqual([16, 32, 48]);
+
+    const png = readFileSync(new URL('../../static/favicon-96x96.png', import.meta.url));
+    expect(png.subarray(0, 8).toString('hex')).toBe('89504e470d0a1a0a');
+    expect(png.readUInt32BE(16)).toBe(96);
+    expect(png.readUInt32BE(20)).toBe(96);
+
+    const svg = readFileSync(new URL('../../static/favicon.svg', import.meta.url), 'utf8');
+    expect(svg).toContain('<svg ');
+    expect(svg).toContain('viewBox="0 0 36 36"');
+  });
 });

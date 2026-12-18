@@ -52,7 +52,9 @@ describe('SEO sitemap domain helpers', () => {
 
   it('emits <lastmod> only for valid YYYY-MM-DD calendar dates and never fabricates dates', () => {
     const defaultXml = buildSitemapXml('https://studytree.org', PUBLIC_SITEMAP_ROUTES);
-    expect(defaultXml).not.toContain('<lastmod>');
+    expect(defaultXml.match(/<lastmod>\d{4}-\d{2}-\d{2}<\/lastmod>/g)?.length).toBe(
+      PUBLIC_SITEMAP_ROUTES.length,
+    );
 
     const xmlWithDates = buildSitemapXml('https://studytree.org', [
       { path: '/', lastmod: '2026-04-15', changefreq: 'weekly', priority: '1.0' },

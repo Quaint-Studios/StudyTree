@@ -149,6 +149,51 @@ describe('createPlunkEmailSender transport security and header validation', () =
     });
   });
 
+  it('forwards validated RFC 8058 List-Unsubscribe headers and rejects CRLF header injection', async () => {
+    const fetchSpy = vi.fn<typeof fetch>(async () => {
+      return new Response(JSON.stringify({ success: true, data: { id: 'msg_02hdr' } }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    });
+
+    const sender = createPlunkEmailSender({
+      baseUrl: 'https://mail.studytree.org/',
+      apiKey: 'sk_live_test_key_123',
+      fetchImpl: fetchSpy,
+    });
+
+    await sender.send({
+      to: 'adult@example.org',
+      subject: 'Reply alert',
+      html: '<p>Reply</p>',
+      text: 'Reply',
+      headers: {
+        'List-Unsubscribe': '<https://studytree.org/feedback/unsubscribe?token=abc>',
+        'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
+      },
+    });
+
+    const [, init] = fetchSpy.mock.calls[0]!;
+    const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
+    expect(body.headers).toEqual({
+      'List-Unsubscribe': '<https://studytree.org/feedback/unsubscribe?token=abc>',
+      'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
+    });
+
+    await expect(
+      sender.send({
+        to: 'adult@example.org',
+        subject: 'Reply alert',
+        html: '<p>Reply</p>',
+        text: 'Reply',
+        headers: {
+          'List-Unsubscribe': '<https://studytree.org/unsub>\r\nBcc: evil@example.com',
+        },
+      }),
+    ).rejects.toThrowError(EmailDeliveryError);
+  });
+
   it('rejects 3xx redirect responses fail-closed without following redirects', async () => {
     const fetchSpy = vi.fn<typeof fetch>().mockResolvedValue(
       new Response(null, {

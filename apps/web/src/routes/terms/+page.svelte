@@ -4,6 +4,15 @@
   import LegalDocumentShell from '#lib/components/molecules/LegalDocumentShell.svelte';
   import { OPEN_SOURCE_REPO_URL } from '#lib/domain/curriculum/catalog.ts';
   import { OG_IMAGES } from '#lib/domain/seo/metadata.ts';
+  import { buildLegalPageJsonLd } from '#lib/domain/seo/structured-data.ts';
+
+  const TERMS_DESCRIPTION =
+    'Hosted service terms, open-source license precedence (GNU AGPLv3, CC BY-SA 4.0, CC0), trademark notice, and dispute resolution for StudyTree.';
+  const termsJsonLd = buildLegalPageJsonLd({
+    path: '/terms',
+    name: 'Terms of Service',
+    description: TERMS_DESCRIPTION,
+  });
 
   const TOC_ITEMS = [
     { id: 'section-1', label: '1. Open Licenses, Brand Boundaries, and Open-License Precedence' },
@@ -22,10 +31,11 @@
 
 <SeoHead
   title="Terms of Service | StudyTree"
-  description="Hosted service terms, open-source license precedence (GNU AGPLv3, CC BY-SA 4.0, CC0), trademark notice, and dispute resolution for StudyTree."
+  description={TERMS_DESCRIPTION}
   path="/terms"
   robots="index, follow"
   image={OG_IMAGES.general}
+  jsonLd={termsJsonLd}
 />
 
 <LegalDocumentShell

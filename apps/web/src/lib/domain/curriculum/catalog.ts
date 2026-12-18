@@ -631,7 +631,7 @@ export const STAGE_1_MATH_LESSONS: readonly CurriculumLesson[] = MATH_CURRICULUM
 );
 
 export const SUBITIZING_OVERVIEW_CONTENT: LessonOverviewContent = {
-  seoTitle: 'Subitizing (Stage 1 Math) | StudyTree',
+  seoTitle: 'Flash & Five-Frames - Subitizing Lesson | StudyTree',
   seoDescription:
     'Recognize small quantities of 1 to 8 at a glance using quick visual flashes, five-frames, and ten-frames. Eight untimed interactive rounds for early number sense.',
   excerpt:

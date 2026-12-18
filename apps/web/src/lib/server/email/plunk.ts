@@ -11,10 +11,15 @@ const MAX_BASE_URL_LENGTH = 2048;
 const MAX_EMAIL_LENGTH = 254;
 const MAX_SUBJECT_LENGTH = 200;
 const MAX_FROM_NAME_LENGTH = 100;
+const MAX_CUSTOM_HEADERS = 8;
+const MAX_HEADER_NAME_LENGTH = 64;
+const MAX_HEADER_VALUE_LENGTH = 998;
 const DEFAULT_TIMEOUT_MS = 10_000;
 const MAX_MOCK_HISTORY = 100;
 
 const EMAIL_PATTERN = /^[^\s@,;<>()[\]\\":]+@[^\s@,;<>()[\]\\":]+\.[^\s@,;<>()[\]\\":]+$/;
+const CUSTOM_HEADER_NAME_PATTERN = /^[A-Za-z0-9-]+$/;
+const FORBIDDEN_HEADER_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 const IPV4_PATTERN = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/;
 const HEX_GROUP_PATTERN = /^[0-9a-f]{1,4}$/;
 
@@ -51,6 +56,7 @@ export interface SentMockEmail {
   readonly subject: string;
   readonly html: string;
   readonly text: string;
+  readonly headers?: Readonly<Record<string, string>>;
   readonly sentAt: string;
 }
 
@@ -358,6 +364,50 @@ interface ValidatedTransactionalMessage {
   readonly subject: string;
   readonly html: string;
   readonly text: string;
+  readonly headers?: Readonly<Record<string, string>>;
+}
+
+function validateCustomHeaders(
+  rawHeaders: Readonly<Record<string, string>> | undefined,
+): Readonly<Record<string, string>> | undefined {
+  if (rawHeaders === undefined) {
+    return undefined;
+  }
+  if (typeof rawHeaders !== 'object' || rawHeaders === null || Array.isArray(rawHeaders)) {
+    throw new EmailDeliveryError('EMAIL_INVALID_MESSAGE', 'Invalid email headers.');
+  }
+
+  const keys = Object.keys(rawHeaders);
+  if (keys.length === 0) {
+    return undefined;
+  }
+  if (keys.length > MAX_CUSTOM_HEADERS) {
+    throw new EmailDeliveryError('EMAIL_INVALID_MESSAGE', 'Too many custom email headers.');
+  }
+
+  const validated: Record<string, string> = {};
+  for (const key of keys) {
+    if (
+      FORBIDDEN_HEADER_KEYS.has(key) ||
+      key.length === 0 ||
+      key.length > MAX_HEADER_NAME_LENGTH ||
+      hasControlOrLineBreak(key) ||
+      !CUSTOM_HEADER_NAME_PATTERN.test(key)
+    ) {
+      throw new EmailDeliveryError('EMAIL_INVALID_MESSAGE', 'Invalid custom email header name.');
+    }
+    const rawValue = rawHeaders[key];
+    if (typeof rawValue !== 'string' || hasControlOrLineBreak(rawValue)) {
+      throw new EmailDeliveryError('EMAIL_INVALID_MESSAGE', 'Invalid custom email header value.');
+    }
+    const trimmed = rawValue.trim();
+    if (trimmed.length === 0 || trimmed.length > MAX_HEADER_VALUE_LENGTH) {
+      throw new EmailDeliveryError('EMAIL_INVALID_MESSAGE', 'Invalid custom email header value.');
+    }
+    validated[key] = trimmed;
+  }
+
+  return validated;
 }
 
 function validateTransactionalMessage(
@@ -373,6 +423,7 @@ function validateTransactionalMessage(
     MAX_FROM_NAME_LENGTH,
   );
   const subject = validateHeaderText(message.subject, 'subject', MAX_SUBJECT_LENGTH);
+  const headers = validateCustomHeaders(message.headers);
 
   if (
     typeof message.html !== 'string' ||
@@ -396,6 +447,7 @@ function validateTransactionalMessage(
     subject,
     html: message.html,
     text: message.text,
+    ...(headers ? { headers } : {}),
   };
 }
 
@@ -507,6 +559,7 @@ export function createPlunkEmailSender(config: PlunkEmailConfig): EmailSender {
             from: validated.from,
             name: validated.fromName,
             subscribed: false,
+            ...(validated.headers ? { headers: validated.headers } : {}),
           }),
           redirect: 'manual',
           signal: AbortSignal.timeout(timeoutMs),

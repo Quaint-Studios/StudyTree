@@ -1119,6 +1119,8 @@ describe('auth and workspace route SSR privacy and UI contracts', () => {
     }
     expect(privacy.body).not.toMatch(/\b18_plus\b|\b13_to_17\b|\bunder_13\b/);
     expect(privacy.body).not.toMatch(/\(R\)|&reg;/i);
+    expect(privacy.head).toContain('application/ld+json');
+    expect(privacy.head).toContain('https://studytree.org/privacy#webpage');
     expect(PRIVACY_PAGE_SOURCE).not.toContain('{@html');
 
     const terms = render(TermsPage);
@@ -1154,6 +1156,8 @@ describe('auth and workspace route SSR privacy and UI contracts', () => {
     expect(terms.body).toMatch(/<div[^>]*class="legal-conspicuous[^"]*"[\s\S]*<strong\b/);
     expect(terms.body).not.toMatch(/<code[^>]*>contact@studytree\.org<\/code>/);
     expect(terms.body).not.toMatch(/<code[^>]*>privacy@studytree\.org<\/code>/);
+    expect(terms.head).toContain('application/ld+json');
+    expect(terms.head).toContain('https://studytree.org/terms#webpage');
     expect(terms.body).not.toMatch(/\(R\)|&reg;/i);
     expect(TERMS_PAGE_SOURCE).not.toContain('{@html');
 
@@ -1514,8 +1518,15 @@ describe('site-wide SSR SEO, privacy, manifest, and structured data contracts', 
     const pressWebPage = pressGraph.find((node) => node['@type'] === 'WebPage');
     expect(pressWebPage?.['url']).toBe('https://studytree.org/press');
 
-    expect(extractJsonLdScripts(routeRenders.privacy)).toHaveLength(0);
-    expect(extractJsonLdScripts(routeRenders.terms)).toHaveLength(0);
+    const privacyGraph = parseSingleJsonLdGraph(routeRenders.privacy)['@graph'];
+    assertEducationalOrganizationNode(privacyGraph);
+    const privacyWebPage = privacyGraph.find((node) => node['@type'] === 'WebPage');
+    expect(privacyWebPage?.['url']).toBe('https://studytree.org/privacy');
+
+    const termsGraph = parseSingleJsonLdGraph(routeRenders.terms)['@graph'];
+    assertEducationalOrganizationNode(termsGraph);
+    const termsWebPage = termsGraph.find((node) => node['@type'] === 'WebPage');
+    expect(termsWebPage?.['url']).toBe('https://studytree.org/terms');
     expect(extractJsonLdScripts(routeRenders.login)).toHaveLength(0);
     expect(extractJsonLdScripts(routeRenders.signup)).toHaveLength(0);
     expect(extractJsonLdScripts(routeRenders.account)).toHaveLength(0);

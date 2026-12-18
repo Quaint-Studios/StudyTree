@@ -378,6 +378,10 @@ export function _createAdminFeedbackActions(deps: AdminFeedbackDeps = defaultDep
             subject: rendered.subject,
             html: rendered.html,
             text: rendered.text,
+            headers: {
+              'List-Unsubscribe': `<${unsubscribeUrl}>`,
+              'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
+            },
           });
 
           return {

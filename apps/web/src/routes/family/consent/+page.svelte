@@ -75,6 +75,12 @@
     >
       <input type="hidden" name="token" value={data.token} />
 
+      <p class="consent-privacy-note">
+        Review our
+        <a href={resolve('/privacy')} class="consent-privacy-link">Privacy Policy</a>
+        before confirming.
+      </p>
+
       <div class="action-card__actions">
         <Button type="submit" variant="primary" size="md" disabled={confirming}>
           {confirming ? 'Confirming...' : 'Confirm parental consent'}
@@ -84,3 +90,19 @@
     </form>
   </ActionCardShell>
 {/if}
+
+<style>
+  .consent-privacy-note {
+    font-size: 13.5px;
+    line-height: 1.5;
+    color: var(--color-text-secondary);
+    margin: 0 0 12px;
+  }
+
+  .consent-privacy-link {
+    color: var(--color-brand-subtle-fg);
+    font-weight: 600;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+</style>

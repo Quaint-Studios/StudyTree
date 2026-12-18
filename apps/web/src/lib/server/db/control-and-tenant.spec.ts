@@ -45,7 +45,11 @@ import {
   type TenantDb,
   type TenantDbDriver,
 } from '#lib/server/db/tenant/router.ts';
-import { ensureTenantSchema, TENANT_SCHEMA_BOOTSTRAP_SQL } from '#lib/server/db/tenant/ddl.ts';
+import {
+  ensureTenantSchema,
+  TENANT_SCHEMA_BOOTSTRAP_SQL,
+  TENANT_SCHEMA_VERSION,
+} from '#lib/server/db/tenant/ddl.ts';
 import {
   createChildProfile,
   getFamilySettings,
@@ -1382,6 +1386,11 @@ describe('tenant DDL batching, router LRU eviction, in-flight dedup, and per-req
         "SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'lesson_progress_updated_at_idx'",
       );
       expect(indexes.rows).toHaveLength(1);
+
+      const versionRow = await client.execute('PRAGMA user_version');
+      expect(Number((versionRow.rows[0] as Record<string, unknown>).user_version)).toBe(
+        TENANT_SCHEMA_VERSION,
+      );
 
       const fkPragma = await client.execute('PRAGMA foreign_keys');
       expect(Number((fkPragma.rows[0] as Record<string, unknown>).foreign_keys)).toBe(1);

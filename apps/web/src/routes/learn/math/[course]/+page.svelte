@@ -88,18 +88,22 @@
     return facts;
   });
 
+  const isIndexableCourse = $derived(!manifest.isSynthesized && manifest.readyLessonCount > 0);
+
   const courseJsonLd = $derived(
-    buildMathCourseJsonLd({
-      slug: course.slug,
-      title: course.title,
-      description: manifest.seoDescription,
-      educationalLevel: manifest.educationalLevel,
-      lessons: allLessons.map((lesson) => ({
-        title: lesson.title,
-        description: lesson.description,
-        overviewHref: lesson.overviewHref,
-      })),
-    }),
+    isIndexableCourse
+      ? buildMathCourseJsonLd({
+          slug: course.slug,
+          title: course.title,
+          description: manifest.seoDescription,
+          educationalLevel: manifest.educationalLevel,
+          lessons: allLessons.map((lesson) => ({
+            title: lesson.title,
+            description: lesson.description,
+            overviewHref: lesson.overviewHref,
+          })),
+        })
+      : undefined,
   );
 </script>
 
@@ -107,7 +111,7 @@
   title={manifest.seoTitle}
   description={manifest.seoDescription}
   path={manifest.courseHref}
-  robots="index, follow"
+  robots={isIndexableCourse ? 'index, follow' : 'noindex, follow'}
   image={course.slug === 'subitizing' ? OG_IMAGES.subitizing : OG_IMAGES.general}
   jsonLd={courseJsonLd}
 />

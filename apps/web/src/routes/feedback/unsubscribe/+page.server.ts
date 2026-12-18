@@ -90,6 +90,7 @@ export function _createFeedbackUnsubscribeLoad(deps: FeedbackUnsubscribeDeps = d
 export function _createFeedbackUnsubscribeAction(deps: FeedbackUnsubscribeDeps = defaultDeps) {
   return async (event: {
     readonly request: Request;
+    readonly url?: URL;
     readonly getClientAddress?: () => string;
     readonly setHeaders?: (headers: Record<string, string>) => void;
   }) => {
@@ -122,7 +123,15 @@ export function _createFeedbackUnsubscribeAction(deps: FeedbackUnsubscribeDeps =
     }
 
     const formData = await event.request.formData();
-    const token = sanitizeTokenParam(formData.get('token'));
+    const formToken = sanitizeTokenParam(formData.get('token'));
+    const isOneClick = formData.get('List-Unsubscribe') === 'One-Click';
+    const requestUrl = event.url ?? new URL(event.request.url);
+    const token =
+      formToken.length > 0
+        ? formToken
+        : isOneClick
+          ? sanitizeTokenParam(requestUrl.searchParams.get('token'))
+          : '';
     if (token.length === 0) {
       return fail(400, {
         unsubscribed: false,

@@ -1,4 +1,3 @@
-import { SUBITIZING_OVERVIEW_CONTENT } from '#lib/domain/curriculum/catalog.ts';
 import { ASSETS_ORIGIN, SITE_NAME, SITE_ORIGIN } from '#lib/domain/seo/metadata.ts';
 import { normalizeRoutePath } from '#lib/domain/seo/sitemap.ts';
 
@@ -10,6 +9,7 @@ export const QUAINT_STUDIOS_URL = 'https://quaintstudios.com';
 export const ORGANIZATION_LOGO_URL = `${ASSETS_ORIGIN}/press/brand/studytree-mark-light@2x.png`;
 export const ORGANIZATION_SAME_AS: readonly string[] = [
   'https://github.com/Quaint-Studios/StudyTree',
+  'https://quaintstudios.com/software/studytree',
 ];
 export const CC_BY_SA_4_URL = 'https://creativecommons.org/licenses/by-sa/4.0/';
 
@@ -530,44 +530,36 @@ export function buildMathLessonJsonLd(
   };
 }
 
-export function buildSubitizingJsonLd(
-  faqs: readonly FaqItemInput[] = SUBITIZING_OVERVIEW_CONTENT.faqs,
-): JsonLdGraph<
-  EducationalOrganizationNode | LearningResourceNode | BreadcrumbListNode | FaqPageNode
-> {
-  const lessonUrl = buildCanonicalUrl('/learn/math/subitizing');
-  const learningResource: LearningResourceNode = {
-    '@type': 'LearningResource',
-    name: 'Subitizing',
-    description: SUBITIZING_OVERVIEW_CONTENT.seoDescription,
-    url: lessonUrl,
-    educationalLevel: 'Pre-K to Grade 1',
-    about: 'Mathematics',
-    teaches: [
-      'Perceptual subitizing (1 to 4)',
-      'Conceptual subitizing and groupitizing (5 to 8)',
-      'Five-frames and ten-frames',
-    ],
-    interactivityType: 'active',
-    learningResourceType: 'interactive exercise',
-    isAccessibleForFree: true,
-    license: CC_BY_SA_4_URL,
-    inLanguage: 'en',
-    provider: { '@id': STUDY_TREE_ORG_ID },
+export interface LegalPageSchemaInput {
+  readonly path: string;
+  readonly name: string;
+  readonly description: string;
+}
+
+export function buildLegalPageJsonLd(
+  input: LegalPageSchemaInput,
+): JsonLdGraph<EducationalOrganizationNode | WebPageNode | BreadcrumbListNode> {
+  const cleanPath = normalizeRoutePath(input.path);
+  const pageUrl = buildCanonicalUrl(cleanPath);
+  const webPage: WebPageNode = {
+    '@type': 'WebPage',
+    '@id': `${pageUrl}#webpage`,
+    name: input.name,
+    description: input.description,
+    url: pageUrl,
+    isPartOf: { '@id': STUDY_TREE_WEBSITE_ID },
+    publisher: { '@id': STUDY_TREE_ORG_ID },
   };
 
   return {
     '@context': 'https://schema.org',
     '@graph': [
       buildOrganizationNode(),
-      learningResource,
+      webPage,
       buildBreadcrumbNode([
         { name: 'Home', path: '/' },
-        { name: 'Learn', path: '/learn' },
-        { name: 'Mathematics', path: '/learn/math' },
-        { name: 'Subitizing', path: '/learn/math/subitizing' },
+        { name: input.name, path: cleanPath },
       ]),
-      buildFaqPageNode(faqs),
     ],
   };
 }

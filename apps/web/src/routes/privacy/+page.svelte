@@ -4,6 +4,15 @@
   import LegalDocumentShell from '#lib/components/molecules/LegalDocumentShell.svelte';
   import { OPEN_SOURCE_REPO_URL } from '#lib/domain/curriculum/catalog.ts';
   import { OG_IMAGES } from '#lib/domain/seo/metadata.ts';
+  import { buildLegalPageJsonLd } from '#lib/domain/seo/structured-data.ts';
+
+  const PRIVACY_DESCRIPTION =
+    'How StudyTree collects, minimizes, retains, and protects learner, parent, and child data with zero ads and zero data selling.';
+  const privacyJsonLd = buildLegalPageJsonLd({
+    path: '/privacy',
+    name: 'Privacy Policy',
+    description: PRIVACY_DESCRIPTION,
+  });
 
   const TOC_ITEMS = [
     { id: 'at-a-glance', label: 'At a glance' },
@@ -25,10 +34,11 @@
 
 <SeoHead
   title="Privacy Policy | StudyTree"
-  description="How StudyTree collects, minimizes, retains, and protects learner, parent, and child data with zero ads and zero data selling."
+  description={PRIVACY_DESCRIPTION}
   path="/privacy"
   robots="index, follow"
   image={OG_IMAGES.general}
+  jsonLd={privacyJsonLd}
 />
 
 <LegalDocumentShell

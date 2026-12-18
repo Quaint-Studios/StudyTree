@@ -18,12 +18,12 @@ import {
   buildFaqPageNode,
   buildLandingJsonLd,
   buildLearnJsonLd,
+  buildLegalPageJsonLd,
   buildMathCourseJsonLd,
   buildMathLessonJsonLd,
   buildMathSubjectJsonLd,
   buildOrganizationNode,
   buildPressJsonLd,
-  buildSubitizingJsonLd,
   buildWebSiteNode,
   serializeJsonLd,
 } from '#lib/domain/seo/structured-data.ts';
@@ -189,54 +189,42 @@ describe('SEO structured data (JSON-LD) builders', () => {
     }
   });
 
-  it('builds /learn/math/subitizing JSON-LD graph with LearningResource, BreadcrumbList, and FAQPage', () => {
-    const subitizing = buildSubitizingJsonLd();
-    expect(subitizing['@context']).toBe('https://schema.org');
-    expect(subitizing['@graph'].map((node) => node['@type'])).toEqual([
+  it('builds legal WebPage JSON-LD graph with EducationalOrganization, WebPage, and BreadcrumbList', () => {
+    expect(ORGANIZATION_SAME_AS).toContain('https://github.com/Quaint-Studios/StudyTree');
+    expect(ORGANIZATION_SAME_AS).toContain('https://quaintstudios.com/software/studytree');
+
+    const legal = buildLegalPageJsonLd({
+      path: '/privacy',
+      name: 'Privacy Policy',
+      description: 'How StudyTree protects learner privacy.',
+    });
+    expect(legal['@context']).toBe('https://schema.org');
+    expect(legal['@graph'].map((node) => node['@type'])).toEqual([
       'EducationalOrganization',
-      'LearningResource',
+      'WebPage',
       'BreadcrumbList',
-      'FAQPage',
     ]);
 
-    const resource = subitizing['@graph'][1];
-    expect(resource['@type']).toBe('LearningResource');
-    if (resource['@type'] === 'LearningResource') {
-      expect(resource.name).toBe('Subitizing');
-      expect(resource.url).toBe('https://studytree.org/learn/math/subitizing');
-      expect(resource.educationalLevel).toBe('Pre-K to Grade 1');
-      expect(resource.about).toBe('Mathematics');
-      expect(resource.teaches.length).toBeGreaterThanOrEqual(3);
-      expect(resource.interactivityType).toBe('active');
-      expect(resource.learningResourceType).toBe('interactive exercise');
-      expect(resource.isAccessibleForFree).toBe(true);
-      expect(resource.license).toBe(CC_BY_SA_4_URL);
-      expect(resource.inLanguage).toBe('en');
-      expect(resource.provider).toEqual({ '@id': STUDY_TREE_ORG_ID });
+    const webPage = legal['@graph'][1];
+    expect(webPage['@type']).toBe('WebPage');
+    if (webPage['@type'] === 'WebPage') {
+      expect(webPage['@id']).toBe('https://studytree.org/privacy#webpage');
+      expect(webPage.name).toBe('Privacy Policy');
+      expect(webPage.url).toBe('https://studytree.org/privacy');
+      expect(webPage.isPartOf).toEqual({ '@id': STUDY_TREE_WEBSITE_ID });
+      expect(webPage.publisher).toEqual({ '@id': STUDY_TREE_ORG_ID });
     }
 
-    const breadcrumb = subitizing['@graph'][2];
+    const breadcrumb = legal['@graph'][2];
     if (breadcrumb['@type'] === 'BreadcrumbList') {
       expect(breadcrumb.itemListElement.map((item) => item.name)).toEqual([
         'Home',
-        'Learn',
-        'Mathematics',
-        'Subitizing',
+        'Privacy Policy',
       ]);
       expect(breadcrumb.itemListElement.map((item) => item.item)).toEqual([
         'https://studytree.org/',
-        'https://studytree.org/learn',
-        'https://studytree.org/learn/math',
-        'https://studytree.org/learn/math/subitizing',
+        'https://studytree.org/privacy',
       ]);
-    }
-
-    const faqPage = subitizing['@graph'][3];
-    expect(faqPage['@type']).toBe('FAQPage');
-    if (faqPage['@type'] === 'FAQPage') {
-      expect(faqPage.mainEntity).toHaveLength(SUBITIZING_OVERVIEW_CONTENT.faqs.length);
-      expect(faqPage.mainEntity).toHaveLength(4);
-      expect(faqPage.mainEntity[0]?.name).toBe(SUBITIZING_OVERVIEW_CONTENT.faqs[0]?.question);
     }
   });
 

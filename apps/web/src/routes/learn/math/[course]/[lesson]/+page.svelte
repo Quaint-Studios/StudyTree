@@ -69,17 +69,21 @@
   );
   const actionLabel = $derived(hasProgress ? 'Practice Again' : 'Start Lesson');
 
+  const isIndexableLesson = $derived(lesson.status === 'ready');
+
   const lessonJsonLd = $derived(
-    buildMathLessonJsonLd({
-      courseSlug: course.slug,
-      courseTitle: course.title,
-      lessonSlug: lesson.slug,
-      title: lesson.title,
-      description: overviewContent?.seoDescription ?? lesson.description,
-      educationalLevel: lesson.educationalLevel ?? manifest.educationalLevel,
-      teaches: lesson.teaches,
-      faqs: overviewContent?.faqs,
-    }),
+    isIndexableLesson
+      ? buildMathLessonJsonLd({
+          courseSlug: course.slug,
+          courseTitle: course.title,
+          lessonSlug: lesson.slug,
+          title: lesson.title,
+          description: overviewContent?.seoDescription ?? lesson.description,
+          educationalLevel: lesson.educationalLevel ?? manifest.educationalLevel,
+          teaches: lesson.teaches,
+          faqs: overviewContent?.faqs,
+        })
+      : undefined,
   );
 </script>
 
@@ -87,7 +91,7 @@
   title={overviewContent?.seoTitle ?? `${lesson.title} (${course.title}) | StudyTree`}
   description={overviewContent?.seoDescription ?? lesson.description}
   path={lessonHref}
-  robots="index, follow"
+  robots={isIndexableLesson ? 'index, follow' : 'noindex, follow'}
   image={course.slug === 'subitizing' ? OG_IMAGES.subitizing : OG_IMAGES.general}
   jsonLd={lessonJsonLd}
 />

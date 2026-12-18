@@ -40,10 +40,13 @@ export const TENANT_DDL_STATEMENTS: readonly string[] = [
 	)`,
 ];
 
+export const TENANT_SCHEMA_VERSION = 1;
+
 export const TENANT_SCHEMA_BOOTSTRAP_SQL = [
   'PRAGMA foreign_keys = ON',
   'BEGIN IMMEDIATE',
   ...TENANT_DDL_STATEMENTS,
+  `PRAGMA user_version = ${TENANT_SCHEMA_VERSION}`,
   'COMMIT',
 ].join(';\n');
 

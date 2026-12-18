@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { isHttpError } from '@sveltejs/kit';
+import { isHttpError, isRedirect } from '@sveltejs/kit';
 import { render } from 'svelte/server';
 import { describe, expect, it } from 'vitest';
 import type { Role } from '#lib/domain/auth/index.ts';
@@ -119,8 +119,34 @@ describe('4-level Mathematics dynamic route server 404 boundaries', () => {
     }
   });
 
-  it('returns 404 on reserved lesson slug practice, unknown lessons, and prototype keys', async () => {
-    for (const badLesson of ['practice', 'does-not-exist', '__proto__', 'constructor']) {
+  it('permanently redirects legacy /learn/math/subitizing/practice to featured lesson practice while returning 404 for unbuilt courses and unknown slugs', async () => {
+    try {
+      await lessonLoad({
+        params: { course: 'subitizing', lesson: 'practice' },
+        locals: { user: undefined },
+        cookies: makeEmptyCookies(),
+        url: new URL('https://studytree.org/learn/math/subitizing/practice?from=learn&ignored=1'),
+      });
+      expect.unreachable('Expected 308 redirect for legacy subitizing/practice route');
+    } catch (err) {
+      expect(isRedirect(err)).toBe(true);
+      if (isRedirect(err)) {
+        expect(err.status).toBe(308);
+        expect(err.location).toBe(
+          '/learn/math/subitizing/flash-and-five-frames/practice?from=learn',
+        );
+      }
+    }
+
+    await expectHttp404(() =>
+      lessonLoad({
+        params: { course: 'algebra-i', lesson: 'practice' },
+        locals: { user: undefined },
+        cookies: makeEmptyCookies(),
+      }),
+    );
+
+    for (const badLesson of ['does-not-exist', '__proto__', 'constructor']) {
       await expectHttp404(() =>
         lessonLoad({
           params: { course: 'subitizing', lesson: badLesson },
@@ -255,6 +281,22 @@ describe('4-level Mathematics SSR contracts and bundle boundaries', () => {
     });
     expect(completed.body).toContain('Completed');
     expect(completed.body).toContain('Practice Again');
+
+    const plannedManifest = await loadMathCourseManifest('algebra-i');
+    expect(plannedManifest).not.toBeNull();
+    if (plannedManifest) {
+      const planned = render(MathCoursePage, {
+        props: {
+          data: {
+            ...guestPageData,
+            manifest: plannedManifest,
+            lessonProgressById: {},
+          },
+        },
+      });
+      expect(planned.head).toMatch(/<meta\s+name="robots"\s+content="noindex, follow"\s*\/?>/);
+      expect(planned.head).not.toContain('application/ld+json');
+    }
   });
 
   it('renders /learn/math/subitizing/flash-and-five-frames Lesson Overview with Pocket Guide, 4 FAQs, and 5-level Breadcrumb JSON-LD', async () => {
@@ -274,7 +316,9 @@ describe('4-level Mathematics SSR contracts and bundle boundaries', () => {
       },
     });
 
-    expect(head).toContain(`<title>${SUBITIZING_OVERVIEW_CONTENT.seoTitle}</title>`);
+    const escapedTitle = SUBITIZING_OVERVIEW_CONTENT.seoTitle.replaceAll('&', '&amp;');
+    expect(head).toContain(`<title>${escapedTitle}</title>`);
+    expect(SUBITIZING_OVERVIEW_CONTENT.seoTitle).not.toBe(loaded.manifest.seoTitle);
     expect(head).toMatch(
       /<link\s+rel="canonical"\s+href="https:\/\/studytree\.org\/learn\/math\/subitizing\/flash-and-five-frames"\s*\/?>/,
     );

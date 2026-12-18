@@ -10,6 +10,7 @@ export interface TransactionalEmailMessage {
   readonly text: string;
   readonly from?: string;
   readonly fromName?: string;
+  readonly headers?: Readonly<Record<string, string>>;
 }
 
 export interface EmailSendResult {

@@ -11,14 +11,19 @@ export interface SitemapRoute {
  * intentionally excluded (fail-closed opt-in allowlist).
  */
 export const PUBLIC_SITEMAP_ROUTES: readonly SitemapRoute[] = [
-  { path: '/', changefreq: 'weekly', priority: '1.0' },
-  { path: '/learn', changefreq: 'weekly', priority: '0.9' },
-  { path: '/learn/math', changefreq: 'weekly', priority: '0.85' },
-  { path: '/learn/math/subitizing', changefreq: 'weekly', priority: '0.8' },
-  { path: '/learn/math/subitizing/flash-and-five-frames', changefreq: 'weekly', priority: '0.8' },
-  { path: '/press', changefreq: 'monthly', priority: '0.7' },
-  { path: '/privacy', changefreq: 'monthly', priority: '0.5' },
-  { path: '/terms', changefreq: 'monthly', priority: '0.5' },
+  { path: '/', lastmod: '2026-12-18', changefreq: 'weekly', priority: '1.0' },
+  { path: '/learn', lastmod: '2026-12-18', changefreq: 'weekly', priority: '0.9' },
+  { path: '/learn/math', lastmod: '2026-12-18', changefreq: 'weekly', priority: '0.85' },
+  { path: '/learn/math/subitizing', lastmod: '2026-12-18', changefreq: 'weekly', priority: '0.8' },
+  {
+    path: '/learn/math/subitizing/flash-and-five-frames',
+    lastmod: '2026-12-18',
+    changefreq: 'weekly',
+    priority: '0.8',
+  },
+  { path: '/press', lastmod: '2026-12-16', changefreq: 'monthly', priority: '0.7' },
+  { path: '/privacy', lastmod: '2026-12-18', changefreq: 'monthly', priority: '0.5' },
+  { path: '/terms', lastmod: '2026-12-18', changefreq: 'monthly', priority: '0.5' },
 ];
 
 /**

@@ -35,7 +35,7 @@
   headingId="privacy-heading"
   title="Privacy Policy"
   effectiveDate="December 14, 2026"
-  lastUpdated="December 16, 2026"
+  lastUpdated="December 18, 2026"
   tocItems={TOC_ITEMS}
 >
   {#snippet intro()}
@@ -424,7 +424,7 @@
     <h2 id="heading-section-4">4. Cookies, browser storage, and cookieless analytics</h2>
     <p>
       StudyTree uses only strictly necessary authentication and child-mode cookies, functional
-      interface preference storage, and optional opt-in local guest progress storage. We do not use
+      interface preference storage, and opt-in local guest progress storage. We do not use
       advertising cookies, third-party analytics cookies, <code>sessionStorage</code>, or
       <code>IndexedDB</code>.
     </p>
@@ -511,8 +511,9 @@
               information and is never sent to StudyTree servers while browsing as a guest.
             </td>
             <td>
-              Until you click &ldquo;Clear,&rdquo; claim it into a signed-in account, or clear your
-              browser storage.
+              Until you click &ldquo;Clear,&rdquo; dismiss and clear it on sign-in, claim it into a
+              signed-in account, turn off &ldquo;Always save on this device&rdquo; with no saved
+              lessons, or clear your browser storage.
             </td>
           </tr>
         </tbody>

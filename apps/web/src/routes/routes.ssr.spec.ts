@@ -1048,7 +1048,7 @@ describe('auth and workspace route SSR privacy and UI contracts', () => {
     const normalizedPrivacy = privacy.body.replace(/\s+/g, ' ');
     expect(normalizedPrivacy).toContain('Privacy Policy');
     expect(normalizedPrivacy).toContain('Effective date: December 14, 2026');
-    expect(normalizedPrivacy).toContain('Last updated: December 16, 2026');
+    expect(normalizedPrivacy).toContain('Last updated: December 18, 2026');
     expect(normalizedPrivacy).not.toContain('for six account and safety events:');
     expect(normalizedPrivacy).toContain('opt-in adult feedback');
     expect(normalizedPrivacy).toContain(
@@ -1058,7 +1058,8 @@ describe('auth and workspace route SSR privacy and UI contracts', () => {
     expect(normalizedPrivacy).toContain('st_guest_progress');
     expect(normalizedPrivacy).toContain('opt-in functional');
     expect(normalizedPrivacy).toContain('no passive <code>localStorage</code> writes');
-    expect(normalizedPrivacy).toContain('optional opt-in local guest progress storage');
+    expect(normalizedPrivacy).toContain('opt-in local guest progress storage');
+    expect(normalizedPrivacy).toContain('dismiss and clear it on sign-in');
     expect(normalizedPrivacy).not.toContain('clear it at any time in one click');
     expect(normalizedPrivacy).toContain('365 to 366 days');
     expect(normalizedPrivacy).toContain(
@@ -1123,9 +1124,9 @@ describe('auth and workspace route SSR privacy and UI contracts', () => {
     const terms = render(TermsPage);
     const normalizedTerms = terms.body.replace(/\s+/g, ' ');
     expect(normalizedTerms).toContain('Terms of Service');
-    expect(normalizedTerms).toContain('optional opt-in local browser saving');
+    expect(normalizedTerms).toContain('opt-in local browser saving');
     expect(normalizedTerms).toContain('Effective date: December 14, 2026');
-    expect(normalizedTerms).toContain('Last updated: December 16, 2026');
+    expect(normalizedTerms).toContain('Last updated: December 18, 2026');
     expect(normalizedTerms).toContain('Private adult feedback inbox and emailed suggestions');
     expect(normalizedTerms).toContain('No guaranteed reply time and not for emergencies');
     expect(normalizedTerms).toContain('not monitored 24/7');

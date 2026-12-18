@@ -32,7 +32,7 @@
   headingId="terms-heading"
   title="Terms of Service"
   effectiveDate="December 14, 2026"
-  lastUpdated="December 16, 2026"
+  lastUpdated="December 18, 2026"
   tocItems={TOC_ITEMS}
 >
   {#snippet intro()}
@@ -124,8 +124,8 @@
     <p>
       Learners of any age may use StudyTree&rsquo;s public guest lessons without creating an
       account. By default, using public guest lessons stays strictly in temporary browser memory
-      (with optional opt-in local browser saving only if you explicitly choose it) and does not
-      require waiving statutory youth or consumer protections.
+      (with opt-in local browser saving only if you explicitly choose it) and does not require
+      waiving statutory youth or consumer protections.
     </p>
 
     <h3>Children under 13 and parent-managed child learning profiles</h3>

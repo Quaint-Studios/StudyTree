@@ -4,17 +4,17 @@ Thanks for contributing to StudyTree. Web application code and tests live under 
 
 ## License boundaries
 
-This repository uses different licenses depending on the directory, as detailed in [LICENSE.md](LICENSE.md).
+This repository uses different licenses depending on the directory, as detailed in [NOTICE.md](NOTICE.md) and [REUSE.toml](REUSE.toml).
 
-- `apps/` is licensed under `AGPL-3.0-only`.
-- `curriculum/` is licensed under `CC-BY-SA-4.0`. Sample code snippets inside lessons, along with datasets, schemas, or templates marked as public domain, are dedicated under `CC0-1.0`.
-- `assets/branding/` is All Rights Reserved by Quaint Studios LLC. Do not add, modify, or redistribute official branding assets without maintainer approval.
+- `apps/` is licensed under `AGPL-3.0-only` (see root [LICENSE](LICENSE)).
+- `curriculum/` is licensed under `CC-BY-SA-4.0` (see [curriculum/LICENSE](curriculum/LICENSE)). Sample code snippets inside lessons, along with datasets, schemas, or templates marked as public domain, are dedicated under `CC0-1.0`.
+- `assets/branding/` and official icons (`apps/web/static/favicon.*`) are All Rights Reserved by Quaint Studios LLC (see [LICENSES/LicenseRef-StudyTree-Branding.txt](LICENSES/LicenseRef-StudyTree-Branding.txt)). Do not modify or redistribute official branding assets without maintainer approval.
 
-By submitting a pull request, you agree that your contributions in `apps/` are licensed under `AGPL-3.0-only`, contributions in `curriculum/` are licensed under `CC-BY-SA-4.0`, and lesson sample code or public-domain schemas and datasets are dedicated under `CC0-1.0`.
+No separate Contributor License Agreement (CLA) is required. By submitting a pull request, you agree to inbound=outbound licensing: contributions in `apps/` are licensed under `AGPL-3.0-only`, contributions in `curriculum/` are licensed under `CC-BY-SA-4.0`, and lesson sample code or public-domain schemas and datasets are dedicated under `CC0-1.0`.
 
 ## Local setup
 
-You need Node.js `>=26.0.0`. All web app commands run from `apps/web`:
+You need Node.js `>=26.0.0` (pinned in `apps/web/.node-version`). All web app commands run from `apps/web`:
 
 ```bash
 cd apps/web

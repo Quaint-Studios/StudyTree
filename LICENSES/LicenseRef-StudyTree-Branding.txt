@@ -1,0 +1,17 @@
+StudyTree Brand & Trademark Assets: All Rights Reserved
+
+Copyright (c) 2026 Quaint Studios LLC. All rights reserved.
+
+The StudyTree name (a common-law trademark of Quaint Studios LLC), the
+studytree.org domain, official wordmarks, sprout marks, favicon artwork,
+and mascot artwork are proprietary to Quaint Studios LLC and are not
+licensed under AGPL-3.0-only, CC-BY-SA-4.0, or CC0-1.0.
+
+In accordance with Section 7(e) of the GNU Affero General Public License
+v3.0, no trademark rights are granted by this repository's open-source
+licenses. If you fork, mirror, or self-host StudyTree, you must rebrand
+your distribution and replace official brand marks while preserving all
+legally required copyright, attribution, and license notices.
+
+Editorial press coverage may reference official press kit marks strictly
+under the brand guidelines published at https://studytree.org/press.

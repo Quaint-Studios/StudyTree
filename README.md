@@ -4,6 +4,11 @@ A universal interactive learning platform for STEM, languages, and the arts.
 
 **[studytree.org](https://studytree.org)** | **[studytree.org/press](https://studytree.org/press)**
 
+[![CI](https://github.com/Quaint-Studios/StudyTree/actions/workflows/ci.yml/badge.svg)](https://github.com/Quaint-Studios/StudyTree/actions/workflows/ci.yml)
+[![Code: AGPL-3.0](https://img.shields.io/badge/code-AGPL--3.0-2d7a36.svg)](LICENSE)
+[![Curriculum: CC BY-SA 4.0](https://img.shields.io/badge/curriculum-CC%20BY--SA%204.0-2c6e9b.svg)](curriculum/LICENSE)
+[![Contributing](https://img.shields.io/badge/contributions-welcome-5c8f3d.svg)](CONTRIBUTING.md)
+
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="https://assets.studytree.org/press/stills/landing-desktop-dark.png" />
@@ -69,9 +74,11 @@ studytree/
 |-- apps/
 |   |-- web/           # SvelteKit 3.5, Svelte 5, TS6, Drizzle/Turso, Better Auth, Cloudflare Workers
 |   `-- mobile/        # (planned) Flutter client
-|-- curriculum/        # CC-BY-SA-4.0 curriculum notes & lesson modules (CC0-1.0 sample code/data; Stage 1 Math in review)
-|-- assets/            # (planned) Official branding assets (UI screenshots hosted on assets.studytree.org)
-`-- LICENSES/          # License texts (AGPL-3.0-only, CC-BY-SA-4.0)
+|-- curriculum/        # CC-BY-SA-4.0 curriculum notes & lesson modules (CC0-1.0 sample code/data; includes curriculum/LICENSE)
+|-- LICENSES/          # Full license texts (AGPL-3.0-only, CC-BY-SA-4.0, LicenseRef-StudyTree-Branding)
+|-- LICENSE            # Primary codebase license (AGPL-3.0-only)
+|-- NOTICE.md          # Multi-license scope & Quaint Studios LLC trademark reservation
+`-- REUSE.toml         # Machine-readable SPDX directory and asset license map
 ```
 
 ## Getting Started
@@ -95,14 +102,14 @@ npm run dev                # Start the local SvelteKit dev server
 
 ## Contributing
 
-Pull requests are welcome! By submitting a pull request, you agree that application code contributions in `apps/` are licensed under `AGPL-3.0-only`, curriculum contributions in `curriculum/` are licensed under `CC-BY-SA-4.0`, and sample code snippets or public-domain datasets inside lessons are dedicated under `CC0-1.0`.
+Pull requests are welcome, and no Contributor License Agreement (CLA) is required. See [CONTRIBUTING.md](CONTRIBUTING.md) for local setup and verification commands. By submitting a pull request, you agree to inbound=outbound licensing: application code contributions in `apps/` are licensed under `AGPL-3.0-only`, curriculum contributions in `curriculum/` are licensed under `CC-BY-SA-4.0`, and sample code snippets or public-domain datasets inside lessons are dedicated under `CC0-1.0`.
 
 ## Licensing
 
-This repository uses multiple licenses:
+This repository uses directory-scoped licenses (mapped for automated SPDX scanners in [REUSE.toml](REUSE.toml)):
 
-- **Codebase (`apps/`, including planned `apps/mobile/`):** [GNU AGPLv3 (`AGPL-3.0-only`)](LICENSE.md)
-- **Curriculum (`curriculum/`):** [CC BY-SA 4.0 (`CC-BY-SA-4.0`)](LICENSE.md); sample code snippets and public-domain datasets inside lessons are dedicated under `CC0-1.0`
-- **Branding (`assets/branding/`, planned):** All Rights Reserved (Quaint Studios LLC)
+- **Codebase (`apps/`, including planned `apps/mobile/`):** [GNU AGPLv3 (`AGPL-3.0-only`)](LICENSE)
+- **Curriculum (`curriculum/`):** [CC BY-SA 4.0 (`CC-BY-SA-4.0`)](curriculum/LICENSE); sample code snippets and public-domain datasets inside lessons are dedicated under `CC0-1.0`
+- **Branding and trademarks (`assets/branding/`, `apps/web/static/favicon.*`):** [All Rights Reserved (Quaint Studios LLC)](LICENSES/LicenseRef-StudyTree-Branding.txt)
 
-See [LICENSE.md](LICENSE.md) for complete details.
+See [NOTICE.md](NOTICE.md) for complete multi-license and trademark details.

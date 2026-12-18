@@ -1,0 +1,35 @@
+version = 1
+SPDX-PackageName = "StudyTree"
+SPDX-PackageSupplier = "Quaint Studios LLC <contact@studytree.org>"
+SPDX-PackageDownloadLocation = "https://github.com/Quaint-Studios/StudyTree"
+
+[[annotations]]
+path = [
+  ".github/**",
+  ".gitignore",
+  "apps/**",
+  "CONTRIBUTING.md",
+  "NOTICE.md",
+  "README.md",
+  "SECURITY.md",
+]
+precedence = "aggregate"
+SPDX-FileCopyrightText = "2026 Quaint Studios LLC and StudyTree Contributors"
+SPDX-License-Identifier = "AGPL-3.0-only"
+
+[[annotations]]
+path = ["curriculum/**"]
+precedence = "override"
+SPDX-FileCopyrightText = "2026 Quaint Studios LLC and StudyTree Contributors"
+SPDX-License-Identifier = "CC-BY-SA-4.0"
+
+[[annotations]]
+path = [
+  "apps/web/static/favicon.ico",
+  "apps/web/static/favicon.svg",
+  "apps/web/static/favicon-96x96.png",
+  "assets/branding/**",
+]
+precedence = "override"
+SPDX-FileCopyrightText = "2026 Quaint Studios LLC"
+SPDX-License-Identifier = "LicenseRef-StudyTree-Branding"

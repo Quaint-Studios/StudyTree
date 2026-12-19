@@ -22,7 +22,7 @@ const DRAWER_SOURCE = readFileSync(
 const LEARN_SOURCE = readFileSync(new URL('../learn/+page.svelte', import.meta.url), 'utf8');
 
 describe('unlisted /try parent playtest route contracts', () => {
-  it('emits strict noindex X-Robots-Tag and no-referrer headers from +page.server.ts', () => {
+  it('emits strict noindex X-Robots-Tag and same-origin Referrer-Policy headers from +page.server.ts', () => {
     const captured: Record<string, string> = {};
     const load = _createTryLoad();
     load({
@@ -31,7 +31,7 @@ describe('unlisted /try parent playtest route contracts', () => {
       },
     });
     expect(captured['X-Robots-Tag']).toBe(_TRY_ROBOTS_HEADER);
-    expect(captured['Referrer-Policy']).toBe('no-referrer');
+    expect(captured['Referrer-Policy']).toBe('same-origin');
   });
 
   it('renders noindex meta, inline SVG QR, modular checklist, and zero JSON-LD', () => {

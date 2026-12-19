@@ -456,7 +456,7 @@ describe('/family route gates and full COPPA VPC lifecycle', () => {
       setHeaders: (h) => Object.assign(consentHeaders, h),
     });
     expect(consentHeaders['Cache-Control']).toBe('no-store');
-    expect(consentHeaders['Referrer-Policy']).toBe('no-referrer');
+    expect(consentHeaders['Referrer-Policy']).toBe('same-origin');
     expect(consentGet).toEqual({
       hasToken: true,
       token: rawToken,

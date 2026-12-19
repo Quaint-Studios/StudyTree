@@ -306,7 +306,7 @@ describe('end-to-end email verification, password reset, session revocation, and
         setHeaders: (h) => Object.assign(loadHeaders, h),
       });
       expect(loadHeaders['Cache-Control']).toBe('no-store');
-      expect(loadHeaders['Referrer-Policy']).toBe('no-referrer');
+      expect(loadHeaders['Referrer-Policy']).toBe('same-origin');
       expect(loaded).toEqual({
         hasToken: true,
         token: token!,
@@ -338,7 +338,7 @@ describe('end-to-end email verification, password reset, session revocation, and
         setHeaders: (h) => Object.assign(postHeaders, h),
       });
       expect(postHeaders['Cache-Control']).toBe('no-store');
-      expect(postHeaders['Referrer-Policy']).toBe('no-referrer');
+      expect(postHeaders['Referrer-Policy']).toBe('same-origin');
       expect(okRes).toEqual({ verified: true });
 
       const [afterPost] = await db
@@ -388,7 +388,7 @@ describe('end-to-end email verification, password reset, session revocation, and
       const forgotLoad = createForgotPasswordLoad();
       expect(forgotLoad({ setHeaders: (h) => Object.assign(forgotLoadHeaders, h) })).toEqual({});
       expect(forgotLoadHeaders['Cache-Control']).toBe('no-store');
-      expect(forgotLoadHeaders['Referrer-Policy']).toBe('no-referrer');
+      expect(forgotLoadHeaders['Referrer-Policy']).toBe('same-origin');
 
       const forgotAction = createForgotPasswordAction({
         requestPasswordReset: ({ email, headers }) =>
@@ -452,7 +452,7 @@ describe('end-to-end email verification, password reset, session revocation, and
         setHeaders: (h) => Object.assign(resetLoadHeaders, h),
       });
       expect(resetLoadHeaders['Cache-Control']).toBe('no-store');
-      expect(resetLoadHeaders['Referrer-Policy']).toBe('no-referrer');
+      expect(resetLoadHeaders['Referrer-Policy']).toBe('same-origin');
       expect(resetPageData).toEqual({ hasToken: true, token: resetToken });
 
       expect(
@@ -512,7 +512,7 @@ describe('end-to-end email verification, password reset, session revocation, and
         }),
       );
       expect(resetPostHeaders['Cache-Control']).toBe('no-store');
-      expect(resetPostHeaders['Referrer-Policy']).toBe('no-referrer');
+      expect(resetPostHeaders['Referrer-Policy']).toBe('same-origin');
       expect(redirectResult.status).toBe(303);
       expect(redirectResult.location).toBe('/login?passwordReset=1');
 
@@ -896,7 +896,7 @@ describe('email and recovery abuse rate-limiting contracts', () => {
       }
       expect(Number(ipBlocked.headers['Retry-After'])).toBeGreaterThan(0);
       expect(ipBlocked.headers['Cache-Control']).toBe('no-store');
-      expect(ipBlocked.headers['Referrer-Policy']).toBe('no-referrer');
+      expect(ipBlocked.headers['Referrer-Policy']).toBe('same-origin');
       expect(resetSpy).toHaveBeenCalledTimes(3);
     } finally {
       client.close();
@@ -961,7 +961,7 @@ describe('email and recovery abuse rate-limiting contracts', () => {
       expect('status' in resetBlocked && resetBlocked.status).toBe(429);
       expect(Number(resetHeaders['Retry-After'])).toBeGreaterThan(0);
       expect(resetHeaders['Cache-Control']).toBe('no-store');
-      expect(resetHeaders['Referrer-Policy']).toBe('no-referrer');
+      expect(resetHeaders['Referrer-Policy']).toBe('same-origin');
       expect(resetSpy).toHaveBeenCalledTimes(10);
 
       for (let i = 0; i < 10; i += 1) {
@@ -986,7 +986,7 @@ describe('email and recovery abuse rate-limiting contracts', () => {
       expect('status' in verifyBlocked && verifyBlocked.status).toBe(429);
       expect(Number(verifyHeaders['Retry-After'])).toBeGreaterThan(0);
       expect(verifyHeaders['Cache-Control']).toBe('no-store');
-      expect(verifyHeaders['Referrer-Policy']).toBe('no-referrer');
+      expect(verifyHeaders['Referrer-Policy']).toBe('same-origin');
       expect(verifySpy).toHaveBeenCalledTimes(10);
     } finally {
       client.close();
@@ -1020,7 +1020,7 @@ describe('email and recovery abuse rate-limiting contracts', () => {
       }
       expect(Number(ipOutageHeaders['Retry-After'])).toBeGreaterThan(0);
       expect(ipOutageHeaders['Cache-Control']).toBe('no-store');
-      expect(ipOutageHeaders['Referrer-Policy']).toBe('no-referrer');
+      expect(ipOutageHeaders['Referrer-Policy']).toBe('same-origin');
       expect(resetRequestSpy).not.toHaveBeenCalled();
 
       let insertCount = 0;
@@ -1057,7 +1057,7 @@ describe('email and recovery abuse rate-limiting contracts', () => {
       }
       expect(Number(emailOutageHeaders['Retry-After'])).toBeGreaterThan(0);
       expect(emailOutageHeaders['Cache-Control']).toBe('no-store');
-      expect(emailOutageHeaders['Referrer-Policy']).toBe('no-referrer');
+      expect(emailOutageHeaders['Referrer-Policy']).toBe('same-origin');
       expect(resetRequestSpy).not.toHaveBeenCalled();
 
       const resetSpy = vi.fn(async () => ({ ok: true }));

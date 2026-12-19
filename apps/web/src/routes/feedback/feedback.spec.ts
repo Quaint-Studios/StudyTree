@@ -552,7 +552,7 @@ describe('/feedback and /feedback/unsubscribe route guards and workflows', () =>
 
     expect(loadResult).toEqual({ status: 'ready', token });
     expect(loadHeaders['Cache-Control']).toBe('no-store');
-    expect(loadHeaders['Referrer-Policy']).toBe('no-referrer');
+    expect(loadHeaders['Referrer-Policy']).toBe('same-origin');
 
     // Scanner-safe invariant: GET performs zero DB writes (no thread mutation, no rate-limit rows).
     const afterGet = await getUserFeedbackThreadDetail(controlDb, userId, created.thread.id);
@@ -576,7 +576,7 @@ describe('/feedback and /feedback/unsubscribe route guards and workflows', () =>
     });
     expect(postResult).toEqual({ unsubscribed: true });
     expect(postHeaders['Cache-Control']).toBe('no-store');
-    expect(postHeaders['Referrer-Policy']).toBe('no-referrer');
+    expect(postHeaders['Referrer-Policy']).toBe('same-origin');
 
     const afterPost = await getUserFeedbackThreadDetail(controlDb, userId, created.thread.id);
     expect(afterPost?.notifyByEmail).toBe(false);

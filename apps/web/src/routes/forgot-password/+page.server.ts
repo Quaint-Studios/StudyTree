@@ -18,7 +18,7 @@ export const _FORGOT_PASSWORD_GENERIC_MESSAGE =
 
 const SENSITIVE_RESPONSE_HEADERS: Record<string, string> = {
   'Cache-Control': 'no-store',
-  'Referrer-Policy': 'no-referrer',
+  'Referrer-Policy': 'same-origin',
 };
 
 export interface ForgotPasswordDeps {

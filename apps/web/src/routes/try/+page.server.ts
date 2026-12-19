@@ -6,7 +6,7 @@ export function _createTryLoad() {
   return ({ setHeaders }: { readonly setHeaders: (headers: Record<string, string>) => void }) => {
     setHeaders({
       'X-Robots-Tag': _TRY_ROBOTS_HEADER,
-      'Referrer-Policy': 'no-referrer',
+      'Referrer-Policy': 'same-origin',
     });
     return {};
   };

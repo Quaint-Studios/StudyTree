@@ -13,7 +13,7 @@ import type { Actions, PageServerLoad } from './$types';
 
 const SENSITIVE_RESPONSE_HEADERS: Record<string, string> = {
   'Cache-Control': 'no-store',
-  'Referrer-Policy': 'no-referrer',
+  'Referrer-Policy': 'same-origin',
 };
 
 const MAX_TOKEN_LENGTH = 512;

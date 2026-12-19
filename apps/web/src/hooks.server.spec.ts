@@ -131,7 +131,7 @@ describe('isBlockedAuthApiRequest path and method lockdown', () => {
       expect(response.headers.get('permissions-policy')).toBe(
         'camera=(), microphone=(), geolocation=()',
       );
-      expect(response.headers.get('referrer-policy')).toBe('no-referrer');
+      expect(response.headers.get('referrer-policy')).toBe('same-origin');
       expect(response.headers.get('strict-transport-security')).toBe(
         'max-age=31536000; includeSubDomains',
       );
@@ -197,7 +197,7 @@ describe('applyBaselineSecurityHeaders global response hardening', () => {
     );
   });
 
-  it('keeps strict-origin-when-cross-origin on public adult pages and tightens child, practice, auth, and private routes to no-referrer', () => {
+  it('keeps strict-origin-when-cross-origin on public adult pages and tightens child, practice, auth, and private routes to same-origin', () => {
     for (const publicPath of ['/', '/learn', '/learn/math', '/press', '/privacy', '/terms']) {
       expect(resolveReferrerPolicy(publicPath), publicPath).toBe('strict-origin-when-cross-origin');
       const res = applyBaselineSecurityHeaders(new Response('ok'), 'https:', publicPath);
@@ -223,9 +223,9 @@ describe('applyBaselineSecurityHeaders global response hardening', () => {
       '/admin',
       '/api/auth/get-session',
     ]) {
-      expect(resolveReferrerPolicy(privateOrChildPath), privateOrChildPath).toBe('no-referrer');
+      expect(resolveReferrerPolicy(privateOrChildPath), privateOrChildPath).toBe('same-origin');
       const res = applyBaselineSecurityHeaders(new Response('ok'), 'https:', privateOrChildPath);
-      expect(res.headers.get('referrer-policy'), privateOrChildPath).toBe('no-referrer');
+      expect(res.headers.get('referrer-policy'), privateOrChildPath).toBe('same-origin');
     }
   });
 });

@@ -30,7 +30,7 @@ const ADULT_PARENT_REQUIRED_MESSAGE =
 
 const SENSITIVE_RESPONSE_HEADERS: Record<string, string> = {
   'Cache-Control': 'no-store',
-  'Referrer-Policy': 'no-referrer',
+  'Referrer-Policy': 'same-origin',
 };
 
 type OptionalReadDeleteCookies = Pick<Cookies, 'get'> & Partial<Pick<Cookies, 'delete'>>;

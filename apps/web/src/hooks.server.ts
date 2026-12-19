@@ -68,7 +68,7 @@ const BASELINE_SECURITY_HEADERS: ReadonlyArray<readonly [string, string]> = [
   ['Permissions-Policy', 'camera=(), microphone=(), geolocation=()'],
 ];
 
-const NO_REFERRER_ROUTE_PREFIXES: readonly string[] = [
+const SAME_ORIGIN_REFERRER_ROUTE_PREFIXES: readonly string[] = [
   '/login',
   '/signup',
   '/learn/progress',
@@ -80,19 +80,21 @@ const HSTS_HEADER_VALUE = 'max-age=31536000; includeSubDomains';
 /**
  * Selects the Referrer-Policy value for a route. Public adult pages preserve
  * origin-only referrers (strict-origin-when-cross-origin), while child-directed,
- * practice, auth, and private routes emit no-referrer.
+ * practice, auth, and private routes emit same-origin so third-party origins
+ * never receive a Referer while same-origin HTML POST forms preserve Origin for
+ * SvelteKit CSRF verification.
  */
 export function resolveReferrerPolicy(
   pathname: string,
-): 'no-referrer' | 'strict-origin-when-cross-origin' {
+): 'same-origin' | 'strict-origin-when-cross-origin' {
   if (isBlockedAuthApiRequest(pathname) || !isAnalyticsAllowedForPath(pathname)) {
-    return 'no-referrer';
+    return 'same-origin';
   }
 
   const normalized = normalizeAuthPathname(pathname);
-  for (const prefix of NO_REFERRER_ROUTE_PREFIXES) {
+  for (const prefix of SAME_ORIGIN_REFERRER_ROUTE_PREFIXES) {
     if (normalized === prefix || normalized.startsWith(`${prefix}/`)) {
-      return 'no-referrer';
+      return 'same-origin';
     }
   }
 

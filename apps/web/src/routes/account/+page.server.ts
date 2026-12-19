@@ -180,7 +180,8 @@ export function _createAccountLoad(deps: AccountDeps = defaultAccountDeps) {
           ageBand = profile.ageBand;
         }
       }
-    } catch {
+    } catch (err) {
+      console.warn('[Account] Failed loading learner profile:', sanitizeErrorForLog(err));
       // Fall back safely to cookie or default layout and fail closed on age band.
     }
 

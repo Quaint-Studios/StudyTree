@@ -45,11 +45,7 @@ import {
   type TenantDb,
   type TenantDbDriver,
 } from '#lib/server/db/tenant/router.ts';
-import {
-  ensureTenantSchema,
-  TENANT_SCHEMA_BOOTSTRAP_SQL,
-  TENANT_SCHEMA_VERSION,
-} from '#lib/server/db/tenant/ddl.ts';
+import { ensureTenantSchema, TENANT_SCHEMA_BOOTSTRAP_SQL } from '#lib/server/db/tenant/ddl.ts';
 import {
   createChildProfile,
   getFamilySettings,
@@ -1387,9 +1383,8 @@ describe('tenant DDL batching, router LRU eviction, in-flight dedup, and per-req
       );
       expect(indexes.rows).toHaveLength(1);
 
-      const versionRow = await client.execute('PRAGMA user_version');
-      expect(Number((versionRow.rows[0] as Record<string, unknown>).user_version)).toBe(
-        TENANT_SCHEMA_VERSION,
+      expect(TENANT_SCHEMA_BOOTSTRAP_SQL).not.toMatch(
+        /\bPRAGMA\s+(?:user_version|journal_mode|wal_checkpoint|page_size|auto_vacuum|synchronous)\b/i,
       );
 
       const fkPragma = await client.execute('PRAGMA foreign_keys');

@@ -38,9 +38,13 @@ const SELF_LEARNER_CONTEXT: ActiveLearnerContext = Object.freeze({
 const textEncoder = new TextEncoder();
 const hmacKeyCache = new Map<string, Promise<CryptoKey>>();
 
+export type ExistingTenantRouter =
+  | Pick<TenantDbRouter, 'getExistingTenantDb'>
+  | (Pick<TenantDbRouter, 'getTenantDb'> & Partial<Pick<TenantDbRouter, 'getExistingTenantDb'>>);
+
 export interface ActiveLearnerContextDeps {
   readonly controlDb: ControlDb;
-  readonly tenantRouter: Pick<TenantDbRouter, 'getTenantDb'>;
+  readonly tenantRouter: ExistingTenantRouter;
   readonly secret?: string;
 }
 
@@ -264,7 +268,20 @@ export async function resolveActiveLearnerContext(
       };
     }
 
-    const tenantDb = await deps.tenantRouter.getTenantDb(input.userId);
+    const tenantDb =
+      'getExistingTenantDb' in deps.tenantRouter &&
+      typeof deps.tenantRouter.getExistingTenantDb === 'function'
+        ? await deps.tenantRouter.getExistingTenantDb(input.userId)
+        : 'getTenantDb' in deps.tenantRouter && typeof deps.tenantRouter.getTenantDb === 'function'
+          ? await deps.tenantRouter.getTenantDb(input.userId)
+          : null;
+    if (!tenantDb) {
+      return {
+        context: SELF_LEARNER_CONTEXT,
+        shouldClearCookie: true,
+      };
+    }
+
     const child = await getChildProfile(tenantDb, verifiedProfileId);
     if (!child) {
       return {

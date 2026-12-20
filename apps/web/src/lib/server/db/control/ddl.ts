@@ -103,6 +103,15 @@ export const CONTROL_DDL_STATEMENTS: readonly string[] = [
 		deleted_at INTEGER
 	)`,
   `CREATE INDEX IF NOT EXISTS user_tenant_status_idx ON user_tenant (status)`,
+  `CREATE TABLE IF NOT EXISTS user_profile (
+		user_id TEXT PRIMARY KEY NOT NULL REFERENCES user(id) ON DELETE CASCADE,
+		age_band TEXT,
+		learn_layout TEXT NOT NULL DEFAULT 'default',
+		terms_accepted_at INTEGER,
+		terms_version TEXT,
+		created_at INTEGER NOT NULL DEFAULT (cast(unixepoch('subsecond') * 1000 as integer)),
+		updated_at INTEGER NOT NULL DEFAULT (cast(unixepoch('subsecond') * 1000 as integer))
+	)`,
   `CREATE TABLE IF NOT EXISTS user_activity (
 		user_id TEXT PRIMARY KEY NOT NULL REFERENCES user(id) ON DELETE CASCADE,
 		last_sign_in_at INTEGER NOT NULL

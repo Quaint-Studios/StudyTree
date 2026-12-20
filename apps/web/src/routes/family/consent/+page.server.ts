@@ -2,18 +2,19 @@ import { fail, redirect, type Cookies } from '@sveltejs/kit';
 import { hasRole, isAgeBand, normalizeRoles, type AgeBand } from '#lib/domain/auth/index.ts';
 import type { ParentalConsentSummary } from '#lib/domain/family/index.ts';
 import { requireUser, type GuardEvent } from '#lib/server/auth/guards.ts';
-import { getLearnerProfile } from '#lib/server/auth/profile.ts';
+import { getOrRepairUserProfile } from '#lib/server/auth/profile.ts';
 import { controlDb, type ControlDb } from '#lib/server/db/control/client.ts';
 import {
   resolveRequestTenantRouter,
   tenantDbRouter,
-  type TenantDbRouter,
+  type TenantDb,
 } from '#lib/server/db/tenant/router.ts';
 import {
   CHILD_MODE_LOCKED_MESSAGE,
   clearActiveProfileCookie,
   resolveSessionFamilyState,
 } from '#lib/server/family/guard.ts';
+import type { ExistingTenantRouter } from '#lib/server/family/session.ts';
 import { confirmParentalConsentByToken, getParentalConsent } from '#lib/server/family/store.ts';
 import { sanitizeErrorForLog } from '#lib/server/logging/sanitize.ts';
 import {
@@ -51,7 +52,7 @@ function buildConsentTokenCookieOptions(url: URL) {
 
 export interface FamilyConsentDeps {
   readonly controlDb: ControlDb;
-  readonly tenantRouter: Pick<TenantDbRouter, 'getTenantDb'>;
+  readonly tenantRouter: ExistingTenantRouter;
   readonly rateLimitDb?: ControlDb;
   readonly now?: () => Date;
   readonly secret?: string;
@@ -67,6 +68,19 @@ const defaultFamilyConsentDeps: FamilyConsentDeps = {
   controlDb,
   tenantRouter: tenantDbRouter,
 };
+
+async function openExistingTenantDb(
+  router: ExistingTenantRouter,
+  userId: string,
+): Promise<TenantDb | null> {
+  if ('getExistingTenantDb' in router && typeof router.getExistingTenantDb === 'function') {
+    return router.getExistingTenantDb(userId);
+  }
+  if ('getTenantDb' in router && typeof router.getTenantDb === 'function') {
+    return router.getTenantDb(userId);
+  }
+  return null;
+}
 
 function parseConsentToken(raw: unknown): string {
   if (typeof raw !== 'string') {
@@ -87,6 +101,8 @@ function parseConsentToken(raw: unknown): string {
 
 async function isAdultParent(
   deps: FamilyConsentDeps,
+  locals: GuardEvent['locals'],
+  requestTenantRouter: ExistingTenantRouter,
   userId: string,
   roles: readonly string[],
 ): Promise<boolean> {
@@ -95,16 +111,27 @@ async function isAdultParent(
     return false;
   }
 
+  const canUseLocalsProfile =
+    deps.controlDb === controlDb &&
+    deps.tenantRouter === tenantDbRouter &&
+    deps.secret === undefined &&
+    typeof locals.getUserProfile === 'function';
+
   let ageBand: AgeBand | null = null;
   try {
-    const tenantDb = await deps.tenantRouter.getTenantDb(userId);
-    const profile = await getLearnerProfile(tenantDb, userId);
+    const profile = canUseLocalsProfile
+      ? await locals.getUserProfile!(userId)
+      : await getOrRepairUserProfile(
+          deps.controlDb,
+          { getExistingTenantDb: (uid) => openExistingTenantDb(requestTenantRouter, uid) },
+          userId,
+        );
     if (profile && isAgeBand(profile.ageBand)) {
       ageBand = profile.ageBand;
     }
   } catch (err) {
     console.warn(
-      '[FamilyConsent] Failed loading learner profile for adult parent check:',
+      '[FamilyConsent] Failed loading user profile for adult parent check:',
       sanitizeErrorForLog(err),
     );
   }
@@ -143,6 +170,10 @@ export function _createFamilyConsentLoad(deps: FamilyConsentDeps = defaultFamily
       requestTenantRouter === deps.tenantRouter
         ? deps
         : { ...deps, tenantRouter: requestTenantRouter };
+    const canUseRequestLocalsCache =
+      deps.controlDb === controlDb &&
+      deps.tenantRouter === tenantDbRouter &&
+      deps.secret === undefined;
 
     const familyState = await resolveSessionFamilyState(requestDeps, {
       locals: event.locals,
@@ -156,7 +187,7 @@ export function _createFamilyConsentLoad(deps: FamilyConsentDeps = defaultFamily
       redirect(303, '/learn');
     }
 
-    if (!(await isAdultParent(requestDeps, user.id, roles))) {
+    if (!(await isAdultParent(deps, event.locals, requestTenantRouter, user.id, roles))) {
       event.cookies?.delete?.(_FAMILY_CONSENT_TOKEN_COOKIE, { path: FAMILY_CONSENT_ROUTE_PATH });
       redirect(303, '/account');
     }
@@ -167,7 +198,10 @@ export function _createFamilyConsentLoad(deps: FamilyConsentDeps = defaultFamily
       event.cookies?.delete?.(_FAMILY_CONSENT_TOKEN_COOKIE, { path: FAMILY_CONSENT_ROUTE_PATH });
     }
 
-    const consent = await getParentalConsent(deps.controlDb, user.id);
+    const consent =
+      canUseRequestLocalsCache && typeof event.locals.getParentalConsent === 'function'
+        ? await event.locals.getParentalConsent(user.id)
+        : await getParentalConsent(deps.controlDb, user.id);
     if (consent.status === 'active') {
       event.cookies?.delete?.(_FAMILY_CONSENT_TOKEN_COOKIE, { path: FAMILY_CONSENT_ROUTE_PATH });
     }
@@ -233,7 +267,7 @@ export function _createFamilyConsentAction(deps: FamilyConsentDeps = defaultFami
       });
     }
 
-    if (!(await isAdultParent(requestDeps, user.id, roles))) {
+    if (!(await isAdultParent(deps, event.locals, requestTenantRouter, user.id, roles))) {
       return fail(403, {
         error: ADULT_PARENT_REQUIRED_MESSAGE,
       });
@@ -250,6 +284,7 @@ export function _createFamilyConsentAction(deps: FamilyConsentDeps = defaultFami
       });
     }
 
+    event.locals.invalidateFamilyRequestCache?.();
     event.cookies?.delete?.(_FAMILY_CONSENT_TOKEN_COOKIE, { path: FAMILY_CONSENT_ROUTE_PATH });
     redirect(303, '/family?consent=confirmed');
   };

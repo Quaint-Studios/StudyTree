@@ -17,7 +17,7 @@ import {
   type TenantDbDriver,
 } from '#lib/server/db/tenant/router.ts';
 import { listAllLessonProgress, recordLessonCompletion } from '#lib/server/progress/store.ts';
-import { verifyParentPassword } from './guard.ts';
+import { resolveSessionFamilyState, verifyParentPassword } from './guard.ts';
 import {
   MATH_EXIT_CHALLENGE_TTL_MS,
   createMathExitChallenge,
@@ -493,6 +493,127 @@ describe('per-session active profile cookie and multi-device independence', () =
       context: { mode: 'self', profileId: DEFAULT_PROGRESS_PROFILE_ID, child: null },
       shouldClearCookie: true,
     });
+  });
+
+  it('never provisions a tenant DB when resolving active child cookie or self family settings on a zero-tenant account', async () => {
+    const { controlDb, tenantRouter } = await createFamilyHarness();
+    const userId = await seedParentUser(controlDb);
+    const now = new Date('2026-12-20T11:30:00.000Z');
+
+    const pending = await createOrRefreshPendingParentalConsent(controlDb, userId, now);
+    expect(pending.ok).toBe(true);
+    if (!pending.ok) return;
+    await confirmParentalConsentByToken(controlDb, userId, pending.rawToken, now);
+
+    const provisionSpy = vi.spyOn(tenantRouter, 'getOrProvisionTenantDb');
+    const provisionForUserSpy = vi.spyOn(tenantRouter, 'provisionTenantForUser');
+
+    const staleCookie = await signActiveProfileCookie(
+      'sess_zero_tenant',
+      'chd_0123456789abcdef0123456789abcdef',
+      TEST_SECRET,
+    );
+    const resolved = await resolveActiveLearnerContext(
+      { controlDb, tenantRouter, secret: TEST_SECRET },
+      { userId, sessionId: 'sess_zero_tenant', cookieValue: staleCookie, roles: ['parent'] },
+    );
+    expect(resolved).toEqual({
+      context: { mode: 'self', profileId: DEFAULT_PROGRESS_PROFILE_ID, child: null },
+      shouldClearCookie: true,
+    });
+
+    const state = await resolveSessionFamilyState(
+      { controlDb, tenantRouter, secret: TEST_SECRET },
+      {
+        locals: {
+          user: {
+            id: userId,
+            name: 'Morgan Parent',
+            email: `${userId}@studytree.example`,
+            emailVerified: true,
+            createdAt: now,
+            updatedAt: now,
+          },
+          session: {
+            id: 'sess_zero_tenant',
+            userId,
+            token: 'tok',
+            expiresAt: new Date(now.getTime() + 60_000),
+            createdAt: now,
+            updatedAt: now,
+          },
+          roles: ['learner', 'parent'],
+        },
+        cookies: { get: () => undefined },
+        loadSettingsWhenSelf: true,
+      },
+    );
+    expect(state).toEqual({
+      activeLearner: { mode: 'self', profileId: DEFAULT_PROGRESS_PROFILE_ID, child: null },
+      familySettings: DEFAULT_FAMILY_SETTINGS,
+      isChildModeLocked: false,
+      shouldClearCookie: false,
+    });
+    expect(provisionSpy).not.toHaveBeenCalled();
+    expect(provisionForUserSpy).not.toHaveBeenCalled();
+    expect(await tenantRouter.getExistingTenantDb(userId)).toBeNull();
+  });
+
+  it('uses event.locals memoized family helpers when default deps are active and bypasses them when custom deps are injected', async () => {
+    const { controlDb, tenantRouter } = await createFamilyHarness();
+    const userId = await seedParentUser(controlDb);
+    const now = new Date('2026-12-20T12:00:00.000Z');
+    const localSettingsSpy = vi.fn(async () => ({
+      childExitLock: 'math_check' as const,
+      allowSiblingSwitch: true,
+    }));
+
+    const fromLocals = await resolveSessionFamilyState(
+      {},
+      {
+        locals: {
+          user: {
+            id: userId,
+            name: 'Morgan Parent',
+            email: `${userId}@studytree.example`,
+            emailVerified: true,
+            createdAt: now,
+            updatedAt: now,
+          },
+          roles: ['learner', 'parent'],
+          getFamilySettings: localSettingsSpy,
+        },
+        cookies: { get: () => undefined },
+        loadSettingsWhenSelf: true,
+      },
+    );
+    expect(fromLocals.familySettings).toEqual({
+      childExitLock: 'math_check',
+      allowSiblingSwitch: true,
+    });
+    expect(localSettingsSpy).toHaveBeenCalledTimes(1);
+
+    const bypassed = await resolveSessionFamilyState(
+      { controlDb, tenantRouter, secret: TEST_SECRET },
+      {
+        locals: {
+          user: {
+            id: userId,
+            name: 'Morgan Parent',
+            email: `${userId}@studytree.example`,
+            emailVerified: true,
+            createdAt: now,
+            updatedAt: now,
+          },
+          roles: ['learner', 'parent'],
+          getFamilySettings: localSettingsSpy,
+        },
+        cookies: { get: () => undefined },
+        loadSettingsWhenSelf: true,
+      },
+    );
+    expect(bypassed.familySettings).toEqual(DEFAULT_FAMILY_SETTINGS);
+    expect(localSettingsSpy).toHaveBeenCalledTimes(1);
   });
 
   it('logs a sanitized warning and returns false when verifyParentPassword hits an unexpected scrypt error', async () => {

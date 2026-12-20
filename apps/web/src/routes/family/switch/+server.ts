@@ -5,13 +5,12 @@ import {
   isChildProfileId,
   type ChildExitLockMode,
 } from '#lib/domain/family/index.ts';
-import { getLearnerProfile } from '#lib/server/auth/profile.ts';
+import { getOrRepairUserProfile } from '#lib/server/auth/profile.ts';
 import { controlDb, type ControlDb } from '#lib/server/db/control/client.ts';
 import {
   resolveRequestTenantRouter,
   tenantDbRouter,
   type TenantDb,
-  type TenantDbRouter,
 } from '#lib/server/db/tenant/router.ts';
 import {
   clearActiveProfileCookie,
@@ -24,6 +23,7 @@ import {
   createMathExitChallenge,
   signActiveProfileCookie,
   verifyMathExitChallenge,
+  type ExistingTenantRouter,
 } from '#lib/server/family/session.ts';
 import { getChildProfile, getParentalConsent } from '#lib/server/family/store.ts';
 import { sanitizeErrorForLog } from '#lib/server/logging/sanitize.ts';
@@ -62,7 +62,7 @@ const ALLOWED_SELF_TARGET_KEYS: ReadonlySet<string> = new Set([
 
 export interface FamilySwitchDeps {
   readonly controlDb: ControlDb;
-  readonly tenantRouter: Pick<TenantDbRouter, 'getTenantDb'>;
+  readonly tenantRouter: ExistingTenantRouter;
   readonly rateLimitDb?: ControlDb;
   readonly now?: () => Date;
   readonly secret?: string;
@@ -75,7 +75,19 @@ export interface FamilySwitchGetEvent {
 
 export interface FamilySwitchPostEvent {
   readonly locals: Pick<App.Locals, 'user' | 'session' | 'roles'> &
-    Partial<Pick<App.Locals, 'getTenantDb'>>;
+    Partial<
+      Pick<
+        App.Locals,
+        | 'getExistingTenantDb'
+        | 'getOrProvisionTenantDb'
+        | 'getTenantDb'
+        | 'getUserProfile'
+        | 'getParentalConsent'
+        | 'getActiveLearnerContext'
+        | 'getFamilySettings'
+        | 'invalidateFamilyRequestCache'
+      >
+    >;
   readonly request: Request;
   readonly cookies: Pick<Cookies, 'get' | 'set' | 'delete'>;
   readonly url: URL;
@@ -85,6 +97,19 @@ const defaultFamilySwitchDeps: FamilySwitchDeps = {
   controlDb,
   tenantRouter: tenantDbRouter,
 };
+
+async function openExistingTenantDb(
+  router: ExistingTenantRouter,
+  userId: string,
+): Promise<TenantDb | null> {
+  if ('getExistingTenantDb' in router && typeof router.getExistingTenantDb === 'function') {
+    return router.getExistingTenantDb(userId);
+  }
+  if ('getTenantDb' in router && typeof router.getTenantDb === 'function') {
+    return router.getTenantDb(userId);
+  }
+  return null;
+}
 
 function exceedsDeclaredContentLength(request: Request): boolean {
   const rawLength = request.headers.get('content-length');
@@ -125,35 +150,44 @@ function validateAllowedKeys(
   return null;
 }
 
-async function resolveAdultParentTenant(
+async function isAuthorizedAdultParent(
   deps: FamilySwitchDeps,
+  locals: FamilySwitchPostEvent['locals'],
+  requestTenantRouter: ExistingTenantRouter,
   userId: string,
   roles: readonly string[],
-): Promise<{ readonly allowed: boolean; readonly tenantDb: TenantDb | null }> {
+): Promise<boolean> {
   const normalizedRoles = normalizeRoles(roles);
   if (!hasRole(normalizedRoles, 'parent')) {
-    return { allowed: false, tenantDb: null };
+    return false;
   }
 
+  const canUseLocalsProfile =
+    deps.controlDb === controlDb &&
+    deps.tenantRouter === tenantDbRouter &&
+    deps.secret === undefined &&
+    typeof locals.getUserProfile === 'function';
+
   let ageBand: AgeBand | null = null;
-  let tenantDb: TenantDb | null = null;
   try {
-    tenantDb = await deps.tenantRouter.getTenantDb(userId);
-    const profile = await getLearnerProfile(tenantDb, userId);
+    const profile = canUseLocalsProfile
+      ? await locals.getUserProfile!(userId)
+      : await getOrRepairUserProfile(
+          deps.controlDb,
+          { getExistingTenantDb: (uid) => openExistingTenantDb(requestTenantRouter, uid) },
+          userId,
+        );
     if (profile && isAgeBand(profile.ageBand)) {
       ageBand = profile.ageBand;
     }
   } catch (err) {
     console.warn(
-      '[FamilySwitch] Failed loading learner profile for adult parent check:',
+      '[FamilySwitch] Failed loading user profile for adult parent check:',
       sanitizeErrorForLog(err),
     );
   }
 
-  return {
-    allowed: ageBand === '18_plus' && tenantDb !== null,
-    tenantDb,
-  };
+  return ageBand === '18_plus';
 }
 
 async function verifyExitLockChallenge(
@@ -369,12 +403,19 @@ export function _createFamilySwitchPostHandler(deps: FamilySwitchDeps = defaultF
         );
       }
 
-      const parentAccess = await resolveAdultParentTenant(
-        requestDeps,
+      const canUseRequestLocalsCache =
+        deps.controlDb === controlDb &&
+        deps.tenantRouter === tenantDbRouter &&
+        deps.secret === undefined;
+
+      const allowed = await isAuthorizedAdultParent(
+        deps,
+        locals,
+        requestTenantRouter,
         locals.user.id,
         locals.roles ?? [],
       );
-      if (!parentAccess.allowed || !parentAccess.tenantDb) {
+      if (!allowed) {
         return Response.json(
           { error: 'Adult parent access is required to switch to a child profile.' },
           { status: 403, headers: BASE_HEADERS },
@@ -382,7 +423,10 @@ export function _createFamilySwitchPostHandler(deps: FamilySwitchDeps = defaultF
       }
 
       try {
-        const consent = await getParentalConsent(deps.controlDb, locals.user.id);
+        const consent =
+          canUseRequestLocalsCache && typeof locals.getParentalConsent === 'function'
+            ? await locals.getParentalConsent(locals.user.id)
+            : await getParentalConsent(deps.controlDb, locals.user.id);
         if (consent.status !== 'active') {
           return Response.json(
             { error: 'Active parental consent is required.' },
@@ -390,7 +434,15 @@ export function _createFamilySwitchPostHandler(deps: FamilySwitchDeps = defaultF
           );
         }
 
-        const child = await getChildProfile(parentAccess.tenantDb, childId);
+        const tenantDb = await openExistingTenantDb(requestTenantRouter, locals.user.id);
+        if (!tenantDb) {
+          return Response.json(
+            { error: 'Child profile not found.' },
+            { status: 404, headers: BASE_HEADERS },
+          );
+        }
+
+        const child = await getChildProfile(tenantDb, childId);
         if (!child) {
           return Response.json(
             { error: 'Child profile not found.' },
@@ -400,6 +452,7 @@ export function _createFamilySwitchPostHandler(deps: FamilySwitchDeps = defaultF
 
         const signedValue = await signActiveProfileCookie(locals.session.id, child.id, deps.secret);
         setActiveProfileCookie(cookies, signedValue, url.protocol === 'https:');
+        locals.invalidateFamilyRequestCache?.();
 
         return Response.json(
           { ok: true, mode: 'child', child },
@@ -500,12 +553,14 @@ export function _createFamilySwitchPostHandler(deps: FamilySwitchDeps = defaultF
         );
       }
 
-      const parentAccess = await resolveAdultParentTenant(
-        requestDeps,
+      const allowed = await isAuthorizedAdultParent(
+        deps,
+        locals,
+        requestTenantRouter,
         locals.user.id,
         locals.roles ?? [],
       );
-      if (!parentAccess.allowed) {
+      if (!allowed) {
         return Response.json(
           { error: 'Adult parent access is required.' },
           { status: 403, headers: BASE_HEADERS },
@@ -540,6 +595,7 @@ export function _createFamilySwitchPostHandler(deps: FamilySwitchDeps = defaultF
 
     if (currentState.activeLearner.mode === 'self' && !currentState.isChildModeLocked) {
       clearActiveProfileCookie(cookies);
+      locals.invalidateFamilyRequestCache?.();
       return Response.json({ ok: true, mode: 'self' }, { status: 200, headers: BASE_HEADERS });
     }
 
@@ -560,6 +616,7 @@ export function _createFamilySwitchPostHandler(deps: FamilySwitchDeps = defaultF
     }
 
     clearActiveProfileCookie(cookies);
+    locals.invalidateFamilyRequestCache?.();
     return Response.json({ ok: true, mode: 'self' }, { status: 200, headers: BASE_HEADERS });
   };
 }

@@ -11,10 +11,15 @@ import { MAX_PASSWORD_LENGTH } from '#lib/server/auth/form-validation.ts';
 import { controlDb as defaultControlDb, type ControlDb } from '#lib/server/db/control/client.ts';
 import { account } from '#lib/server/db/control/schema.ts';
 import {
+  resolveRequestTenantRouter,
   tenantDbRouter as defaultTenantDbRouter,
-  type TenantDbRouter,
+  type TenantDb,
 } from '#lib/server/db/tenant/router.ts';
-import { ACTIVE_PROFILE_COOKIE, resolveActiveLearnerContext } from '#lib/server/family/session.ts';
+import {
+  ACTIVE_PROFILE_COOKIE,
+  resolveActiveLearnerContext,
+  type ExistingTenantRouter,
+} from '#lib/server/family/session.ts';
 import { getFamilySettings } from '#lib/server/family/store.ts';
 import { sanitizeErrorForLog } from '#lib/server/logging/sanitize.ts';
 
@@ -31,12 +36,24 @@ export type PasswordVerifier = (input: { hash: string; password: string }) => Pr
 
 export interface SessionFamilyStateDeps {
   readonly controlDb?: ControlDb;
-  readonly tenantRouter?: Pick<TenantDbRouter, 'getTenantDb'>;
+  readonly tenantRouter?: ExistingTenantRouter;
   readonly secret?: string;
 }
 
 export interface SessionFamilyStateInput {
-  readonly locals: Pick<App.Locals, 'user'> & Partial<Pick<App.Locals, 'session' | 'roles'>>;
+  readonly locals: Pick<App.Locals, 'user'> &
+    Partial<
+      Pick<
+        App.Locals,
+        | 'session'
+        | 'roles'
+        | 'getExistingTenantDb'
+        | 'getOrProvisionTenantDb'
+        | 'getTenantDb'
+        | 'getActiveLearnerContext'
+        | 'getFamilySettings'
+      >
+    >;
   readonly cookies?: Pick<Cookies, 'get'> & Partial<Pick<Cookies, 'delete'>>;
   readonly loadSettingsWhenSelf?: boolean;
 }
@@ -46,6 +63,19 @@ export interface SessionFamilyState {
   readonly familySettings: FamilySettings;
   readonly isChildModeLocked: boolean;
   readonly shouldClearCookie: boolean;
+}
+
+async function openExistingTenantDb(
+  router: ExistingTenantRouter,
+  userId: string,
+): Promise<TenantDb | null> {
+  if ('getExistingTenantDb' in router && typeof router.getExistingTenantDb === 'function') {
+    return router.getExistingTenantDb(userId);
+  }
+  if ('getTenantDb' in router && typeof router.getTenantDb === 'function') {
+    return router.getTenantDb(userId);
+  }
+  return null;
 }
 
 /**
@@ -95,6 +125,18 @@ export async function resolveSessionFamilyState(
 
   const resolvedControlDb = deps.controlDb ?? defaultControlDb;
   const resolvedTenantRouter = deps.tenantRouter ?? defaultTenantDbRouter;
+  const requestTenantRouter = resolveRequestTenantRouter(resolvedTenantRouter, input.locals);
+  const isDefaultTenantRouter =
+    deps.tenantRouter === undefined ||
+    deps.tenantRouter === defaultTenantDbRouter ||
+    (typeof input.locals.getExistingTenantDb === 'function' &&
+      'getExistingTenantDb' in deps.tenantRouter &&
+      deps.tenantRouter.getExistingTenantDb === input.locals.getExistingTenantDb);
+  const canUseRequestLocalsCache =
+    (deps.controlDb === undefined || deps.controlDb === defaultControlDb) &&
+    isDefaultTenantRouter &&
+    deps.secret === undefined;
+
   const cookieValue = input.cookies?.get(ACTIVE_PROFILE_COOKIE);
   const sessionId = input.locals.session?.id;
 
@@ -103,19 +145,22 @@ export async function resolveSessionFamilyState(
   let transientChildResolutionFailure = false;
 
   if (cookieValue && sessionId) {
-    const resolved = await resolveActiveLearnerContext(
-      {
-        controlDb: resolvedControlDb,
-        tenantRouter: resolvedTenantRouter,
-        secret: deps.secret,
-      },
-      {
-        userId: user.id,
-        sessionId,
-        cookieValue,
-        roles: input.locals.roles,
-      },
-    );
+    const resolved =
+      canUseRequestLocalsCache && typeof input.locals.getActiveLearnerContext === 'function'
+        ? await input.locals.getActiveLearnerContext()
+        : await resolveActiveLearnerContext(
+            {
+              controlDb: resolvedControlDb,
+              tenantRouter: requestTenantRouter,
+              secret: deps.secret,
+            },
+            {
+              userId: user.id,
+              sessionId,
+              cookieValue,
+              roles: input.locals.roles,
+            },
+          );
     activeLearner = resolved.context;
     shouldClearCookie = resolved.shouldClearCookie;
     if (activeLearner.mode === 'self' && !shouldClearCookie) {
@@ -126,8 +171,14 @@ export async function resolveSessionFamilyState(
   let familySettings: FamilySettings = { ...DEFAULT_FAMILY_SETTINGS };
   if (activeLearner.mode === 'child' || input.loadSettingsWhenSelf === true) {
     try {
-      const tenantDb = await resolvedTenantRouter.getTenantDb(user.id);
-      familySettings = await getFamilySettings(tenantDb, user.id);
+      if (canUseRequestLocalsCache && typeof input.locals.getFamilySettings === 'function') {
+        familySettings = await input.locals.getFamilySettings(user.id);
+      } else {
+        const tenantDb = await openExistingTenantDb(requestTenantRouter, user.id);
+        familySettings = tenantDb
+          ? await getFamilySettings(tenantDb, user.id)
+          : { ...DEFAULT_FAMILY_SETTINGS };
+      }
     } catch (err) {
       console.warn(
         '[FamilyGuard] Failed loading family settings; failing closed:',

@@ -8,7 +8,12 @@ import type { AgeBand, Role } from '#lib/domain/auth/index.ts';
 import { MAX_CHILD_PROFILES } from '#lib/domain/family/index.ts';
 import { createEntityId } from '#lib/domain/ids/index.ts';
 import { DEFAULT_PROGRESS_PROFILE_ID } from '#lib/domain/progress/index.ts';
-import { upsertLearnerProfile } from '#lib/server/auth/profile.ts';
+import {
+  CURRENT_TERMS_VERSION,
+  getUserProfile,
+  upsertLearnerProfile,
+  upsertUserProfileOnSignup,
+} from '#lib/server/auth/profile.ts';
 import { createControlDb, type ControlDb } from '#lib/server/db/control/client.ts';
 import { ensureControlSchema } from '#lib/server/db/control/ddl.ts';
 import { account, user } from '#lib/server/db/control/schema.ts';
@@ -1027,6 +1032,9 @@ describe('/family/export/[childId] and child-mode blocking on /account, /account
     const failingHandler = _createChildExportHandler({
       controlDb: harness.controlDb,
       tenantRouter: {
+        async getExistingTenantDb(): Promise<never> {
+          throw new Error('Sensitive DB URL libsql://secret-token@host.turso.io');
+        },
         async getTenantDb(): Promise<never> {
           throw new Error('Sensitive DB URL libsql://secret-token@host.turso.io');
         },
@@ -1256,5 +1264,229 @@ describe('/family/export/[childId] and child-mode blocking on /account, /account
       status: 403,
       data: { tone: 'error', message: CHILD_MODE_LOCKED_MESSAGE },
     });
+  });
+
+  it('supports zero-tenant adult parents across /family, /family/consent, /family/switch, and /family/export without provisioning, and provisions lazily only on valid createChild or updateSettings', async () => {
+    const harness = await createRouteHarness();
+    let now = new Date('2026-12-20T10:00:00.000Z');
+    const sentEmails: TransactionalEmailMessage[] = [];
+    const parentId = createEntityId('user');
+    const email = `${parentId}@studytree.example`;
+
+    await harness.controlDb.insert(user).values({
+      id: parentId,
+      name: 'Zero Tenant Parent',
+      email,
+      emailVerified: true,
+    });
+    await harness.controlDb.insert(account).values({
+      id: createEntityId('account'),
+      accountId: parentId,
+      providerId: 'credential',
+      userId: parentId,
+      password: 'hashed:CorrectParentPassword!123',
+    });
+    await upsertUserProfileOnSignup(harness.controlDb, {
+      userId: parentId,
+      ageBand: '18_plus',
+      learnLayout: 'default',
+      termsAcceptedAt: now,
+      termsVersion: CURRENT_TERMS_VERSION,
+    });
+
+    const provisionSpy = vi.spyOn(harness.tenantRouter, 'getOrProvisionTenantDb');
+    const provisionForUserSpy = vi.spyOn(harness.tenantRouter, 'provisionTenantForUser');
+
+    const deps = {
+      controlDb: harness.controlDb,
+      tenantRouter: harness.tenantRouter,
+      secret: TEST_SECRET,
+      now: () => now,
+      getOrigin: () => 'https://studytree.org',
+      sendEmail: async (message: TransactionalEmailMessage) => {
+        sentEmails.push(message);
+      },
+      verifyPassword: mockVerifyPassword,
+    };
+
+    const familyLoad = _createFamilyLoad(deps);
+    const familyActions = _createFamilyActions(deps);
+    const consentLoad = _createFamilyConsentLoad(deps);
+    const consentAction = _createFamilyConsentAction(deps);
+    const switchPost = _createFamilySwitchPostHandler(deps);
+    const childExport = _createChildExportHandler(deps);
+
+    const invalidateSpy = vi.fn();
+    const locals = {
+      ...makeLocals({ userId: parentId, email, emailVerified: true, roles: ['learner', 'parent'] }),
+      invalidateFamilyRequestCache: invalidateSpy,
+    };
+    const jar = makeCookieJar();
+
+    // Load /family with zero tenant DB -> empty children and default settings, zero provisioning.
+    const initialLoad = await familyLoad({
+      locals,
+      url: new URL('https://studytree.org/family'),
+      cookies: jar.cookies,
+    });
+    expect(initialLoad.children).toEqual([]);
+    expect(initialLoad.consent.status).toBe('none');
+    expect(provisionSpy).not.toHaveBeenCalled();
+
+    // Unconsented createChild and updateSettings fail 403 without provisioning.
+    const unconsentedCreate = await familyActions.createChild({
+      locals,
+      url: new URL('https://studytree.org/family'),
+      request: makeFormRequest({ nickname: 'Mia', avatarIcon: 'sprout', avatarColor: 'sage' }),
+      cookies: jar.cookies,
+    });
+    expect(unconsentedCreate).toMatchObject({ status: 403 });
+
+    const unconsentedSettings = await familyActions.updateSettings({
+      locals,
+      url: new URL('https://studytree.org/family'),
+      request: makeFormRequest({ childExitLock: 'math_check', allowSiblingSwitch: 'on' }),
+      cookies: jar.cookies,
+    });
+    expect(unconsentedSettings).toMatchObject({ status: 403 });
+    expect(provisionSpy).not.toHaveBeenCalled();
+
+    // Request + confirm parental consent without provisioning a tenant DB.
+    const reqConsent = await familyActions.requestConsent({
+      locals,
+      url: new URL('https://studytree.org/family'),
+      request: makeFormRequest({ agreed: 'on' }),
+      cookies: jar.cookies,
+    });
+    expect(reqConsent).toMatchObject({ ok: true, action: 'requestConsent' });
+    const token = /\/family\/consent\?token=([0-9a-f]+)/.exec(sentEmails[0]!.text)![1]!;
+
+    await catchRedirect(() =>
+      consentLoad({
+        locals,
+        url: new URL(`https://studytree.org/family/consent?token=${token}`),
+        cookies: jar.cookies,
+        setHeaders: () => {},
+      }),
+    );
+    await catchRedirect(() =>
+      consentAction({
+        locals,
+        url: new URL('https://studytree.org/family/consent'),
+        request: makeFormRequest({ token: '' }),
+        cookies: jar.cookies,
+      }),
+    );
+    expect((await getParentalConsent(harness.controlDb, parentId)).status).toBe('active');
+    expect(provisionSpy).not.toHaveBeenCalled();
+
+    // deleteChild, /family/switch child target, and /family/export/[childId] return 404 without provisioning.
+    const missingDelete = await familyActions.deleteChild({
+      locals,
+      url: new URL('https://studytree.org/family'),
+      request: makeFormRequest({ childId: 'chd_0123456789abcdef0123456789abcdef' }),
+      cookies: jar.cookies,
+    });
+    expect(missingDelete).toMatchObject({ status: 404 });
+
+    const missingSwitch = await switchPost({
+      locals,
+      request: makeJsonRequest({
+        target: 'child',
+        childId: 'chd_0123456789abcdef0123456789abcdef',
+      }),
+      cookies: jar.cookies,
+      url: new URL('https://studytree.org/family/switch'),
+    });
+    expect(missingSwitch.status).toBe(404);
+
+    const missingExport = await childExport({
+      locals,
+      params: { childId: 'chd_0123456789abcdef0123456789abcdef' },
+      cookies: jar.cookies,
+    });
+    expect(missingExport.status).toBe(404);
+
+    // Invalid input on createChild and updateSettings fails 400 without provisioning.
+    const invalidCreate = await familyActions.createChild({
+      locals,
+      url: new URL('https://studytree.org/family'),
+      request: makeFormRequest({ nickname: '', avatarIcon: 'sprout', avatarColor: 'sage' }),
+      cookies: jar.cookies,
+    });
+    expect(invalidCreate).toMatchObject({ status: 400 });
+
+    const invalidSettings = await familyActions.updateSettings({
+      locals,
+      url: new URL('https://studytree.org/family'),
+      request: makeFormRequest({ childExitLock: 'invalid_mode', allowSiblingSwitch: 'off' }),
+      cookies: jar.cookies,
+    });
+    expect(invalidSettings).toMatchObject({ status: 400 });
+    expect(provisionSpy).not.toHaveBeenCalled();
+
+    // revokeConsent on a zero-tenant account deletes Control DB parental_consent without provisioning!
+    const zeroTenantRevoke = await familyActions.revokeConsent({
+      locals,
+      url: new URL('https://studytree.org/family'),
+      request: makeFormRequest({ password: TEST_PASSWORD }),
+      cookies: jar.cookies,
+    });
+    expect(zeroTenantRevoke).toMatchObject({
+      ok: true,
+      action: 'revokeConsent',
+      consentRevoked: true,
+      childrenDeleted: 0,
+      progressDeleted: 0,
+    });
+    expect((await getParentalConsent(harness.controlDb, parentId)).status).toBe('none');
+    expect(provisionSpy).not.toHaveBeenCalled();
+    expect(provisionForUserSpy).not.toHaveBeenCalled();
+    expect(await harness.tenantRouter.getExistingTenantDb(parentId)).toBeNull();
+    expect(invalidateSpy).toHaveBeenCalled();
+
+    // Re-confirm consent, then valid updateSettings lazily provisions the tenant DB.
+    now = new Date(now.getTime() + 120_000);
+    const pending2 = await createOrRefreshPendingParentalConsent(harness.controlDb, parentId, now);
+    expect(pending2.ok).toBe(true);
+    if (!pending2.ok) return;
+    await confirmParentalConsentByToken(harness.controlDb, parentId, pending2.rawToken, now);
+
+    const savedSettings = await familyActions.updateSettings({
+      locals,
+      url: new URL('https://studytree.org/family'),
+      request: makeFormRequest({ childExitLock: 'math_check', allowSiblingSwitch: 'on' }),
+      cookies: jar.cookies,
+    });
+    expect(savedSettings).toMatchObject({
+      ok: true,
+      action: 'updateSettings',
+      familySettings: { childExitLock: 'math_check', allowSiblingSwitch: true },
+    });
+    expect(provisionSpy).toHaveBeenCalledTimes(1);
+    expect(await harness.tenantRouter.getExistingTenantDb(parentId)).not.toBeNull();
+
+    // Valid createChild works seamlessly on the now-provisioned tenant DB.
+    const createdChild = await familyActions.createChild({
+      locals,
+      url: new URL('https://studytree.org/family'),
+      request: makeFormRequest({ nickname: 'Mia', avatarIcon: 'sprout', avatarColor: 'sage' }),
+      cookies: jar.cookies,
+    });
+    expect(createdChild).toMatchObject({ ok: true, action: 'createChild' });
+
+    // Legacy user read-repair verification on /family load.
+    const legacyParent = await seedAccount(harness, {
+      ageBand: '18_plus',
+      roles: ['learner', 'parent'],
+    });
+    expect(await getUserProfile(harness.controlDb, legacyParent.userId)).toBeNull();
+    const legacyLoad = await familyLoad({
+      locals: legacyParent.locals,
+      url: new URL('https://studytree.org/family'),
+      cookies: makeCookieJar().cookies,
+    });
+    expect(legacyLoad.parentEmail).toContain('@studytree.example');
+    expect((await getUserProfile(harness.controlDb, legacyParent.userId))?.ageBand).toBe('18_plus');
   });
 });

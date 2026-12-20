@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, isNotNull, isNull, lt, lte, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, inArray, isNotNull, isNull, lt, lte, notExists, sql } from 'drizzle-orm';
 import { FEEDBACK_RETENTION_DAYS } from '#lib/domain/feedback/index.ts';
 import {
   GDPR_REDACTED_ACTOR_LABEL,
@@ -17,6 +17,8 @@ import {
   session,
   user,
   userActivity,
+  userRole,
+  userTenant,
   verification,
 } from '#lib/server/db/control/schema.ts';
 import type { TenantDbRouter } from '#lib/server/db/tenant/router.ts';
@@ -28,10 +30,15 @@ const DEFAULT_APP_ORIGIN = 'https://studytree.org';
 export const SESSION_RETENTION_GRACE_MS = 7 * DAY_MS;
 export const VERIFICATION_RETENTION_GRACE_MS = DAY_MS;
 export const AUDIT_PII_RETENTION_MS = 365 * DAY_MS;
+export const ABANDONED_UNVERIFIED_MAX_AGE_DAYS = 14;
+export const ABANDONED_UNVERIFIED_RETENTION_MS = ABANDONED_UNVERIFIED_MAX_AGE_DAYS * DAY_MS;
+export const ABANDONED_UNVERIFIED_BATCH_LIMIT = 25;
 export const INACTIVE_ACCOUNT_RETENTION_MS = 730 * DAY_MS;
 export const DORMANT_PURGE_BATCH_LIMIT = 25;
 export const FEEDBACK_RETENTION_MS = FEEDBACK_RETENTION_DAYS * DAY_MS;
 export const FEEDBACK_PURGE_BATCH_LIMIT = 100;
+
+const ELEVATED_ROLES = ['admin', 'reviewer', 'moderator'] as const;
 
 export interface ParentalConsentFollowUpPayload {
   readonly userId: string;
@@ -61,6 +68,7 @@ export interface RetentionPurgeSummary {
   readonly rateLimitBucketsDeleted: number;
   readonly auditTargetsScrubbed: number;
   readonly auditActorsScrubbed: number;
+  readonly abandonedUnverifiedPurged: number;
   readonly dormantAccountsDeleted: number;
   readonly dormantAdminsSkipped: number;
   readonly erasureErrors: number;
@@ -147,7 +155,10 @@ function resolveFamilyUrl(rawOrigin: string | undefined): string {
  * - Removes unconfirmed pending parental consent requests past their 72-hour expiration.
  * - Independently scrubs target PII and actor PII from aged role_audit_log rows.
  * - Dispatches due delayed confirmatory parental consent follow-up emails using atomic claim-first
- *   before running dormant account erasure so transient tenant errors never starve time-sensitive notices.
+ *   before running account erasure so transient errors never starve time-sensitive notices.
+ * - Silently erases bounded batches of abandoned unverified accounts past 14 days of inactivity
+ *   when they have no isolated tenant database, feedback thread, parental consent record, active
+ *   session, or elevated role, without sending any email to unverified addresses.
  * - Erases bounded batches of dormant user accounts past the inactivity threshold while isolating
  *   per-account failures and skipping the sole active admin.
  * - Purges expired unpreserved feedback threads past the 365-day retention threshold.
@@ -162,6 +173,7 @@ export async function runRetentionPurge(
   const sessionCutoff = new Date(nowMs - SESSION_RETENTION_GRACE_MS);
   const verificationCutoff = new Date(nowMs - VERIFICATION_RETENTION_GRACE_MS);
   const auditCutoff = new Date(nowMs - AUDIT_PII_RETENTION_MS);
+  const abandonedUnverifiedCutoffMs = nowMs - ABANDONED_UNVERIFIED_RETENTION_MS;
   const inactivityCutoffMs = nowMs - INACTIVE_ACCOUNT_RETENTION_MS;
 
   const deletedSessions = await deps.controlDb
@@ -291,9 +303,77 @@ export async function runRetentionPurge(
     }
   }
 
+  let abandonedUnverifiedPurged = 0;
   let dormantAccountsDeleted = 0;
   let dormantAdminsSkipped = 0;
   let erasureErrors = 0;
+
+  const abandonedUnverifiedCandidates = await deps.controlDb
+    .select({
+      id: user.id,
+      createdAt: user.createdAt,
+      lastSignInAt: userActivity.lastSignInAt,
+    })
+    .from(user)
+    .leftJoin(userActivity, eq(userActivity.userId, user.id))
+    .where(
+      and(
+        eq(user.emailVerified, false),
+        notExists(
+          deps.controlDb
+            .select({ one: sql`1` })
+            .from(userTenant)
+            .where(eq(userTenant.userId, user.id)),
+        ),
+        notExists(
+          deps.controlDb
+            .select({ one: sql`1` })
+            .from(feedbackThread)
+            .where(eq(feedbackThread.userId, user.id)),
+        ),
+        notExists(
+          deps.controlDb
+            .select({ one: sql`1` })
+            .from(parentalConsent)
+            .where(eq(parentalConsent.userId, user.id)),
+        ),
+        notExists(
+          deps.controlDb
+            .select({ one: sql`1` })
+            .from(userRole)
+            .where(and(eq(userRole.userId, user.id), inArray(userRole.role, ELEVATED_ROLES))),
+        ),
+        sql`coalesce(${userActivity.lastSignInAt}, ${user.createdAt}) < ${abandonedUnverifiedCutoffMs}`,
+        notExists(
+          deps.controlDb
+            .select({ one: sql`1` })
+            .from(session)
+            .where(and(eq(session.userId, user.id), gt(session.expiresAt, now))),
+        ),
+      ),
+    )
+    .orderBy(asc(user.createdAt), asc(user.id))
+    .limit(ABANDONED_UNVERIFIED_BATCH_LIMIT);
+
+  for (const candidate of abandonedUnverifiedCandidates) {
+    const effectiveLastActivityMs = (candidate.lastSignInAt ?? candidate.createdAt).getTime();
+    if (effectiveLastActivityMs >= abandonedUnverifiedCutoffMs) {
+      continue;
+    }
+
+    try {
+      const result = await eraseUserAccount(deps.controlDb, deps.tenantRouter, candidate.id);
+      if (result.ok) {
+        abandonedUnverifiedPurged += 1;
+      }
+    } catch (err) {
+      erasureErrors += 1;
+      console.error(
+        '[RetentionPurge] Abandoned unverified account erasure failed:',
+        sanitizeErrorForLog(err),
+      );
+    }
+  }
 
   if (!options.skipDormantAccounts) {
     const dormantCandidates = await deps.controlDb
@@ -336,6 +416,7 @@ export async function runRetentionPurge(
     rateLimitBucketsDeleted: deletedRateLimitBuckets.length,
     auditTargetsScrubbed: scrubbedTargets.length,
     auditActorsScrubbed: scrubbedActors.length,
+    abandonedUnverifiedPurged,
     dormantAccountsDeleted,
     dormantAdminsSkipped,
     erasureErrors,

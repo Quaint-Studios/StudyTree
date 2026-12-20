@@ -8,6 +8,7 @@ export interface OrphanedControlRowCounts {
   readonly account: number;
   readonly userRole: number;
   readonly userTenant: number;
+  readonly userProfile: number;
   readonly userActivity: number;
   readonly parentalConsent: number;
   readonly userRoleGrantedBy: number;
@@ -102,6 +103,7 @@ function buildOrphanPlan(counts: OrphanedControlRowCounts): OrphanedControlRowPl
     counts.account +
     counts.userRole +
     counts.userTenant +
+    counts.userProfile +
     counts.userActivity +
     counts.parentalConsent +
     counts.userRoleGrantedBy +
@@ -122,6 +124,7 @@ export function formatOrphanedControlRowPlan(plan: OrphanedControlRowPlan): stri
     `  account: ${plan.counts.account}`,
     `  user_role: ${plan.counts.userRole}`,
     `  user_tenant: ${plan.counts.userTenant}`,
+    `  user_profile: ${plan.counts.userProfile}`,
     `  user_activity: ${plan.counts.userActivity}`,
     `  parental_consent: ${plan.counts.parentalConsent}`,
     `  user_role.granted_by: ${plan.counts.userRoleGrantedBy}`,
@@ -146,6 +149,7 @@ export async function planOrphanedControlRowCleanup(
     accountResult,
     userRoleResult,
     userTenantResult,
+    userProfileResult,
     userActivityResult,
     parentalConsentResult,
     userRoleGrantedByResult,
@@ -165,6 +169,9 @@ export async function planOrphanedControlRowCleanup(
     ),
     client.execute(
       'SELECT COUNT(*) AS total FROM user_tenant WHERE user_id NOT IN (SELECT id FROM user)',
+    ),
+    client.execute(
+      'SELECT COUNT(*) AS total FROM user_profile WHERE user_id NOT IN (SELECT id FROM user)',
     ),
     client.execute(
       'SELECT COUNT(*) AS total FROM user_activity WHERE user_id NOT IN (SELECT id FROM user)',
@@ -194,6 +201,7 @@ export async function planOrphanedControlRowCleanup(
     account: readCount(accountResult),
     userRole: readCount(userRoleResult),
     userTenant: readCount(userTenantResult),
+    userProfile: readCount(userProfileResult),
     userActivity: readCount(userActivityResult),
     parentalConsent: readCount(parentalConsentResult),
     userRoleGrantedBy: readCount(userRoleGrantedByResult),
@@ -226,6 +234,9 @@ export async function cleanupOrphanedControlRows(client: Client): Promise<Orphan
     const deletedUserTenants = await tx.execute(
       'DELETE FROM user_tenant WHERE user_id NOT IN (SELECT id FROM user)',
     );
+    const deletedUserProfiles = await tx.execute(
+      'DELETE FROM user_profile WHERE user_id NOT IN (SELECT id FROM user)',
+    );
     const deletedUserActivity = await tx.execute(
       'DELETE FROM user_activity WHERE user_id NOT IN (SELECT id FROM user)',
     );
@@ -252,6 +263,7 @@ export async function cleanupOrphanedControlRows(client: Client): Promise<Orphan
       account: deletedAccounts.rowsAffected,
       userRole: deletedUserRoles.rowsAffected,
       userTenant: deletedUserTenants.rowsAffected,
+      userProfile: deletedUserProfiles.rowsAffected,
       userActivity: deletedUserActivity.rowsAffected,
       parentalConsent: deletedParentalConsent.rowsAffected,
       userRoleGrantedBy: clearedGrantedBy.rowsAffected,

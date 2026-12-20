@@ -42,7 +42,7 @@
   headingId="terms-heading"
   title="Terms of Service"
   effectiveDate="December 14, 2026"
-  lastUpdated="December 18, 2026"
+  lastUpdated="December 20, 2026"
   tocItems={TOC_ITEMS}
 >
   {#snippet intro()}
@@ -401,11 +401,15 @@
       <a href={resolve('/account')} class="legal-link">Account Settings</a> (or by contacting
       <!-- eslint-disable-next-line svelte/no-navigation-without-resolve -->
       <a href="mailto:privacy@studytree.org" class="legal-link">privacy@studytree.org</a>). Account
-      deletion removes your core account records, feedback threads, sessions, and isolated learning
-      database in accordance with our
-      <a href={resolve('/privacy')} class="legal-link">Privacy Policy</a>. Accounts with no sign-in
-      activity for 24 months (730 days) are automatically erased on the next daily retention cycle
-      under our published retention schedule.
+      deletion removes your core account records, feedback threads, sessions, and any isolated
+      learning database in accordance with our
+      <a href={resolve('/privacy')} class="legal-link">Privacy Policy</a>. Under our published
+      retention schedule, unverified accounts with no sign-in activity for 14 days, no active
+      sign-in session, and no isolated learning database, feedback thread, parental consent record,
+      or elevated role are automatically and silently erased on the next daily retention cycle
+      without sending a deletion email to the unverified address. Accounts with no sign-in activity
+      for 24 months (730 days) are automatically and silently erased on the next daily retention
+      cycle under our published retention schedule.
     </p>
     <p>
       We may restrict access to the feedback inbox or suspend or terminate a hosted account if it

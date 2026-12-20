@@ -2,18 +2,23 @@ import type { Cookies } from '@sveltejs/kit';
 import { hasRole, isAgeBand, normalizeRoles, type AgeBand } from '#lib/domain/auth/index.ts';
 import { isChildProfileId, type ChildProfileSummary } from '#lib/domain/family/index.ts';
 import type { LessonProgressSummary } from '#lib/domain/progress/index.ts';
-import { getLearnerProfile } from '#lib/server/auth/profile.ts';
+import {
+  backfillUserProfileFromLegacy,
+  getLearnerProfile,
+  getUserProfile,
+} from '#lib/server/auth/profile.ts';
 import { controlDb, type ControlDb } from '#lib/server/db/control/client.ts';
 import {
   resolveRequestTenantRouter,
   tenantDbRouter,
-  type TenantDbRouter,
+  type TenantDb,
 } from '#lib/server/db/tenant/router.ts';
 import {
   CHILD_MODE_LOCKED_MESSAGE,
   clearActiveProfileCookie,
   resolveSessionFamilyState,
 } from '#lib/server/family/guard.ts';
+import type { ExistingTenantRouter } from '#lib/server/family/session.ts';
 import { getChildProfile } from '#lib/server/family/store.ts';
 import { sanitizeErrorForLog } from '#lib/server/logging/sanitize.ts';
 import { listLessonProgress } from '#lib/server/progress/store.ts';
@@ -34,7 +39,7 @@ const PRIVATE_EXPORT_HEADERS = {
 
 export interface ChildExportDeps {
   readonly controlDb: ControlDb;
-  readonly tenantRouter: Pick<TenantDbRouter, 'getTenantDb'>;
+  readonly tenantRouter: ExistingTenantRouter;
   readonly rateLimitDb?: ControlDb;
   readonly now?: () => Date;
   readonly secret?: string;
@@ -48,7 +53,17 @@ export interface ChildDataExport {
 
 export interface ChildExportEvent {
   readonly locals: Pick<App.Locals, 'user' | 'session' | 'roles'> &
-    Partial<Pick<App.Locals, 'getTenantDb'>>;
+    Partial<
+      Pick<
+        App.Locals,
+        | 'getExistingTenantDb'
+        | 'getOrProvisionTenantDb'
+        | 'getTenantDb'
+        | 'getUserProfile'
+        | 'getActiveLearnerContext'
+        | 'getFamilySettings'
+      >
+    >;
   readonly params: { readonly childId: string };
   readonly cookies?: Pick<Cookies, 'get'> & Partial<Pick<Cookies, 'delete'>>;
 }
@@ -57,6 +72,19 @@ const defaultChildExportDeps: ChildExportDeps = {
   controlDb,
   tenantRouter: tenantDbRouter,
 };
+
+async function openExistingTenantDb(
+  router: ExistingTenantRouter,
+  userId: string,
+): Promise<TenantDb | null> {
+  if ('getExistingTenantDb' in router && typeof router.getExistingTenantDb === 'function') {
+    return router.getExistingTenantDb(userId);
+  }
+  if ('getTenantDb' in router && typeof router.getTenantDb === 'function') {
+    return router.getTenantDb(userId);
+  }
+  return null;
+}
 
 export function _createChildExportHandler(deps: ChildExportDeps = defaultChildExportDeps) {
   return async ({ locals, params, cookies }: ChildExportEvent): Promise<Response> => {
@@ -133,14 +161,58 @@ export function _createChildExportHandler(deps: ChildExportDeps = defaultChildEx
     }
 
     try {
-      const tenantDb = await requestTenantRouter.getTenantDb(locals.user.id);
-      const profile = await getLearnerProfile(tenantDb, locals.user.id);
-      const ageBand: AgeBand | null =
-        profile && isAgeBand(profile.ageBand) ? profile.ageBand : null;
+      const canUseLocalsProfile =
+        deps.controlDb === controlDb &&
+        deps.tenantRouter === tenantDbRouter &&
+        deps.secret === undefined &&
+        typeof locals.getUserProfile === 'function';
+
+      let ageBand: AgeBand | null = null;
+      let tenantDb: TenantDb | null = null;
+
+      if (canUseLocalsProfile) {
+        const profile = await locals.getUserProfile!(locals.user.id);
+        ageBand = profile && isAgeBand(profile.ageBand) ? profile.ageBand : null;
+      } else {
+        const controlProfile = await getUserProfile(deps.controlDb, locals.user.id);
+        if (
+          controlProfile &&
+          (controlProfile.ageBand !== null || controlProfile.termsAcceptedAt !== null)
+        ) {
+          ageBand = isAgeBand(controlProfile.ageBand) ? controlProfile.ageBand : null;
+        } else {
+          tenantDb = await openExistingTenantDb(requestTenantRouter, locals.user.id);
+          if (tenantDb) {
+            const legacy = await getLearnerProfile(tenantDb, locals.user.id);
+            if (legacy) {
+              const repaired = await backfillUserProfileFromLegacy(
+                deps.controlDb,
+                locals.user.id,
+                legacy,
+              );
+              ageBand = isAgeBand(repaired.ageBand) ? repaired.ageBand : null;
+            }
+          } else {
+            ageBand =
+              controlProfile && isAgeBand(controlProfile.ageBand) ? controlProfile.ageBand : null;
+          }
+        }
+      }
+
       if (ageBand !== '18_plus') {
         return Response.json(
           { error: 'Adult parent access is required.' },
           { status: 403, headers: PRIVATE_EXPORT_HEADERS },
+        );
+      }
+
+      if (!tenantDb) {
+        tenantDb = await openExistingTenantDb(requestTenantRouter, locals.user.id);
+      }
+      if (!tenantDb) {
+        return Response.json(
+          { error: 'Child profile not found.' },
+          { status: 404, headers: PRIVATE_EXPORT_HEADERS },
         );
       }
 

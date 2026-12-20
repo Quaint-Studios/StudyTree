@@ -7,6 +7,7 @@ import { controlDb, type ControlDb } from '#lib/server/db/control/client.ts';
 import {
   resolveRequestTenantRouter,
   tenantDbRouter,
+  type TenantDb,
   type TenantDbRouter,
 } from '#lib/server/db/tenant/router.ts';
 import { clearActiveProfileCookie } from '#lib/server/family/guard.ts';
@@ -29,8 +30,13 @@ const BASE_HEADERS = {
   'X-Content-Type-Options': 'nosniff',
 } as const;
 
+export type ProgressTenantRouter =
+  | Pick<TenantDbRouter, 'getExistingTenantDb' | 'getOrProvisionTenantDb'>
+  | (Pick<TenantDbRouter, 'getTenantDb'> &
+      Partial<Pick<TenantDbRouter, 'getExistingTenantDb' | 'getOrProvisionTenantDb'>>);
+
 export interface RecordProgressDeps {
-  readonly tenantRouter: Pick<TenantDbRouter, 'getTenantDb'>;
+  readonly tenantRouter: ProgressTenantRouter;
   readonly controlDb?: ControlDb;
   readonly rateLimitDb?: ControlDb;
   readonly now?: () => Date;
@@ -39,7 +45,17 @@ export interface RecordProgressDeps {
 
 export interface RecordProgressEvent {
   readonly locals: Pick<App.Locals, 'user' | 'session'> &
-    Partial<Pick<App.Locals, 'getTenantDb' | 'roles'>>;
+    Partial<
+      Pick<
+        App.Locals,
+        | 'getExistingTenantDb'
+        | 'getOrProvisionTenantDb'
+        | 'getTenantDb'
+        | 'getActiveLearnerContext'
+        | 'invalidateFamilyRequestCache'
+        | 'roles'
+      >
+    >;
   readonly request: Request;
   readonly cookies?: Pick<Cookies, 'get'> & Partial<Pick<Cookies, 'delete'>>;
 }
@@ -48,6 +64,32 @@ const defaultRecordProgressDeps: RecordProgressDeps = {
   tenantRouter: tenantDbRouter,
   controlDb,
 };
+
+async function openExistingTenantDb(
+  router: ProgressTenantRouter,
+  userId: string,
+): Promise<TenantDb | null> {
+  if ('getExistingTenantDb' in router && typeof router.getExistingTenantDb === 'function') {
+    return router.getExistingTenantDb(userId);
+  }
+  if ('getTenantDb' in router && typeof router.getTenantDb === 'function') {
+    return router.getTenantDb(userId);
+  }
+  return null;
+}
+
+async function openOrProvisionTenantDb(
+  router: ProgressTenantRouter,
+  userId: string,
+): Promise<TenantDb> {
+  if ('getOrProvisionTenantDb' in router && typeof router.getOrProvisionTenantDb === 'function') {
+    return router.getOrProvisionTenantDb(userId);
+  }
+  if ('getTenantDb' in router && typeof router.getTenantDb === 'function') {
+    return router.getTenantDb(userId);
+  }
+  throw new Error('Tenant router does not support provisioning.');
+}
 
 function exceedsDeclaredContentLength(request: Request): boolean {
   const rawLength = request.headers.get('content-length');
@@ -136,27 +178,37 @@ export function _createRecordProgressHandler(deps: RecordProgressDeps = defaultR
     }
 
     try {
-      const tenantDb = await resolveRequestTenantRouter(deps.tenantRouter, locals).getTenantDb(
-        locals.user.id,
-      );
+      const requestTenantRouter = resolveRequestTenantRouter(deps.tenantRouter, locals);
+      const canUseRequestLocalsCache =
+        (deps.controlDb === undefined || deps.controlDb === controlDb) &&
+        deps.tenantRouter === tenantDbRouter &&
+        deps.secret === undefined;
+
       let activeProfileId: string = DEFAULT_PROGRESS_PROFILE_ID;
+      let tenantDb: TenantDb | null = null;
       const activeProfileCookie = cookies?.get(ACTIVE_PROFILE_COOKIE);
       if (activeProfileCookie) {
-        const resolved = await resolveActiveLearnerContext(
-          {
-            controlDb: deps.controlDb ?? controlDb,
-            tenantRouter: { getTenantDb: async () => tenantDb },
-            secret: deps.secret,
-          },
-          {
-            userId: locals.user.id,
-            sessionId: locals.session.id,
-            cookieValue: activeProfileCookie,
-            roles: locals.roles,
-          },
-        );
+        const resolved =
+          canUseRequestLocalsCache && typeof locals.getActiveLearnerContext === 'function'
+            ? await locals.getActiveLearnerContext()
+            : await resolveActiveLearnerContext(
+                {
+                  controlDb: deps.controlDb ?? controlDb,
+                  tenantRouter: {
+                    getExistingTenantDb: (uid) => openExistingTenantDb(requestTenantRouter, uid),
+                  },
+                  secret: deps.secret,
+                },
+                {
+                  userId: locals.user.id,
+                  sessionId: locals.session.id,
+                  cookieValue: activeProfileCookie,
+                  roles: locals.roles,
+                },
+              );
         if (resolved.shouldClearCookie) {
           clearActiveProfileCookie(cookies);
+          locals.invalidateFamilyRequestCache?.();
         } else if (resolved.context.mode === 'self') {
           return Response.json(
             { error: 'Unable to save lesson progress right now.' },
@@ -164,6 +216,21 @@ export function _createRecordProgressHandler(deps: RecordProgressDeps = defaultR
           );
         }
         activeProfileId = resolved.context.profileId;
+        if (resolved.context.mode === 'child') {
+          tenantDb = await openExistingTenantDb(requestTenantRouter, locals.user.id);
+          if (!tenantDb) {
+            clearActiveProfileCookie(cookies);
+            locals.invalidateFamilyRequestCache?.();
+            return Response.json(
+              { error: 'Unable to save lesson progress right now.' },
+              { status: 500, headers: BASE_HEADERS },
+            );
+          }
+        }
+      }
+
+      if (!tenantDb) {
+        tenantDb = await openOrProvisionTenantDb(requestTenantRouter, locals.user.id);
       }
 
       const progress = await recordLessonCompletion(tenantDb, validated.data, {

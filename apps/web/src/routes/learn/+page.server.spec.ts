@@ -2,8 +2,13 @@ import { createClient } from '@libsql/client/node';
 import { isActionFailure, type Cookies } from '@sveltejs/kit';
 import { describe, expect, it, vi } from 'vitest';
 import { isAnalyticsAllowedByAccount } from '#lib/domain/analytics/index.ts';
-import { getLearnerProfile, upsertLearnerProfile } from '#lib/server/auth/profile.ts';
-import { createControlDb } from '#lib/server/db/control/client.ts';
+import {
+  CURRENT_TERMS_VERSION,
+  getUserProfile,
+  upsertLearnerProfile,
+  upsertUserProfileOnSignup,
+} from '#lib/server/auth/profile.ts';
+import { createControlDb, type ControlDb } from '#lib/server/db/control/client.ts';
 import { ensureControlSchema } from '#lib/server/db/control/ddl.ts';
 import { user as controlUser, userRole } from '#lib/server/db/control/schema.ts';
 import { ensureTenantSchema } from '#lib/server/db/tenant/ddl.ts';
@@ -62,6 +67,8 @@ async function createInMemoryTenantRouter() {
     provisionTenantForUser: async () => {
       throw new Error('Not needed in test');
     },
+    getExistingTenantDb: async () => db,
+    getOrProvisionTenantDb: async () => db,
     getTenantDb: async () => db,
     dropTenantForUser: async () => false,
   };
@@ -72,7 +79,14 @@ async function createInMemoryTenantRouter() {
 async function createInMemoryControlDb() {
   const client = createClient({ url: ':memory:' });
   await ensureControlSchema(client);
-  return { client, db: createControlDb(client) };
+  const db = createControlDb(client);
+  await db.insert(controlUser).values({
+    id: sampleUser.id,
+    name: sampleUser.name,
+    email: sampleUser.email,
+    emailVerified: true,
+  });
+  return { client, db };
 }
 
 const sampleUser = {
@@ -96,9 +110,17 @@ const sampleSession = {
 describe('/learn server load and setLayout action', () => {
   it('allows guests with canonical default layout, respects valid cookie values, and skips tenant DB calls', async () => {
     const { client, router } = await createInMemoryTenantRouter();
-    const getTenantSpy = vi.fn(router.getTenantDb);
+    const control = await createInMemoryControlDb();
+    const getExistingSpy = vi.fn(router.getExistingTenantDb);
+    const getOrProvisionSpy = vi.fn(router.getOrProvisionTenantDb);
+    const mockRouter: TenantDbRouter = {
+      ...router,
+      getExistingTenantDb: getExistingSpy,
+      getOrProvisionTenantDb: getOrProvisionSpy,
+    };
     const load = _createLearnLoad({
-      tenantRouter: { ...router, getTenantDb: getTenantSpy },
+      controlDb: control.db,
+      tenantRouter: mockRouter,
     });
 
     try {
@@ -124,14 +146,17 @@ describe('/learn server load and setLayout action', () => {
       });
       expect(tampered.initialLayout).toBe('default');
       expect(tampered.lessonProgressById).toEqual({});
-      expect(getTenantSpy).not.toHaveBeenCalled();
+      expect(getExistingSpy).not.toHaveBeenCalled();
+      expect(getOrProvisionSpy).not.toHaveBeenCalled();
     } finally {
+      control.client.close();
       client.close();
     }
   });
 
-  it('resolves signed-in learner_profile.learnLayout and lessonProgressById from tenant DB and falls back safely on errors', async () => {
+  it('resolves signed-in learnLayout via Control DB (with legacy read-repair) and lessonProgressById via getExistingTenantDb without provisioning', async () => {
     const { client, db, router } = await createInMemoryTenantRouter();
+    const control = await createInMemoryControlDb();
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     try {
       await upsertLearnerProfile(db, {
@@ -151,16 +176,24 @@ describe('/learn server load and setLayout action', () => {
         { now: completedAt },
       );
 
-      const getTenantSpy = vi.fn(router.getTenantDb);
+      const getExistingSpy = vi.fn(router.getExistingTenantDb);
+      const getOrProvisionSpy = vi.fn(router.getOrProvisionTenantDb);
+      const mockRouter: TenantDbRouter = {
+        ...router,
+        getExistingTenantDb: getExistingSpy,
+        getOrProvisionTenantDb: getOrProvisionSpy,
+      };
       const load = _createLearnLoad({
-        tenantRouter: { ...router, getTenantDb: getTenantSpy },
+        controlDb: control.db,
+        tenantRouter: mockRouter,
       });
       const loaded = await load({
         locals: { user: sampleUser, roles: ['parent', 'learner'] },
         cookies: makeCookies({}),
       });
 
-      expect(getTenantSpy).toHaveBeenCalledTimes(1);
+      expect(getExistingSpy).toHaveBeenCalledTimes(1);
+      expect(getOrProvisionSpy).not.toHaveBeenCalled();
       expect(loaded.user).toEqual({
         id: sampleUser.id,
         name: 'Maya Chen',
@@ -182,31 +215,74 @@ describe('/learn server load and setLayout action', () => {
         },
       });
 
-      const failingLoad = _createLearnLoad({
-        tenantRouter: {
+      // Zero-tenant account with Control DB user_profile returns empty progress and never provisions.
+      const zeroTenantExistingSpy = vi.fn(async () => null);
+      const zeroTenantProvisionSpy = vi.fn(async () => {
+        throw new Error('must not provision');
+      });
+      const zeroTenantRouter: TenantDbRouter = {
+        provisionTenantForUser: async () => {
+          throw new Error('must not provision');
+        },
+        getExistingTenantDb: zeroTenantExistingSpy,
+        getOrProvisionTenantDb: zeroTenantProvisionSpy,
+        getTenantDb: zeroTenantProvisionSpy,
+        dropTenantForUser: async () => false,
+      };
+      const zeroTenantLoad = _createLearnLoad({
+        controlDb: control.db,
+        tenantRouter: zeroTenantRouter,
+      });
+      const zeroTenantLoaded = await zeroTenantLoad({
+        locals: { user: sampleUser, roles: ['learner'] },
+        cookies: makeCookies({}),
+      });
+      expect(zeroTenantLoaded.initialLayout).toBe('browse');
+      expect(zeroTenantLoaded.lessonProgressById).toEqual({});
+      expect(zeroTenantExistingSpy).toHaveBeenCalledTimes(1);
+      expect(zeroTenantProvisionSpy).not.toHaveBeenCalled();
+
+      const emptyControlClient = createClient({ url: ':memory:' });
+      const brokenControlDb = createControlDb(emptyControlClient);
+      try {
+        const failingRouter: TenantDbRouter = {
           provisionTenantForUser: async () => {
             throw new Error('offline');
+          },
+          getExistingTenantDb: async () => {
+            throw new Error('tenant offline');
+          },
+          getOrProvisionTenantDb: async () => {
+            throw new Error('tenant offline');
           },
           getTenantDb: async () => {
             throw new Error('tenant offline');
           },
           dropTenantForUser: async () => false,
-        },
-      });
-      const fallback = await failingLoad({
-        locals: { user: sampleUser, roles: ['learner'] },
-        cookies: makeCookies({ [_LEARN_LAYOUT_COOKIE]: 'compact' }),
-      });
-      expect(fallback.initialLayout).toBe('compact');
-      expect(fallback.lessonProgressById).toEqual({});
+        };
+        const failingLoad = _createLearnLoad({
+          controlDb: brokenControlDb,
+          tenantRouter: failingRouter,
+        });
+        const fallback = await failingLoad({
+          locals: { user: sampleUser, roles: ['learner'] },
+          cookies: makeCookies({ [_LEARN_LAYOUT_COOKIE]: 'compact' }),
+        });
+        expect(fallback.initialLayout).toBe('compact');
+        expect(fallback.lessonProgressById).toEqual({});
+      } finally {
+        emptyControlClient.close();
+      }
     } finally {
       warnSpy.mockRestore();
+      control.client.close();
       client.close();
     }
   });
 
   it('normalizes legacy subitizing progress rows into canonical lessonProgressById on /learn load', async () => {
     const { client, router } = await createInMemoryTenantRouter();
+    const control = await createInMemoryControlDb();
     try {
       const completedAt = new Date('2026-12-12T14:00:00.000Z');
       await client.execute({
@@ -228,7 +304,7 @@ describe('/learn server load and setLayout action', () => {
         ],
       });
 
-      const load = _createLearnLoad({ tenantRouter: router });
+      const load = _createLearnLoad({ controlDb: control.db, tenantRouter: router });
       const loaded = await load({
         locals: { user: sampleUser, roles: ['learner'] },
         cookies: makeCookies({}),
@@ -248,6 +324,7 @@ describe('/learn server load and setLayout action', () => {
         },
       });
     } finally {
+      control.client.close();
       client.close();
     }
   });
@@ -324,6 +401,7 @@ describe('/learn server load and setLayout action', () => {
 
   it('keeps lessonProgressById a plain devalue-safe object and skips forbidden prototype keys', async () => {
     const { client, router } = await createInMemoryTenantRouter();
+    const control = await createInMemoryControlDb();
     try {
       const completedAt = new Date('2026-12-14T17:00:00.000Z');
       for (const lessonId of ['__proto__', 'constructor', 'prototype', 'math-s1-01-subitizing']) {
@@ -347,7 +425,7 @@ describe('/learn server load and setLayout action', () => {
         });
       }
 
-      const load = _createLearnLoad({ tenantRouter: router });
+      const load = _createLearnLoad({ controlDb: control.db, tenantRouter: router });
       const loaded = await load({
         locals: { user: sampleUser, session: sampleSession, roles: ['learner'] },
         cookies: makeCookies({}),
@@ -360,14 +438,25 @@ describe('/learn server load and setLayout action', () => {
       expect(Object.hasOwn(loaded.lessonProgressById, 'prototype')).toBe(false);
       expect(loaded.lessonProgressById['math-s1-01-subitizing']?.status).toBe('mastered');
     } finally {
+      control.client.close();
       client.close();
     }
   });
 
-  it('persists layout cookie with protocol-aware secure flag for guests and syncs tenant DB for signed-in users', async () => {
-    const { client, db, router } = await createInMemoryTenantRouter();
+  it('persists layout cookie with protocol-aware secure flag for guests and syncs Control DB user_profile for signed-in users without touching tenant DB', async () => {
+    const { client, router } = await createInMemoryTenantRouter();
     const control = await createInMemoryControlDb();
-    const setLayout = _createSetLayoutAction({ tenantRouter: router, controlDb: control.db });
+    const getExistingSpy = vi.fn(router.getExistingTenantDb);
+    const getOrProvisionSpy = vi.fn(router.getOrProvisionTenantDb);
+    const mockRouter: TenantDbRouter = {
+      ...router,
+      getExistingTenantDb: getExistingSpy,
+      getOrProvisionTenantDb: getOrProvisionSpy,
+    };
+    const setLayout = _createSetLayoutAction({
+      tenantRouter: mockRouter,
+      controlDb: control.db,
+    });
 
     try {
       const guestCookies = makeCookies();
@@ -390,16 +479,19 @@ describe('/learn server load and setLayout action', () => {
         },
       });
 
-      await upsertLearnerProfile(db, {
+      const acceptedAt = new Date('2026-12-20T00:00:00.000Z');
+      await upsertUserProfileOnSignup(control.db, {
         userId: sampleUser.id,
-        ageBand: 'under_13',
-        guardianConfirmed: true,
+        ageBand: '13_to_17',
         learnLayout: 'default',
+        termsAcceptedAt: acceptedAt,
+        termsVersion: CURRENT_TERMS_VERSION,
       });
 
+      const evictUserProfile = vi.fn();
       const userCookies = makeCookies();
       const userResult = await setLayout({
-        locals: { user: sampleUser },
+        locals: { user: sampleUser, evictUserProfile },
         request: makeLayoutRequest('browse'),
         url: new URL('https://studytree.org/learn?/setLayout'),
         cookies: userCookies,
@@ -417,10 +509,13 @@ describe('/learn server load and setLayout action', () => {
         },
       });
 
-      const synced = await getLearnerProfile(db, sampleUser.id);
+      const synced = await getUserProfile(control.db, sampleUser.id);
       expect(synced?.learnLayout).toBe('browse');
-      expect(synced?.ageBand).toBe('under_13');
-      expect(synced?.guardianConfirmed).toBe(true);
+      expect(synced?.ageBand).toBe('13_to_17');
+      expect(synced?.termsVersion).toBe(CURRENT_TERMS_VERSION);
+      expect(evictUserProfile).toHaveBeenCalledWith(sampleUser.id);
+      expect(getExistingSpy).not.toHaveBeenCalled();
+      expect(getOrProvisionSpy).not.toHaveBeenCalled();
     } finally {
       control.client.close();
       client.close();
@@ -434,12 +529,6 @@ describe('/learn server load and setLayout action', () => {
     const now = new Date('2026-12-14T18:00:00.000Z');
 
     try {
-      await control.db.insert(controlUser).values({
-        id: sampleUser.id,
-        name: sampleUser.name,
-        email: sampleUser.email,
-        emailVerified: true,
-      });
       await control.db.insert(userRole).values([
         { userId: sampleUser.id, role: 'learner' },
         { userId: sampleUser.id, role: 'parent' },
@@ -449,11 +538,12 @@ describe('/learn server load and setLayout action', () => {
       if (!pending.ok) return;
       await confirmParentalConsentByToken(control.db, sampleUser.id, pending.rawToken, now);
 
-      await upsertLearnerProfile(db, {
+      await upsertUserProfileOnSignup(control.db, {
         userId: sampleUser.id,
         ageBand: '18_plus',
-        guardianConfirmed: false,
         learnLayout: 'browse',
+        termsAcceptedAt: now,
+        termsVersion: CURRENT_TERMS_VERSION,
       });
       const childRes = await createChildProfile(
         db,
@@ -490,8 +580,8 @@ describe('/learn server load and setLayout action', () => {
       expect(cookies.getSetCall(_LEARN_LAYOUT_COOKIE)?.value).toBe('compact');
       expect(cookies.getSetCall(_LEARN_LAYOUT_COOKIE)?.options?.secure).toBe(true);
 
-      // Parent's persisted learner_profile.learnLayout remains untouched while child mode is locked.
-      const parentProfile = await getLearnerProfile(db, sampleUser.id);
+      // Parent's persisted Control DB learnLayout remains untouched while child mode is locked.
+      const parentProfile = await getUserProfile(control.db, sampleUser.id);
       expect(parentProfile?.learnLayout).toBe('browse');
     } finally {
       control.client.close();
@@ -499,8 +589,8 @@ describe('/learn server load and setLayout action', () => {
     }
   });
 
-  it('never inserts a synthetic adult learner_profile row when setLayout runs for a user with a deferred profile', async () => {
-    const { client, db, router } = await createInMemoryTenantRouter();
+  it('keeps ageBand fail-closed null when setLayout runs for a user with a missing profile', async () => {
+    const { client, router } = await createInMemoryTenantRouter();
     const control = await createInMemoryControlDb();
     const setLayout = _createSetLayoutAction({ tenantRouter: router, controlDb: control.db });
 
@@ -515,8 +605,9 @@ describe('/learn server load and setLayout action', () => {
       expect(result).toEqual({ layoutSaved: true, learnLayout: 'compact' });
       expect(cookies.getSetCall(_LEARN_LAYOUT_COOKIE)?.value).toBe('compact');
 
-      const profile = await getLearnerProfile(db, sampleUser.id);
-      expect(profile).toBeNull();
+      const profile = await getUserProfile(control.db, sampleUser.id);
+      expect(profile?.learnLayout).toBe('compact');
+      expect(profile?.ageBand).toBeNull();
       expect(isAnalyticsAllowedByAccount(profile?.ageBand ?? null, true)).toBe(false);
     } finally {
       control.client.close();
@@ -524,23 +615,23 @@ describe('/learn server load and setLayout action', () => {
     }
   });
 
-  it('sanitizes tenant DB sync warnings so raw emails and SQL text are never logged', async () => {
+  it('sanitizes Control DB sync warnings so raw emails and SQL text are never logged', async () => {
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const control = await createInMemoryControlDb();
+    const { client, router } = await createInMemoryTenantRouter();
     try {
-      const setLayout = _createSetLayoutAction({
-        controlDb: control.db,
-        tenantRouter: {
-          provisionTenantForUser: async () => {
-            throw new Error('unused');
-          },
-          getTenantDb: async () => {
-            const err = new Error('SQLITE_BUSY: failed for kid@example.com');
-            (err as Error & { code?: string }).code = 'SQLITE_BUSY';
-            throw err;
-          },
-          dropTenantForUser: async () => false,
+      const brokenControlDb = {
+        insert() {
+          const err = new Error('SQLITE_BUSY: failed for kid@example.com');
+          (err as Error & { code?: string }).code = 'SQLITE_BUSY';
+          throw err;
         },
+      } as unknown as ControlDb;
+
+      const setLayout = _createSetLayoutAction({
+        controlDb: brokenControlDb,
+        rateLimitDb: control.db,
+        tenantRouter: router,
       });
 
       const cookies = makeCookies();
@@ -555,6 +646,7 @@ describe('/learn server load and setLayout action', () => {
       expect(JSON.stringify(warnSpy.mock.calls)).not.toContain('kid@example.com');
       expect(warnSpy.mock.calls[0]?.[1]).toEqual({ name: 'Error', code: 'SQLITE_BUSY' });
     } finally {
+      client.close();
       control.client.close();
       warnSpy.mockRestore();
     }
@@ -589,17 +681,17 @@ describe('/learn server load and setLayout action', () => {
     }
   });
 
-  it('rate-limits signed-in /learn?/setLayout after 20 requests in 5 minutes while exempting guests', async () => {
+  it('rate-limits signed-in /learn?/setLayout after 20 requests in 5 minutes while exempting guests and never touching tenant DB', async () => {
     const { client: tenantClient, router } = await createInMemoryTenantRouter();
-    const controlClient = createClient({ url: ':memory:' });
-    await ensureControlSchema(controlClient);
-    const controlDb = createControlDb(controlClient);
+    const control = await createInMemoryControlDb();
     const now = new Date('2026-12-14T22:00:00.000Z');
-    const getTenantSpy = vi.fn(router.getTenantDb);
+    const getOrProvisionSpy = vi.fn(router.getOrProvisionTenantDb);
 
+    const mockRouter: TenantDbRouter = { ...router, getOrProvisionTenantDb: getOrProvisionSpy };
     const setLayout = _createSetLayoutAction({
-      tenantRouter: { ...router, getTenantDb: getTenantSpy },
-      rateLimitDb: controlDb,
+      controlDb: control.db,
+      tenantRouter: mockRouter,
+      rateLimitDb: control.db,
       now: () => now,
     });
 
@@ -612,7 +704,7 @@ describe('/learn server load and setLayout action', () => {
         });
         expect(isActionFailure(guestRes)).toBe(false);
       }
-      expect(getTenantSpy).not.toHaveBeenCalled();
+      expect(getOrProvisionSpy).not.toHaveBeenCalled();
 
       for (let i = 0; i < 20; i += 1) {
         const okRes = await setLayout({
@@ -622,7 +714,7 @@ describe('/learn server load and setLayout action', () => {
         });
         expect(isActionFailure(okRes)).toBe(false);
       }
-      expect(getTenantSpy).toHaveBeenCalledTimes(20);
+      expect(getOrProvisionSpy).not.toHaveBeenCalled();
 
       const limitedCookies = makeCookies();
       const headers: Record<string, string> = {};
@@ -640,9 +732,9 @@ describe('/learn server load and setLayout action', () => {
       }
       expect(Number(headers['Retry-After'])).toBeGreaterThan(0);
       expect(limitedCookies.getSetCall(_LEARN_LAYOUT_COOKIE)).toBeUndefined();
-      expect(getTenantSpy).toHaveBeenCalledTimes(20);
+      expect(getOrProvisionSpy).not.toHaveBeenCalled();
     } finally {
-      controlClient.close();
+      control.client.close();
       tenantClient.close();
     }
   });

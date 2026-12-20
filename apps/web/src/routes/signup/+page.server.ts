@@ -1,12 +1,12 @@
-import { fail, redirect } from '@sveltejs/kit';
+import { fail, redirect, type Cookies } from '@sveltejs/kit';
 import { resolvePostAuthRoute } from '#lib/domain/auth/index.ts';
 import { auth } from '#lib/server/auth/index.ts';
 import { recordUserSignIn } from '#lib/server/auth/activity.ts';
 import { parseSignupForm } from '#lib/server/auth/form-validation.ts';
-import { upsertLearnerProfile } from '#lib/server/auth/profile.ts';
-import { grantRole } from '#lib/server/auth/roles.ts';
+import { CURRENT_TERMS_VERSION, upsertUserProfileOnSignup } from '#lib/server/auth/profile.ts';
+import { eraseUserAccount, grantRole } from '#lib/server/auth/roles.ts';
 import { controlDb, type ControlDb } from '#lib/server/db/control/client.ts';
-import { tenantDbRouter, type TenantDbRouter } from '#lib/server/db/tenant/router.ts';
+import type { TenantDbRouter } from '#lib/server/db/tenant/router.ts';
 import { sanitizeErrorForLog } from '#lib/server/logging/sanitize.ts';
 import {
   RATE_LIMIT_POLICIES,
@@ -17,11 +17,17 @@ import {
 } from '#lib/server/security/rate-limit.ts';
 import type { Actions, PageServerLoad } from './$types';
 
+const SESSION_COOKIE_NAMES = [
+  'better-auth.session_token',
+  '__Secure-better-auth.session_token',
+] as const;
+
 export interface SignupDeps {
   readonly controlDb: ControlDb;
   readonly rateLimitDb?: ControlDb;
   readonly now?: () => Date;
-  readonly tenantRouter: TenantDbRouter;
+  readonly tenantRouter?: TenantDbRouter;
+  readonly upsertUserProfile?: typeof upsertUserProfileOnSignup;
   readonly signUpEmail: (input: {
     name: string;
     email: string;
@@ -33,7 +39,6 @@ export interface SignupDeps {
 
 const defaultSignupDeps: SignupDeps = {
   controlDb,
-  tenantRouter: tenantDbRouter,
   signUpEmail: async ({ name, email, password, headers }) => {
     const response = await auth.api.signUpEmail({
       body: { name, email, password },
@@ -70,10 +75,12 @@ export function _createSignupLoad() {
 export function _createSignupAction(deps: SignupDeps = defaultSignupDeps) {
   return async ({
     request,
+    cookies,
     setHeaders,
     getClientAddress,
   }: {
     request: Request;
+    cookies?: Partial<Pick<Cookies, 'delete'>>;
     setHeaders?: (headers: Record<string, string>) => void;
     getClientAddress?: () => string;
   }) => {
@@ -167,6 +174,51 @@ export function _createSignupAction(deps: SignupDeps = defaultSignupDeps) {
       });
     }
 
+    const persistUserProfile = deps.upsertUserProfile ?? upsertUserProfileOnSignup;
+    try {
+      await persistUserProfile(deps.controlDb, {
+        userId,
+        ageBand,
+        learnLayout: 'default',
+        termsAcceptedAt: now,
+        termsVersion: CURRENT_TERMS_VERSION,
+        now,
+      });
+    } catch (err) {
+      console.error(
+        '[Signup] Failed saving Control DB user profile; rolling back account:',
+        sanitizeErrorForLog(err),
+      );
+      try {
+        await eraseUserAccount(deps.controlDb, { dropTenantForUser: async () => false }, userId);
+      } catch (rollbackErr) {
+        console.error(
+          '[Signup] Failed rolling back account after profile write error:',
+          sanitizeErrorForLog(rollbackErr),
+        );
+      }
+      if (cookies?.delete) {
+        for (const cookieName of SESSION_COOKIE_NAMES) {
+          cookies.delete(cookieName, { path: '/' });
+        }
+      }
+      const emptyErrors: Record<string, string> = {};
+      return fail(503, {
+        errors: emptyErrors,
+        formError: 'We could not finish creating your account right now. Please try again shortly.',
+        values: {
+          displayName,
+          email,
+          ageBand,
+          guardianConfirmed,
+          termsAccepted,
+          parent: optInRoles.includes('parent'),
+          instructor: optInRoles.includes('instructor'),
+          redirectTo,
+        },
+      });
+    }
+
     await grantRole(deps.controlDb, {
       targetUserId: userId,
       role: 'learner',
@@ -189,18 +241,6 @@ export function _createSignupAction(deps: SignupDeps = defaultSignupDeps) {
       await recordUserSignIn(deps.controlDb, userId);
     } catch (err) {
       console.warn('[Signup] Failed recording sign-in activity:', sanitizeErrorForLog(err));
-    }
-
-    try {
-      const { db: tenantDb } = await deps.tenantRouter.provisionTenantForUser(userId);
-      await upsertLearnerProfile(tenantDb, {
-        userId,
-        ageBand,
-        guardianConfirmed: false,
-        learnLayout: 'default',
-      });
-    } catch (err) {
-      console.warn('[Signup] Deferred tenant profile initialization:', sanitizeErrorForLog(err));
     }
 
     if (deps.sendVerificationEmail) {

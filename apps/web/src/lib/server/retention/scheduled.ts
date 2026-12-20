@@ -40,6 +40,7 @@ const ZERO_RETENTION_SUMMARY: RetentionPurgeSummary = {
   rateLimitBucketsDeleted: 0,
   auditTargetsScrubbed: 0,
   auditActorsScrubbed: 0,
+  abandonedUnverifiedPurged: 0,
   dormantAccountsDeleted: 0,
   dormantAdminsSkipped: 0,
   erasureErrors: 0,

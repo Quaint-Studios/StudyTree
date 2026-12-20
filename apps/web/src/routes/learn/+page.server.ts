@@ -1,15 +1,11 @@
 import { fail, type Cookies } from '@sveltejs/kit';
 import { isLearnLayout, normalizeRoles, type LearnLayout } from '#lib/domain/auth/index.ts';
 import { parseLearnLayoutForm } from '#lib/server/auth/form-validation.ts';
-import { updateLearnerLayout } from '#lib/server/auth/profile.ts';
+import { updateUserLearnLayout } from '#lib/server/auth/profile.ts';
 import { controlDb, type ControlDb } from '#lib/server/db/control/client.ts';
-import {
-  resolveRequestTenantRouter,
-  tenantDbRouter,
-  type TenantDbRouter,
-} from '#lib/server/db/tenant/router.ts';
+import { resolveRequestTenantRouter, tenantDbRouter } from '#lib/server/db/tenant/router.ts';
 import { clearActiveProfileCookie, resolveSessionFamilyState } from '#lib/server/family/guard.ts';
-import { ACTIVE_PROFILE_COOKIE } from '#lib/server/family/session.ts';
+import { ACTIVE_PROFILE_COOKIE, type ExistingTenantRouter } from '#lib/server/family/session.ts';
 import { loadLearnerTenantData } from '#lib/server/learn/progress-load.ts';
 import { sanitizeErrorForLog } from '#lib/server/logging/sanitize.ts';
 import {
@@ -25,7 +21,7 @@ export const _LEARN_LAYOUT_COOKIE = 'st_learn_layout';
 const ONE_YEAR_SECONDS = 60 * 60 * 24 * 365;
 
 export interface LearnDeps {
-  readonly tenantRouter: TenantDbRouter;
+  readonly tenantRouter: ExistingTenantRouter;
   readonly controlDb?: ControlDb;
   readonly rateLimitDb?: ControlDb;
   readonly now?: () => Date;
@@ -43,7 +39,17 @@ export function _createLearnLoad(deps: LearnDeps = defaultLearnDeps) {
     cookies,
   }: {
     locals: Pick<App.Locals, 'user' | 'roles'> &
-      Partial<Pick<App.Locals, 'session' | 'getTenantDb'>>;
+      Partial<
+        Pick<
+          App.Locals,
+          | 'session'
+          | 'getExistingTenantDb'
+          | 'getOrProvisionTenantDb'
+          | 'getTenantDb'
+          | 'getUserProfile'
+          | 'getActiveLearnerContext'
+        >
+      >;
     cookies: Pick<Cookies, 'get'> & Partial<Pick<Cookies, 'delete'>>;
   }) => {
     const cookieLayout = cookies.get(_LEARN_LAYOUT_COOKIE);
@@ -80,7 +86,19 @@ export function _createSetLayoutAction(deps: LearnDeps = defaultLearnDeps) {
     setHeaders,
   }: {
     locals: Pick<App.Locals, 'user'> &
-      Partial<Pick<App.Locals, 'session' | 'roles' | 'getTenantDb'>>;
+      Partial<
+        Pick<
+          App.Locals,
+          | 'session'
+          | 'roles'
+          | 'getExistingTenantDb'
+          | 'getOrProvisionTenantDb'
+          | 'getTenantDb'
+          | 'getActiveLearnerContext'
+          | 'getFamilySettings'
+          | 'evictUserProfile'
+        >
+      >;
     request: Request;
     url?: URL;
     cookies: Pick<Cookies, 'set'> & Partial<Pick<Cookies, 'get' | 'delete'>>;
@@ -96,9 +114,11 @@ export function _createSetLayoutAction(deps: LearnDeps = defaultLearnDeps) {
       });
     }
 
+    const now = deps.now ? deps.now() : new Date();
+    const resolvedControlDb = deps.controlDb ?? controlDb;
+
     if (locals.user) {
-      const rateLimitDb = deps.rateLimitDb ?? deps.controlDb;
-      const now = deps.now ? deps.now() : new Date();
+      const rateLimitDb = deps.rateLimitDb ?? resolvedControlDb;
       const rateLimit = await evaluateRateLimit(
         rateLimitDb,
         [
@@ -132,7 +152,7 @@ export function _createSetLayoutAction(deps: LearnDeps = defaultLearnDeps) {
           const requestTenantRouter = resolveRequestTenantRouter(deps.tenantRouter, locals);
           const familyState = await resolveSessionFamilyState(
             {
-              controlDb: deps.controlDb ?? controlDb,
+              controlDb: resolvedControlDb,
               tenantRouter: requestTenantRouter,
               secret: deps.secret,
             },
@@ -160,12 +180,10 @@ export function _createSetLayoutAction(deps: LearnDeps = defaultLearnDeps) {
 
     if (locals.user && !skipPersistedLayoutWrite) {
       try {
-        const tenantDb = await resolveRequestTenantRouter(deps.tenantRouter, locals).getTenantDb(
-          locals.user.id,
-        );
-        await updateLearnerLayout(tenantDb, locals.user.id, parsed.layout);
+        await updateUserLearnLayout(resolvedControlDb, locals.user.id, parsed.layout, now);
+        locals.evictUserProfile?.(locals.user.id);
       } catch (err) {
-        console.warn('[Learn] Failed syncing learnLayout to tenant DB:', sanitizeErrorForLog(err));
+        console.warn('[Learn] Failed syncing learnLayout to Control DB:', sanitizeErrorForLog(err));
       }
     }
 

@@ -10,13 +10,17 @@ import {
 } from '#lib/domain/feedback/index.ts';
 import { resolveTrustedAuthOrigin } from '#lib/server/auth/index.ts';
 import { requireUser, type GuardEvent } from '#lib/server/auth/guards.ts';
-import { getLearnerProfile } from '#lib/server/auth/profile.ts';
+import {
+  backfillUserProfileFromLegacy,
+  getLearnerProfile,
+  getUserProfile,
+} from '#lib/server/auth/profile.ts';
 import { controlDb, type ControlDb } from '#lib/server/db/control/client.ts';
 import { user as controlUserTable } from '#lib/server/db/control/schema.ts';
 import {
   resolveRequestTenantRouter,
   tenantDbRouter,
-  type TenantDbRouter,
+  type TenantDb,
 } from '#lib/server/db/tenant/router.ts';
 import {
   buildFeedbackConfirmationEmail,
@@ -24,7 +28,7 @@ import {
   type TransactionalEmailMessage,
 } from '#lib/server/email/index.ts';
 import { resolveSessionFamilyState, type SessionFamilyState } from '#lib/server/family/guard.ts';
-import { ACTIVE_PROFILE_COOKIE } from '#lib/server/family/session.ts';
+import { ACTIVE_PROFILE_COOKIE, type ExistingTenantRouter } from '#lib/server/family/session.ts';
 import {
   addUserFeedbackReply,
   createFeedbackThread,
@@ -58,7 +62,7 @@ export type FeedbackActionName = 'createThread' | 'replyThread' | 'setEmailAlert
 
 export interface FeedbackPageDeps {
   readonly controlDb: ControlDb;
-  readonly tenantRouter: Pick<TenantDbRouter, 'getTenantDb'>;
+  readonly tenantRouter: ExistingTenantRouter;
   readonly rateLimitDb?: ControlDb;
   readonly now?: () => Date;
   readonly secret?: string;
@@ -67,7 +71,7 @@ export interface FeedbackPageDeps {
   readonly resolveFamilyState?: (input: {
     readonly locals: App.Locals;
     readonly cookies?: OptionalReadDeleteCookies;
-    readonly tenantRouter: Pick<TenantDbRouter, 'getTenantDb'>;
+    readonly tenantRouter: ExistingTenantRouter;
   }) => Promise<Pick<SessionFamilyState, 'activeLearner' | 'isChildModeLocked'>>;
 }
 
@@ -107,13 +111,26 @@ function parseFormBoolean(raw: FormDataEntryValue | null): boolean | null {
   return null;
 }
 
+async function openExistingTenantDb(
+  router: ExistingTenantRouter,
+  userId: string,
+): Promise<TenantDb | null> {
+  if ('getExistingTenantDb' in router && typeof router.getExistingTenantDb === 'function') {
+    return router.getExistingTenantDb(userId);
+  }
+  if ('getTenantDb' in router && typeof router.getTenantDb === 'function') {
+    return router.getTenantDb(userId);
+  }
+  return null;
+}
+
 async function isChildModeActiveForFeedback(
   deps: FeedbackPageDeps,
   event: {
     readonly locals: App.Locals;
     readonly cookies?: OptionalReadDeleteCookies;
   },
-  tenantRouter: Pick<TenantDbRouter, 'getTenantDb'>,
+  tenantRouter: ExistingTenantRouter,
 ): Promise<boolean> {
   // Unconditionally block whenever the raw active-profile cookie is present,
   // regardless of childExitLock or transient DB state.
@@ -150,18 +167,46 @@ async function isChildModeActiveForFeedback(
 }
 
 async function resolveUserAgeBandStrict(
-  tenantRouter: Pick<TenantDbRouter, 'getTenantDb'>,
+  deps: FeedbackPageDeps,
+  locals: App.Locals,
+  tenantRouter: ExistingTenantRouter,
   userId: string,
 ): Promise<{ readonly ok: true; readonly ageBand: AgeBand | null } | { readonly ok: false }> {
+  const canUseLocalsProfile =
+    deps.controlDb === controlDb &&
+    deps.tenantRouter === tenantDbRouter &&
+    deps.secret === undefined &&
+    !deps.resolveFamilyState &&
+    typeof locals.getUserProfile === 'function';
+
   try {
-    const tenantDb = await tenantRouter.getTenantDb(userId);
-    const profile = await getLearnerProfile(tenantDb, userId);
-    if (profile && isAgeBand(profile.ageBand)) {
-      return { ok: true, ageBand: profile.ageBand };
+    if (canUseLocalsProfile) {
+      const profile = await locals.getUserProfile!(userId);
+      if (profile && isAgeBand(profile.ageBand)) {
+        return { ok: true, ageBand: profile.ageBand };
+      }
+      return { ok: true, ageBand: null };
     }
-    return { ok: true, ageBand: null };
+
+    const existing = await getUserProfile(deps.controlDb, userId);
+    if (existing && (existing.ageBand !== null || existing.termsAcceptedAt !== null)) {
+      return { ok: true, ageBand: isAgeBand(existing.ageBand) ? existing.ageBand : null };
+    }
+
+    const tenantDb = await openExistingTenantDb(tenantRouter, userId);
+    if (!tenantDb) {
+      return { ok: true, ageBand: existing?.ageBand ?? null };
+    }
+
+    const legacy = await getLearnerProfile(tenantDb, userId);
+    if (!legacy) {
+      return { ok: true, ageBand: existing?.ageBand ?? null };
+    }
+
+    const repaired = await backfillUserProfileFromLegacy(deps.controlDb, userId, legacy);
+    return { ok: true, ageBand: isAgeBand(repaired.ageBand) ? repaired.ageBand : null };
   } catch (err) {
-    console.warn('[Feedback] Tenant DB age-band lookup failed:', sanitizeErrorForLog(err));
+    console.warn('[Feedback] Age-band lookup failed:', sanitizeErrorForLog(err));
     return { ok: false };
   }
 }
@@ -257,7 +302,12 @@ export function _createFeedbackLoad(deps: FeedbackPageDeps = defaultFeedbackDeps
       redirect(303, '/learn');
     }
 
-    const ageResult = await resolveUserAgeBandStrict(requestTenantRouter, user.id);
+    const ageResult = await resolveUserAgeBandStrict(
+      deps,
+      event.locals,
+      requestTenantRouter,
+      user.id,
+    );
     if (!ageResult.ok) {
       error(503, FEEDBACK_UNAVAILABLE_MESSAGE);
     }
@@ -354,7 +404,12 @@ export function _createFeedbackActions(deps: FeedbackPageDeps = defaultFeedbackD
       };
     }
 
-    const ageResult = await resolveUserAgeBandStrict(requestTenantRouter, sessionUser.id);
+    const ageResult = await resolveUserAgeBandStrict(
+      deps,
+      event.locals,
+      requestTenantRouter,
+      sessionUser.id,
+    );
     if (!ageResult.ok) {
       return {
         ok: false,

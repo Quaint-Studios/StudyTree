@@ -1,4 +1,5 @@
 import { fail, redirect, type Cookies } from '@sveltejs/kit';
+import { eq } from 'drizzle-orm';
 import { ORIGIN } from '$app/env/private';
 import { hasRole, isAgeBand, normalizeRoles, type AgeBand } from '#lib/domain/auth/index.ts';
 import {
@@ -15,8 +16,9 @@ import {
 import type { LessonProgressSummary } from '#lib/domain/progress/index.ts';
 import { resolveTrustedAuthOrigin } from '#lib/server/auth/index.ts';
 import { requireUser, type GuardEvent } from '#lib/server/auth/guards.ts';
-import { getLearnerProfile } from '#lib/server/auth/profile.ts';
+import { getOrRepairUserProfile } from '#lib/server/auth/profile.ts';
 import { controlDb, type ControlDb } from '#lib/server/db/control/client.ts';
+import { parentalConsent } from '#lib/server/db/control/schema.ts';
 import {
   resolveRequestTenantRouter,
   tenantDbRouter,
@@ -71,9 +73,14 @@ export type FamilyActionName =
   | 'updateSettings'
   | 'revokeConsent';
 
+export type FamilyTenantRouter =
+  | Pick<TenantDbRouter, 'getExistingTenantDb' | 'getOrProvisionTenantDb'>
+  | (Pick<TenantDbRouter, 'getTenantDb'> &
+      Partial<Pick<TenantDbRouter, 'getExistingTenantDb' | 'getOrProvisionTenantDb'>>);
+
 export interface FamilyPageDeps {
   readonly controlDb: ControlDb;
-  readonly tenantRouter: Pick<TenantDbRouter, 'getTenantDb'>;
+  readonly tenantRouter: FamilyTenantRouter;
   readonly rateLimitDb?: ControlDb;
   readonly now?: () => Date;
   readonly secret?: string;
@@ -98,7 +105,7 @@ export interface FamilyPageData {
 
 interface AuthorizedParentContext {
   readonly user: NonNullable<App.Locals['user']>;
-  readonly tenantDb: TenantDb;
+  readonly tenantRouter: FamilyTenantRouter;
 }
 
 type FamilyActionEvent = GuardEvent & {
@@ -114,35 +121,70 @@ const defaultFamilyPageDeps: FamilyPageDeps = {
   sendEmail: (message) => emailSender.send(message),
 };
 
-async function loadAdultParentTenant(
+async function openExistingTenantDb(
+  router: FamilyTenantRouter,
+  userId: string,
+): Promise<TenantDb | null> {
+  if ('getExistingTenantDb' in router && typeof router.getExistingTenantDb === 'function') {
+    return router.getExistingTenantDb(userId);
+  }
+  if ('getTenantDb' in router && typeof router.getTenantDb === 'function') {
+    return router.getTenantDb(userId);
+  }
+  return null;
+}
+
+async function openOrProvisionTenantDb(
+  router: FamilyTenantRouter,
+  userId: string,
+): Promise<TenantDb> {
+  if ('getOrProvisionTenantDb' in router && typeof router.getOrProvisionTenantDb === 'function') {
+    return router.getOrProvisionTenantDb(userId);
+  }
+  if ('getTenantDb' in router && typeof router.getTenantDb === 'function') {
+    return router.getTenantDb(userId);
+  }
+  throw new Error('Tenant router does not support provisioning.');
+}
+
+async function isAuthorizedAdultParent(
   deps: FamilyPageDeps,
+  locals: GuardEvent['locals'],
+  requestTenantRouter: FamilyTenantRouter,
   userId: string,
   roles: readonly string[],
-): Promise<{ readonly allowed: boolean; readonly tenantDb: TenantDb | null }> {
+): Promise<boolean> {
   const normalizedRoles = normalizeRoles(roles);
   if (!hasRole(normalizedRoles, 'parent')) {
-    return { allowed: false, tenantDb: null };
+    return false;
   }
 
+  const canUseLocalsProfile =
+    deps.controlDb === controlDb &&
+    deps.tenantRouter === tenantDbRouter &&
+    deps.secret === undefined &&
+    typeof locals.getUserProfile === 'function';
+
   let ageBand: AgeBand | null = null;
-  let tenantDb: TenantDb | null = null;
   try {
-    tenantDb = await deps.tenantRouter.getTenantDb(userId);
-    const profile = await getLearnerProfile(tenantDb, userId);
+    const profile = canUseLocalsProfile
+      ? await locals.getUserProfile!(userId)
+      : await getOrRepairUserProfile(
+          deps.controlDb,
+          { getExistingTenantDb: (uid) => openExistingTenantDb(requestTenantRouter, uid) },
+          userId,
+        );
     if (profile && isAgeBand(profile.ageBand)) {
       ageBand = profile.ageBand;
     }
   } catch (err) {
     console.warn(
-      '[Family] Failed loading learner profile for adult parent gate:',
+      '[Family] Failed loading user profile for adult parent gate:',
       sanitizeErrorForLog(err),
     );
   }
 
-  return {
-    allowed: ageBand === '18_plus' && tenantDb !== null,
-    tenantDb,
-  };
+  return ageBand === '18_plus';
 }
 
 function parseCheckboxBoolean(raw: FormDataEntryValue | null): unknown {
@@ -227,6 +269,10 @@ export function _createFamilyLoad(deps: FamilyPageDeps = defaultFamilyPageDeps) 
       requestTenantRouter === deps.tenantRouter
         ? deps
         : { ...deps, tenantRouter: requestTenantRouter };
+    const canUseRequestLocalsCache =
+      deps.controlDb === controlDb &&
+      deps.tenantRouter === tenantDbRouter &&
+      deps.secret === undefined;
 
     const familyState = await resolveSessionFamilyState(requestDeps, {
       locals: event.locals,
@@ -239,19 +285,16 @@ export function _createFamilyLoad(deps: FamilyPageDeps = defaultFamilyPageDeps) 
       redirect(303, '/learn');
     }
 
-    const parentAccess = await loadAdultParentTenant(requestDeps, user.id, roles);
-    if (!parentAccess.allowed || !parentAccess.tenantDb) {
+    if (!(await isAuthorizedAdultParent(deps, event.locals, requestTenantRouter, user.id, roles))) {
       redirect(303, '/account');
     }
 
-    const tenantDb = parentAccess.tenantDb;
-    const [consentResult, childrenResult, progressResult, settingsResult] =
-      await Promise.allSettled([
-        getParentalConsent(deps.controlDb, user.id),
-        listChildProfiles(tenantDb),
-        listAllLessonProgress(tenantDb),
-        getFamilySettings(tenantDb, user.id),
-      ]);
+    const [consentResult, tenantResult] = await Promise.allSettled([
+      canUseRequestLocalsCache && typeof event.locals.getParentalConsent === 'function'
+        ? event.locals.getParentalConsent(user.id)
+        : getParentalConsent(deps.controlDb, user.id),
+      openExistingTenantDb(requestTenantRouter, user.id),
+    ]);
 
     let consent: ParentalConsentSummary = { ...EMPTY_PARENTAL_CONSENT_SUMMARY };
     if (consentResult.status === 'fulfilled') {
@@ -264,33 +307,50 @@ export function _createFamilyLoad(deps: FamilyPageDeps = defaultFamilyPageDeps) 
     }
 
     let rawChildren: readonly ChildProfileSummary[] = [];
-    if (childrenResult.status === 'fulfilled') {
-      rawChildren = childrenResult.value;
-    } else {
-      console.warn(
-        '[Family] Failed loading child profiles:',
-        sanitizeErrorForLog(childrenResult.reason),
-      );
-    }
-
     let progressByProfile = new Map<string, Record<string, LessonProgressSummary>>();
-    if (progressResult.status === 'fulfilled') {
-      progressByProfile = groupProgressByProfile(progressResult.value);
-    } else {
-      console.warn(
-        '[Family] Failed loading child lesson progress:',
-        sanitizeErrorForLog(progressResult.reason),
-      );
-    }
-
     let familySettings: FamilySettings = { ...DEFAULT_FAMILY_SETTINGS };
-    if (settingsResult.status === 'fulfilled') {
-      familySettings = settingsResult.value;
-    } else {
+
+    if (tenantResult.status === 'rejected') {
       console.warn(
-        '[Family] Failed loading family safety settings:',
-        sanitizeErrorForLog(settingsResult.reason),
+        '[Family] Failed opening existing tenant DB for family dashboard:',
+        sanitizeErrorForLog(tenantResult.reason),
       );
+    } else if (tenantResult.value !== null) {
+      const tenantDb = tenantResult.value;
+      const [childrenResult, progressResult, settingsResult] = await Promise.allSettled([
+        listChildProfiles(tenantDb),
+        listAllLessonProgress(tenantDb),
+        canUseRequestLocalsCache && typeof event.locals.getFamilySettings === 'function'
+          ? event.locals.getFamilySettings(user.id)
+          : getFamilySettings(tenantDb, user.id),
+      ]);
+
+      if (childrenResult.status === 'fulfilled') {
+        rawChildren = childrenResult.value;
+      } else {
+        console.warn(
+          '[Family] Failed loading child profiles:',
+          sanitizeErrorForLog(childrenResult.reason),
+        );
+      }
+
+      if (progressResult.status === 'fulfilled') {
+        progressByProfile = groupProgressByProfile(progressResult.value);
+      } else {
+        console.warn(
+          '[Family] Failed loading child lesson progress:',
+          sanitizeErrorForLog(progressResult.reason),
+        );
+      }
+
+      if (settingsResult.status === 'fulfilled') {
+        familySettings = settingsResult.value;
+      } else {
+        console.warn(
+          '[Family] Failed loading family safety settings:',
+          sanitizeErrorForLog(settingsResult.reason),
+        );
+      }
     }
 
     const children: FamilyChildWithProgress[] = rawChildren.map((child) => ({
@@ -348,8 +408,7 @@ export function _createFamilyActions(deps: FamilyPageDeps = defaultFamilyPageDep
       };
     }
 
-    const parentAccess = await loadAdultParentTenant(requestDeps, user.id, roles);
-    if (!parentAccess.allowed || !parentAccess.tenantDb) {
+    if (!(await isAuthorizedAdultParent(deps, event.locals, requestTenantRouter, user.id, roles))) {
       return {
         ok: false,
         failure: fail(403, {
@@ -363,7 +422,7 @@ export function _createFamilyActions(deps: FamilyPageDeps = defaultFamilyPageDep
       ok: true,
       context: {
         user,
-        tenantDb: parentAccess.tenantDb,
+        tenantRouter: requestTenantRouter,
       },
     };
   }
@@ -442,6 +501,7 @@ export function _createFamilyActions(deps: FamilyPageDeps = defaultFamilyPageDep
         });
       }
 
+      event.locals.invalidateFamilyRequestCache?.();
       return {
         ok: true,
         action: 'requestConsent' as const,
@@ -523,6 +583,7 @@ export function _createFamilyActions(deps: FamilyPageDeps = defaultFamilyPageDep
         });
       }
 
+      event.locals.invalidateFamilyRequestCache?.();
       return {
         ok: true,
         action: 'resendConsent' as const,
@@ -563,6 +624,7 @@ export function _createFamilyActions(deps: FamilyPageDeps = defaultFamilyPageDep
       }
 
       const canceled = await cancelPendingParentalConsent(deps.controlDb, user.id);
+      event.locals.invalidateFamilyRequestCache?.();
       return {
         ok: true,
         action: 'cancelConsent' as const,
@@ -578,7 +640,7 @@ export function _createFamilyActions(deps: FamilyPageDeps = defaultFamilyPageDep
       if (!authResult.ok) {
         return authResult.failure;
       }
-      const { user, tenantDb } = authResult.context;
+      const { user, tenantRouter } = authResult.context;
 
       const now = nowFn();
       const rateLimit = await evaluateRateLimit(
@@ -625,6 +687,7 @@ export function _createFamilyActions(deps: FamilyPageDeps = defaultFamilyPageDep
         });
       }
 
+      const tenantDb = await openOrProvisionTenantDb(tenantRouter, user.id);
       const created = await createChildProfile(tenantDb, parsed.data, now);
       if (!created.ok) {
         return fail(400, {
@@ -632,6 +695,8 @@ export function _createFamilyActions(deps: FamilyPageDeps = defaultFamilyPageDep
           error: created.message,
         });
       }
+
+      event.locals.invalidateFamilyRequestCache?.();
 
       try {
         const getOrigin = deps.getOrigin ?? (() => ORIGIN);
@@ -669,7 +734,7 @@ export function _createFamilyActions(deps: FamilyPageDeps = defaultFamilyPageDep
       if (!authResult.ok) {
         return authResult.failure;
       }
-      const { user, tenantDb } = authResult.context;
+      const { user, tenantRouter } = authResult.context;
 
       const now = nowFn();
       const rateLimit = await evaluateRateLimit(
@@ -704,6 +769,14 @@ export function _createFamilyActions(deps: FamilyPageDeps = defaultFamilyPageDep
         });
       }
 
+      const tenantDb = await openExistingTenantDb(tenantRouter, user.id);
+      if (!tenantDb) {
+        return fail(404, {
+          action: 'deleteChild' as const,
+          error: 'Child profile was not found.',
+        });
+      }
+
       const deleted = await deleteChildProfile(tenantDb, rawChildId);
       if (!deleted) {
         return fail(404, {
@@ -712,6 +785,7 @@ export function _createFamilyActions(deps: FamilyPageDeps = defaultFamilyPageDep
         });
       }
 
+      event.locals.invalidateFamilyRequestCache?.();
       return {
         ok: true,
         action: 'deleteChild' as const,
@@ -725,7 +799,7 @@ export function _createFamilyActions(deps: FamilyPageDeps = defaultFamilyPageDep
       if (!authResult.ok) {
         return authResult.failure;
       }
-      const { user, tenantDb } = authResult.context;
+      const { user, tenantRouter } = authResult.context;
 
       const now = nowFn();
       const rateLimit = await evaluateRateLimit(
@@ -751,6 +825,14 @@ export function _createFamilyActions(deps: FamilyPageDeps = defaultFamilyPageDep
         });
       }
 
+      const consent = await getParentalConsent(deps.controlDb, user.id);
+      if (consent.status !== 'active') {
+        return fail(403, {
+          action: 'updateSettings' as const,
+          error: 'Active parental consent is required before updating family safety settings.',
+        });
+      }
+
       const formData = await event.request.formData();
       const parsed = parseFamilySettingsInput({
         childExitLock: formData.get('childExitLock'),
@@ -763,7 +845,9 @@ export function _createFamilyActions(deps: FamilyPageDeps = defaultFamilyPageDep
         });
       }
 
+      const tenantDb = await openOrProvisionTenantDb(tenantRouter, user.id);
       const saved = await upsertFamilySettings(tenantDb, user.id, parsed.data, now);
+      event.locals.invalidateFamilyRequestCache?.();
       return {
         ok: true,
         action: 'updateSettings' as const,
@@ -777,7 +861,7 @@ export function _createFamilyActions(deps: FamilyPageDeps = defaultFamilyPageDep
       if (!authResult.ok) {
         return authResult.failure;
       }
-      const { user, tenantDb } = authResult.context;
+      const { user, tenantRouter } = authResult.context;
 
       const formData = await event.request.formData();
       const rawPassword = formData.get('password');
@@ -825,12 +909,28 @@ export function _createFamilyActions(deps: FamilyPageDeps = defaultFamilyPageDep
         });
       }
 
-      const revoked = await revokeParentalConsentAndDeleteChildren(
-        deps.controlDb,
-        tenantDb,
-        user.id,
-      );
+      const tenantDb = await openExistingTenantDb(tenantRouter, user.id);
+      let revoked: {
+        readonly consentRevoked: boolean;
+        readonly childrenDeleted: number;
+        readonly progressDeleted: number;
+      };
+      if (tenantDb) {
+        revoked = await revokeParentalConsentAndDeleteChildren(deps.controlDb, tenantDb, user.id);
+      } else {
+        const deletedConsent = await deps.controlDb
+          .delete(parentalConsent)
+          .where(eq(parentalConsent.userId, user.id))
+          .returning({ userId: parentalConsent.userId });
+        revoked = {
+          consentRevoked: deletedConsent.length > 0,
+          childrenDeleted: 0,
+          progressDeleted: 0,
+        };
+      }
+
       clearActiveProfileCookie(event.cookies);
+      event.locals.invalidateFamilyRequestCache?.();
 
       return {
         ok: true,

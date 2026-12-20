@@ -45,7 +45,7 @@
   headingId="privacy-heading"
   title="Privacy Policy"
   effectiveDate="December 14, 2026"
-  lastUpdated="December 18, 2026"
+  lastUpdated="December 20, 2026"
   tocItems={TOC_ITEMS}
 >
   {#snippet intro()}
@@ -110,10 +110,12 @@
             <td>
               Optional free accounts (for adults 18 and older, and eligible teens ages 13 to 17
               subject to local digital consent ages in the EEA) store your display name, email,
-              salted password hash, roles, age band, last sign-in time, Learn hub layout, and
-              cloud-synced lesson completion summaries in an isolated per-user learning database.
-              Adults 18 and older (outside active child mode) may also start a private plain-text
-              feedback thread with StudyTree administrators.
+              salted password hash, roles, age band, Learn hub layout preference, Terms acceptance
+              timestamp and version, and last sign-in time in core account records. An isolated
+              per-user learning database is created on demand when you save cloud lesson progress or
+              set up parent-managed child learning profiles. Adults 18 and older (outside active
+              child mode) may also start a private plain-text feedback thread with StudyTree
+              administrators.
             </td>
           </tr>
           <tr>
@@ -300,9 +302,11 @@
     <h3>Registered accounts</h3>
     <p>
       Creating an account is optional. To limit blast radius and make account deletion clean,
-      StudyTree separates core account records (used for authentication, roles, security, parental
-      consent verification, and optional adult feedback threads) from an isolated per-user learning
-      database created exclusively for your account.
+      StudyTree separates core account records (used for authentication, account profile
+      preferences, Terms acceptance records, roles, security, parental consent verification, and
+      optional adult feedback threads) from an isolated per-user learning database created on demand
+      exclusively for your account when you save cloud lesson progress or set up parent-managed
+      child profiles.
     </p>
     <p>In our core account records (hosted in the United States), we store:</p>
     <ul>
@@ -311,6 +315,17 @@
         not ask for a full legal name), email address, email verification status, an internal
         account ID, and account creation and update timestamps. We do not collect dates of birth,
         phone numbers, or profile photos.
+      </li>
+      <li>
+        Age band and Learn hub layout preference: Your selected age band (adult 18 and older, or
+        eligible teen ages 13 to 17) and your Learn hub layout preference (default, compact, or
+        browse). Your age band is read strictly on the server to enforce youth privacy protections,
+        adult-only role boundaries, and analytics blocking; it is never sent to analytics.
+      </li>
+      <li>
+        Terms acceptance record: The timestamp and version of the
+        <a href={resolve('/terms')} class="legal-link">Terms of Service</a> accepted when your account
+        was created, retained as a contract-formation record.
       </li>
       <li>
         Sign-in sessions: A random signed session token and expiration timestamps so you stay signed
@@ -340,7 +355,8 @@
       </li>
       <li>
         Last sign-in activity: Your most recent sign-in timestamp, updated on signup and login
-        strictly to enforce our 24-month inactive-account deletion schedule.
+        strictly to enforce our 14-day abandoned-unverified and 24-month inactive-account deletion
+        schedules.
       </li>
       <li>
         Anti-abuse rate limits: Short-lived request counters (15 seconds to 24 hours) keyed strictly
@@ -371,14 +387,12 @@
       </li>
     </ul>
 
-    <p>In your isolated per-user learning database (hosted in the United States), we store:</p>
+    <p>
+      When you save cloud lesson progress or set up parent-managed child learning profiles,
+      StudyTree creates an isolated per-user learning database (hosted in the United States)
+      storing:
+    </p>
     <ul>
-      <li>
-        Learner profile: Your selected age band (adult 18 and older, or eligible teen ages 13 to 17)
-        and your Learn hub layout preference (default, compact, or browse). Your age band is read
-        strictly on the server to enforce youth privacy protections, adult-only role boundaries, and
-        analytics blocking; it is never sent to analytics.
-      </li>
       <li>
         Cloud-synced lesson progress: Compact lesson completion summaries synced across your devices
         for your own account and, where authorized, for each parent-managed child learning profile
@@ -406,17 +420,17 @@
     <p>
       StudyTree sends automated transactional and requested service emails exclusively from
       no-reply@notify.studytree.org for six core account and safety events &mdash; email address
-      verification, password reset, permanent account deletion confirmation, parental consent Direct
-      Notice and verification, a delayed parental consent confirmatory follow-up (eligible 12 hours
-      after confirmation and sent automatically on the next daily cycle, typically 12 to 36 hours
-      later), and confirmation when a new child learning profile is added &mdash; plus two strictly
-      optional adult feedback notifications if you opt in on a verified adult account: a
-      confirmation when you enable feedback email notifications, and an alert when a StudyTree
-      administrator replies to your thread. Feedback notification emails never echo your message
-      text or administrator reply text (they notify you to sign in to view your thread) and can be
-      turned off anytime in one click in-app or via the link in the email. Every transactional email
-      disables open and click tracking pixels, contains no promotional content (16 CFR &sect;
-      316.3), and includes Quaint Studios LLC&rsquo;s Tampa postal address.
+      verification, password reset, self-service permanent account deletion confirmation, parental
+      consent Direct Notice and verification, a delayed parental consent confirmatory follow-up
+      (eligible 12 hours after confirmation and sent automatically on the next daily cycle,
+      typically 12 to 36 hours later), and confirmation when a new child learning profile is added
+      &mdash; plus two strictly optional adult feedback notifications if you opt in on a verified
+      adult account: a confirmation when you enable feedback email notifications, and an alert when
+      a StudyTree administrator replies to your thread. Feedback notification emails never echo your
+      message text or administrator reply text (they notify you to sign in to view your thread) and
+      can be turned off anytime in one click in-app or via the link in the email. Every
+      transactional email disables open and click tracking pixels, contains no promotional content
+      (16 CFR &sect; 316.3), and includes Quaint Studios LLC&rsquo;s Tampa postal address.
     </p>
     <p>
       If you email any human mailbox at @studytree.org (<!-- eslint-disable svelte/no-navigation-without-resolve --><a
@@ -645,15 +659,16 @@
           <tr>
             <td>Turso (Supabase, Inc.)</td>
             <td>
-              Managed database hosting for core account records and isolated per-user learning
-              databases
+              Managed database hosting for core account records and on-demand isolated per-user
+              learning databases
             </td>
             <td>
               Account identity, salted password hashes, sessions (no IP/UA), roles, role audit
-              records, hashed rate-limit counters, parental consent verification state, optional
-              adult feedback threads, plain-text messages, and feedback notification preferences;
-              isolated per-user age band, layout preferences, child learning profiles, household
-              lock settings, and lesson completion summaries.
+              records, server-only age band, Learn hub layout preference, Terms acceptance timestamp
+              and version, last sign-in activity, hashed rate-limit counters, parental consent
+              verification state, optional adult feedback threads, plain-text messages, and feedback
+              notification preferences; on-demand isolated per-user cloud lesson completion
+              summaries, parent-managed child learning profiles, and household safety settings.
             </td>
             <td>
               United States (US East). Governing Turso/Supabase Data Processing Addendum
@@ -936,27 +951,53 @@
         <tbody>
           <tr>
             <td>
-              Core account records (account identity, credentials, roles, and last sign-in activity)
+              Core account records (account identity, credentials, age band, layout preference,
+              Terms acceptance record, roles, and last sign-in activity)
             </td>
             <td>
-              Account authentication, role authorization, isolated database routing, and dormancy
-              tracking.
+              Account authentication, youth-privacy enforcement, Terms acceptance evidence, role
+              authorization, isolated database routing, and inactivity tracking.
             </td>
             <td>
               Active account lifetime; erased automatically after
               <strong>24 months (730 days)</strong> without sign-in (<strong>
                 730 to 731 days
               </strong>), with a narrow operational safeguard exempting the sole active
-              administrator account from automated dormancy erasure to prevent lockout.
+              administrator account from automated dormancy erasure to prevent lockout. Unverified
+              accounts abandoned with no isolated learning database, feedback thread, parental
+              consent record, active session, or elevated role are purged sooner under the 14-day
+              rule below.
             </td>
             <td>
               Instant self-service deletion in
-              <a href={resolve('/account')} class="legal-link">Account Settings</a> (with
-              confirmation email), emailed request via
+              <a href={resolve('/account')} class="legal-link">Account Settings</a> (which sends a
+              self-service deletion confirmation email), emailed request via
               <!-- eslint-disable-next-line svelte/no-navigation-without-resolve -->
               <a href="mailto:privacy@studytree.org" class="legal-link">privacy@studytree.org</a>,
               or our automated daily retention job (permanent removal of core account records,
-              including any feedback threads, plus atomic drop of the isolated learning database).
+              including any feedback threads, plus atomic drop of any isolated learning database;
+              automated dormancy and abandoned-unverified purges run silently without sending
+              email).
+            </td>
+          </tr>
+          <tr>
+            <td>
+              Abandoned unverified accounts (unverified email address with no isolated learning
+              database, feedback thread, parental consent record, active session, or elevated role)
+            </td>
+            <td>
+              Prevent indefinite retention of unconfirmed or abandoned sign-up records without a
+              verified email address.
+            </td>
+            <td>
+              <strong>14 days</strong> without sign-in after account creation or last sign-in once
+              no active sign-in session remains (purged automatically within
+              <strong>14 to 15 days</strong>).
+            </td>
+            <td>
+              Purged silently by our automated daily retention job (permanent removal of all core
+              account records). No deletion confirmation email is sent to unverified email
+              addresses.
             </td>
           </tr>
           <tr>
@@ -1053,22 +1094,23 @@
           </tr>
           <tr>
             <td>
-              Isolated per-user learning database (learner profile, lesson progress, and household
-              safety settings)
+              Isolated per-user learning database (cloud lesson progress and household safety
+              settings; created on demand)
             </td>
             <td>
-              Store account holder&rsquo;s server-only age band, layout preference, household safety
-              lock, and cloud-synced lesson completion summaries inside an isolated database.
+              Store cloud-synced lesson completion summaries and household safety lock settings
+              inside an isolated database created on demand when you save cloud progress or enable
+              parent-managed child profiles.
             </td>
             <td>
-              Active account lifetime; erased automatically after
-              <strong>24 months (730 days)</strong> without sign-in (<strong>
+              Only when created on demand, for the active account lifetime; erased automatically
+              after <strong>24 months (730 days)</strong> without sign-in (<strong>
                 730 to 731 days
               </strong>).
             </td>
             <td>
-              Entire isolated database dropped atomically upon account deletion or 24-month dormancy
-              erasure.
+              Entire isolated database dropped atomically upon account deletion or silent 24-month
+              dormancy erasure.
             </td>
           </tr>
           <tr>
@@ -1171,10 +1213,11 @@
       <li>
         Performance of a contract (Art. 6(1)(b)): Creating and operating your requested adult
         account (or teen account for an eligible learner who meets their country&rsquo;s digital
-        consent age and whose parent or guardian has reviewed and accepted our Terms), managing
-        sign-in sessions, syncing your lesson completion summaries, saving your Learn hub layout,
-        sending account verification and password-reset emails, operating the optional adult
-        feedback inbox when you initiate a thread, and responding to account support requests.
+        consent age and whose parent or guardian has reviewed and accepted our Terms), recording
+        your Terms acceptance timestamp and version, managing sign-in sessions, syncing your lesson
+        completion summaries, saving your Learn hub layout, sending account verification and
+        password-reset emails, operating the optional adult feedback inbox when you initiate a
+        thread, and responding to account support requests.
       </li>
       <li>
         Consent and parental authorization (Art. 6(1)(a) and Art. 8): Processing parent-managed
@@ -1192,9 +1235,10 @@
       </li>
       <li>
         Legal obligation (Art. 6(1)(c)): Storing your age band to enforce statutory youth-privacy
-        restrictions and analytics blocking, maintaining parental consent verification records while
-        active, fulfilling verified data-subject rights requests, complying with binding legal
-        orders, and issuing required security breach notifications.
+        restrictions and analytics blocking, retaining Terms acceptance timestamps and versions and
+        active parental consent verification records for compliance accountability, fulfilling
+        verified data-subject rights requests, complying with binding legal orders, and issuing
+        required security breach notifications.
       </li>
       <li>
         Legitimate interests (Art. 6(1)(f)): Protecting studytree.org against abuse and network
@@ -1283,8 +1327,10 @@
       that produce legal or similarly significant effects. Where processing relies on consent
       (including parental consent for child profiles and optional adult feedback email
       notifications), you may withdraw consent at any time. Your JSON export in
-      <a href={resolve('/account')} class="legal-link">Account Settings</a> includes any stored adult
-      feedback threads associated with your account.
+      <a href={resolve('/account')} class="legal-link">Account Settings</a> includes your core account
+      records, Terms acceptance metadata (acceptance timestamp and Terms version), any stored adult feedback
+      threads, and any cloud-synced learning data or parent-managed child profiles in your isolated learning
+      database.
     </p>
     <p>
       We respond to EEA and UK rights requests within 1 month (targeting 14 days). For unusually

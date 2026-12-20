@@ -61,17 +61,32 @@ export interface ProvisionTenantResult {
 
 export interface TenantDbRouter {
   provisionTenantForUser(userId: string): Promise<ProvisionTenantResult>;
+  getExistingTenantDb(userId: string): Promise<TenantDb | null>;
+  getOrProvisionTenantDb(userId: string): Promise<TenantDb>;
+  /**
+   * @deprecated Use getExistingTenantDb for reads and getOrProvisionTenantDb for tenant writes.
+   */
   getTenantDb(userId: string): Promise<TenantDb>;
   dropTenantForUser(userId: string): Promise<boolean>;
 }
 
 export interface RequestTenantDbCache {
+  getExistingTenantDb(userId: string): Promise<TenantDb | null>;
+  getOrProvisionTenantDb(userId: string): Promise<TenantDb>;
   getTenantDb(userId: string): Promise<TenantDb>;
   evict(userId: string): void;
+  clearNegativeEntries(): void;
   clear(): void;
 }
 
+export type RequestTenantDbCacheRouter =
+  | Pick<TenantDbRouter, 'getExistingTenantDb' | 'getOrProvisionTenantDb'>
+  | Pick<TenantDbRouter, 'getExistingTenantDb' | 'getTenantDb'>
+  | Pick<TenantDbRouter, 'getTenantDb'>;
+
 export interface RequestTenantDbLocals {
+  readonly getExistingTenantDb?: (userId: string) => Promise<TenantDb | null>;
+  readonly getOrProvisionTenantDb?: (userId: string) => Promise<TenantDb>;
   readonly getTenantDb?: (userId: string) => Promise<TenantDb>;
 }
 
@@ -420,6 +435,7 @@ export function createTenantDbRouter(options: TenantDbRouterOptions): TenantDbRo
   const droppingDbs = new Set<string>();
   const inFlightSchemaInit = new Map<string, Promise<void>>();
   const inFlightProvisions = new Map<string, Promise<ProvisionTenantResult>>();
+  const inFlightExistingLookups = new Map<string, Promise<TenantDb | null>>();
   const inFlightTenantLookups = new Map<string, Promise<TenantDb>>();
   let dropEpoch = 0;
 
@@ -655,7 +671,55 @@ export function createTenantDbRouter(options: TenantDbRouterOptions): TenantDbRo
     }
   }
 
-  async function runGetTenantDb(userId: string): Promise<TenantDb> {
+  async function runGetExistingTenantDb(userId: string): Promise<TenantDb | null> {
+    const startEpoch = dropEpoch;
+    const [existing] = await db
+      .select()
+      .from(userTenant)
+      .where(eq(userTenant.userId, userId))
+      .limit(1);
+
+    if (!existing) {
+      return null;
+    }
+
+    if (existing.status !== 'active') {
+      throw new Error('Tenant database is not active for this user.');
+    }
+
+    assertSafeTenantDbName(existing.dbName);
+    const { db: tenantDb } = await openTenant(userId, existing.dbName, existing.dbUrl, startEpoch);
+    return tenantDb;
+  }
+
+  async function getExistingTenantDb(userId: string): Promise<TenantDb | null> {
+    if (!shareInFlight) {
+      return runGetExistingTenantDb(userId);
+    }
+
+    const existingProvision = inFlightProvisions.get(userId);
+    if (existingProvision) {
+      const provisioned = await existingProvision;
+      return provisioned.db;
+    }
+
+    const existingLookup = inFlightExistingLookups.get(userId);
+    if (existingLookup) {
+      return existingLookup;
+    }
+
+    const promise = runGetExistingTenantDb(userId);
+    inFlightExistingLookups.set(userId, promise);
+    try {
+      return await promise;
+    } finally {
+      if (inFlightExistingLookups.get(userId) === promise) {
+        inFlightExistingLookups.delete(userId);
+      }
+    }
+  }
+
+  async function runGetOrProvisionTenantDb(userId: string): Promise<TenantDb> {
     const startEpoch = dropEpoch;
     const [existing] = await db
       .select()
@@ -677,9 +741,9 @@ export function createTenantDbRouter(options: TenantDbRouterOptions): TenantDbRo
     return tenantDb;
   }
 
-  async function getTenantDb(userId: string): Promise<TenantDb> {
+  async function getOrProvisionTenantDb(userId: string): Promise<TenantDb> {
     if (!shareInFlight) {
-      return runGetTenantDb(userId);
+      return runGetOrProvisionTenantDb(userId);
     }
 
     const existingProvision = inFlightProvisions.get(userId);
@@ -693,7 +757,7 @@ export function createTenantDbRouter(options: TenantDbRouterOptions): TenantDbRo
       return existingLookup;
     }
 
-    const promise = runGetTenantDb(userId);
+    const promise = runGetOrProvisionTenantDb(userId);
     inFlightTenantLookups.set(userId, promise);
     try {
       return await promise;
@@ -702,6 +766,10 @@ export function createTenantDbRouter(options: TenantDbRouterOptions): TenantDbRo
         inFlightTenantLookups.delete(userId);
       }
     }
+  }
+
+  function getTenantDb(userId: string): Promise<TenantDb> {
+    return getOrProvisionTenantDb(userId);
   }
 
   async function dropTenantForUser(userId: string): Promise<boolean> {
@@ -728,6 +796,7 @@ export function createTenantDbRouter(options: TenantDbRouterOptions): TenantDbRo
     initializedDbs.delete(existing.dbName);
     inFlightSchemaInit.delete(existing.dbName);
     inFlightProvisions.delete(userId);
+    inFlightExistingLookups.delete(userId);
     inFlightTenantLookups.delete(userId);
     try {
       try {
@@ -757,6 +826,7 @@ export function createTenantDbRouter(options: TenantDbRouterOptions): TenantDbRo
       initializedDbs.delete(existing.dbName);
       inFlightSchemaInit.delete(existing.dbName);
       inFlightProvisions.delete(userId);
+      inFlightExistingLookups.delete(userId);
       inFlightTenantLookups.delete(userId);
     } finally {
       droppingDbs.delete(existing.dbName);
@@ -767,6 +837,8 @@ export function createTenantDbRouter(options: TenantDbRouterOptions): TenantDbRo
 
   return {
     provisionTenantForUser,
+    getExistingTenantDb,
+    getOrProvisionTenantDb,
     getTenantDb,
     dropTenantForUser,
   };
@@ -775,43 +847,114 @@ export function createTenantDbRouter(options: TenantDbRouterOptions): TenantDbRo
 /**
  * Request-scoped tenant DB lookup cache that deduplicates concurrent and sequential
  * resolutions per user within a single HTTP request without retaining failed promises.
+ * Negative-caches null results from getExistingTenantDb until getOrProvisionTenantDb
+ * runs or the cache is invalidated.
  */
 export function createRequestTenantDbCache(
-  router: Pick<TenantDbRouter, 'getTenantDb'>,
+  router: RequestTenantDbCacheRouter,
 ): RequestTenantDbCache {
-  const entries = new Map<string, Promise<TenantDb>>();
+  const existingEntries = new Map<string, Promise<TenantDb | null>>();
+  const provisionEntries = new Map<string, Promise<TenantDb>>();
 
-  return {
-    getTenantDb(userId: string): Promise<TenantDb> {
-      const cached = entries.get(userId);
-      if (cached) {
-        return cached;
-      }
+  function getExistingTenantDb(userId: string): Promise<TenantDb | null> {
+    const active = provisionEntries.get(userId);
+    if (active) {
+      return active;
+    }
 
-      let rawPromise: Promise<TenantDb>;
-      try {
-        rawPromise = router.getTenantDb(userId);
-      } catch (error) {
-        return Promise.reject(error);
-      }
+    const cached = existingEntries.get(userId);
+    if (cached) {
+      return cached;
+    }
 
-      const pending = rawPromise.catch((error: unknown) => {
-        if (entries.get(userId) === pending) {
-          entries.delete(userId);
+    if (!('getExistingTenantDb' in router) || typeof router.getExistingTenantDb !== 'function') {
+      return Promise.reject(new Error('Tenant router does not implement getExistingTenantDb.'));
+    }
+
+    let rawPromise: Promise<TenantDb | null>;
+    try {
+      rawPromise = router.getExistingTenantDb(userId);
+    } catch (error) {
+      return Promise.reject(error);
+    }
+
+    const pending = rawPromise
+      .then((db) => {
+        if (
+          db !== null &&
+          existingEntries.get(userId) === pending &&
+          !provisionEntries.has(userId)
+        ) {
+          provisionEntries.set(userId, Promise.resolve(db));
+        }
+        return db;
+      })
+      .catch((error: unknown) => {
+        if (existingEntries.get(userId) === pending) {
+          existingEntries.delete(userId);
         }
         throw error;
       });
 
-      entries.set(userId, pending);
-      return pending;
-    },
+    existingEntries.set(userId, pending);
+    return pending;
+  }
+
+  function getOrProvisionTenantDb(userId: string): Promise<TenantDb> {
+    const cached = provisionEntries.get(userId);
+    if (cached) {
+      return cached;
+    }
+
+    // Clear any negative or in-flight read-only lookup so subsequent reads see the provisioned DB.
+    existingEntries.delete(userId);
+
+    const provisionFn =
+      'getOrProvisionTenantDb' in router && typeof router.getOrProvisionTenantDb === 'function'
+        ? router.getOrProvisionTenantDb
+        : 'getTenantDb' in router && typeof router.getTenantDb === 'function'
+          ? router.getTenantDb
+          : null;
+
+    if (!provisionFn) {
+      return Promise.reject(new Error('Tenant router does not implement getOrProvisionTenantDb.'));
+    }
+
+    let rawPromise: Promise<TenantDb>;
+    try {
+      rawPromise = provisionFn(userId);
+    } catch (error) {
+      return Promise.reject(error);
+    }
+
+    const pending = rawPromise.catch((error: unknown) => {
+      if (provisionEntries.get(userId) === pending) {
+        provisionEntries.delete(userId);
+      }
+      throw error;
+    });
+
+    provisionEntries.set(userId, pending);
+    return pending;
+  }
+
+  return {
+    getExistingTenantDb,
+    getOrProvisionTenantDb,
+    getTenantDb: getOrProvisionTenantDb,
 
     evict(userId: string): void {
-      entries.delete(userId);
+      existingEntries.delete(userId);
+      provisionEntries.delete(userId);
+    },
+
+    clearNegativeEntries(): void {
+      existingEntries.clear();
     },
 
     clear(): void {
-      entries.clear();
+      existingEntries.clear();
+      provisionEntries.clear();
     },
   };
 }
@@ -820,13 +963,33 @@ export function createRequestTenantDbCache(
  * Uses the per-request tenant DB cache on event.locals only when a route is backed
  * by the default router, preserving explicit test or custom router overrides.
  */
-export function resolveRequestTenantRouter(
-  configuredRouter: Pick<TenantDbRouter, 'getTenantDb'>,
-  locals?: RequestTenantDbLocals,
-): Pick<TenantDbRouter, 'getTenantDb'> {
-  if (configuredRouter === tenantDbRouter && typeof locals?.getTenantDb === 'function') {
-    const getTenantDb = locals.getTenantDb;
-    return { getTenantDb };
+export function resolveRequestTenantRouter<
+  T extends Partial<
+    Pick<TenantDbRouter, 'getExistingTenantDb' | 'getOrProvisionTenantDb' | 'getTenantDb'>
+  >,
+>(configuredRouter: T, locals?: RequestTenantDbLocals): T {
+  if (configuredRouter === (tenantDbRouter as unknown as T) && locals) {
+    const getExistingTenantDb = locals.getExistingTenantDb;
+    const getOrProvisionTenantDb = locals.getOrProvisionTenantDb ?? locals.getTenantDb;
+    const getTenantDb = locals.getTenantDb ?? locals.getOrProvisionTenantDb;
+    if (
+      typeof getExistingTenantDb === 'function' &&
+      typeof getOrProvisionTenantDb === 'function' &&
+      typeof getTenantDb === 'function'
+    ) {
+      return {
+        ...configuredRouter,
+        getExistingTenantDb,
+        getOrProvisionTenantDb,
+        getTenantDb,
+      };
+    }
+    if (typeof getTenantDb === 'function') {
+      return {
+        ...configuredRouter,
+        getTenantDb,
+      };
+    }
   }
   return configuredRouter;
 }
@@ -854,6 +1017,8 @@ function getDefaultTenantDbRouter(): TenantDbRouter {
 
 export const tenantDbRouter: TenantDbRouter = {
   provisionTenantForUser: (userId) => getDefaultTenantDbRouter().provisionTenantForUser(userId),
-  getTenantDb: (userId) => getDefaultTenantDbRouter().getTenantDb(userId),
+  getExistingTenantDb: (userId) => getDefaultTenantDbRouter().getExistingTenantDb(userId),
+  getOrProvisionTenantDb: (userId) => getDefaultTenantDbRouter().getOrProvisionTenantDb(userId),
+  getTenantDb: (userId) => getDefaultTenantDbRouter().getOrProvisionTenantDb(userId),
   dropTenantForUser: (userId) => getDefaultTenantDbRouter().dropTenantForUser(userId),
 };

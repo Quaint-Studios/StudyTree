@@ -1,5 +1,11 @@
 import { asc, desc, eq, inArray, or } from 'drizzle-orm';
-import type { AgeBand, LearnLayout, Role } from '#lib/domain/auth/index.ts';
+import {
+  isAgeBand,
+  isLearnLayout,
+  type AgeBand,
+  type LearnLayout,
+  type Role,
+} from '#lib/domain/auth/index.ts';
 import {
   DEFAULT_FAMILY_SETTINGS,
   type ChildProfileSummary,
@@ -19,7 +25,12 @@ import type {
   LessonProgressStatus,
 } from '#lib/domain/progress/index.ts';
 import { getUserLastSignInAt } from '#lib/server/auth/activity.ts';
-import { getLearnerProfile } from '#lib/server/auth/profile.ts';
+import {
+  backfillUserProfileFromLegacy,
+  getLearnerProfile,
+  getUserProfile,
+  type ControlUserProfile,
+} from '#lib/server/auth/profile.ts';
 import { getUserRoles } from '#lib/server/auth/roles.ts';
 import type { ControlDb } from '#lib/server/db/control/client.ts';
 import {
@@ -53,9 +64,12 @@ export class AccountExportUnavailableError extends Error {
   }
 }
 
+export type ExportTenantRouter = Pick<TenantDbRouter, 'getTenantDb'> &
+  Partial<Pick<TenantDbRouter, 'getExistingTenantDb'>>;
+
 export interface UserDataExportDeps {
   readonly controlDb: ControlDb;
-  readonly tenantRouter: Pick<TenantDbRouter, 'getTenantDb'>;
+  readonly tenantRouter: ExportTenantRouter;
 }
 
 export interface UserDataExportAccount {
@@ -69,8 +83,10 @@ export interface UserDataExportAccount {
 }
 
 export interface UserDataExportLearnerProfile {
-  readonly ageBand: AgeBand;
+  readonly ageBand: AgeBand | null;
   readonly learnLayout: LearnLayout;
+  readonly termsAcceptedAt: string | null;
+  readonly termsVersion: string | null;
   readonly createdAt: string;
   readonly updatedAt: string;
 }
@@ -139,11 +155,23 @@ export interface UserDataExport {
   readonly auditLog: readonly UserDataExportAuditEntry[];
 }
 
+function formatProfileForExport(profile: ControlUserProfile): UserDataExportLearnerProfile {
+  return {
+    ageBand: profile.ageBand,
+    learnLayout: profile.learnLayout,
+    termsAcceptedAt: profile.termsAcceptedAt ? profile.termsAcceptedAt.toISOString() : null,
+    termsVersion: profile.termsVersion,
+    createdAt: profile.createdAt.toISOString(),
+    updatedAt: profile.updatedAt.toISOString(),
+  };
+}
+
 /**
  * Builds a sanitized machine-readable export of a user's stored account, profile,
  * lesson progress, session, and audit records. Excludes credential hashes, session
  * bearer tokens, network metadata, unused fields, and any other user's personal information.
- * Throws AccountExportUnavailableError if opening or reading the user's tenant database fails.
+ * Does not provision a tenant database when none exists, and throws
+ * AccountExportUnavailableError if opening or reading an existing tenant database fails.
  */
 export async function buildUserDataExport(
   deps: UserDataExportDeps,
@@ -167,49 +195,57 @@ export async function buildUserDataExport(
     return null;
   }
 
-  const [lastSignInAt, roles, parentalConsentSummary, sessionRows, auditRows, feedbackThreadRows] =
-    await Promise.all([
-      getUserLastSignInAt(deps.controlDb, userId),
-      getUserRoles(deps.controlDb, userId),
-      getParentalConsent(deps.controlDb, userId),
-      deps.controlDb
-        .select({
-          id: session.id,
-          createdAt: session.createdAt,
-          updatedAt: session.updatedAt,
-          expiresAt: session.expiresAt,
-        })
-        .from(session)
-        .where(eq(session.userId, userId))
-        .orderBy(desc(session.createdAt), desc(session.id)),
-      deps.controlDb
-        .select({
-          id: roleAuditLog.id,
-          action: roleAuditLog.action,
-          role: roleAuditLog.role,
-          createdAt: roleAuditLog.createdAt,
-          targetUserId: roleAuditLog.targetUserId,
-          actorUserId: roleAuditLog.actorUserId,
-        })
-        .from(roleAuditLog)
-        .where(or(eq(roleAuditLog.targetUserId, userId), eq(roleAuditLog.actorUserId, userId)))
-        .orderBy(desc(roleAuditLog.createdAt), desc(roleAuditLog.id)),
-      deps.controlDb
-        .select({
-          id: feedbackThread.id,
-          topic: feedbackThread.topic,
-          status: feedbackThread.status,
-          notifyByEmail: feedbackThread.notifyByEmail,
-          notifyOptInAt: feedbackThread.notifyOptInAt,
-          createdAt: feedbackThread.createdAt,
-          updatedAt: feedbackThread.updatedAt,
-          lastMessageAt: feedbackThread.lastMessageAt,
-          closedAt: feedbackThread.closedAt,
-        })
-        .from(feedbackThread)
-        .where(eq(feedbackThread.userId, userId))
-        .orderBy(desc(feedbackThread.createdAt), desc(feedbackThread.id)),
-    ]);
+  const [
+    controlProfile,
+    lastSignInAt,
+    roles,
+    parentalConsentSummary,
+    sessionRows,
+    auditRows,
+    feedbackThreadRows,
+  ] = await Promise.all([
+    getUserProfile(deps.controlDb, userId),
+    getUserLastSignInAt(deps.controlDb, userId),
+    getUserRoles(deps.controlDb, userId),
+    getParentalConsent(deps.controlDb, userId),
+    deps.controlDb
+      .select({
+        id: session.id,
+        createdAt: session.createdAt,
+        updatedAt: session.updatedAt,
+        expiresAt: session.expiresAt,
+      })
+      .from(session)
+      .where(eq(session.userId, userId))
+      .orderBy(desc(session.createdAt), desc(session.id)),
+    deps.controlDb
+      .select({
+        id: roleAuditLog.id,
+        action: roleAuditLog.action,
+        role: roleAuditLog.role,
+        createdAt: roleAuditLog.createdAt,
+        targetUserId: roleAuditLog.targetUserId,
+        actorUserId: roleAuditLog.actorUserId,
+      })
+      .from(roleAuditLog)
+      .where(or(eq(roleAuditLog.targetUserId, userId), eq(roleAuditLog.actorUserId, userId)))
+      .orderBy(desc(roleAuditLog.createdAt), desc(roleAuditLog.id)),
+    deps.controlDb
+      .select({
+        id: feedbackThread.id,
+        topic: feedbackThread.topic,
+        status: feedbackThread.status,
+        notifyByEmail: feedbackThread.notifyByEmail,
+        notifyOptInAt: feedbackThread.notifyOptInAt,
+        createdAt: feedbackThread.createdAt,
+        updatedAt: feedbackThread.updatedAt,
+        lastMessageAt: feedbackThread.lastMessageAt,
+        closedAt: feedbackThread.closedAt,
+      })
+      .from(feedbackThread)
+      .where(eq(feedbackThread.userId, userId))
+      .orderBy(desc(feedbackThread.createdAt), desc(feedbackThread.id)),
+  ]);
 
   const feedbackMessagesByThread = new Map<string, UserDataExportFeedbackMessage[]>();
   if (feedbackThreadRows.length > 0) {
@@ -250,70 +286,107 @@ export async function buildUserDataExport(
     }
   }
 
-  let tenantDb: TenantDb;
+  const lookupExistingTenantDb =
+    typeof deps.tenantRouter.getExistingTenantDb === 'function'
+      ? deps.tenantRouter.getExistingTenantDb
+      : deps.tenantRouter.getTenantDb;
+
+  let tenantDb: TenantDb | null;
   try {
-    tenantDb = await deps.tenantRouter.getTenantDb(userId);
+    tenantDb = await lookupExistingTenantDb(userId);
   } catch (err) {
     console.warn('[AccountExport] Failed opening tenant DB for export:', sanitizeErrorForLog(err));
     throw new AccountExportUnavailableError();
   }
 
-  const [profileResult, progressResult, settingsResult, childrenResult] = await Promise.allSettled([
-    getLearnerProfile(tenantDb, userId),
-    listAllLessonProgress(tenantDb),
-    getFamilySettings(tenantDb, userId),
-    listChildProfiles(tenantDb),
-  ]);
+  let resolvedProfile: ControlUserProfile | null = controlProfile;
+  let lessonProgressExport: readonly UserDataExportLessonProgress[] = [];
+  let familySettingsExport: FamilySettings = { ...DEFAULT_FAMILY_SETTINGS };
+  let childProfilesExport: readonly ChildProfileSummary[] = [];
 
-  let tenantReadFailed = false;
-  if (profileResult.status === 'rejected') {
-    tenantReadFailed = true;
-    console.warn(
-      '[AccountExport] Failed loading learner profile from tenant DB:',
-      sanitizeErrorForLog(profileResult.reason),
-    );
-  }
-  if (progressResult.status === 'rejected') {
-    tenantReadFailed = true;
-    console.warn(
-      '[AccountExport] Failed loading lesson progress from tenant DB:',
-      sanitizeErrorForLog(progressResult.reason),
-    );
-  }
-  if (settingsResult.status === 'rejected') {
-    tenantReadFailed = true;
-    console.warn(
-      '[AccountExport] Failed loading family settings from tenant DB:',
-      sanitizeErrorForLog(settingsResult.reason),
-    );
-  }
-  if (childrenResult.status === 'rejected') {
-    tenantReadFailed = true;
-    console.warn(
-      '[AccountExport] Failed loading child profiles from tenant DB:',
-      sanitizeErrorForLog(childrenResult.reason),
-    );
-  }
+  if (tenantDb) {
+    const needsLegacyProfile =
+      !controlProfile ||
+      (controlProfile.ageBand === null && controlProfile.termsAcceptedAt === null);
 
-  if (tenantReadFailed) {
-    throw new AccountExportUnavailableError();
-  }
+    const [profileResult, progressResult, settingsResult, childrenResult] =
+      await Promise.allSettled([
+        needsLegacyProfile ? getLearnerProfile(tenantDb, userId) : Promise.resolve(null),
+        listAllLessonProgress(tenantDb),
+        getFamilySettings(tenantDb, userId),
+        listChildProfiles(tenantDb),
+      ]);
 
-  const profile = profileResult.status === 'fulfilled' ? profileResult.value : null;
-  const learnerProfileExport: UserDataExportLearnerProfile | null = profile
-    ? {
-        ageBand: profile.ageBand,
-        learnLayout: profile.learnLayout,
-        createdAt: profile.createdAt.toISOString(),
-        updatedAt: profile.updatedAt.toISOString(),
+    let tenantReadFailed = false;
+    if (profileResult.status === 'rejected') {
+      tenantReadFailed = true;
+      console.warn(
+        '[AccountExport] Failed loading learner profile from tenant DB:',
+        sanitizeErrorForLog(profileResult.reason),
+      );
+    }
+    if (progressResult.status === 'rejected') {
+      tenantReadFailed = true;
+      console.warn(
+        '[AccountExport] Failed loading lesson progress from tenant DB:',
+        sanitizeErrorForLog(progressResult.reason),
+      );
+    }
+    if (settingsResult.status === 'rejected') {
+      tenantReadFailed = true;
+      console.warn(
+        '[AccountExport] Failed loading family settings from tenant DB:',
+        sanitizeErrorForLog(settingsResult.reason),
+      );
+    }
+    if (childrenResult.status === 'rejected') {
+      tenantReadFailed = true;
+      console.warn(
+        '[AccountExport] Failed loading child profiles from tenant DB:',
+        sanitizeErrorForLog(childrenResult.reason),
+      );
+    }
+
+    if (tenantReadFailed) {
+      throw new AccountExportUnavailableError();
+    }
+
+    const legacyProfile = profileResult.status === 'fulfilled' ? profileResult.value : null;
+    if (needsLegacyProfile && legacyProfile) {
+      try {
+        resolvedProfile = await backfillUserProfileFromLegacy(
+          deps.controlDb,
+          userId,
+          legacyProfile,
+        );
+      } catch (err) {
+        console.warn(
+          '[AccountExport] Failed backfilling Control DB profile during export:',
+          sanitizeErrorForLog(err),
+        );
+        resolvedProfile = {
+          userId,
+          ageBand: isAgeBand(legacyProfile.ageBand) ? legacyProfile.ageBand : null,
+          learnLayout: isLearnLayout(legacyProfile.learnLayout)
+            ? legacyProfile.learnLayout
+            : 'default',
+          termsAcceptedAt: null,
+          termsVersion: null,
+          createdAt: legacyProfile.createdAt,
+          updatedAt: legacyProfile.updatedAt,
+        };
       }
+    }
+
+    lessonProgressExport = progressResult.status === 'fulfilled' ? progressResult.value : [];
+    familySettingsExport =
+      settingsResult.status === 'fulfilled' ? settingsResult.value : { ...DEFAULT_FAMILY_SETTINGS };
+    childProfilesExport = childrenResult.status === 'fulfilled' ? childrenResult.value : [];
+  }
+
+  const learnerProfileExport: UserDataExportLearnerProfile | null = resolvedProfile
+    ? formatProfileForExport(resolvedProfile)
     : null;
-  const lessonProgressExport: readonly UserDataExportLessonProgress[] =
-    progressResult.status === 'fulfilled' ? progressResult.value : [];
-  const familySettingsExport: FamilySettings =
-    settingsResult.status === 'fulfilled' ? settingsResult.value : { ...DEFAULT_FAMILY_SETTINGS };
-  const childProfilesExport: readonly ChildProfileSummary[] =
-    childrenResult.status === 'fulfilled' ? childrenResult.value : [];
 
   return {
     exportedAt: now.toISOString(),

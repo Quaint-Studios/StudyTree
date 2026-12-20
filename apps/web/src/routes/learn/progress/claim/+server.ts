@@ -2,11 +2,12 @@ import type { Cookies } from '@sveltejs/kit';
 import { hasRole, isAgeBand, normalizeRoles } from '#lib/domain/auth/index.ts';
 import { parseClaimGuestProgressPayload } from '#lib/domain/progress/guest.ts';
 import { DEFAULT_PROGRESS_PROFILE_ID } from '#lib/domain/progress/index.ts';
-import { getLearnerProfile } from '#lib/server/auth/profile.ts';
+import { getOrRepairUserProfile } from '#lib/server/auth/profile.ts';
 import { controlDb, type ControlDb } from '#lib/server/db/control/client.ts';
 import {
   resolveRequestTenantRouter,
   tenantDbRouter,
+  type TenantDb,
   type TenantDbRouter,
 } from '#lib/server/db/tenant/router.ts';
 import { ACTIVE_PROFILE_COOKIE } from '#lib/server/family/session.ts';
@@ -29,8 +30,13 @@ const BASE_HEADERS = {
   'X-Content-Type-Options': 'nosniff',
 } as const;
 
+export type ClaimTenantRouter =
+  | Pick<TenantDbRouter, 'getExistingTenantDb' | 'getOrProvisionTenantDb'>
+  | (Pick<TenantDbRouter, 'getTenantDb'> &
+      Partial<Pick<TenantDbRouter, 'getExistingTenantDb' | 'getOrProvisionTenantDb'>>);
+
 export interface ClaimProgressDeps {
-  readonly tenantRouter: Pick<TenantDbRouter, 'getTenantDb'>;
+  readonly tenantRouter: ClaimTenantRouter;
   readonly controlDb?: ControlDb;
   readonly rateLimitDb?: ControlDb;
   readonly now?: () => Date;
@@ -38,7 +44,17 @@ export interface ClaimProgressDeps {
 
 export interface ClaimProgressEvent {
   readonly locals: Pick<App.Locals, 'user' | 'session'> &
-    Partial<Pick<App.Locals, 'roles' | 'getTenantDb'>>;
+    Partial<
+      Pick<
+        App.Locals,
+        | 'roles'
+        | 'getExistingTenantDb'
+        | 'getOrProvisionTenantDb'
+        | 'getTenantDb'
+        | 'getUserProfile'
+        | 'getParentalConsent'
+      >
+    >;
   readonly request: Request;
   readonly cookies?: Pick<Cookies, 'get'>;
 }
@@ -47,6 +63,32 @@ const defaultClaimProgressDeps: ClaimProgressDeps = {
   tenantRouter: tenantDbRouter,
   controlDb,
 };
+
+async function openExistingTenantDb(
+  router: ClaimTenantRouter,
+  userId: string,
+): Promise<TenantDb | null> {
+  if ('getExistingTenantDb' in router && typeof router.getExistingTenantDb === 'function') {
+    return router.getExistingTenantDb(userId);
+  }
+  if ('getTenantDb' in router && typeof router.getTenantDb === 'function') {
+    return router.getTenantDb(userId);
+  }
+  return null;
+}
+
+async function openOrProvisionTenantDb(
+  router: ClaimTenantRouter,
+  userId: string,
+): Promise<TenantDb> {
+  if ('getOrProvisionTenantDb' in router && typeof router.getOrProvisionTenantDb === 'function') {
+    return router.getOrProvisionTenantDb(userId);
+  }
+  if ('getTenantDb' in router && typeof router.getTenantDb === 'function') {
+    return router.getTenantDb(userId);
+  }
+  throw new Error('Tenant router does not support provisioning.');
+}
 
 function exceedsDeclaredContentLength(request: Request): boolean {
   const rawLength = request.headers.get('content-length');
@@ -144,6 +186,13 @@ export function _createClaimProgressHandler(deps: ClaimProgressDeps = defaultCla
 
     try {
       const targetProfileId = validated.data.targetProfileId;
+      const resolvedControlDb = deps.controlDb ?? controlDb;
+      const requestTenantRouter = resolveRequestTenantRouter(deps.tenantRouter, locals);
+      const canUseRequestLocalsCache =
+        (deps.controlDb === undefined || deps.controlDb === controlDb) &&
+        deps.tenantRouter === tenantDbRouter;
+
+      let tenantDb: TenantDb;
 
       if (targetProfileId !== DEFAULT_PROGRESS_PROFILE_ID) {
         const normalizedRoles = normalizeRoles(locals.roles ?? []);
@@ -153,26 +202,25 @@ export function _createClaimProgressHandler(deps: ClaimProgressDeps = defaultCla
             { status: 403, headers: BASE_HEADERS },
           );
         }
-      }
 
-      const tenantDb = await resolveRequestTenantRouter(deps.tenantRouter, locals).getTenantDb(
-        locals.user.id,
-      );
-
-      if (targetProfileId !== DEFAULT_PROGRESS_PROFILE_ID) {
-        const learnerProfile = await getLearnerProfile(tenantDb, locals.user.id);
-        if (
-          !learnerProfile ||
-          !isAgeBand(learnerProfile.ageBand) ||
-          learnerProfile.ageBand !== '18_plus'
-        ) {
+        const existingRouter = {
+          getExistingTenantDb: (uid: string) => openExistingTenantDb(requestTenantRouter, uid),
+        };
+        const userProfile =
+          canUseRequestLocalsCache && typeof locals.getUserProfile === 'function'
+            ? await locals.getUserProfile(locals.user.id)
+            : await getOrRepairUserProfile(resolvedControlDb, existingRouter, locals.user.id);
+        if (!userProfile || !isAgeBand(userProfile.ageBand) || userProfile.ageBand !== '18_plus') {
           return Response.json(
             { error: 'Only adult parent accounts can save progress to a child profile.' },
             { status: 403, headers: BASE_HEADERS },
           );
         }
 
-        const consent = await getParentalConsent(deps.controlDb ?? controlDb, locals.user.id);
+        const consent =
+          canUseRequestLocalsCache && typeof locals.getParentalConsent === 'function'
+            ? await locals.getParentalConsent(locals.user.id)
+            : await getParentalConsent(resolvedControlDb, locals.user.id);
         if (consent.status !== 'active') {
           return Response.json(
             { error: 'Verified parental consent is required to save progress to a child profile.' },
@@ -180,13 +228,25 @@ export function _createClaimProgressHandler(deps: ClaimProgressDeps = defaultCla
           );
         }
 
-        const child = await getChildProfile(tenantDb, targetProfileId);
+        const existingTenantDb = await openExistingTenantDb(requestTenantRouter, locals.user.id);
+        if (!existingTenantDb) {
+          return Response.json(
+            { error: 'Child profile not found.' },
+            { status: 404, headers: BASE_HEADERS },
+          );
+        }
+
+        const child = await getChildProfile(existingTenantDb, targetProfileId);
         if (!child) {
           return Response.json(
             { error: 'Child profile not found.' },
             { status: 404, headers: BASE_HEADERS },
           );
         }
+
+        tenantDb = existingTenantDb;
+      } else {
+        tenantDb = await openOrProvisionTenantDb(requestTenantRouter, locals.user.id);
       }
 
       const progress = await claimGuestLessonProgress(tenantDb, validated.data.entries, {

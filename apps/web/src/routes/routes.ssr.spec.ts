@@ -1049,7 +1049,15 @@ describe('auth and workspace route SSR privacy and UI contracts', () => {
     const normalizedPrivacy = privacy.body.replace(/\s+/g, ' ');
     expect(normalizedPrivacy).toContain('Privacy Policy');
     expect(normalizedPrivacy).toContain('Effective date: December 14, 2026');
-    expect(normalizedPrivacy).toContain('Last updated: December 18, 2026');
+    expect(normalizedPrivacy).toContain('Last updated: December 20, 2026');
+    expect(normalizedPrivacy).toContain('Terms acceptance timestamp and version');
+    expect(normalizedPrivacy).toContain('created on demand');
+    expect(normalizedPrivacy).toContain('Terms acceptance record');
+    expect(normalizedPrivacy).toContain('14 to 15 days');
+    expect(normalizedPrivacy).toContain(
+      'No deletion confirmation email is sent to unverified email addresses.',
+    );
+    expect(normalizedPrivacy).toContain('Terms acceptance metadata');
     expect(normalizedPrivacy).not.toContain('for six account and safety events:');
     expect(normalizedPrivacy).toContain('opt-in adult feedback');
     expect(normalizedPrivacy).toContain(
@@ -1096,6 +1104,7 @@ describe('auth and workspace route SSR privacy and UI contracts', () => {
       '10 tables',
       '4 tables',
       'user_tenant',
+      'user_profile',
       'rate_limit_bucket',
       'role_audit_log',
       'learner_profile',
@@ -1143,7 +1152,11 @@ describe('auth and workspace route SSR privacy and UI contracts', () => {
     expect(normalizedTerms).toContain('<code>REUSE.toml</code>');
     expect(normalizedTerms).not.toContain('LICENSE.md');
     expect(normalizedTerms).toContain('Effective date: December 14, 2026');
-    expect(normalizedTerms).toContain('Last updated: December 18, 2026');
+    expect(normalizedTerms).toContain('Last updated: December 20, 2026');
+    expect(normalizedTerms).toContain(
+      'unverified accounts with no sign-in activity for 14 days, no active sign-in session',
+    );
+    expect(normalizedTerms).toContain('without sending a deletion email to the unverified address');
     expect(normalizedTerms).toContain('Private adult feedback inbox and emailed suggestions');
     expect(normalizedTerms).toContain('No guaranteed reply time and not for emergencies');
     expect(normalizedTerms).toContain('not monitored 24/7');

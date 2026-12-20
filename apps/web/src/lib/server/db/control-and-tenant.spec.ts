@@ -7,7 +7,15 @@ import { desc, eq } from 'drizzle-orm';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createEntityId, isEntityId, toTenantDbName } from '#lib/domain/ids/index.ts';
 import { generateBetterAuthId } from '#lib/server/auth/index.ts';
-import { getLearnerProfile, upsertLearnerProfile } from '#lib/server/auth/profile.ts';
+import {
+  CURRENT_TERMS_VERSION,
+  getLearnerProfile,
+  getOrRepairUserProfile,
+  getUserProfile,
+  updateUserLearnLayout,
+  upsertLearnerProfile,
+  upsertUserProfileOnSignup,
+} from '#lib/server/auth/profile.ts';
 import {
   GDPR_REDACTED_ACTOR_LABEL,
   GDPR_REDACTED_EMAIL,
@@ -32,6 +40,7 @@ import {
   parseSyncControlSchemaArgs,
   runSyncControlSchema,
 } from '../../../../scripts/sync-control-schema.ts';
+import { runSmokeTursoDdl, validateStagingTarget } from '../../../../scripts/smoke-turso-ddl.ts';
 import {
   account,
   roleAuditLog,
@@ -1139,6 +1148,7 @@ describe('additive Control DB schema sync and legacy upgrades', () => {
 
       const planBefore = await planControlSchemaSync(client);
       expect(planBefore.missingTables).toEqual([
+        'user_profile',
         'user_activity',
         'rate_limit_bucket',
         'parental_consent',
@@ -1171,7 +1181,7 @@ describe('additive Control DB schema sync and legacy upgrades', () => {
       expect(dryRunResult.remaining).toEqual(planBefore);
 
       const postDryRunMaster = await client.execute(
-        "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('user_activity', 'rate_limit_bucket', 'parental_consent', 'feedback_thread', 'feedback_message', 'control_setting')",
+        "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('user_profile', 'user_activity', 'rate_limit_bucket', 'parental_consent', 'feedback_thread', 'feedback_message', 'control_setting')",
       );
       expect(postDryRunMaster.rows).toHaveLength(0);
       const postDryRunCols = await client.execute('PRAGMA table_info(role_audit_log)');
@@ -1858,5 +1868,220 @@ describe('tenant DDL batching, router LRU eviction, in-flight dedup, and per-req
     const promoteRes = await promoteUserToAdminByEmail(controlDb, deletingUser.email);
     expect(promoteRes.ok).toBe(false);
     expect(await getUserRoles(controlDb, deletingUser.id)).toEqual([]);
+  });
+});
+
+describe('Control DB user_profile, idempotent read-repair, and deferred tenant router split', () => {
+  it('stores signup profile in Control DB, updates learnLayout without clobbering ageBand/terms, and repairs legacy tenant profiles without provisioning', async () => {
+    const { controlDb, tenantRouter } = await createIsolatedHarness();
+    const newUser = await seedUser(controlDb, {
+      email: 'new-control@example.com',
+      name: 'New Control User',
+    });
+    const legacyUser = await seedUser(controlDb, {
+      email: 'legacy-tenant@example.com',
+      name: 'Legacy Tenant User',
+    });
+    const orphanLayoutUser = await seedUser(controlDb, {
+      email: 'layout-only@example.com',
+      name: 'Layout Only User',
+    });
+
+    const acceptedAt = new Date('2026-12-20T15:00:00.000Z');
+    const saved = await upsertUserProfileOnSignup(controlDb, {
+      userId: newUser.id,
+      ageBand: '18_plus',
+      termsAcceptedAt: acceptedAt,
+    });
+    expect(saved.ageBand).toBe('18_plus');
+    expect(saved.learnLayout).toBe('default');
+    expect(saved.termsAcceptedAt?.toISOString()).toBe(acceptedAt.toISOString());
+    expect(saved.termsVersion).toBe(CURRENT_TERMS_VERSION);
+
+    const updated = await updateUserLearnLayout(
+      controlDb,
+      newUser.id,
+      'compact',
+      new Date('2026-12-20T16:00:00.000Z'),
+    );
+    expect(updated.ageBand).toBe('18_plus');
+    expect(updated.learnLayout).toBe('compact');
+    expect(updated.termsAcceptedAt?.toISOString()).toBe(acceptedAt.toISOString());
+    expect(updated.termsVersion).toBe(CURRENT_TERMS_VERSION);
+
+    // Updating layout for a user with no user_profile inserts a row with fail-closed null ageBand.
+    const layoutOnly = await updateUserLearnLayout(controlDb, orphanLayoutUser.id, 'browse');
+    expect(layoutOnly.ageBand).toBeNull();
+    expect(layoutOnly.learnLayout).toBe('browse');
+    expect(layoutOnly.termsAcceptedAt).toBeNull();
+    expect(layoutOnly.termsVersion).toBeNull();
+
+    // getOrRepairUserProfile returns null for a user with neither Control profile nor tenant DB without provisioning.
+    const emptyUser = await seedUser(controlDb, {
+      email: 'empty-user@example.com',
+      name: 'Empty User',
+    });
+    expect(await getOrRepairUserProfile(controlDb, tenantRouter, emptyUser.id)).toBeNull();
+    expect(
+      await controlDb.select().from(userTenant).where(eq(userTenant.userId, emptyUser.id)),
+    ).toHaveLength(0);
+
+    // Legacy user with tenant learner_profile only gets idempotently read-repaired into Control DB.
+    const { db: legacyTenantDb } = await tenantRouter.provisionTenantForUser(legacyUser.id);
+    await upsertLearnerProfile(legacyTenantDb, {
+      userId: legacyUser.id,
+      ageBand: '13_to_17',
+      guardianConfirmed: false,
+      learnLayout: 'compact',
+    });
+    expect(await getUserProfile(controlDb, legacyUser.id)).toBeNull();
+
+    const repaired = await getOrRepairUserProfile(controlDb, tenantRouter, legacyUser.id);
+    expect(repaired?.ageBand).toBe('13_to_17');
+    expect(repaired?.learnLayout).toBe('compact');
+    expect(repaired?.termsAcceptedAt).toBeNull();
+    expect(repaired?.termsVersion).toBeNull();
+
+    const storedAfterRepair = await getUserProfile(controlDb, legacyUser.id);
+    expect(storedAfterRepair?.ageBand).toBe('13_to_17');
+    expect(storedAfterRepair?.learnLayout).toBe('compact');
+
+    // Read-repair failures log a sanitized warning and fail closed without leaking secrets.
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const brokenRouter = {
+      async getExistingTenantDb(): Promise<never> {
+        throw new Error('libsql://secret-token-xyz@broken.turso.io failed');
+      },
+    };
+    const failedRepair = await getOrRepairUserProfile(controlDb, brokenRouter, emptyUser.id);
+    expect(failedRepair).toBeNull();
+    expect(warnSpy).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(warnSpy.mock.calls)).not.toContain('secret-token-xyz');
+    warnSpy.mockRestore();
+  });
+
+  it('splits getExistingTenantDb (never provisions) from getOrProvisionTenantDb and manages negative per-request cache entries', async () => {
+    const { controlDb, tenantRouter } = await createIsolatedHarness();
+    const userA = await seedUser(controlDb, {
+      email: 'deferred-a@example.com',
+      name: 'Deferred A',
+    });
+
+    expect(await tenantRouter.getExistingTenantDb(userA.id)).toBeNull();
+    expect(
+      await controlDb.select().from(userTenant).where(eq(userTenant.userId, userA.id)),
+    ).toHaveLength(0);
+
+    const provisionedDb = await tenantRouter.getOrProvisionTenantDb(userA.id);
+    expect(provisionedDb).toBeDefined();
+    expect(await tenantRouter.getExistingTenantDb(userA.id)).not.toBeNull();
+
+    await controlDb
+      .update(userTenant)
+      .set({ status: 'deleting' })
+      .where(eq(userTenant.userId, userA.id));
+    await expect(tenantRouter.getExistingTenantDb(userA.id)).rejects.toThrow(
+      'Tenant database is not active for this user.',
+    );
+
+    // Request cache negative-caches null until getOrProvisionTenantDb or clearNegativeEntries runs.
+    const dbMock = { label: 'provisioned-db' } as unknown as TenantDb;
+    let existingCalls = 0;
+    let failOnce = true;
+    const cache = createRequestTenantDbCache({
+      getExistingTenantDb: vi.fn(async (id: string) => {
+        existingCalls += 1;
+        if (id === 'usr_flaky' && failOnce) {
+          failOnce = false;
+          throw new Error('Transient read error');
+        }
+        return id === 'usr_exists' ? dbMock : null;
+      }),
+      getOrProvisionTenantDb: vi.fn(async () => dbMock),
+    });
+
+    expect(await cache.getExistingTenantDb('usr_none')).toBeNull();
+    expect(await cache.getExistingTenantDb('usr_none')).toBeNull();
+    expect(existingCalls).toBe(1);
+
+    cache.clearNegativeEntries();
+    expect(await cache.getExistingTenantDb('usr_none')).toBeNull();
+    expect(existingCalls).toBe(2);
+
+    // Calling getOrProvisionTenantDb replaces the negative cache entry with the active DB.
+    const active = await cache.getOrProvisionTenantDb('usr_none');
+    expect(active).toBe(dbMock);
+    expect(await cache.getExistingTenantDb('usr_none')).toBe(dbMock);
+    expect(existingCalls).toBe(2);
+
+    // Non-null getExistingTenantDb result is promoted and survives clearNegativeEntries.
+    expect(await cache.getExistingTenantDb('usr_exists')).toBe(dbMock);
+    cache.clearNegativeEntries();
+    expect(await cache.getExistingTenantDb('usr_exists')).toBe(dbMock);
+    expect(await cache.getOrProvisionTenantDb('usr_exists')).toBe(dbMock);
+
+    // Rejected getExistingTenantDb is never cached.
+    await expect(cache.getExistingTenantDb('usr_flaky')).rejects.toThrow('Transient read error');
+    expect(await cache.getExistingTenantDb('usr_flaky')).toBeNull();
+  });
+
+  it('enforces staging-only target safety in smoke-turso-ddl and verifies Control + Tenant DDL CRUD roundtrip', async () => {
+    expect(validateStagingTarget({}).ok).toBe(false);
+    expect(
+      validateStagingTarget({
+        TURSO_STAGING_DATABASE_URL: 'file:local.db',
+        TURSO_STAGING_AUTH_TOKEN: 'tok',
+      }).ok,
+    ).toBe(false);
+    expect(
+      validateStagingTarget({
+        TURSO_STAGING_DATABASE_URL: 'libsql://control-studytree.turso.io',
+        TURSO_STAGING_AUTH_TOKEN: 'tok',
+      }).ok,
+    ).toBe(false);
+    expect(
+      validateStagingTarget({
+        TURSO_STAGING_DATABASE_URL: 'libsql://studytree-staging.turso.io',
+        TURSO_STAGING_AUTH_TOKEN: 'tok',
+        DATABASE_URL: 'turso://studytree-staging.turso.io/',
+      }).ok,
+    ).toBe(false);
+    expect(
+      validateStagingTarget({
+        TURSO_STAGING_DATABASE_URL: 'libsql://staging-prod-db.turso.io',
+        TURSO_STAGING_AUTH_TOKEN: 'tok',
+      }).ok,
+    ).toBe(false);
+
+    const valid = validateStagingTarget({
+      TURSO_STAGING_DATABASE_URL: 'turso://studytree-staging-org.turso.io',
+      TURSO_STAGING_AUTH_TOKEN: 'staging-token',
+      DATABASE_URL: 'libsql://studytree-org.turso.io',
+    });
+    expect(valid).toEqual({
+      ok: true,
+      url: 'libsql://studytree-staging-org.turso.io',
+      authToken: 'staging-token',
+      hostname: 'studytree-staging-org.turso.io',
+    });
+
+    const smokeClient = createClient({ url: ':memory:' });
+    try {
+      const result = await runSmokeTursoDdl(smokeClient);
+      expect(result.ok).toBe(true);
+      expect(result.controlSchemaApplied).toBe(true);
+      expect(result.tenantSchemaApplied).toBe(true);
+      expect(result.roundtripVerified).toBe(true);
+      expect(result.cleanedUp).toBe(true);
+      expect(result.syntheticUserId.startsWith('smoke_ddl_')).toBe(true);
+
+      const remaining = await smokeClient.execute({
+        sql: 'SELECT id FROM user WHERE id = ?',
+        args: [result.syntheticUserId],
+      });
+      expect(remaining.rows).toHaveLength(0);
+    } finally {
+      smokeClient.close();
+    }
   });
 });

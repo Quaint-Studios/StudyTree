@@ -13,7 +13,13 @@ import {
   TERMS_ACCEPTANCE_REQUIRED_MESSAGE,
   UNDER_13_SIGNUP_BLOCKED_MESSAGE,
 } from '#lib/server/auth/form-validation.ts';
-import { getLearnerProfile, upsertLearnerProfile } from '#lib/server/auth/profile.ts';
+import {
+  CURRENT_TERMS_VERSION,
+  getLearnerProfile,
+  getUserProfile,
+  upsertLearnerProfile,
+  upsertUserProfileOnSignup,
+} from '#lib/server/auth/profile.ts';
 import { getUserRoles, grantRole, promoteUserToAdminByEmail } from '#lib/server/auth/roles.ts';
 import { createControlDb, type ControlDb } from '#lib/server/db/control/client.ts';
 import { ensureControlSchema } from '#lib/server/db/control/ddl.ts';
@@ -235,13 +241,21 @@ describe('route server actions & loaders integration', () => {
     }
   });
 
-  it('signup grants learner + opt-in roles for 18_plus, provisions isolated Tenant DB, and redirects safely', async () => {
+  it('signup grants learner + opt-in roles for 18_plus, writes Control DB user_profile with Terms metadata, never provisions a Tenant DB, and redirects safely', async () => {
     const { client, db, tenantRouter } = await setupEnv();
     try {
       let createdUserId = '';
+      const fixedNow = new Date('2026-12-20T12:00:00.000Z');
+      const provisionSpy = vi.fn(tenantRouter.provisionTenantForUser);
+      const getOrProvisionSpy = vi.fn(tenantRouter.getOrProvisionTenantDb);
       const action = createSignupAction({
         controlDb: db,
-        tenantRouter,
+        now: () => fixedNow,
+        tenantRouter: {
+          ...tenantRouter,
+          provisionTenantForUser: provisionSpy,
+          getOrProvisionTenantDb: getOrProvisionSpy,
+        },
         signUpEmail: async ({ name, email }) => {
           createdUserId = createEntityId('user');
           await db.insert(user).values({ id: createdUserId, name, email });
@@ -268,24 +282,30 @@ describe('route server actions & loaders integration', () => {
       expect(thrown.location).toBe('/learn');
       expect(await getUserRoles(db, createdUserId)).toEqual(['learner', 'parent']);
 
-      const tenantDb = await tenantRouter.getTenantDb(createdUserId);
-      const profile = await getLearnerProfile(tenantDb, createdUserId);
+      const profile = await getUserProfile(db, createdUserId);
       expect(profile?.ageBand).toBe('18_plus');
-      expect(profile?.guardianConfirmed).toBe(false);
       expect(profile?.learnLayout).toBe('default');
+      expect(profile?.termsAcceptedAt?.toISOString()).toBe(fixedNow.toISOString());
+      expect(profile?.termsVersion).toBe(CURRENT_TERMS_VERSION);
+      expect(provisionSpy).not.toHaveBeenCalled();
+      expect(getOrProvisionSpy).not.toHaveBeenCalled();
+      expect(await db.select().from(userTenant)).toEqual([]);
       expect(await getUserLastSignInAt(db, createdUserId)).not.toBeNull();
     } finally {
       client.close();
     }
   });
 
-  it('signup allows plain 13_to_17 learner account with guardianConfirmed false and only learner role', async () => {
+  it('signup allows plain 13_to_17 learner account with Control DB user_profile, only learner role, and zero tenant provisioning', async () => {
     const { client, db, tenantRouter } = await setupEnv();
     try {
       let createdUserId = '';
+      const fixedNow = new Date('2026-12-20T12:30:00.000Z');
+      const provisionSpy = vi.fn(tenantRouter.provisionTenantForUser);
       const action = createSignupAction({
         controlDb: db,
-        tenantRouter,
+        now: () => fixedNow,
+        tenantRouter: { ...tenantRouter, provisionTenantForUser: provisionSpy },
         signUpEmail: async ({ name, email }) => {
           createdUserId = createEntityId('user');
           await db.insert(user).values({ id: createdUserId, name, email });
@@ -309,11 +329,56 @@ describe('route server actions & loaders integration', () => {
       expect(thrown.location).toBe('/learn');
       expect(await getUserRoles(db, createdUserId)).toEqual(['learner']);
 
-      const tenantDb = await tenantRouter.getTenantDb(createdUserId);
-      const profile = await getLearnerProfile(tenantDb, createdUserId);
+      const profile = await getUserProfile(db, createdUserId);
       expect(profile?.ageBand).toBe('13_to_17');
-      expect(profile?.guardianConfirmed).toBe(false);
+      expect(profile?.learnLayout).toBe('default');
+      expect(profile?.termsVersion).toBe(CURRENT_TERMS_VERSION);
+      expect(provisionSpy).not.toHaveBeenCalled();
+      expect(await db.select().from(userTenant)).toEqual([]);
     } finally {
+      client.close();
+    }
+  });
+
+  it('signup rolls back the created account and returns 503 when writing Control DB user_profile fails', async () => {
+    const { client, db } = await setupEnv();
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    try {
+      let createdUserId = '';
+      const { cookies, store } = makeCookies();
+      store.set('better-auth.session_token', 'temp-session');
+
+      const action = createSignupAction({
+        controlDb: db,
+        signUpEmail: async ({ name, email }) => {
+          createdUserId = createEntityId('user');
+          await db.insert(user).values({ id: createdUserId, name, email });
+          return { user: { id: createdUserId } };
+        },
+        upsertUserProfile: async () => {
+          throw new Error('SQLITE_BUSY for rollback@studytree.example');
+        },
+      });
+
+      const res = await action({
+        request: makeFormRequest([
+          ['displayName', 'Rollback User'],
+          ['email', 'rollback@studytree.example'],
+          ['password', 'strong-pass-123'],
+          ['ageBand', '18_plus'],
+          ['termsAccepted', 'on'],
+        ]),
+        cookies,
+      });
+
+      expect(res.status).toBe(503);
+      expect(await db.select().from(user).where(eq(user.id, createdUserId))).toEqual([]);
+      expect(await getUserProfile(db, createdUserId)).toBeNull();
+      expect(store.has('better-auth.session_token')).toBe(false);
+      expect(errorSpy).toHaveBeenCalledTimes(1);
+      expect(JSON.stringify(errorSpy.mock.calls)).not.toContain('rollback@studytree.example');
+    } finally {
+      errorSpy.mockRestore();
       client.close();
     }
   });
@@ -512,18 +577,96 @@ describe('route server actions & loaders integration', () => {
       expect('rolesSaved' in okRolesRes && okRolesRes.rolesSaved).toBe(true);
       expect(await getUserRoles(db, uid)).toEqual(['learner', 'instructor']);
 
+      const evictUserProfile = vi.fn();
       const updateLayout = createAccountUpdateLayoutAction({ controlDb: db, tenantRouter });
       const layoutRes = await updateLayout({
-        locals,
+        locals: { ...locals, evictUserProfile },
         url: new URL('https://studytree.example/account'),
         request: makeFormRequest([['learnLayout', 'browse']]),
         cookies,
       });
       expect('layoutSaved' in layoutRes && layoutRes.layoutSaved).toBe(true);
       expect(store.get('st_learn_layout')).toBe('browse');
+      expect(evictUserProfile).toHaveBeenCalledWith(uid);
 
-      const tenantDb = await tenantRouter.getTenantDb(uid);
-      expect((await getLearnerProfile(tenantDb, uid))?.learnLayout).toBe('browse');
+      const controlProfile = await getUserProfile(db, uid);
+      expect(controlProfile?.ageBand).toBe('18_plus');
+      expect(controlProfile?.learnLayout).toBe('browse');
+    } finally {
+      client.close();
+    }
+  });
+
+  it('/account load, updateRoles, and updateLayout work for zero-tenant adult parents with zero tenant provisioning', async () => {
+    const { client, db, tenantRouter } = await setupEnv();
+    try {
+      const uid = createEntityId('user');
+      await db.insert(user).values({
+        id: uid,
+        name: 'Zero Tenant Parent',
+        email: 'zero-account@studytree.example',
+        emailVerified: true,
+      });
+      await grantRole(db, {
+        targetUserId: uid,
+        role: 'learner',
+        actorUserId: null,
+        actorLabel: 'Account signup',
+      });
+      await grantRole(db, {
+        targetUserId: uid,
+        role: 'parent',
+        actorUserId: uid,
+        actorLabel: 'Self-service',
+      });
+      await upsertUserProfileOnSignup(db, {
+        userId: uid,
+        ageBand: '18_plus',
+        learnLayout: 'default',
+        termsAcceptedAt: new Date('2026-12-20T00:00:00.000Z'),
+        termsVersion: CURRENT_TERMS_VERSION,
+      });
+
+      const provisionSpy = vi.spyOn(tenantRouter, 'getOrProvisionTenantDb');
+      const provisionForUserSpy = vi.spyOn(tenantRouter, 'provisionTenantForUser');
+      const locals = makeAuthLocals(uid, 'Zero Tenant Parent', 'zero-account@studytree.example', [
+        'learner',
+        'parent',
+      ]);
+      const { cookies } = makeCookies();
+
+      const loaded = await createAccountLoad({ controlDb: db, tenantRouter })({
+        locals,
+        url: new URL('https://studytree.example/account'),
+        cookies,
+      });
+      expect(loaded.ageBand).toBe('18_plus');
+      expect(loaded.isAdult).toBe(true);
+      expect(loaded.familySummary?.childCount).toBe(0);
+      expect(loaded.familySummary?.consentStatus).toBe('none');
+
+      const roleRes = await createAccountUpdateRolesAction({ controlDb: db, tenantRouter })({
+        locals,
+        url: new URL('https://studytree.example/account'),
+        request: makeFormRequest([
+          ['parent', 'on'],
+          ['instructor', 'on'],
+        ]),
+      });
+      expect('rolesSaved' in roleRes && roleRes.rolesSaved).toBe(true);
+
+      const layoutRes = await createAccountUpdateLayoutAction({ controlDb: db, tenantRouter })({
+        locals,
+        url: new URL('https://studytree.example/account'),
+        request: makeFormRequest([['learnLayout', 'compact']]),
+        cookies,
+      });
+      expect('layoutSaved' in layoutRes && layoutRes.layoutSaved).toBe(true);
+      expect((await getUserProfile(db, uid))?.learnLayout).toBe('compact');
+
+      expect(provisionSpy).not.toHaveBeenCalled();
+      expect(provisionForUserSpy).not.toHaveBeenCalled();
+      expect(await db.select().from(userTenant)).toEqual([]);
     } finally {
       client.close();
     }
@@ -1024,7 +1167,7 @@ describe('auth, account, and admin rate-limiting abuse resistance', () => {
         expect(thrown.status).toBe(303);
       }
       expect(signUpEmail).toHaveBeenCalledTimes(5);
-      expect(provisionSpy).toHaveBeenCalledTimes(5);
+      expect(provisionSpy).toHaveBeenCalledTimes(0);
 
       const headers: Record<string, string> = {};
       const blocked = await action({
@@ -1047,7 +1190,7 @@ describe('auth, account, and admin rate-limiting abuse resistance', () => {
       expect(blocked.data.formError).toContain('Too many signup attempts');
       expect(Number(headers['Retry-After'])).toBeGreaterThan(0);
       expect(signUpEmail).toHaveBeenCalledTimes(5);
-      expect(provisionSpy).toHaveBeenCalledTimes(5);
+      expect(provisionSpy).toHaveBeenCalledTimes(0);
     } finally {
       client.close();
     }

@@ -3,7 +3,12 @@ import { isHttpError, isRedirect } from '@sveltejs/kit';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Role } from '#lib/domain/auth/index.ts';
 import { createEntityId } from '#lib/domain/ids/index.ts';
-import { upsertLearnerProfile } from '#lib/server/auth/profile.ts';
+import {
+  CURRENT_TERMS_VERSION,
+  getUserProfile,
+  upsertLearnerProfile,
+  upsertUserProfileOnSignup,
+} from '#lib/server/auth/profile.ts';
 import { createControlDb } from '#lib/server/db/control/client.ts';
 import { ensureControlSchema } from '#lib/server/db/control/ddl.ts';
 import { rateLimitBucket, user as controlUserTable } from '#lib/server/db/control/schema.ts';
@@ -145,6 +150,7 @@ describe('/feedback and /feedback/unsubscribe route guards and workflows', () =>
     }
 
     const tenantRouter = {
+      getExistingTenantDb: async (userId: string) => tenants.get(userId) ?? null,
       getTenantDb: async (userId: string) => {
         const db = tenants.get(userId);
         if (!db) {
@@ -305,15 +311,24 @@ describe('/feedback and /feedback/unsubscribe route guards and workflows', () =>
       expect(actionRes && 'status' in actionRes ? actionRes.status : 0).toBe(403);
     }
 
-    // Tenant outage returns 503 on both load and actions.
+    // Tenant outage for a legacy user not yet read-repaired returns 503 on both load and actions.
+    const unbackfilledLegacy = await addUser({
+      email: 'legacy-outage@example.com',
+      name: 'Legacy Outage',
+      emailVerified: true,
+      ageBand: '18_plus',
+    });
     const failingRouter = {
+      getExistingTenantDb: async () => {
+        throw new Error('Turso outage');
+      },
       getTenantDb: async () => {
         throw new Error('Turso outage');
       },
     };
     const failingLoad = _createFeedbackLoad({ controlDb, tenantRouter: failingRouter });
     const failingActions = _createFeedbackActions({ controlDb, tenantRouter: failingRouter });
-    const outageLocals = makeLocals({ userId: teen.userId });
+    const outageLocals = makeLocals({ userId: unbackfilledLegacy.userId });
 
     try {
       await failingLoad({
@@ -336,6 +351,37 @@ describe('/feedback and /feedback/unsubscribe route guards and workflows', () =>
       cookies: makeCookies(),
     });
     expect(outageAction && 'status' in outageAction ? outageAction.status : 0).toBe(503);
+
+    // Zero-tenant adult with Control DB user_profile works cleanly with zero tenant DB calls.
+    const zeroTenantUserId = createEntityId('user');
+    await controlDb.insert(controlUserTable).values({
+      id: zeroTenantUserId,
+      email: 'zero-feedback@example.com',
+      name: 'Zero Tenant Adult',
+      emailVerified: true,
+    });
+    await upsertUserProfileOnSignup(controlDb, {
+      userId: zeroTenantUserId,
+      ageBand: '18_plus',
+      learnLayout: 'default',
+      termsAcceptedAt: new Date('2026-12-20T00:00:00.000Z'),
+      termsVersion: CURRENT_TERMS_VERSION,
+    });
+    const getExistingSpy = vi.fn(async () => null);
+    const zeroTenantLoad = _createFeedbackLoad({
+      controlDb,
+      tenantRouter: { getExistingTenantDb: getExistingSpy },
+    });
+    const zeroTenantData = await zeroTenantLoad({
+      locals: makeLocals({ userId: zeroTenantUserId, email: 'zero-feedback@example.com' }),
+      url: new URL('https://studytree.org/feedback'),
+      cookies: makeCookies(),
+    });
+    expect(zeroTenantData.accessStatus).toBe('allowed');
+    expect(getExistingSpy).not.toHaveBeenCalled();
+
+    // Legacy teen user loaded earlier was seamlessly read-repaired into Control DB user_profile.
+    expect((await getUserProfile(controlDb, teen.userId))?.ageBand).toBe('13_to_17');
   });
 
   it('enforces verified-email gate, zero-echo confirmation emails, rollback on setEmailAlerts failure, and IDOR isolation', async () => {

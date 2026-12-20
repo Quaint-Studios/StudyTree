@@ -98,10 +98,14 @@ afterEach(() => {
 describe('POST /learn/progress endpoint security and persistence contracts', () => {
   it('rejects unauthenticated guests with 401 and no-store without touching tenant DB', async () => {
     const { controlDb, tenantRouter } = await createProgressRouteHarness();
-    const getTenantSpy = vi.fn(tenantRouter.getTenantDb);
+    const getExistingSpy = vi.fn(tenantRouter.getExistingTenantDb);
+    const getOrProvisionSpy = vi.fn(tenantRouter.getOrProvisionTenantDb);
     const handler = _createRecordProgressHandler({
       controlDb,
-      tenantRouter: { getTenantDb: getTenantSpy },
+      tenantRouter: {
+        getExistingTenantDb: getExistingSpy,
+        getOrProvisionTenantDb: getOrProvisionSpy,
+      },
     });
 
     const response = await handler({
@@ -118,7 +122,8 @@ describe('POST /learn/progress endpoint security and persistence contracts', () 
     expect(response.status).toBe(401);
     assertPrivateSecurityHeaders(response);
     expect(await response.json()).toEqual({ error: 'Authentication required.' });
-    expect(getTenantSpy).not.toHaveBeenCalled();
+    expect(getExistingSpy).not.toHaveBeenCalled();
+    expect(getOrProvisionSpy).not.toHaveBeenCalled();
   });
 
   it('rejects malformed JSON, non-objects, upcoming/unknown lessons, prototype pollution, and unknown keys with 400', async () => {
@@ -130,10 +135,14 @@ describe('POST /learn/progress endpoint security and persistence contracts', () 
       email: 'maya@studytree.example',
     });
 
-    const getTenantSpy = vi.fn(tenantRouter.getTenantDb);
+    const getExistingSpy = vi.fn(tenantRouter.getExistingTenantDb);
+    const getOrProvisionSpy = vi.fn(tenantRouter.getOrProvisionTenantDb);
     const handler = _createRecordProgressHandler({
       controlDb,
-      tenantRouter: { getTenantDb: getTenantSpy },
+      tenantRouter: {
+        getExistingTenantDb: getExistingSpy,
+        getOrProvisionTenantDb: getOrProvisionSpy,
+      },
     });
     const locals = makeAuthLocals(userId);
 
@@ -211,7 +220,8 @@ describe('POST /learn/progress endpoint security and persistence contracts', () 
       expect((parsed.error ?? '').length).toBeGreaterThan(0);
     }
 
-    expect(getTenantSpy).not.toHaveBeenCalled();
+    expect(getExistingSpy).not.toHaveBeenCalled();
+    expect(getOrProvisionSpy).not.toHaveBeenCalled();
   });
 
   it('rejects oversized payloads with 413 via both Content-Length and actual UTF-8 byte length', async () => {
@@ -223,10 +233,14 @@ describe('POST /learn/progress endpoint security and persistence contracts', () 
       email: 'maya@studytree.example',
     });
 
-    const getTenantSpy = vi.fn(tenantRouter.getTenantDb);
+    const getExistingSpy = vi.fn(tenantRouter.getExistingTenantDb);
+    const getOrProvisionSpy = vi.fn(tenantRouter.getOrProvisionTenantDb);
     const handler = _createRecordProgressHandler({
       controlDb,
-      tenantRouter: { getTenantDb: getTenantSpy },
+      tenantRouter: {
+        getExistingTenantDb: getExistingSpy,
+        getOrProvisionTenantDb: getOrProvisionSpy,
+      },
     });
     const locals = makeAuthLocals(userId);
 
@@ -270,7 +284,8 @@ describe('POST /learn/progress endpoint security and persistence contracts', () 
     assertPrivateSecurityHeaders(utf8TooLarge);
     expect(await utf8TooLarge.json()).toEqual({ error: 'Payload too large.' });
 
-    expect(getTenantSpy).not.toHaveBeenCalled();
+    expect(getExistingSpy).not.toHaveBeenCalled();
+    expect(getOrProvisionSpy).not.toHaveBeenCalled();
   });
 
   it('persists valid completions monotonically scoped to locals.user.id and default self profile', async () => {
@@ -443,11 +458,14 @@ describe('POST /learn/progress endpoint security and persistence contracts', () 
     ]);
 
     const fixedNow = new Date('2026-12-14T15:00:00.000Z');
-    const getTenantSpy = vi.fn(tenantRouter.getTenantDb);
+    const getOrProvisionSpy = vi.fn(tenantRouter.getOrProvisionTenantDb);
     const handler = _createRecordProgressHandler({
       controlDb,
       rateLimitDb: controlDb,
-      tenantRouter: { getTenantDb: getTenantSpy },
+      tenantRouter: {
+        getExistingTenantDb: tenantRouter.getExistingTenantDb,
+        getOrProvisionTenantDb: getOrProvisionSpy,
+      },
       now: () => fixedNow,
     });
 
@@ -465,7 +483,7 @@ describe('POST /learn/progress endpoint security and persistence contracts', () 
       });
       expect(ok.status).toBe(200);
     }
-    expect(getTenantSpy).toHaveBeenCalledTimes(30);
+    expect(getOrProvisionSpy).toHaveBeenCalledTimes(30);
 
     const limited = await handler({
       locals: aliceLocals,
@@ -477,14 +495,14 @@ describe('POST /learn/progress endpoint security and persistence contracts', () 
     expect(await limited.json()).toEqual({
       error: 'Too many progress updates in a short time. Please try again shortly.',
     });
-    expect(getTenantSpy).toHaveBeenCalledTimes(30);
+    expect(getOrProvisionSpy).toHaveBeenCalledTimes(30);
 
     const bobOk = await handler({
       locals: makeAuthLocals(bobId),
       request: makeJsonRequest(payload),
     });
     expect(bobOk.status).toBe(200);
-    expect(getTenantSpy).toHaveBeenCalledTimes(31);
+    expect(getOrProvisionSpy).toHaveBeenCalledTimes(31);
   });
 
   it('fails closed with 503, Retry-After, and unavailable message when rate-limit DB is degraded', async () => {
@@ -492,12 +510,15 @@ describe('POST /learn/progress endpoint security and persistence contracts', () 
     const emptyClient = createClient({ url: ':memory:' });
     const degradedRateLimitDb = createControlDb(emptyClient);
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-    const getTenantSpy = vi.fn(tenantRouter.getTenantDb);
+    const getOrProvisionSpy = vi.fn(tenantRouter.getOrProvisionTenantDb);
 
     try {
       const handler = _createRecordProgressHandler({
         rateLimitDb: degradedRateLimitDb,
-        tenantRouter: { getTenantDb: getTenantSpy },
+        tenantRouter: {
+          getExistingTenantDb: tenantRouter.getExistingTenantDb,
+          getOrProvisionTenantDb: getOrProvisionSpy,
+        },
       });
 
       const response = await handler({
@@ -515,7 +536,7 @@ describe('POST /learn/progress endpoint security and persistence contracts', () 
       assertPrivateSecurityHeaders(response);
       expect(Number(response.headers.get('Retry-After'))).toBeGreaterThan(0);
       expect(await response.json()).toEqual({ error: RATE_LIMIT_UNAVAILABLE_MESSAGE });
-      expect(getTenantSpy).not.toHaveBeenCalled();
+      expect(getOrProvisionSpy).not.toHaveBeenCalled();
     } finally {
       warnSpy.mockRestore();
       emptyClient.close();
@@ -529,7 +550,12 @@ describe('POST /learn/progress endpoint security and persistence contracts', () 
     const handler = _createRecordProgressHandler({
       controlDb,
       tenantRouter: {
-        async getTenantDb(): Promise<never> {
+        async getExistingTenantDb(): Promise<never> {
+          const err = new Error('SQLITE_IOERR on libsql://secret-token@tenant.turso.io');
+          (err as Error & { code?: string }).code = 'SQLITE_IOERR';
+          throw err;
+        },
+        async getOrProvisionTenantDb(): Promise<never> {
           const err = new Error('SQLITE_IOERR on libsql://secret-token@tenant.turso.io');
           (err as Error & { code?: string }).code = 'SQLITE_IOERR';
           throw err;
@@ -645,5 +671,106 @@ describe('POST /learn/progress endpoint security and persistence contracts', () 
     expect(childRows[0]?.status).toBe('completed');
     expect(selfRows).toHaveLength(1);
     expect(selfRows[0]?.status).toBe('mastered');
+  });
+
+  it('validates active child cookie via getExistingTenantDb without provisioning on outage, and clears stale child cookie on zero-tenant account before saving self progress', async () => {
+    const { controlDb, tenantRouter } = await createProgressRouteHarness();
+    const userId = createEntityId('user');
+    const now = new Date('2026-12-14T19:00:00.000Z');
+    const secret = 'test-progress-deferred-child-secret';
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+
+    await controlDb.insert(user).values({
+      id: userId,
+      name: 'Deferred Parent',
+      email: 'deferred-progress@studytree.example',
+      emailVerified: true,
+    });
+    await controlDb.insert(userRole).values({ userId, role: 'parent' });
+    const pending = await createOrRefreshPendingParentalConsent(controlDb, userId, now);
+    expect(pending.ok).toBe(true);
+    if (!pending.ok) return;
+    await confirmParentalConsentByToken(controlDb, userId, pending.rawToken, now);
+
+    const locals = makeAuthLocals(userId);
+    const signedCookie = await signActiveProfileCookie(
+      locals.session!.id,
+      'chd_0123456789abcdef0123456789abcdef',
+      secret,
+    );
+
+    // Transient Control DB outage while child cookie is present must fail closed 500 without provisioning.
+    const emptyControlClient = createClient({ url: ':memory:' });
+    const degradedControlDb = createControlDb(emptyControlClient);
+    const getOrProvisionOutageSpy = vi.fn(tenantRouter.getOrProvisionTenantDb);
+    try {
+      const outageHandler = _createRecordProgressHandler({
+        controlDb: degradedControlDb,
+        rateLimitDb: controlDb,
+        tenantRouter: {
+          getExistingTenantDb: tenantRouter.getExistingTenantDb,
+          getOrProvisionTenantDb: getOrProvisionOutageSpy,
+        },
+        secret,
+        now: () => now,
+      });
+      const outageRes = await outageHandler({
+        locals,
+        cookies: {
+          get: (name: string) => (name === ACTIVE_PROFILE_COOKIE ? signedCookie : undefined),
+        },
+        request: makeJsonRequest(
+          JSON.stringify({
+            lessonId: 'math-s1-01-subitizing',
+            completionTier: 'strong',
+            practiceMode: 'flash',
+          }),
+        ),
+      });
+      expect(outageRes.status).toBe(500);
+      expect(getOrProvisionOutageSpy).not.toHaveBeenCalled();
+    } finally {
+      emptyControlClient.close();
+      warnSpy.mockRestore();
+    }
+
+    // Zero-tenant account with stale signed child cookie clears cookie via getExistingTenantDb
+    // and then provisions lazily only for the self completion write.
+    const deletedCookies: string[] = [];
+    const getExistingSpy = vi.fn(tenantRouter.getExistingTenantDb);
+    const getOrProvisionSpy = vi.fn(tenantRouter.getOrProvisionTenantDb);
+    const handler = _createRecordProgressHandler({
+      controlDb,
+      tenantRouter: {
+        getExistingTenantDb: getExistingSpy,
+        getOrProvisionTenantDb: getOrProvisionSpy,
+      },
+      secret,
+      now: () => now,
+    });
+
+    const resp = await handler({
+      locals,
+      cookies: {
+        get: (name: string) => (name === ACTIVE_PROFILE_COOKIE ? signedCookie : undefined),
+        delete: (name: string) => {
+          deletedCookies.push(name);
+        },
+      },
+      request: makeJsonRequest(
+        JSON.stringify({
+          lessonId: 'math-s1-01-subitizing',
+          completionTier: 'strong',
+          practiceMode: 'flash',
+        }),
+      ),
+    });
+
+    expect(resp.status).toBe(200);
+    expect(deletedCookies).toEqual([ACTIVE_PROFILE_COOKIE]);
+    expect(getExistingSpy).toHaveBeenCalledTimes(1);
+    expect(getOrProvisionSpy).toHaveBeenCalledTimes(1);
+    const body = (await resp.json()) as { progress: { profileId: string } };
+    expect(body.progress.profileId).toBe(DEFAULT_PROGRESS_PROFILE_ID);
   });
 });

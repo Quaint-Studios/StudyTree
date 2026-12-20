@@ -8,7 +8,11 @@ import { eq } from 'drizzle-orm';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createEntityId, toTenantDbName } from '#lib/domain/ids/index.ts';
 import { recordUserSignIn } from '#lib/server/auth/activity.ts';
-import { upsertLearnerProfile } from '#lib/server/auth/profile.ts';
+import {
+  CURRENT_TERMS_VERSION,
+  upsertLearnerProfile,
+  upsertUserProfileOnSignup,
+} from '#lib/server/auth/profile.ts';
 import {
   GDPR_REDACTED_ACTOR_LABEL,
   GDPR_REDACTED_EMAIL,
@@ -28,6 +32,8 @@ import {
   roleAuditLog,
   session,
   user,
+  userProfile,
+  userRole,
   userTenant,
   verification,
 } from '#lib/server/db/control/schema.ts';
@@ -52,6 +58,9 @@ import { ensureTenantSchema } from '#lib/server/db/tenant/ddl.ts';
 import { createChildProfile, upsertFamilySettings } from '#lib/server/family/store.ts';
 import { recordLessonCompletion } from '#lib/server/progress/store.ts';
 import {
+  ABANDONED_UNVERIFIED_BATCH_LIMIT,
+  ABANDONED_UNVERIFIED_MAX_AGE_DAYS,
+  ABANDONED_UNVERIFIED_RETENTION_MS,
   AUDIT_PII_RETENTION_MS,
   DORMANT_PURGE_BATCH_LIMIT,
   FEEDBACK_PURGE_BATCH_LIMIT,
@@ -134,30 +143,35 @@ describe('retention purge boundaries and dormant account rules', () => {
         id: activeUserId,
         name: 'Active User',
         email: 'active@studytree.example',
+        emailVerified: true,
         createdAt: new Date(nowMs - 30 * DAY_MS),
       },
       {
         id: nearDormantUserId,
         name: 'Near Dormant',
         email: 'near-dormant@studytree.example',
+        emailVerified: true,
         createdAt: new Date(nowMs - 729 * DAY_MS),
       },
       {
         id: dormantUserId,
         name: 'Dormant Learner',
         email: 'dormant@studytree.example',
+        emailVerified: true,
         createdAt: new Date(nowMs - 800 * DAY_MS),
       },
       {
         id: oldCreatedRecentlyActiveId,
         name: 'Longtime Active',
         email: 'longtime@studytree.example',
+        emailVerified: true,
         createdAt: new Date(nowMs - 900 * DAY_MS),
       },
       {
         id: dormantSoleAdminId,
         name: 'Dormant Sole Admin',
         email: 'sole-admin@studytree.example',
+        emailVerified: true,
         createdAt: new Date(nowMs - 800 * DAY_MS),
       },
     ]);
@@ -288,6 +302,7 @@ describe('retention purge boundaries and dormant account rules', () => {
       rateLimitBucketsDeleted: 1,
       auditTargetsScrubbed: 1,
       auditActorsScrubbed: 1,
+      abandonedUnverifiedPurged: 0,
       dormantAccountsDeleted: 1,
       dormantAdminsSkipped: 1,
       erasureErrors: 0,
@@ -589,6 +604,7 @@ describe('tenant drop safety, scheduled worker env resilience, and operator CLIs
       rateLimitBucketsDeleted: 0,
       auditTargetsScrubbed: 0,
       auditActorsScrubbed: 0,
+      abandonedUnverifiedPurged: 0,
       dormantAccountsDeleted: 0,
       dormantAdminsSkipped: 0,
       erasureErrors: 0,
@@ -612,6 +628,7 @@ describe('tenant drop safety, scheduled worker env resilience, and operator CLIs
       rateLimitBucketsDeleted: 0,
       auditTargetsScrubbed: 0,
       auditActorsScrubbed: 0,
+      abandonedUnverifiedPurged: 0,
       dormantAccountsDeleted: 0,
       dormantAdminsSkipped: 0,
       erasureErrors: 0,
@@ -632,6 +649,7 @@ describe('tenant drop safety, scheduled worker env resilience, and operator CLIs
       id: skipDormantId,
       name: 'Skipped Dormant',
       email: 'skip-dormant@studytree.example',
+      emailVerified: true,
       createdAt: new Date(skipNow.getTime() - 800 * DAY_MS),
     });
     await controlDb.insert(session).values({
@@ -1065,6 +1083,7 @@ describe('tenant drop safety, scheduled worker env resilience, and operator CLIs
         id: uid,
         name: `Dormant ${i}`,
         email: `dormant-${i}@studytree.example`,
+        emailVerified: true,
         createdAt: new Date(runAtMs - (800 + (30 - i)) * DAY_MS),
       });
     }
@@ -1091,6 +1110,358 @@ describe('tenant drop safety, scheduled worker env resilience, and operator CLIs
     const secondRun = await runRetentionPurge({ controlDb, tenantRouter: flakyRouter }, runAt);
     expect(secondRun.erasureErrors).toBe(0);
     expect(secondRun.dormantAccountsDeleted).toBe(6);
+    expect(await controlDb.select({ id: user.id }).from(user)).toHaveLength(0);
+  });
+});
+
+describe('14-day abandoned-unverified account silent purge', () => {
+  it('silently purges an abandoned unverified account including its user_profile row with zero emails sent', async () => {
+    const { controlDb, tenantRouter } = await createRetentionHarness();
+    expect(ABANDONED_UNVERIFIED_MAX_AGE_DAYS).toBe(14);
+    expect(ABANDONED_UNVERIFIED_RETENTION_MS).toBe(14 * DAY_MS);
+    expect(ABANDONED_UNVERIFIED_BATCH_LIMIT).toBe(25);
+
+    const runAt = new Date('2029-09-01T03:00:00.000Z');
+    const runAtMs = runAt.getTime();
+    const createdAt = new Date(runAtMs - (14 * DAY_MS + MINUTE_MS));
+
+    const abandonedId = createEntityId('user');
+    const followUpParentId = createEntityId('user');
+    const dormantVerifiedId = createEntityId('user');
+
+    await controlDb.insert(user).values([
+      {
+        id: abandonedId,
+        name: 'Abandoned Unverified',
+        email: 'abandoned@studytree.example',
+        emailVerified: false,
+        createdAt,
+      },
+      {
+        id: followUpParentId,
+        name: 'Follow-Up Parent',
+        email: 'followup-order@studytree.example',
+        emailVerified: true,
+        createdAt: new Date(runAtMs - 10 * DAY_MS),
+      },
+      {
+        id: dormantVerifiedId,
+        name: 'Dormant Verified',
+        email: 'dormant-order@studytree.example',
+        emailVerified: true,
+        createdAt: new Date(runAtMs - 800 * DAY_MS),
+      },
+    ]);
+
+    await upsertUserProfileOnSignup(controlDb, {
+      userId: abandonedId,
+      ageBand: '18_plus',
+      termsAcceptedAt: createdAt,
+      termsVersion: CURRENT_TERMS_VERSION,
+      now: createdAt,
+    });
+    await controlDb.insert(userRole).values({
+      userId: abandonedId,
+      role: 'learner',
+    });
+    await controlDb.insert(session).values({
+      id: createEntityId('session'),
+      userId: abandonedId,
+      token: 'expired-abandoned-session',
+      expiresAt: new Date(runAtMs),
+    });
+
+    const pending = await createOrRefreshPendingParentalConsent(
+      controlDb,
+      followUpParentId,
+      new Date(runAtMs - PARENTAL_CONSENT_FOLLOWUP_DELAY_MS - 2 * HOUR_MS),
+    );
+    expect(pending.ok).toBe(true);
+    if (!pending.ok) return;
+    await confirmParentalConsentByToken(
+      controlDb,
+      followUpParentId,
+      pending.rawToken,
+      new Date(runAtMs - PARENTAL_CONSENT_FOLLOWUP_DELAY_MS - MINUTE_MS),
+    );
+
+    await tenantRouter.provisionTenantForUser(dormantVerifiedId);
+
+    const events: string[] = [];
+    const sentEmails: string[] = [];
+    const trackingRouter = {
+      async dropTenantForUser(userId: string): Promise<boolean> {
+        events.push(`erase:${userId}`);
+        return tenantRouter.dropTenantForUser(userId);
+      },
+    };
+
+    const summary = await runRetentionPurge(
+      {
+        controlDb,
+        tenantRouter: trackingRouter,
+        sendParentalConsentFollowUp: async (payload) => {
+          events.push(`followup:${payload.userId}`);
+          sentEmails.push(payload.email);
+        },
+      },
+      runAt,
+    );
+
+    expect(summary.parentalConsentFollowUpsSent).toBe(1);
+    expect(summary.abandonedUnverifiedPurged).toBe(1);
+    expect(summary.dormantAccountsDeleted).toBe(1);
+    expect(summary.erasureErrors).toBe(0);
+    expect(events).toEqual([
+      `followup:${followUpParentId}`,
+      `erase:${abandonedId}`,
+      `erase:${dormantVerifiedId}`,
+    ]);
+    expect(sentEmails).toEqual(['followup-order@studytree.example']);
+    expect(sentEmails).not.toContain('abandoned@studytree.example');
+
+    expect(await controlDb.select().from(user).where(eq(user.id, abandonedId))).toHaveLength(0);
+    expect(
+      await controlDb.select().from(userProfile).where(eq(userProfile.userId, abandonedId)),
+    ).toHaveLength(0);
+    expect(
+      await controlDb.select().from(userRole).where(eq(userRole.userId, abandonedId)),
+    ).toHaveLength(0);
+    expect(
+      await controlDb.select().from(session).where(eq(session.userId, abandonedId)),
+    ).toHaveLength(0);
+  });
+
+  it('individually protects accounts failing any of the six abandoned-unverified predicates', async () => {
+    const { controlDb, tenantRouter } = await createRetentionHarness();
+    const runAt = new Date('2029-10-01T03:00:00.000Z');
+    const runAtMs = runAt.getTime();
+    const staleDate = new Date(runAtMs - 20 * DAY_MS);
+
+    const eligibleId = createEntityId('user');
+    const verifiedId = createEntityId('user');
+    const hasTenantId = createEntityId('user');
+    const hasFeedbackId = createEntityId('user');
+    const hasConsentId = createEntityId('user');
+    const adminId = createEntityId('user');
+    const reviewerId = createEntityId('user');
+    const moderatorId = createEntityId('user');
+    const recentCreatedId = createEntityId('user');
+    const exactBoundaryId = createEntityId('user');
+    const recentSignInId = createEntityId('user');
+    const activeSessionId = createEntityId('user');
+
+    await controlDb.insert(user).values([
+      {
+        id: eligibleId,
+        name: 'Eligible Abandoned',
+        email: 'eligible@studytree.example',
+        emailVerified: false,
+        createdAt: staleDate,
+      },
+      {
+        id: verifiedId,
+        name: 'Verified User',
+        email: 'verified@studytree.example',
+        emailVerified: true,
+        createdAt: staleDate,
+      },
+      {
+        id: hasTenantId,
+        name: 'Tenant User',
+        email: 'tenant@studytree.example',
+        emailVerified: false,
+        createdAt: staleDate,
+      },
+      {
+        id: hasFeedbackId,
+        name: 'Feedback User',
+        email: 'feedback@studytree.example',
+        emailVerified: false,
+        createdAt: staleDate,
+      },
+      {
+        id: hasConsentId,
+        name: 'Consent User',
+        email: 'consent@studytree.example',
+        emailVerified: false,
+        createdAt: staleDate,
+      },
+      {
+        id: adminId,
+        name: 'Admin User',
+        email: 'admin-unverified@studytree.example',
+        emailVerified: false,
+        createdAt: staleDate,
+      },
+      {
+        id: reviewerId,
+        name: 'Reviewer User',
+        email: 'reviewer-unverified@studytree.example',
+        emailVerified: false,
+        createdAt: staleDate,
+      },
+      {
+        id: moderatorId,
+        name: 'Moderator User',
+        email: 'moderator-unverified@studytree.example',
+        emailVerified: false,
+        createdAt: staleDate,
+      },
+      {
+        id: recentCreatedId,
+        name: 'Recent Created',
+        email: 'recent-created@studytree.example',
+        emailVerified: false,
+        createdAt: new Date(runAtMs - (14 * DAY_MS - MINUTE_MS)),
+      },
+      {
+        id: exactBoundaryId,
+        name: 'Exact 14d Boundary',
+        email: 'exact-boundary@studytree.example',
+        emailVerified: false,
+        createdAt: new Date(runAtMs - 14 * DAY_MS),
+      },
+      {
+        id: recentSignInId,
+        name: 'Recent Sign-In',
+        email: 'recent-signin@studytree.example',
+        emailVerified: false,
+        createdAt: new Date(runAtMs - 30 * DAY_MS),
+      },
+      {
+        id: activeSessionId,
+        name: 'Active Session',
+        email: 'active-session@studytree.example',
+        emailVerified: false,
+        createdAt: new Date(runAtMs - 30 * DAY_MS),
+      },
+    ]);
+
+    const allIds = [
+      eligibleId,
+      verifiedId,
+      hasTenantId,
+      hasFeedbackId,
+      hasConsentId,
+      adminId,
+      reviewerId,
+      moderatorId,
+      recentCreatedId,
+      exactBoundaryId,
+      recentSignInId,
+      activeSessionId,
+    ];
+    for (const uid of allIds) {
+      await upsertUserProfileOnSignup(controlDb, {
+        userId: uid,
+        ageBand: '18_plus',
+        termsAcceptedAt: staleDate,
+        termsVersion: CURRENT_TERMS_VERSION,
+        now: staleDate,
+      });
+    }
+
+    await tenantRouter.provisionTenantForUser(hasTenantId);
+    const fbResult = await createFeedbackThread(controlDb, {
+      userId: hasFeedbackId,
+      topic: 'feedback',
+      body: 'Adult feedback from unverified account',
+      now: staleDate,
+    });
+    expect(fbResult.ok).toBe(true);
+
+    await createOrRefreshPendingParentalConsent(
+      controlDb,
+      hasConsentId,
+      new Date(runAtMs - HOUR_MS),
+    );
+
+    await controlDb.insert(userRole).values([
+      { userId: adminId, role: 'admin' },
+      { userId: reviewerId, role: 'reviewer' },
+      { userId: moderatorId, role: 'moderator' },
+    ]);
+
+    await recordUserSignIn(controlDb, recentSignInId, new Date(runAtMs - 10 * DAY_MS));
+
+    await controlDb.insert(session).values({
+      id: createEntityId('session'),
+      userId: activeSessionId,
+      token: 'unexpired-session-protects-account',
+      expiresAt: new Date(runAtMs + MINUTE_MS),
+    });
+
+    const summary = await runRetentionPurge({ controlDb, tenantRouter }, runAt);
+
+    expect(summary.abandonedUnverifiedPurged).toBe(1);
+    expect(summary.dormantAccountsDeleted).toBe(0);
+    expect(summary.erasureErrors).toBe(0);
+
+    const expectedProtectedIds = [
+      verifiedId,
+      hasTenantId,
+      hasFeedbackId,
+      hasConsentId,
+      adminId,
+      reviewerId,
+      moderatorId,
+      recentCreatedId,
+      exactBoundaryId,
+      recentSignInId,
+      activeSessionId,
+    ].sort();
+
+    const remainingUsers = await controlDb.select({ id: user.id }).from(user);
+    expect(remainingUsers.map((row) => row.id).sort()).toEqual(expectedProtectedIds);
+
+    const remainingProfiles = await controlDb
+      .select({ userId: userProfile.userId })
+      .from(userProfile);
+    expect(remainingProfiles.map((row) => row.userId).sort()).toEqual(expectedProtectedIds);
+  });
+
+  it('enforces ABANDONED_UNVERIFIED_BATCH_LIMIT = 25 and isolates per-account erasure errors', async () => {
+    const { controlDb, tenantRouter } = await createRetentionHarness();
+    const runAt = new Date('2029-11-01T03:00:00.000Z');
+    const runAtMs = runAt.getTime();
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+    const abandonedIds: string[] = [];
+    for (let i = 0; i < 30; i += 1) {
+      const uid = createEntityId('user');
+      abandonedIds.push(uid);
+      await controlDb.insert(user).values({
+        id: uid,
+        name: `Abandoned ${i}`,
+        email: `abandoned-${i}@studytree.example`,
+        emailVerified: false,
+        createdAt: new Date(runAtMs - (20 + (30 - i)) * DAY_MS),
+      });
+    }
+
+    const failingUserId = abandonedIds[0]!;
+    let shouldFailFirst = true;
+    const flakyRouter = {
+      async dropTenantForUser(userId: string): Promise<boolean> {
+        if (userId === failingUserId && shouldFailFirst) {
+          shouldFailFirst = false;
+          throw new Error('Transient DB error for abandoned-0@studytree.example');
+        }
+        return tenantRouter.dropTenantForUser(userId);
+      },
+    };
+
+    const firstRun = await runRetentionPurge({ controlDb, tenantRouter: flakyRouter }, runAt);
+    expect(firstRun.erasureErrors).toBe(1);
+    expect(firstRun.abandonedUnverifiedPurged).toBe(ABANDONED_UNVERIFIED_BATCH_LIMIT - 1);
+    expect(firstRun.dormantAccountsDeleted).toBe(0);
+    expect(errorSpy).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(errorSpy.mock.calls)).not.toContain('abandoned-0@studytree.example');
+
+    const secondRun = await runRetentionPurge({ controlDb, tenantRouter: flakyRouter }, runAt);
+    expect(secondRun.erasureErrors).toBe(0);
+    expect(secondRun.abandonedUnverifiedPurged).toBe(6);
     expect(await controlDb.select({ id: user.id }).from(user)).toHaveLength(0);
   });
 });

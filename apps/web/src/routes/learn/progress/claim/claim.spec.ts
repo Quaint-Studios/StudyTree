@@ -4,7 +4,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Role } from '#lib/domain/auth/index.ts';
 import { createEntityId } from '#lib/domain/ids/index.ts';
 import { DEFAULT_PROGRESS_PROFILE_ID } from '#lib/domain/progress/index.ts';
-import { upsertLearnerProfile } from '#lib/server/auth/profile.ts';
+import {
+  CURRENT_TERMS_VERSION,
+  upsertLearnerProfile,
+  upsertUserProfileOnSignup,
+} from '#lib/server/auth/profile.ts';
 import { createControlDb, type ControlDb } from '#lib/server/db/control/client.ts';
 import { ensureControlSchema } from '#lib/server/db/control/ddl.ts';
 import { user } from '#lib/server/db/control/schema.ts';
@@ -117,10 +121,14 @@ afterEach(() => {
 describe('POST /learn/progress/claim security, COPPA, and atomic merge contracts', () => {
   it('rejects unauthenticated requests with 401 and no-store without touching tenant DB', async () => {
     const { controlDb, tenantRouter } = await createClaimRouteHarness();
-    const getTenantSpy = vi.fn(tenantRouter.getTenantDb);
+    const getExistingSpy = vi.fn(tenantRouter.getExistingTenantDb);
+    const getOrProvisionSpy = vi.fn(tenantRouter.getOrProvisionTenantDb);
     const handler = _createClaimProgressHandler({
       controlDb,
-      tenantRouter: { getTenantDb: getTenantSpy },
+      tenantRouter: {
+        getExistingTenantDb: getExistingSpy,
+        getOrProvisionTenantDb: getOrProvisionSpy,
+      },
     });
 
     const response = await handler({
@@ -131,7 +139,8 @@ describe('POST /learn/progress/claim security, COPPA, and atomic merge contracts
     expect(response.status).toBe(401);
     assertPrivateSecurityHeaders(response);
     expect(await response.json()).toEqual({ error: 'Authentication required.' });
-    expect(getTenantSpy).not.toHaveBeenCalled();
+    expect(getExistingSpy).not.toHaveBeenCalled();
+    expect(getOrProvisionSpy).not.toHaveBeenCalled();
   });
 
   it('fails closed with 403 whenever st_active_profile cookie is present', async () => {
@@ -144,10 +153,14 @@ describe('POST /learn/progress/claim security, COPPA, and atomic merge contracts
       emailVerified: true,
     });
 
-    const getTenantSpy = vi.fn(tenantRouter.getTenantDb);
+    const getExistingSpy = vi.fn(tenantRouter.getExistingTenantDb);
+    const getOrProvisionSpy = vi.fn(tenantRouter.getOrProvisionTenantDb);
     const handler = _createClaimProgressHandler({
       controlDb,
-      tenantRouter: { getTenantDb: getTenantSpy },
+      tenantRouter: {
+        getExistingTenantDb: getExistingSpy,
+        getOrProvisionTenantDb: getOrProvisionSpy,
+      },
     });
     const locals = makeAuthLocals(userId);
     const signedCookie = await signActiveProfileCookie(
@@ -172,7 +185,8 @@ describe('POST /learn/progress/claim security, COPPA, and atomic merge contracts
       });
     }
 
-    expect(getTenantSpy).not.toHaveBeenCalled();
+    expect(getExistingSpy).not.toHaveBeenCalled();
+    expect(getOrProvisionSpy).not.toHaveBeenCalled();
   });
 
   it('rejects non-parent roles and non-18_plus or missing ageBand accounts targeting a child profile with 403', async () => {
@@ -399,10 +413,14 @@ describe('POST /learn/progress/claim security, COPPA, and atomic merge contracts
       email: 'maya-size@studytree.example',
     });
 
-    const getTenantSpy = vi.fn(tenantRouter.getTenantDb);
+    const getExistingSpy = vi.fn(tenantRouter.getExistingTenantDb);
+    const getOrProvisionSpy = vi.fn(tenantRouter.getOrProvisionTenantDb);
     const handler = _createClaimProgressHandler({
       controlDb,
-      tenantRouter: { getTenantDb: getTenantSpy },
+      tenantRouter: {
+        getExistingTenantDb: getExistingSpy,
+        getOrProvisionTenantDb: getOrProvisionSpy,
+      },
     });
     const locals = makeAuthLocals(userId);
 
@@ -439,7 +457,8 @@ describe('POST /learn/progress/claim security, COPPA, and atomic merge contracts
     expect(utf8TooLarge.status).toBe(413);
     assertPrivateSecurityHeaders(utf8TooLarge);
 
-    expect(getTenantSpy).not.toHaveBeenCalled();
+    expect(getExistingSpy).not.toHaveBeenCalled();
+    expect(getOrProvisionSpy).not.toHaveBeenCalled();
   });
 
   it('rejects malformed JSON, prototype pollution, invalid entries, and extra keys with 400', async () => {
@@ -451,10 +470,14 @@ describe('POST /learn/progress/claim security, COPPA, and atomic merge contracts
       email: 'maya-bad@studytree.example',
     });
 
-    const getTenantSpy = vi.fn(tenantRouter.getTenantDb);
+    const getExistingSpy = vi.fn(tenantRouter.getExistingTenantDb);
+    const getOrProvisionSpy = vi.fn(tenantRouter.getOrProvisionTenantDb);
     const handler = _createClaimProgressHandler({
       controlDb,
-      tenantRouter: { getTenantDb: getTenantSpy },
+      tenantRouter: {
+        getExistingTenantDb: getExistingSpy,
+        getOrProvisionTenantDb: getOrProvisionSpy,
+      },
     });
     const locals = makeAuthLocals(userId);
 
@@ -537,7 +560,8 @@ describe('POST /learn/progress/claim security, COPPA, and atomic merge contracts
       assertPrivateSecurityHeaders(res);
     }
 
-    expect(getTenantSpy).not.toHaveBeenCalled();
+    expect(getExistingSpy).not.toHaveBeenCalled();
+    expect(getOrProvisionSpy).not.toHaveBeenCalled();
   });
 
   it('enforces per-user rate limit (429) and fails closed (503) when rate-limit DB is degraded', async () => {
@@ -752,5 +776,79 @@ describe('POST /learn/progress/claim security, COPPA, and atomic merge contracts
 
     expect(await listLessonProgress(tenantDb, createdChild.child.id)).toHaveLength(1);
     expect(await listLessonProgress(tenantDb, DEFAULT_PROGRESS_PROFILE_ID)).toHaveLength(0);
+  });
+
+  it('never provisions a tenant DB when claiming to a child profile fails validation/consent/existence, and provisions lazily on valid self claim', async () => {
+    const { controlDb, tenantRouter } = await createClaimRouteHarness();
+    const parentId = createEntityId('user');
+    const now = new Date('2026-12-20T12:00:00.000Z');
+    await controlDb.insert(user).values({
+      id: parentId,
+      name: 'Zero Tenant Parent',
+      email: 'zero-claim@studytree.example',
+      emailVerified: true,
+    });
+    await upsertUserProfileOnSignup(controlDb, {
+      userId: parentId,
+      ageBand: '18_plus',
+      learnLayout: 'default',
+      termsAcceptedAt: now,
+      termsVersion: CURRENT_TERMS_VERSION,
+    });
+
+    const getExistingSpy = vi.fn(tenantRouter.getExistingTenantDb);
+    const getOrProvisionSpy = vi.fn(tenantRouter.getOrProvisionTenantDb);
+    const handler = _createClaimProgressHandler({
+      controlDb,
+      tenantRouter: {
+        getExistingTenantDb: getExistingSpy,
+        getOrProvisionTenantDb: getOrProvisionSpy,
+      },
+      now: () => now,
+    });
+
+    const childBody = JSON.stringify({
+      targetProfileId: 'chd_0123456789abcdef0123456789abcdef',
+      entries: [
+        {
+          lessonId: 'math-s1-01-subitizing',
+          bestTier: 'strong',
+          lastTier: 'strong',
+          lastMode: 'flash',
+          sessionsCompleted: 1,
+        },
+      ],
+    });
+
+    // Unconsented parent -> 403 without provisioning.
+    const unconsentedRes = await handler({
+      locals: makeAuthLocals(parentId, ['learner', 'parent']),
+      request: makeJsonRequest(childBody),
+    });
+    expect(unconsentedRes.status).toBe(403);
+    expect(getOrProvisionSpy).not.toHaveBeenCalled();
+
+    // Consented parent with zero tenant DB -> 404 without provisioning.
+    const pending = await createOrRefreshPendingParentalConsent(controlDb, parentId, now);
+    expect(pending.ok).toBe(true);
+    if (!pending.ok) return;
+    await confirmParentalConsentByToken(controlDb, parentId, pending.rawToken, now);
+
+    const missingTenantRes = await handler({
+      locals: makeAuthLocals(parentId, ['learner', 'parent']),
+      request: makeJsonRequest(childBody),
+    });
+    expect(missingTenantRes.status).toBe(404);
+    expect(getOrProvisionSpy).not.toHaveBeenCalled();
+    expect(await tenantRouter.getExistingTenantDb(parentId)).toBeNull();
+
+    // Valid self claim lazily provisions the tenant DB.
+    const selfRes = await handler({
+      locals: makeAuthLocals(parentId, ['learner', 'parent']),
+      request: makeJsonRequest(VALID_SELF_CLAIM_BODY),
+    });
+    expect(selfRes.status).toBe(200);
+    expect(getOrProvisionSpy).toHaveBeenCalledTimes(1);
+    expect(await tenantRouter.getExistingTenantDb(parentId)).not.toBeNull();
   });
 });

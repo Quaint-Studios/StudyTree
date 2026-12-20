@@ -10,7 +10,13 @@ import {
   AccountExportUnavailableError,
   buildUserDataExport,
 } from '#lib/server/auth/export.ts';
-import { getLearnerProfile, upsertLearnerProfile } from '#lib/server/auth/profile.ts';
+import {
+  CURRENT_TERMS_VERSION,
+  getLearnerProfile,
+  getUserProfile,
+  upsertLearnerProfile,
+  upsertUserProfileOnSignup,
+} from '#lib/server/auth/profile.ts';
 import {
   GDPR_REDACTED_ACTOR_LABEL,
   GDPR_REDACTED_EMAIL,
@@ -32,6 +38,7 @@ import {
   session,
   user,
   userActivity,
+  userProfile,
   userRole,
   userTenant,
   verification,
@@ -219,6 +226,21 @@ describe('Control DB right-to-erasure under PRAGMA foreign_keys = OFF', () => {
 
     await recordUserSignIn(controlDb, userA.id, new Date('2026-12-10T10:00:00.000Z'));
     await recordUserSignIn(controlDb, userB.id, new Date('2026-12-11T10:00:00.000Z'));
+
+    await upsertUserProfileOnSignup(controlDb, {
+      userId: userA.id,
+      ageBand: '18_plus',
+      learnLayout: 'compact',
+      termsAcceptedAt: new Date('2026-12-10T09:55:00.000Z'),
+      termsVersion: CURRENT_TERMS_VERSION,
+    });
+    await upsertUserProfileOnSignup(controlDb, {
+      userId: userB.id,
+      ageBand: '18_plus',
+      learnLayout: 'browse',
+      termsAcceptedAt: new Date('2026-12-11T09:55:00.000Z'),
+      termsVersion: CURRENT_TERMS_VERSION,
+    });
 
     const consentA = await createOrRefreshPendingParentalConsent(
       controlDb,
@@ -412,6 +434,9 @@ describe('Control DB right-to-erasure under PRAGMA foreign_keys = OFF', () => {
       await controlDb.select().from(userTenant).where(eq(userTenant.userId, userA.id)),
     ).toHaveLength(0);
     expect(
+      await controlDb.select().from(userProfile).where(eq(userProfile.userId, userA.id)),
+    ).toHaveLength(0);
+    expect(
       await controlDb.select().from(userActivity).where(eq(userActivity.userId, userA.id)),
     ).toHaveLength(0);
     expect(
@@ -491,6 +516,9 @@ describe('Control DB right-to-erasure under PRAGMA foreign_keys = OFF', () => {
       await controlDb.select().from(userTenant).where(eq(userTenant.userId, userB.id)),
     ).toHaveLength(1);
     expect(
+      await controlDb.select().from(userProfile).where(eq(userProfile.userId, userB.id)),
+    ).toHaveLength(1);
+    expect(
       await controlDb.select().from(userActivity).where(eq(userActivity.userId, userB.id)),
     ).toHaveLength(1);
     expect(
@@ -551,6 +579,7 @@ describe('Control DB right-to-erasure under PRAGMA foreign_keys = OFF', () => {
       'session',
       'user',
       'user_activity',
+      'user_profile',
       'user_role',
       'user_tenant',
       'verification',
@@ -572,8 +601,106 @@ describe('Control DB right-to-erasure under PRAGMA foreign_keys = OFF', () => {
   });
 });
 
-describe('/account/export truthful 503 failure on tenant outage', () => {
-  it('returns HTTP 503 with no-store headers and zero leaked details when getTenantDb fails', async () => {
+describe('/account/export zero-tenant parity, legacy read-repair, and truthful 503 failure', () => {
+  it('returns HTTP 200 with Control DB profile and empty tenant data without provisioning a tenant DB', async () => {
+    const { controlDb, tenantRouter } = await createNoForeignKeysHarness();
+    const userId = createEntityId('user');
+    const acceptedAt = new Date('2026-12-20T14:30:00.000Z');
+    await controlDb.insert(user).values({
+      id: userId,
+      name: 'Zero Tenant User',
+      email: 'zero-tenant@studytree.example',
+      emailVerified: true,
+    });
+    await upsertUserProfileOnSignup(controlDb, {
+      userId,
+      ageBand: '18_plus',
+      learnLayout: 'compact',
+      termsAcceptedAt: acceptedAt,
+      termsVersion: CURRENT_TERMS_VERSION,
+      now: acceptedAt,
+    });
+
+    const provisionSpy = vi.spyOn(tenantRouter, 'provisionTenantForUser');
+    const handler = _createAccountExportHandler({ controlDb, tenantRouter });
+    const response = await handler({
+      locals: makeAuthLocals(userId, 'Zero Tenant User', 'zero-tenant@studytree.example', [
+        'learner',
+      ]),
+      url: new URL('https://studytree.example/account/export'),
+    });
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get('Cache-Control')).toBe('no-store');
+    expect(provisionSpy).not.toHaveBeenCalled();
+
+    const tenantRows = await controlDb
+      .select()
+      .from(userTenant)
+      .where(eq(userTenant.userId, userId));
+    expect(tenantRows).toHaveLength(0);
+
+    const parsed = JSON.parse(await response.text()) as {
+      learnerProfile: {
+        ageBand: string | null;
+        learnLayout: string;
+        termsAcceptedAt: string | null;
+        termsVersion: string | null;
+      } | null;
+      lessonProgress: unknown[];
+      childProfiles: unknown[];
+      familySettings: { childExitLock: string; allowSiblingSwitch: boolean };
+    };
+    expect(parsed.learnerProfile).toMatchObject({
+      ageBand: '18_plus',
+      learnLayout: 'compact',
+      termsAcceptedAt: acceptedAt.toISOString(),
+      termsVersion: CURRENT_TERMS_VERSION,
+    });
+    expect(parsed.lessonProgress).toEqual([]);
+    expect(parsed.childProfiles).toEqual([]);
+    expect(parsed.familySettings).toEqual({
+      childExitLock: 'password',
+      allowSiblingSwitch: false,
+    });
+  });
+
+  it('repairs Control DB user_profile from legacy tenant learner_profile during export', async () => {
+    const { controlDb, tenantRouter } = await createNoForeignKeysHarness();
+    const userId = createEntityId('user');
+    await controlDb.insert(user).values({
+      id: userId,
+      name: 'Legacy Repair User',
+      email: 'legacy-repair@studytree.example',
+      emailVerified: true,
+    });
+
+    const { db: tenantDb } = await tenantRouter.provisionTenantForUser(userId);
+    await upsertLearnerProfile(tenantDb, {
+      userId,
+      ageBand: '13_to_17',
+      guardianConfirmed: false,
+      learnLayout: 'browse',
+    });
+    expect(await getUserProfile(controlDb, userId)).toBeNull();
+
+    const exported = await buildUserDataExport({ controlDb, tenantRouter }, userId);
+    expect(exported).not.toBeNull();
+    expect(exported?.learnerProfile).toMatchObject({
+      ageBand: '13_to_17',
+      learnLayout: 'browse',
+      termsAcceptedAt: null,
+      termsVersion: null,
+    });
+
+    const repaired = await getUserProfile(controlDb, userId);
+    expect(repaired?.ageBand).toBe('13_to_17');
+    expect(repaired?.learnLayout).toBe('browse');
+    expect(repaired?.termsAcceptedAt).toBeNull();
+    expect(repaired?.termsVersion).toBeNull();
+  });
+
+  it('returns HTTP 503 with no-store headers and zero leaked details when getExistingTenantDb fails', async () => {
     const { controlDb } = await createNoForeignKeysHarness();
     const userId = createEntityId('user');
     await controlDb.insert(user).values({
@@ -584,6 +711,11 @@ describe('/account/export truthful 503 failure on tenant outage', () => {
 
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const failingRouter = {
+      async getExistingTenantDb(): Promise<never> {
+        const err = new Error('libsql://secret-token-999@tenant-host.turso.io connection refused');
+        err.name = 'LibsqlError';
+        throw err;
+      },
       async getTenantDb(): Promise<never> {
         const err = new Error('libsql://secret-token-999@tenant-host.turso.io connection refused');
         err.name = 'LibsqlError';
@@ -748,6 +880,20 @@ describe('manual orphaned Control DB row cleanup CLI helpers', () => {
 
     await tenantRouter.provisionTenantForUser(ghostUser.id);
     await tenantRouter.provisionTenantForUser(liveUser.id);
+    await upsertUserProfileOnSignup(controlDb, {
+      userId: ghostUser.id,
+      ageBand: '18_plus',
+      learnLayout: 'default',
+      termsAcceptedAt: new Date('2026-12-01T00:00:00.000Z'),
+      termsVersion: CURRENT_TERMS_VERSION,
+    });
+    await upsertUserProfileOnSignup(controlDb, {
+      userId: liveUser.id,
+      ageBand: '18_plus',
+      learnLayout: 'compact',
+      termsAcceptedAt: new Date('2026-12-02T00:00:00.000Z'),
+      termsVersion: CURRENT_TERMS_VERSION,
+    });
     await recordUserSignIn(controlDb, ghostUser.id, new Date('2026-12-01T00:00:00.000Z'));
     await recordUserSignIn(controlDb, liveUser.id, new Date('2026-12-02T00:00:00.000Z'));
     await createOrRefreshPendingParentalConsent(
@@ -805,6 +951,7 @@ describe('manual orphaned Control DB row cleanup CLI helpers', () => {
         account: 1,
         userRole: 2,
         userTenant: 1,
+        userProfile: 1,
         userActivity: 1,
         parentalConsent: 1,
         userRoleGrantedBy: 1,
@@ -813,7 +960,7 @@ describe('manual orphaned Control DB row cleanup CLI helpers', () => {
         feedbackMessageSenderUserId: 1,
         controlSettingUpdatedBy: 1,
       },
-      totalOrphanedRows: 13,
+      totalOrphanedRows: 14,
     });
 
     const dryRunResult = await runCleanupOrphanedControlRows({ client });
@@ -857,6 +1004,7 @@ describe('manual orphaned Control DB row cleanup CLI helpers', () => {
     expect(await controlDb.select().from(session)).toHaveLength(1);
     expect(await controlDb.select().from(account)).toHaveLength(1);
     expect(await controlDb.select().from(userTenant)).toHaveLength(1);
+    expect(await controlDb.select().from(userProfile)).toHaveLength(1);
     expect(await controlDb.select().from(userActivity)).toHaveLength(1);
     expect(await controlDb.select().from(parentalConsent)).toHaveLength(1);
     expect(await controlDb.select().from(feedbackThread)).toHaveLength(1);

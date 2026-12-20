@@ -1,6 +1,13 @@
 import { relations, sql } from 'drizzle-orm';
 import { index, integer, primaryKey, sqliteTable, text } from 'drizzle-orm/sqlite-core';
-import { ROLES, type Role } from '#lib/domain/auth/index.ts';
+import {
+  AGE_BANDS,
+  LEARN_LAYOUTS,
+  ROLES,
+  type AgeBand,
+  type LearnLayout,
+  type Role,
+} from '#lib/domain/auth/index.ts';
 import { PARENTAL_CONSENT_STATUSES, type ParentalConsentStatus } from '#lib/domain/family/index.ts';
 import {
   FEEDBACK_SENDER_ROLES,
@@ -95,6 +102,26 @@ export const userTenant = sqliteTable(
   },
   (table) => [index('user_tenant_status_idx').on(table.status)],
 );
+
+export const userProfile = sqliteTable('user_profile', {
+  userId: text('user_id')
+    .primaryKey()
+    .references(() => user.id, { onDelete: 'cascade' }),
+  ageBand: text('age_band', { enum: AGE_BANDS }).$type<AgeBand>(),
+  learnLayout: text('learn_layout', { enum: LEARN_LAYOUTS })
+    .$type<LearnLayout>()
+    .default('default')
+    .notNull(),
+  termsAcceptedAt: integer('terms_accepted_at', { mode: 'timestamp_ms' }),
+  termsVersion: text('terms_version'),
+  createdAt: integer('created_at', { mode: 'timestamp_ms' })
+    .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)
+    .notNull(),
+  updatedAt: integer('updated_at', { mode: 'timestamp_ms' })
+    .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)
+    .$onUpdate(() => /* @__PURE__ */ new Date())
+    .notNull(),
+});
 
 export const userActivity = sqliteTable(
   'user_activity',
@@ -248,6 +275,13 @@ export const userTenantRelations = relations(userTenant, ({ one }) => ({
   }),
 }));
 
+export const userProfileRelations = relations(userProfile, ({ one }) => ({
+  user: one(user, {
+    fields: [userProfile.userId],
+    references: [user.id],
+  }),
+}));
+
 export const userActivityRelations = relations(userActivity, ({ one }) => ({
   user: one(user, {
     fields: [userActivity.userId],
@@ -291,6 +325,8 @@ export const controlSettingRelations = relations(controlSetting, ({ one }) => ({
 export type UserRoleRow = typeof userRole.$inferSelect;
 export type RoleAuditLogRow = typeof roleAuditLog.$inferSelect;
 export type UserTenantRow = typeof userTenant.$inferSelect;
+export type UserProfileRow = typeof userProfile.$inferSelect;
+export type NewUserProfileRow = typeof userProfile.$inferInsert;
 export type UserActivityRow = typeof userActivity.$inferSelect;
 export type RateLimitBucketRow = typeof rateLimitBucket.$inferSelect;
 export type ParentalConsentRow = typeof parentalConsent.$inferSelect;

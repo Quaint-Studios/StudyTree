@@ -39,6 +39,8 @@ async function createInMemoryTenantRouter() {
     provisionTenantForUser: async () => {
       throw new Error('Not needed in test');
     },
+    getExistingTenantDb: async () => db,
+    getOrProvisionTenantDb: async () => db,
     getTenantDb: async () => db,
     dropTenantForUser: async () => false,
   };
@@ -67,8 +69,15 @@ const sampleSession = {
 describe('/learn/math dynamic course, lesson, and practice server loads', () => {
   it('skips tenant DB for guests across /learn/math, course, lesson, and practice loads', async () => {
     const { client, router } = await createInMemoryTenantRouter();
-    const getTenantSpy = vi.fn(router.getTenantDb);
-    const deps = { tenantRouter: { ...router, getTenantDb: getTenantSpy } };
+    const getExistingSpy = vi.fn(router.getExistingTenantDb);
+    const getOrProvisionSpy = vi.fn(router.getOrProvisionTenantDb);
+    const deps = {
+      tenantRouter: {
+        ...router,
+        getExistingTenantDb: getExistingSpy,
+        getOrProvisionTenantDb: getOrProvisionSpy,
+      },
+    };
 
     const mathLoad = _createMathSubjectLoad(deps);
     const courseLoad = _createMathCourseLoad(deps);
@@ -107,10 +116,48 @@ describe('/learn/math dynamic course, lesson, and practice server loads', () => 
         '/learn/math/subitizing/flash-and-five-frames/practice',
       );
 
-      expect(getTenantSpy).not.toHaveBeenCalled();
+      expect(getExistingSpy).not.toHaveBeenCalled();
+      expect(getOrProvisionSpy).not.toHaveBeenCalled();
     } finally {
       client.close();
     }
+  });
+
+  it('returns empty progress for signed-in users without a tenant DB and never provisions one', async () => {
+    const getExistingSpy = vi.fn(async () => null);
+    const getOrProvisionSpy = vi.fn(async () => {
+      throw new Error('must not provision on read');
+    });
+    const deps = {
+      tenantRouter: {
+        getExistingTenantDb: getExistingSpy,
+        getOrProvisionTenantDb: getOrProvisionSpy,
+        getTenantDb: getOrProvisionSpy,
+      },
+    };
+
+    const mathData = await _createMathSubjectLoad(deps)({
+      locals: { user: sampleUser, session: sampleSession },
+      cookies: makeCookies(),
+    });
+    expect(mathData.lessonProgressById).toEqual({});
+
+    const courseData = await _createMathCourseLoad(deps)({
+      params: { course: 'subitizing' },
+      locals: { user: sampleUser, session: sampleSession },
+      cookies: makeCookies(),
+    });
+    expect(courseData.lessonProgressById).toEqual({});
+
+    const lessonData = await _createMathLessonLoad(deps)({
+      params: { course: 'subitizing', lesson: 'flash-and-five-frames' },
+      locals: { user: sampleUser, session: sampleSession },
+      cookies: makeCookies(),
+    });
+    expect(lessonData.lessonProgress).toBeNull();
+
+    expect(getExistingSpy).toHaveBeenCalledTimes(3);
+    expect(getOrProvisionSpy).not.toHaveBeenCalled();
   });
 
   it('loads prototype-safe progress on /learn/math, [course], and [course]/[lesson]', async () => {

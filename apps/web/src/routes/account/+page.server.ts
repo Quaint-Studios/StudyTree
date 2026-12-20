@@ -24,12 +24,13 @@ import {
   parseLearnLayoutForm,
 } from '#lib/server/auth/form-validation.ts';
 import { requireUser, type GuardEvent } from '#lib/server/auth/guards.ts';
-import { getLearnerProfile, updateLearnerLayout } from '#lib/server/auth/profile.ts';
+import { getOrRepairUserProfile, updateUserLearnLayout } from '#lib/server/auth/profile.ts';
 import { eraseUserAccount, getUserRoles, grantRole, revokeRole } from '#lib/server/auth/roles.ts';
 import { controlDb, type ControlDb } from '#lib/server/db/control/client.ts';
 import {
   resolveRequestTenantRouter,
   tenantDbRouter,
+  type TenantDb,
   type TenantDbRouter,
 } from '#lib/server/db/tenant/router.ts';
 import { emailSender, renderAccountDeletedTemplate } from '#lib/server/email/index.ts';
@@ -39,6 +40,7 @@ import {
   resolveSessionFamilyState,
   verifyParentPassword,
 } from '#lib/server/family/guard.ts';
+import type { ExistingTenantRouter } from '#lib/server/family/session.ts';
 import {
   getFamilySettings,
   getParentalConsent,
@@ -127,9 +129,25 @@ export interface AccountPageData {
   readonly familySummary: AccountFamilySummary | null;
 }
 
+function toExistingTenantRouter(
+  router: ExistingTenantRouter,
+): Pick<TenantDbRouter, 'getExistingTenantDb'> {
+  return {
+    getExistingTenantDb: async (userId: string): Promise<TenantDb | null> => {
+      if ('getExistingTenantDb' in router && typeof router.getExistingTenantDb === 'function') {
+        return router.getExistingTenantDb(userId);
+      }
+      if ('getTenantDb' in router && typeof router.getTenantDb === 'function') {
+        return router.getTenantDb(userId);
+      }
+      return null;
+    },
+  };
+}
+
 async function checkChildModeLock(
   deps: Pick<AccountDeps, 'controlDb' | 'secret'> & {
-    readonly tenantRouter?: Pick<TenantDbRouter, 'getTenantDb'>;
+    readonly tenantRouter?: ExistingTenantRouter;
   },
   event: {
     readonly locals: App.Locals;
@@ -162,16 +180,22 @@ export function _createAccountLoad(deps: AccountDeps = defaultAccountDeps) {
       redirect(303, '/learn');
     }
 
+    const requestTenantRouter = resolveRequestTenantRouter(deps.tenantRouter, event.locals);
+    const existingTenantRouter = toExistingTenantRouter(requestTenantRouter);
+    const canUseRequestLocalsCache =
+      deps.controlDb === controlDb &&
+      deps.tenantRouter === tenantDbRouter &&
+      deps.secret === undefined;
+
     const cookieLayout = event.cookies.get(_LEARN_LAYOUT_COOKIE);
     let learnLayout: LearnLayout = isLearnLayout(cookieLayout) ? cookieLayout : 'default';
     let ageBand: AgeBand | null = null;
-    let tenantDb: Awaited<ReturnType<TenantDbRouter['getTenantDb']>> | null = null;
 
     try {
-      tenantDb = await resolveRequestTenantRouter(deps.tenantRouter, event.locals).getTenantDb(
-        user.id,
-      );
-      const profile = await getLearnerProfile(tenantDb, user.id);
+      const profile =
+        canUseRequestLocalsCache && typeof event.locals.getUserProfile === 'function'
+          ? await event.locals.getUserProfile(user.id)
+          : await getOrRepairUserProfile(deps.controlDb, existingTenantRouter, user.id);
       if (profile) {
         if (isLearnLayout(profile.learnLayout)) {
           learnLayout = profile.learnLayout;
@@ -181,7 +205,7 @@ export function _createAccountLoad(deps: AccountDeps = defaultAccountDeps) {
         }
       }
     } catch (err) {
-      console.warn('[Account] Failed loading learner profile:', sanitizeErrorForLog(err));
+      console.warn('[Account] Failed loading user profile:', sanitizeErrorForLog(err));
       // Fall back safely to cookie or default layout and fail closed on age band.
     }
 
@@ -200,7 +224,10 @@ export function _createAccountLoad(deps: AccountDeps = defaultAccountDeps) {
       let settings = { ...DEFAULT_FAMILY_SETTINGS };
 
       try {
-        consent = await getParentalConsent(deps.controlDb, user.id);
+        consent =
+          canUseRequestLocalsCache && typeof event.locals.getParentalConsent === 'function'
+            ? await event.locals.getParentalConsent(user.id)
+            : await getParentalConsent(deps.controlDb, user.id);
       } catch (err) {
         console.warn(
           '[Account] Failed loading parental consent summary:',
@@ -208,10 +235,22 @@ export function _createAccountLoad(deps: AccountDeps = defaultAccountDeps) {
         );
       }
 
+      let tenantDb: TenantDb | null = null;
+      try {
+        tenantDb = await existingTenantRouter.getExistingTenantDb(user.id);
+      } catch (err) {
+        console.warn(
+          '[Account] Failed opening existing tenant DB for family summary:',
+          sanitizeErrorForLog(err),
+        );
+      }
+
       if (tenantDb) {
         const [childrenResult, settingsResult] = await Promise.allSettled([
           listChildProfiles(tenantDb),
-          getFamilySettings(tenantDb, user.id),
+          canUseRequestLocalsCache && typeof event.locals.getFamilySettings === 'function'
+            ? event.locals.getFamilySettings(user.id)
+            : getFamilySettings(tenantDb, user.id),
         ]);
         if (childrenResult.status === 'fulfilled') {
           childCount = childrenResult.value.length;
@@ -308,17 +347,25 @@ export function _createAccountUpdateRolesAction(deps: AccountDeps = defaultAccou
 
     let ageBand: AgeBand | null = null;
     try {
-      const tenantDb = await resolveRequestTenantRouter(
-        deps.tenantRouter,
-        event.locals,
-      ).getTenantDb(user.id);
-      const profile = await getLearnerProfile(tenantDb, user.id);
+      const requestTenantRouter = resolveRequestTenantRouter(deps.tenantRouter, event.locals);
+      const canUseLocalsProfile =
+        deps.controlDb === controlDb &&
+        deps.tenantRouter === tenantDbRouter &&
+        deps.secret === undefined &&
+        typeof event.locals.getUserProfile === 'function';
+      const profile = canUseLocalsProfile
+        ? await event.locals.getUserProfile!(user.id)
+        : await getOrRepairUserProfile(
+            deps.controlDb,
+            toExistingTenantRouter(requestTenantRouter),
+            user.id,
+          );
       if (profile && isAgeBand(profile.ageBand)) {
         ageBand = profile.ageBand;
       }
     } catch (err) {
       console.warn(
-        '[Account] Failed loading learner profile for role update:',
+        '[Account] Failed loading user profile for role update:',
         sanitizeErrorForLog(err),
       );
     }
@@ -345,6 +392,7 @@ export function _createAccountUpdateRolesAction(deps: AccountDeps = defaultAccou
         actorUserId: user.id,
         actorLabel: 'Self-service',
       });
+      event.locals.invalidateFamilyRequestCache?.();
     }
 
     if (parsed.data.instructor && !hasRole(currentRoles, 'instructor')) {
@@ -425,13 +473,10 @@ export function _createAccountUpdateLayoutAction(deps: AccountDeps = defaultAcco
     });
 
     try {
-      const tenantDb = await resolveRequestTenantRouter(
-        deps.tenantRouter,
-        event.locals,
-      ).getTenantDb(user.id);
-      await updateLearnerLayout(tenantDb, user.id, parsed.layout);
+      await updateUserLearnLayout(deps.controlDb, user.id, parsed.layout, now);
+      event.locals.evictUserProfile?.(user.id);
     } catch (err) {
-      console.warn('[Account] Failed syncing learnLayout to tenant DB:', sanitizeErrorForLog(err));
+      console.warn('[Account] Failed syncing learnLayout to Control DB:', sanitizeErrorForLog(err));
     }
 
     return {
@@ -444,7 +489,7 @@ export function _createAccountUpdateLayoutAction(deps: AccountDeps = defaultAcco
 export function _createAccountResendVerificationAction(
   deps: Pick<AccountDeps, 'sendVerificationEmail' | 'rateLimitDb' | 'now' | 'secret'> & {
     readonly controlDb?: ControlDb;
-    readonly tenantRouter?: Pick<TenantDbRouter, 'getTenantDb'>;
+    readonly tenantRouter?: ExistingTenantRouter;
   } = defaultAccountDeps,
 ) {
   return async (
@@ -611,6 +656,8 @@ export function _createAccountDeleteAction(deps: AccountDeps = defaultAccountDep
       });
     } finally {
       event.locals.evictTenantDb?.(user.id);
+      event.locals.evictUserProfile?.(user.id);
+      event.locals.invalidateFamilyRequestCache?.();
     }
 
     if (!eraseResult.ok) {

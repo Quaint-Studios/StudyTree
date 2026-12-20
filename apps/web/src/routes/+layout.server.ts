@@ -16,11 +16,12 @@ import {
   type FamilySettings,
 } from '#lib/domain/family/index.ts';
 import type { ThemePreference } from '#lib/client/theme.svelte.ts';
-import { getLearnerProfile } from '#lib/server/auth/profile.ts';
+import { getOrRepairUserProfile } from '#lib/server/auth/profile.ts';
 import { controlDb as defaultControlDb, type ControlDb } from '#lib/server/db/control/client.ts';
 import {
   resolveRequestTenantRouter,
   tenantDbRouter as defaultTenantDbRouter,
+  type TenantDb,
   type TenantDbRouter,
 } from '#lib/server/db/tenant/router.ts';
 import {
@@ -28,7 +29,7 @@ import {
   clearActiveProfileCookie,
   resolveSessionFamilyState,
 } from '#lib/server/family/guard.ts';
-import { ACTIVE_PROFILE_COOKIE } from '#lib/server/family/session.ts';
+import { ACTIVE_PROFILE_COOKIE, type ExistingTenantRouter } from '#lib/server/family/session.ts';
 import { getParentalConsent, listChildProfiles } from '#lib/server/family/store.ts';
 import { sanitizeErrorForLog } from '#lib/server/logging/sanitize.ts';
 import type { LayoutServerLoad } from './$types';
@@ -66,7 +67,7 @@ export interface LayoutFamilyContext {
 
 export interface LayoutLoadDeps {
   readonly controlDb?: ControlDb;
-  readonly tenantRouter?: Pick<TenantDbRouter, 'getTenantDb'>;
+  readonly tenantRouter?: ExistingTenantRouter;
   readonly secret?: string;
   readonly resolveAgeBand?: (userId: string) => Promise<AgeBand | null>;
   readonly resolveFamilyContext?: (input: {
@@ -75,6 +76,37 @@ export interface LayoutLoadDeps {
     readonly cookieValue: string | undefined;
     readonly canAccessFamily: boolean;
   }) => Promise<LayoutFamilyContext>;
+}
+
+type LayoutLocals = Pick<App.Locals, 'user' | 'roles'> &
+  Partial<
+    Pick<
+      App.Locals,
+      | 'session'
+      | 'getExistingTenantDb'
+      | 'getOrProvisionTenantDb'
+      | 'getTenantDb'
+      | 'getUserProfile'
+      | 'getParentalConsent'
+      | 'getActiveLearnerContext'
+      | 'getFamilySettings'
+    >
+  >;
+
+function toExistingTenantRouter(
+  router: ExistingTenantRouter,
+): Pick<TenantDbRouter, 'getExistingTenantDb'> {
+  return {
+    getExistingTenantDb: async (userId: string): Promise<TenantDb | null> => {
+      if ('getExistingTenantDb' in router && typeof router.getExistingTenantDb === 'function') {
+        return router.getExistingTenantDb(userId);
+      }
+      if ('getTenantDb' in router && typeof router.getTenantDb === 'function') {
+        return router.getTenantDb(userId);
+      }
+      return null;
+    },
+  };
 }
 
 function parseThemeCookie(raw: string | undefined): ThemePreference {
@@ -99,11 +131,15 @@ function canExposeSiblingProfiles(
 }
 
 async function defaultResolveAgeBand(
-  tenantRouter: Pick<TenantDbRouter, 'getTenantDb'>,
+  controlDb: ControlDb,
+  tenantRouter: ExistingTenantRouter,
   userId: string,
 ): Promise<AgeBand | null> {
-  const tenantDb = await tenantRouter.getTenantDb(userId);
-  const profile = await getLearnerProfile(tenantDb, userId);
+  const profile = await getOrRepairUserProfile(
+    controlDb,
+    toExistingTenantRouter(tenantRouter),
+    userId,
+  );
   if (profile && isAgeBand(profile.ageBand)) {
     return profile.ageBand;
   }
@@ -113,6 +149,12 @@ async function defaultResolveAgeBand(
 export function _createLayoutLoad(deps?: LayoutLoadDeps) {
   const resolvedControlDb = deps?.controlDb ?? defaultControlDb;
   const resolvedTenantRouter = deps?.tenantRouter ?? defaultTenantDbRouter;
+  const usingDefaultControlDb =
+    deps?.controlDb === undefined || deps.controlDb === defaultControlDb;
+  const usingDefaultTenantRouter =
+    deps?.tenantRouter === undefined || deps.tenantRouter === defaultTenantDbRouter;
+  const canUseRequestLocalsCache =
+    usingDefaultControlDb && usingDefaultTenantRouter && deps?.secret === undefined;
 
   const useIsolatedAgeBandStub =
     Boolean(deps?.resolveAgeBand) &&
@@ -121,11 +163,10 @@ export function _createLayoutLoad(deps?: LayoutLoadDeps) {
     !deps?.tenantRouter;
 
   async function resolveDefaultFamilyContext(input: {
-    readonly locals: Pick<App.Locals, 'user' | 'roles'> &
-      Partial<Pick<App.Locals, 'session' | 'getTenantDb'>>;
+    readonly locals: LayoutLocals;
     readonly cookies: Pick<Cookies, 'get'> & Partial<Pick<Cookies, 'delete'>>;
     readonly canAccessFamily: boolean;
-    readonly tenantRouter: Pick<TenantDbRouter, 'getTenantDb'>;
+    readonly tenantRouter: ExistingTenantRouter;
   }): Promise<LayoutFamilyContext> {
     const userId = input.locals.user?.id;
     if (!userId) {
@@ -174,10 +215,15 @@ export function _createLayoutLoad(deps?: LayoutLoadDeps) {
       canExposeSiblingProfiles(input.canAccessFamily, state.activeLearner, state.familySettings)
     ) {
       try {
-        const consent = await getParentalConsent(resolvedControlDb, userId);
+        const consent =
+          canUseRequestLocalsCache && typeof input.locals.getParentalConsent === 'function'
+            ? await input.locals.getParentalConsent(userId)
+            : await getParentalConsent(resolvedControlDb, userId);
         if (consent.status === 'active') {
-          const tenantDb = await input.tenantRouter.getTenantDb(userId);
-          childProfiles = await listChildProfiles(tenantDb);
+          const tenantDb = await toExistingTenantRouter(input.tenantRouter).getExistingTenantDb(
+            userId,
+          );
+          childProfiles = tenantDb ? await listChildProfiles(tenantDb) : [];
         }
       } catch (err) {
         console.warn('[Layout] Failed loading child profiles for shell:', sanitizeErrorForLog(err));
@@ -197,8 +243,7 @@ export function _createLayoutLoad(deps?: LayoutLoadDeps) {
     locals,
     cookies,
   }: {
-    locals: Pick<App.Locals, 'user' | 'roles'> &
-      Partial<Pick<App.Locals, 'session' | 'getTenantDb'>>;
+    locals: LayoutLocals;
     cookies: Pick<Cookies, 'get'> & Partial<Pick<Cookies, 'delete'>>;
   }): Promise<RootLayoutData> => {
     const initialTheme = parseThemeCookie(cookies.get(_THEME_COOKIE));
@@ -225,9 +270,19 @@ export function _createLayoutLoad(deps?: LayoutLoadDeps) {
     const roles = normalizeRoles(locals.roles ?? []);
     let ageBand: AgeBand | null = null;
     try {
-      const resolved = deps?.resolveAgeBand
-        ? await deps.resolveAgeBand(locals.user.id)
-        : await defaultResolveAgeBand(requestTenantRouter, locals.user.id);
+      let resolved: AgeBand | null;
+      if (deps?.resolveAgeBand) {
+        resolved = await deps.resolveAgeBand(locals.user.id);
+      } else if (canUseRequestLocalsCache && typeof locals.getUserProfile === 'function') {
+        const profile = await locals.getUserProfile(locals.user.id);
+        resolved = profile && isAgeBand(profile.ageBand) ? profile.ageBand : null;
+      } else {
+        resolved = await defaultResolveAgeBand(
+          resolvedControlDb,
+          requestTenantRouter,
+          locals.user.id,
+        );
+      }
       if (isAgeBand(resolved)) {
         ageBand = resolved;
       }

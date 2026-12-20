@@ -1,7 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Handle } from '@sveltejs/kit/hooks';
+import type { Session, User } from 'better-auth';
+import { DEFAULT_FAMILY_SETTINGS } from '#lib/domain/family/index.ts';
 import { auth } from '#lib/server/auth/index.ts';
+import * as profileModule from '#lib/server/auth/profile.ts';
+import * as rolesModule from '#lib/server/auth/roles.ts';
 import { tenantDbRouter, type TenantDb } from '#lib/server/db/tenant/router.ts';
+import * as familySessionModule from '#lib/server/family/session.ts';
+import * as familyStoreModule from '#lib/server/family/store.ts';
 
 vi.mock('@sveltejs/kit/hooks', () => ({
   sequence:
@@ -275,7 +281,7 @@ describe('hooks.server per-request tenant DB cache isolation and cleanup', () =>
 
     let callSeq = 0;
     const getTenantSpy = vi
-      .spyOn(tenantDbRouter, 'getTenantDb')
+      .spyOn(tenantDbRouter, 'getOrProvisionTenantDb')
       .mockImplementation(async (userId: string) => {
         callSeq += 1;
         return { userId, callSeq } as unknown as TenantDb;
@@ -398,7 +404,7 @@ describe('hooks.server per-request tenant DB cache isolation and cleanup', () =>
 
     let callSeq = 0;
     const getTenantSpy = vi
-      .spyOn(tenantDbRouter, 'getTenantDb')
+      .spyOn(tenantDbRouter, 'getOrProvisionTenantDb')
       .mockImplementation(async (userId: string) => {
         callSeq += 1;
         return { userId, callSeq } as unknown as TenantDb;
@@ -453,8 +459,224 @@ describe('hooks.server per-request tenant DB cache isolation and cleanup', () =>
       resolve: async () => new Response('blocked', { status: 200 }),
     });
     expect(blockedRes.status).toBe(403);
+    expect(blockedEvent.locals.getExistingTenantDb).toBeUndefined();
+    expect(blockedEvent.locals.getOrProvisionTenantDb).toBeUndefined();
     expect(blockedEvent.locals.getTenantDb).toBeUndefined();
     expect(blockedEvent.locals.evictTenantDb).toBeUndefined();
+    expect(blockedEvent.locals.getUserProfile).toBeUndefined();
+    expect(blockedEvent.locals.getParentalConsent).toBeUndefined();
+    expect(blockedEvent.locals.getActiveLearnerContext).toBeUndefined();
+    expect(blockedEvent.locals.getFamilySettings).toBeUndefined();
+    expect(blockedEvent.locals.invalidateFamilyRequestCache).toBeUndefined();
     expect(getTenantSpy).toHaveBeenCalledTimes(4);
+  });
+
+  it('memoizes in-flight profile, consent, active learner, and family settings Promises, skips rejections, and honors invalidation and finally cleanup', async () => {
+    const now = new Date('2026-12-20T12:00:00.000Z');
+    const mockUser: User = {
+      id: 'usr_memo_1',
+      name: 'Memo Parent',
+      email: 'memo@studytree.example',
+      emailVerified: true,
+      image: null,
+      createdAt: now,
+      updatedAt: now,
+    };
+    const mockSession: Session = {
+      id: 'ses_memo_1',
+      userId: mockUser.id,
+      token: 'secret-token',
+      expiresAt: new Date(now.getTime() + 3_600_000),
+      createdAt: now,
+      updatedAt: now,
+      ipAddress: null,
+      userAgent: null,
+    };
+
+    vi.spyOn(auth.api, 'getSession').mockResolvedValue({
+      user: mockUser,
+      session: mockSession,
+    } as Awaited<ReturnType<typeof auth.api.getSession>>);
+    vi.spyOn(rolesModule, 'getUserRoles').mockResolvedValue(['learner', 'parent']);
+
+    let releaseProfileGate: (() => void) | undefined;
+    const profileGate = new Promise<void>((resolve) => {
+      releaseProfileGate = resolve;
+    });
+    let failProfileOnce = true;
+    const profileSpy = vi
+      .spyOn(profileModule, 'getOrRepairUserProfile')
+      .mockImplementation(async (_db, _router, userId) => {
+        if (failProfileOnce) {
+          failProfileOnce = false;
+          throw new Error('Transient profile outage');
+        }
+        await profileGate;
+        return {
+          userId,
+          ageBand: '18_plus',
+          learnLayout: 'compact',
+          termsAcceptedAt: now,
+          termsVersion: '2026-12-20',
+          createdAt: now,
+          updatedAt: now,
+        };
+      });
+
+    let consentCalls = 0;
+    let releaseConsentGate: (() => void) | undefined;
+    const consentGate = new Promise<void>((resolve) => {
+      releaseConsentGate = resolve;
+    });
+    const consentSpy = vi
+      .spyOn(familyStoreModule, 'getParentalConsent')
+      .mockImplementation(async () => {
+        consentCalls += 1;
+        if (consentCalls === 1) {
+          await consentGate;
+        }
+        return {
+          status: consentCalls >= 2 ? 'active' : 'pending',
+          noticeVersion: '2026-04-v1',
+          requestedAt: now.toISOString(),
+          expiresAt: null,
+          confirmedAt: consentCalls >= 2 ? now.toISOString() : null,
+          followUpSentAt: null,
+        };
+      });
+
+    const activeLearnerSpy = vi
+      .spyOn(familySessionModule, 'resolveActiveLearnerContext')
+      .mockImplementation(async () => ({
+        context: {
+          mode: 'child',
+          profileId: 'chd_0123456789abcdef',
+          child: {
+            id: 'chd_0123456789abcdef',
+            nickname: 'Sprout',
+            avatarIcon: 'sprout',
+            avatarColor: 'sage',
+            ageBand: 'under_13',
+            createdAt: now.toISOString(),
+            updatedAt: now.toISOString(),
+          },
+        },
+        shouldClearCookie: false,
+      }));
+
+    let existingCalls = 0;
+    const mockTenantDb = { label: 'memo-tenant' } as unknown as TenantDb;
+    const existingSpy = vi
+      .spyOn(tenantDbRouter, 'getExistingTenantDb')
+      .mockImplementation(async () => {
+        existingCalls += 1;
+        return existingCalls === 1 ? null : mockTenantDb;
+      });
+    const provisionSpy = vi.spyOn(tenantDbRouter, 'getOrProvisionTenantDb');
+
+    const settingsSpy = vi
+      .spyOn(familyStoreModule, 'getFamilySettings')
+      .mockImplementation(async () => ({
+        childExitLock: 'math_check',
+        allowSiblingSwitch: true,
+      }));
+
+    const request = new Request('https://studytree.org/family', { method: 'GET' });
+    const event = {
+      request,
+      url: new URL(request.url),
+      cookies: {
+        get: (name: string) =>
+          name === familySessionModule.ACTIVE_PROFILE_COOKIE
+            ? 'v1.chd_0123456789abcdef.sig'
+            : undefined,
+      },
+      locals: { roles: [] } as App.Locals,
+    } as unknown as Parameters<typeof handle>[0]['event'];
+
+    let capturedGetConsent: App.Locals['getParentalConsent'];
+
+    const res = await handle({
+      event,
+      resolve: async (currentEvent) => {
+        capturedGetConsent = currentEvent.locals.getParentalConsent;
+
+        // Rejected promise is never cached; concurrent retries share one in-flight call.
+        await expect(currentEvent.locals.getUserProfile!()).rejects.toThrow(
+          'Transient profile outage',
+        );
+        const p1 = currentEvent.locals.getUserProfile!();
+        const p2 = currentEvent.locals.getUserProfile!();
+        releaseProfileGate?.();
+        const [prof1, prof2] = await Promise.all([p1, p2]);
+        expect(prof1).toEqual(prof2);
+        expect(prof1?.ageBand).toBe('18_plus');
+        expect(profileSpy).toHaveBeenCalledTimes(2);
+
+        // Concurrent getParentalConsent deduplicates to one call.
+        const c1 = currentEvent.locals.getParentalConsent!();
+        const c2 = currentEvent.locals.getParentalConsent!();
+        releaseConsentGate?.();
+        const [consent1, consent2] = await Promise.all([c1, c2]);
+        expect(consent1).toBe(consent2);
+        expect(consent1.status).toBe('pending');
+        expect(consentSpy).toHaveBeenCalledTimes(1);
+
+        // Concurrent getActiveLearnerContext deduplicates to one call.
+        const [act1, act2] = await Promise.all([
+          currentEvent.locals.getActiveLearnerContext!(),
+          currentEvent.locals.getActiveLearnerContext!(),
+        ]);
+        expect(act1).toBe(act2);
+        expect(activeLearnerSpy).toHaveBeenCalledTimes(1);
+
+        // When getExistingTenantDb returns null, getFamilySettings returns defaults without provisioning.
+        const [fs1, fs2] = await Promise.all([
+          currentEvent.locals.getFamilySettings!(),
+          currentEvent.locals.getFamilySettings!(),
+        ]);
+        expect(fs1).toEqual(DEFAULT_FAMILY_SETTINGS);
+        expect(fs2).toEqual(DEFAULT_FAMILY_SETTINGS);
+        expect(existingSpy).toHaveBeenCalledTimes(1);
+        expect(provisionSpy).not.toHaveBeenCalled();
+        expect(settingsSpy).not.toHaveBeenCalled();
+
+        // invalidateFamilyRequestCache clears consent, active learner, settings, and negative tenant cache.
+        currentEvent.locals.invalidateFamilyRequestCache!();
+
+        const refreshedConsent = await currentEvent.locals.getParentalConsent!();
+        expect(refreshedConsent.status).toBe('active');
+        expect(consentSpy).toHaveBeenCalledTimes(2);
+
+        await currentEvent.locals.getActiveLearnerContext!();
+        expect(activeLearnerSpy).toHaveBeenCalledTimes(2);
+
+        const refreshedSettings = await currentEvent.locals.getFamilySettings!();
+        expect(refreshedSettings).toEqual({
+          childExitLock: 'math_check',
+          allowSiblingSwitch: true,
+        });
+        expect(existingSpy).toHaveBeenCalledTimes(2);
+        expect(settingsSpy).toHaveBeenCalledTimes(1);
+        expect(provisionSpy).not.toHaveBeenCalled();
+
+        return new Response('ok', { status: 200 });
+      },
+    });
+
+    expect(res.status).toBe(200);
+    // finally block clears both the underlying Maps and event.locals references.
+    expect(event.locals.getExistingTenantDb).toBeUndefined();
+    expect(event.locals.getOrProvisionTenantDb).toBeUndefined();
+    expect(event.locals.getTenantDb).toBeUndefined();
+    expect(event.locals.getUserProfile).toBeUndefined();
+    expect(event.locals.getParentalConsent).toBeUndefined();
+    expect(event.locals.getActiveLearnerContext).toBeUndefined();
+    expect(event.locals.getFamilySettings).toBeUndefined();
+    expect(event.locals.invalidateFamilyRequestCache).toBeUndefined();
+
+    // Even if a caller leaked a reference to getParentalConsent, the cache Map was cleared.
+    await capturedGetConsent!(mockUser.id);
+    expect(consentSpy).toHaveBeenCalledTimes(3);
   });
 });

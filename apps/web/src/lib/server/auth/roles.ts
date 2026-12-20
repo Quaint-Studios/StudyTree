@@ -19,6 +19,7 @@ import {
   session,
   user,
   userActivity,
+  userProfile,
   userRole,
   userTenant,
   verification,
@@ -435,8 +436,9 @@ export async function promoteUserToAdminByEmail(
  * - Independently scrubs target PII and actor PII in role_audit_log without altering other users'
  *   target metadata or flipping target pii_scrubbed on actor-only updates.
  * - Explicitly nulls user_role.granted_by references and explicitly deletes all user-scoped
- *   Control Plane rows (session, account, user_role, user_tenant, user_activity, parental_consent,
- *   and verification) before deleting the user row, without relying on SQLite foreign-key cascades.
+ *   Control Plane rows (session, account, user_role, user_tenant, user_profile, user_activity,
+ *   parental_consent, feedback_message, feedback_thread, and verification) before deleting the
+ *   user row, without relying on SQLite foreign-key cascades.
  */
 export async function eraseUserAccount(
   db: ControlDb,
@@ -628,6 +630,7 @@ export async function eraseUserAccount(
     await tx.delete(account).where(eq(account.userId, userId));
     await tx.delete(userRole).where(eq(userRole.userId, userId));
     await tx.delete(userTenant).where(eq(userTenant.userId, userId));
+    await tx.delete(userProfile).where(eq(userProfile.userId, userId));
     await tx.delete(userActivity).where(eq(userActivity.userId, userId));
     await tx.delete(parentalConsent).where(eq(parentalConsent.userId, userId));
     await tx.delete(verification).where(

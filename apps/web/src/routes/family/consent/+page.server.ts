@@ -28,12 +28,26 @@ const MAX_CONSENT_TOKEN_LENGTH = 256;
 const ADULT_PARENT_REQUIRED_MESSAGE =
   'Adult parent access is required to confirm parental consent.';
 
+const FAMILY_CONSENT_ROUTE_PATH = '/family/consent';
+export const _FAMILY_CONSENT_TOKEN_COOKIE = 'st_family_consent_token';
+const TOKEN_COOKIE_MAX_AGE_SECONDS = 600;
+
 const SENSITIVE_RESPONSE_HEADERS: Record<string, string> = {
   'Cache-Control': 'no-store',
   'Referrer-Policy': 'same-origin',
 };
 
-type OptionalReadDeleteCookies = Pick<Cookies, 'get'> & Partial<Pick<Cookies, 'delete'>>;
+type OptionalConsentCookies = Pick<Cookies, 'get'> & Partial<Pick<Cookies, 'set' | 'delete'>>;
+
+function buildConsentTokenCookieOptions(url: URL) {
+  return {
+    path: FAMILY_CONSENT_ROUTE_PATH,
+    httpOnly: true,
+    sameSite: 'lax' as const,
+    secure: url.protocol === 'https:',
+    maxAge: TOKEN_COOKIE_MAX_AGE_SECONDS,
+  };
+}
 
 export interface FamilyConsentDeps {
   readonly controlDb: ControlDb;
@@ -101,11 +115,28 @@ async function isAdultParent(
 export function _createFamilyConsentLoad(deps: FamilyConsentDeps = defaultFamilyConsentDeps) {
   return async (
     event: GuardEvent & {
-      readonly cookies?: OptionalReadDeleteCookies;
+      readonly cookies?: OptionalConsentCookies;
       readonly setHeaders: (headers: Record<string, string>) => void;
     },
   ): Promise<FamilyConsentPageData> => {
     event.setHeaders(SENSITIVE_RESPONSE_HEADERS);
+
+    // Scrub the emailed consent token from the URL before auth redirects so login
+    // redirectTo parameters and Referer headers never carry the raw secret token.
+    if (event.url.searchParams.has('token')) {
+      const queryToken = parseConsentToken(event.url.searchParams.get('token'));
+      if (queryToken.length > 0) {
+        event.cookies?.set?.(
+          _FAMILY_CONSENT_TOKEN_COOKIE,
+          queryToken,
+          buildConsentTokenCookieOptions(event.url),
+        );
+      } else {
+        event.cookies?.delete?.(_FAMILY_CONSENT_TOKEN_COOKIE, { path: FAMILY_CONSENT_ROUTE_PATH });
+      }
+      redirect(303, FAMILY_CONSENT_ROUTE_PATH);
+    }
+
     const { user, roles } = requireUser(event);
     const requestTenantRouter = resolveRequestTenantRouter(deps.tenantRouter, event.locals);
     const requestDeps =
@@ -121,19 +152,29 @@ export function _createFamilyConsentLoad(deps: FamilyConsentDeps = defaultFamily
       clearActiveProfileCookie(event.cookies);
     }
     if (familyState.isChildModeLocked) {
+      event.cookies?.delete?.(_FAMILY_CONSENT_TOKEN_COOKIE, { path: FAMILY_CONSENT_ROUTE_PATH });
       redirect(303, '/learn');
     }
 
     if (!(await isAdultParent(requestDeps, user.id, roles))) {
+      event.cookies?.delete?.(_FAMILY_CONSENT_TOKEN_COOKIE, { path: FAMILY_CONSENT_ROUTE_PATH });
       redirect(303, '/account');
     }
 
-    const token = parseConsentToken(event.url.searchParams.get('token'));
+    const rawCookieToken = event.cookies?.get(_FAMILY_CONSENT_TOKEN_COOKIE);
+    const token = parseConsentToken(rawCookieToken);
+    if (rawCookieToken !== undefined && token.length === 0) {
+      event.cookies?.delete?.(_FAMILY_CONSENT_TOKEN_COOKIE, { path: FAMILY_CONSENT_ROUTE_PATH });
+    }
+
     const consent = await getParentalConsent(deps.controlDb, user.id);
+    if (consent.status === 'active') {
+      event.cookies?.delete?.(_FAMILY_CONSENT_TOKEN_COOKIE, { path: FAMILY_CONSENT_ROUTE_PATH });
+    }
 
     return {
       hasToken: token.length > 0,
-      token,
+      token: '',
       consentStatus: consent.status,
     };
   };
@@ -143,7 +184,7 @@ export function _createFamilyConsentAction(deps: FamilyConsentDeps = defaultFami
   return async (
     event: GuardEvent & {
       readonly request: Request;
-      readonly cookies?: OptionalReadDeleteCookies;
+      readonly cookies?: OptionalConsentCookies;
       readonly setHeaders?: (headers: Record<string, string>) => void;
     },
   ) => {
@@ -199,7 +240,9 @@ export function _createFamilyConsentAction(deps: FamilyConsentDeps = defaultFami
     }
 
     const formData = await event.request.formData();
-    const token = parseConsentToken(formData.get('token'));
+    const formToken = parseConsentToken(formData.get('token'));
+    const cookieToken = parseConsentToken(event.cookies?.get(_FAMILY_CONSENT_TOKEN_COOKIE));
+    const token = formToken.length > 0 ? formToken : cookieToken;
     const result = await confirmParentalConsentByToken(deps.controlDb, user.id, token, now);
     if (!result.ok) {
       return fail(400, {
@@ -207,6 +250,7 @@ export function _createFamilyConsentAction(deps: FamilyConsentDeps = defaultFami
       });
     }
 
+    event.cookies?.delete?.(_FAMILY_CONSENT_TOKEN_COOKIE, { path: FAMILY_CONSENT_ROUTE_PATH });
     redirect(303, '/family?consent=confirmed');
   };
 }

@@ -43,6 +43,20 @@ const defaultSignupDeps: SignupDeps = {
   },
 };
 
+function isExpectedAuthClientError(err: unknown): boolean {
+  if (typeof err !== 'object' || err === null) {
+    return false;
+  }
+  const candidate = err as { readonly statusCode?: unknown; readonly status?: unknown };
+  const numericStatus =
+    typeof candidate.statusCode === 'number'
+      ? candidate.statusCode
+      : typeof candidate.status === 'number'
+        ? candidate.status
+        : null;
+  return numericStatus !== null && numericStatus >= 400 && numericStatus < 500;
+}
+
 export function _createSignupLoad() {
   return ({ locals, url }: { locals: App.Locals; url: URL }) => {
     const redirectTo = resolvePostAuthRoute(url.searchParams.get('redirectTo'), '/learn');
@@ -131,7 +145,10 @@ export function _createSignupAction(deps: SignupDeps = defaultSignupDeps) {
         headers: request.headers,
       });
       userId = created.user.id;
-    } catch {
+    } catch (err) {
+      if (!isExpectedAuthClientError(err)) {
+        console.warn('[Signup] Unexpected sign-up error:', sanitizeErrorForLog(err));
+      }
       const emptyErrors: Record<string, string> = {};
       return fail(400, {
         errors: emptyErrors,

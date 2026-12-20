@@ -47,10 +47,12 @@ import {
   _createForgotPasswordLoad as createForgotPasswordLoad,
 } from './forgot-password/+page.server.ts';
 import {
+  _RESET_PASSWORD_TOKEN_COOKIE,
   _createResetPasswordAction as createResetPasswordAction,
   _createResetPasswordLoad as createResetPasswordLoad,
 } from './reset-password/+page.server.ts';
 import {
+  _VERIFY_EMAIL_TOKEN_COOKIE,
   _createVerifyEmailAction as createVerifyEmailAction,
   _createVerifyEmailLoad as createVerifyEmailLoad,
 } from './verify-email/+page.server.ts';
@@ -127,20 +129,29 @@ function makeFormRequest(
   });
 }
 
-function makeCookies(): { cookies: Cookies; store: Map<string, string> } {
+function makeCookies(): {
+  cookies: Cookies;
+  store: Map<string, string>;
+  setCalls: Array<{ name: string; value: string; opts: unknown }>;
+  deleteCalls: Array<{ name: string; opts: unknown }>;
+} {
   const store = new Map<string, string>();
+  const setCalls: Array<{ name: string; value: string; opts: unknown }> = [];
+  const deleteCalls: Array<{ name: string; opts: unknown }> = [];
   const cookies = {
     get: (name: string) => store.get(name),
-    set: (name: string, value: string) => {
+    set: (name: string, value: string, opts?: unknown) => {
       store.set(name, value);
+      setCalls.push({ name, value, opts });
     },
-    delete: (name: string) => {
+    delete: (name: string, opts?: unknown) => {
       store.delete(name);
+      deleteCalls.push({ name, opts });
     },
     getAll: () => Array.from(store.entries()).map(([name, value]) => ({ name, value })),
     serialize: (name: string, value: string) => `${name}=${value}`,
   } as unknown as Cookies;
-  return { cookies, store };
+  return { cookies, store, setCalls, deleteCalls };
 }
 
 function makeAuthLocals(
@@ -298,18 +309,42 @@ describe('end-to-end email verification, password reset, session revocation, and
       const token = verifyLink.searchParams.get('token');
       expect(token).toBeTruthy();
 
+      const verifyJar = makeCookies();
       const loadHeaders: Record<string, string> = {};
       const verifyLoad = createVerifyEmailLoad();
-      const loaded = verifyLoad({
-        locals: { roles: [] },
-        url: verifyLink,
-        setHeaders: (h) => Object.assign(loadHeaders, h),
-      });
+      const scrubRedirect = await catchRedirectOrError(() =>
+        verifyLoad({
+          locals: { roles: [] },
+          url: verifyLink,
+          cookies: verifyJar.cookies,
+          setHeaders: (h) => Object.assign(loadHeaders, h),
+        }),
+      );
+      expect(scrubRedirect.status).toBe(303);
+      expect(scrubRedirect.location).toBe('/verify-email');
       expect(loadHeaders['Cache-Control']).toBe('no-store');
       expect(loadHeaders['Referrer-Policy']).toBe('same-origin');
+      expect(verifyJar.store.get(_VERIFY_EMAIL_TOKEN_COOKIE)).toBe(token!);
+      expect(verifyJar.setCalls[0]?.opts).toMatchObject({
+        path: '/verify-email',
+        httpOnly: true,
+        sameSite: 'lax',
+        secure: true,
+        maxAge: 600,
+      });
+
+      const cleanLoadHeaders: Record<string, string> = {};
+      const loaded = verifyLoad({
+        locals: { roles: [] },
+        url: new URL(`${TEST_ORIGIN}/verify-email`),
+        cookies: verifyJar.cookies,
+        setHeaders: (h) => Object.assign(cleanLoadHeaders, h),
+      });
+      expect(cleanLoadHeaders['Cache-Control']).toBe('no-store');
+      expect(cleanLoadHeaders['Referrer-Policy']).toBe('same-origin');
       expect(loaded).toEqual({
         hasToken: true,
-        token: token!,
+        token: '',
         alreadyVerified: false,
       });
 
@@ -320,6 +355,7 @@ describe('end-to-end email verification, password reset, session revocation, and
       expect(beforePost?.emailVerified).toBe(false);
 
       const verifyAction = createVerifyEmailAction({
+        rateLimitDb: db,
         verifyEmail: ({ token: submittedToken, headers }) =>
           testAuth.api.verifyEmail({
             query: { token: submittedToken },
@@ -334,12 +370,14 @@ describe('end-to-end email verification, password reset, session revocation, and
 
       const postHeaders: Record<string, string> = {};
       const okRes = await verifyAction({
-        request: makeFormRequest([['token', token!]]),
+        request: makeFormRequest([['token', '']]),
+        cookies: verifyJar.cookies,
         setHeaders: (h) => Object.assign(postHeaders, h),
       });
       expect(postHeaders['Cache-Control']).toBe('no-store');
       expect(postHeaders['Referrer-Policy']).toBe('same-origin');
       expect(okRes).toEqual({ verified: true });
+      expect(verifyJar.store.has(_VERIFY_EMAIL_TOKEN_COOKIE)).toBe(false);
 
       const [afterPost] = await db
         .select({ emailVerified: userTable.emailVerified })
@@ -391,6 +429,7 @@ describe('end-to-end email verification, password reset, session revocation, and
       expect(forgotLoadHeaders['Referrer-Policy']).toBe('same-origin');
 
       const forgotAction = createForgotPasswordAction({
+        rateLimitDb: db,
         requestPasswordReset: ({ email, headers }) =>
           testAuth.api.requestPasswordReset({ body: { email }, headers }),
       });
@@ -416,6 +455,7 @@ describe('end-to-end email verification, password reset, session revocation, and
         });
 
         const throwingForgot = createForgotPasswordAction({
+          rateLimitDb: db,
           requestPasswordReset: async () => {
             throw new EmailDeliveryError('EMAIL_HTTP_ERROR', 'Plunk 500');
           },
@@ -445,24 +485,57 @@ describe('end-to-end email verification, password reset, session revocation, and
       const resetToken = resetLink.searchParams.get('token')!;
       expect(resetToken.length).toBeGreaterThan(10);
 
+      const resetJar = makeCookies();
       const resetLoadHeaders: Record<string, string> = {};
       const resetLoad = createResetPasswordLoad();
-      const resetPageData = resetLoad({
-        url: resetLink,
-        setHeaders: (h) => Object.assign(resetLoadHeaders, h),
-      });
+      const resetScrubRedirect = await catchRedirectOrError(() =>
+        resetLoad({
+          url: resetLink,
+          cookies: resetJar.cookies,
+          setHeaders: (h) => Object.assign(resetLoadHeaders, h),
+        }),
+      );
+      expect(resetScrubRedirect.status).toBe(303);
+      expect(resetScrubRedirect.location).toBe('/reset-password');
       expect(resetLoadHeaders['Cache-Control']).toBe('no-store');
       expect(resetLoadHeaders['Referrer-Policy']).toBe('same-origin');
-      expect(resetPageData).toEqual({ hasToken: true, token: resetToken });
+      expect(resetJar.store.get(_RESET_PASSWORD_TOKEN_COOKIE)).toBe(resetToken);
+      expect(resetJar.setCalls[0]?.opts).toMatchObject({
+        path: '/reset-password',
+        httpOnly: true,
+        sameSite: 'lax',
+        secure: true,
+        maxAge: 600,
+      });
 
-      expect(
+      const resetPageData = resetLoad({
+        url: new URL(`${TEST_ORIGIN}/reset-password`),
+        cookies: resetJar.cookies,
+        setHeaders: () => {},
+      });
+      expect(resetPageData).toEqual({ hasToken: true, token: '' });
+
+      const badTokenJar = makeCookies();
+      const badTokenScrub = await catchRedirectOrError(() =>
         resetLoad({
           url: new URL(`${TEST_ORIGIN}/reset-password?token=bad%0Atoken`),
+          cookies: badTokenJar.cookies,
+          setHeaders: () => {},
+        }),
+      );
+      expect(badTokenScrub.status).toBe(303);
+      expect(badTokenScrub.location).toBe('/reset-password');
+      expect(badTokenJar.store.has(_RESET_PASSWORD_TOKEN_COOKIE)).toBe(false);
+      expect(
+        resetLoad({
+          url: new URL(`${TEST_ORIGIN}/reset-password`),
+          cookies: badTokenJar.cookies,
           setHeaders: () => {},
         }),
       ).toEqual({ hasToken: false, token: '' });
 
       const resetAction = createResetPasswordAction({
+        rateLimitDb: db,
         resetPassword: ({ token, newPassword, headers }) =>
           testAuth.api.resetPassword({ body: { token, newPassword }, headers }),
       });
@@ -504,10 +577,11 @@ describe('end-to-end email verification, password reset, session revocation, and
       const redirectResult = await catchRedirectOrError(() =>
         resetAction({
           request: makeFormRequest([
-            ['token', resetToken],
+            ['token', ''],
             ['password', 'new-strong-pass-456'],
             ['confirmPassword', 'new-strong-pass-456'],
           ]),
+          cookies: resetJar.cookies,
           setHeaders: (h) => Object.assign(resetPostHeaders, h),
         }),
       );
@@ -515,6 +589,7 @@ describe('end-to-end email verification, password reset, session revocation, and
       expect(resetPostHeaders['Referrer-Policy']).toBe('same-origin');
       expect(redirectResult.status).toBe(303);
       expect(redirectResult.location).toBe('/login?passwordReset=1');
+      expect(resetJar.store.has(_RESET_PASSWORD_TOKEN_COOKIE)).toBe(false);
 
       const remainingSessions = await db
         .select()
@@ -557,7 +632,7 @@ describe('end-to-end email verification, password reset, session revocation, and
 
 describe('/account verification resend and non-blocking account deletion email', () => {
   it('guards /account?/resendVerification, skips verified accounts, and returns sanitized 502 on outage', async () => {
-    const { client, mockEmail, testAuth } = await setupEmailAuthEnv();
+    const { client, db, mockEmail, testAuth } = await setupEmailAuthEnv();
     try {
       const signedUp = await testAuth.api.signUpEmail({
         body: {
@@ -576,10 +651,13 @@ describe('/account verification resend and non-blocking account deletion email',
       });
       const cookieHeader = signInRes.headers.get('set-cookie')!.split(';', 1)[0]!;
 
+      let resendNowMs = Date.parse('2026-12-14T13:00:00.000Z');
       const sendSpy = vi.fn(({ email, headers }: { email: string; headers: Headers }) =>
         testAuth.api.sendVerificationEmail({ body: { email }, headers }),
       );
       const resendAction = createAccountResendVerificationAction({
+        rateLimitDb: db,
+        now: () => new Date(resendNowMs),
         sendVerificationEmail: sendSpy,
       });
 
@@ -634,7 +712,10 @@ describe('/account verification resend and non-blocking account deletion email',
 
       const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
       try {
+        resendNowMs += 65_000;
         const outageAction = createAccountResendVerificationAction({
+          rateLimitDb: db,
+          now: () => new Date(resendNowMs),
           sendVerificationEmail: async () => {
             throw new EmailDeliveryError('EMAIL_HTTP_ERROR', 'Internal secret outage');
           },

@@ -132,6 +132,9 @@ describe('isBlockedAuthApiRequest path and method lockdown', () => {
         'camera=(), microphone=(), geolocation=()',
       );
       expect(response.headers.get('referrer-policy')).toBe('same-origin');
+      expect(response.headers.get('content-security-policy')).toBe(
+        "default-src 'none'; frame-ancestors 'none'",
+      );
       expect(response.headers.get('strict-transport-security')).toBe(
         'max-age=31536000; includeSubDomains',
       );
@@ -152,9 +155,26 @@ describe('applyBaselineSecurityHeaders global response hardening', () => {
       'camera=(), microphone=(), geolocation=()',
     );
     expect(securedHttps.headers.get('referrer-policy')).toBe('strict-origin-when-cross-origin');
+    expect(securedHttps.headers.get('content-security-policy')).toBe(
+      "default-src 'none'; frame-ancestors 'none'",
+    );
     expect(securedHttps.headers.get('strict-transport-security')).toBe(
       'max-age=31536000; includeSubDomains',
     );
+
+    const htmlResponse = new Response('<!doctype html><html></html>', {
+      status: 200,
+      headers: { 'Content-Type': 'text/html; charset=utf-8' },
+    });
+    const securedHtml = applyBaselineSecurityHeaders(htmlResponse, 'https:', '/');
+    expect(securedHtml.headers.get('content-security-policy')).toBeNull();
+
+    const customCspJson = Response.json(
+      { ok: true },
+      { headers: { 'Content-Security-Policy': "default-src 'self'" } },
+    );
+    const preservedCustomCsp = applyBaselineSecurityHeaders(customCspJson, 'https:', '/api/status');
+    expect(preservedCustomCsp.headers.get('content-security-policy')).toBe("default-src 'self'");
 
     const tokenRouteResponse = new Response('token-page', {
       status: 200,
@@ -216,7 +236,13 @@ describe('applyBaselineSecurityHeaders global response hardening', () => {
       '/learn/progress/claim',
       '/login',
       '/signup',
+      '/try',
+      '/%2e/try',
+      '/%2574ry',
       '/account',
+      '/%2e/account',
+      '/%2561ccount',
+      '/learn/../account',
       '/family',
       '/family/consent',
       '/feedback',

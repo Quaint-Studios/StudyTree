@@ -35,6 +35,7 @@ describe('analytics policy constants and account eligibility', () => {
       '/admin',
       '/family',
       '/feedback',
+      '/learn/progress',
       '/logout',
       '/verify-email',
       '/forgot-password',

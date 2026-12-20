@@ -117,54 +117,22 @@
     />
   {/if}
 
-  <section class="retention-bar" aria-label="Global retention controls">
+  <section class="retention-bar" aria-label="Retention policy and export">
     <div class="retention-bar__copy">
       <div class="retention-bar__head">
         <strong class="retention-bar__title">
-          Global retention: 365-day inactivity auto-purge
+          Retention schedule: 365-day inactivity auto-purge
         </strong>
-        {#if data.autoPurgeEnabled}
-          <Badge tone="success" size="sm" label="Active (365d)" />
-        {:else}
-          <Badge tone="warning" size="sm" label="Paused globally (Save All)" />
-        {/if}
+        <Badge tone="success" size="sm" label="Active (365d)" />
       </div>
       <p class="retention-bar__desc">
-        {#if data.autoPurgeEnabled}
-          Inactive unpreserved threads purge automatically after 365 days. Pin critical individual
-          threads below to keep them past 365 days. User account deletion always removes personal
-          threads immediately.
-        {:else}
-          Global auto-purge is paused so all threads are kept past 365 days. Compliance reminder
-          (GDPR Art. 5(1)(e)): review periodically and keep /privacy accurate. Account deletion
-          always erases a user&#39;s personal threads immediately.
-        {/if}
+        Inactive unpreserved threads purge automatically after 365 days. Pin critical individual
+        threads below to keep them past 365 days. User account deletion always removes personal
+        threads immediately.
       </p>
     </div>
 
     <div class="retention-bar__actions">
-      <form
-        method="POST"
-        action="?/setAutoPurge"
-        use:enhance={() => {
-          submittingAction = 'setAutoPurge';
-          return async ({ update }) => {
-            await update({ reset: false });
-            submittingAction = null;
-          };
-        }}
-      >
-        <input type="hidden" name="enabled" value={data.autoPurgeEnabled ? 'false' : 'true'} />
-        <Button
-          type="submit"
-          variant={data.autoPurgeEnabled ? 'outline' : 'selected'}
-          size="sm"
-          disabled={submittingAction !== null}
-        >
-          {data.autoPurgeEnabled ? 'Pause purge (Save all)' : 'Resume 365d auto-purge'}
-        </Button>
-      </form>
-
       <Button
         variant="outline"
         size="sm"
@@ -268,11 +236,7 @@
               <span>
                 Retention:
                 <strong>
-                  {selected.preserved
-                    ? 'Preserved past 365d'
-                    : data.autoPurgeEnabled
-                      ? '365d inactivity'
-                      : 'Global save all'}
+                  {selected.preserved ? 'Preserved past 365d' : '365d inactivity'}
                 </strong>
               </span>
             </div>

@@ -3,6 +3,7 @@ import { isSafeTenantDbName } from '#lib/domain/ids/index.ts';
 import type { ControlDb } from '#lib/server/db/control/client.ts';
 import { userTenant } from '#lib/server/db/control/schema.ts';
 import type { TenantDbRouter } from '#lib/server/db/tenant/router.ts';
+import { sanitizeErrorForLog } from '#lib/server/logging/sanitize.ts';
 
 const DEFAULT_TURSO_API_BASE_URL = 'https://api.turso.tech';
 const DEFAULT_LOCAL_TENANTS_DIR = '.local-tenants';
@@ -192,7 +193,12 @@ export function createTenantDropRouter(
             .update(userTenant)
             .set({ status: 'active' })
             .where(eq(userTenant.userId, userId))
-            .catch(() => undefined);
+            .catch((rollbackErr) => {
+              console.error(
+                '[TenantDrop] Failed rolling back user_tenant status to active after drop error:',
+                sanitizeErrorForLog(rollbackErr),
+              );
+            });
         }
         throw err;
       }

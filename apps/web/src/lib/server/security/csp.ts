@@ -6,6 +6,7 @@ export type StudyTreeCspDirectives = NonNullable<StudyTreeCspConfig['directives'
 export const CSP_ASSETS_ORIGIN = 'https://assets.studytree.org';
 export const CSP_PLAUSIBLE_ORIGIN = 'https://plausible.quaintstudios.com';
 export const PLAUSIBLE_INIT_SCRIPT_PATH = '/plausible-init.js';
+export const NON_HTML_CSP_HEADER_VALUE = "default-src 'none'; frame-ancestors 'none'";
 
 /**
  * Enforcing Content Security Policy directives aligned with StudyTree's runtime
@@ -17,6 +18,7 @@ export const CSP_DIRECTIVES: StudyTreeCspDirectives = {
   'default-src': ['self'],
   'base-uri': ['self'],
   'object-src': ['none'],
+  'frame-src': ['none'],
   'frame-ancestors': ['none'],
   'form-action': ['self'],
   'manifest-src': ['self'],

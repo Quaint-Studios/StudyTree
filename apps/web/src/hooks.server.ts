@@ -1,55 +1,18 @@
 import { sequence, type Handle } from '@sveltejs/kit/hooks';
 import { building } from '$app/env';
-import { isAnalyticsAllowedForPath } from '#lib/domain/analytics/index.ts';
+import {
+  isAnalyticsAllowedForPath,
+  normalizeSecurityPathname,
+} from '#lib/domain/analytics/policy.ts';
 import { auth } from '#lib/server/auth/index.ts';
 import { getUserRoles } from '#lib/server/auth/roles.ts';
 import { controlDb } from '#lib/server/db/control/client.ts';
 import { createRequestTenantDbCache, tenantDbRouter } from '#lib/server/db/tenant/router.ts';
 import { sanitizeErrorForLog } from '#lib/server/logging/sanitize.ts';
+import { NON_HTML_CSP_HEADER_VALUE } from '#lib/server/security/csp.ts';
 import { svelteKitHandler } from 'better-auth/svelte-kit';
 import { getTextDirection } from '#lib/paraglide/runtime.js';
 import { paraglideMiddleware } from '#lib/paraglide/server.js';
-
-function decodePercentRun(run: string): string {
-  try {
-    return decodeURIComponent(run);
-  } catch {
-    return run.replace(/%[0-7][0-9A-Fa-f]/g, (byte) =>
-      String.fromCharCode(Number.parseInt(byte.slice(1), 16)),
-    );
-  }
-}
-
-function normalizeAuthPathname(pathname: string): string {
-  const withoutQuery = pathname.split(/[?#]/, 1)[0] ?? '';
-  let decoded = withoutQuery;
-  for (let pass = 0; pass < 3; pass += 1) {
-    if (!decoded.includes('%')) {
-      break;
-    }
-    const next = decoded.replace(/(?:%[0-9A-Fa-f]{2})+/g, decodePercentRun);
-    if (next === decoded) {
-      break;
-    }
-    decoded = next;
-  }
-
-  const segments = decoded.replace(/\\/g, '/').split('/');
-  const resolved: string[] = [];
-  for (const rawSegment of segments) {
-    const segment = rawSegment.trim();
-    if (segment === '' || segment === '.') {
-      continue;
-    }
-    if (segment === '..') {
-      resolved.pop();
-      continue;
-    }
-    resolved.push(segment.toLowerCase());
-  }
-
-  return `/${resolved.join('/')}`;
-}
 
 /**
  * Returns true when an incoming HTTP request targets Better Auth's public API
@@ -58,8 +21,11 @@ function normalizeAuthPathname(pathname: string): string {
  */
 export function isBlockedAuthApiRequest(pathname: string, method = ''): boolean {
   void method;
-  const normalizedPath = normalizeAuthPathname(pathname);
-  return normalizedPath === '/api/auth' || normalizedPath.startsWith('/api/auth/');
+  const normalized = normalizeSecurityPathname(pathname);
+  if (!normalized) {
+    return true;
+  }
+  return normalized.canonical === '/api/auth' || normalized.canonical.startsWith('/api/auth/');
 }
 
 const BASELINE_SECURITY_HEADERS: ReadonlyArray<readonly [string, string]> = [
@@ -71,18 +37,28 @@ const BASELINE_SECURITY_HEADERS: ReadonlyArray<readonly [string, string]> = [
 const SAME_ORIGIN_REFERRER_ROUTE_PREFIXES: readonly string[] = [
   '/login',
   '/signup',
+  '/try',
   '/learn/progress',
   '/learn/math/placement',
 ];
 
 const HSTS_HEADER_VALUE = 'max-age=31536000; includeSubDomains';
 
+function isHtmlResponse(response: Response): boolean {
+  const contentType = response.headers.get('content-type');
+  if (!contentType) {
+    return false;
+  }
+  const mediaType = contentType.split(';', 1)[0]?.trim().toLowerCase() ?? '';
+  return mediaType === 'text/html' || mediaType === 'application/xhtml+xml';
+}
+
 /**
  * Selects the Referrer-Policy value for a route. Public adult pages preserve
  * origin-only referrers (strict-origin-when-cross-origin), while child-directed,
- * practice, auth, and private routes emit same-origin so third-party origins
- * never receive a Referer while same-origin HTML POST forms preserve Origin for
- * SvelteKit CSRF verification.
+ * practice, auth, unlisted, and private routes emit same-origin so third-party
+ * origins never receive a Referer while same-origin HTML POST forms preserve
+ * Origin for SvelteKit CSRF verification.
  */
 export function resolveReferrerPolicy(
   pathname: string,
@@ -91,9 +67,18 @@ export function resolveReferrerPolicy(
     return 'same-origin';
   }
 
-  const normalized = normalizeAuthPathname(pathname);
+  const normalized = normalizeSecurityPathname(pathname);
+  if (!normalized || !normalized.safe) {
+    return 'same-origin';
+  }
+
   for (const prefix of SAME_ORIGIN_REFERRER_ROUTE_PREFIXES) {
-    if (normalized === prefix || normalized.startsWith(`${prefix}/`)) {
+    if (
+      normalized.canonical === prefix ||
+      normalized.canonical.startsWith(`${prefix}/`) ||
+      normalized.raw === prefix ||
+      normalized.raw.startsWith(`${prefix}/`)
+    ) {
       return 'same-origin';
     }
   }
@@ -116,6 +101,10 @@ export function applyBaselineSecurityHeaders(
     if (!response.headers.has(name)) {
       additions.push([name, value]);
     }
+  }
+
+  if (!response.headers.has('Content-Security-Policy') && !isHtmlResponse(response)) {
+    additions.push(['Content-Security-Policy', NON_HTML_CSP_HEADER_VALUE]);
   }
 
   if (!response.headers.has('Referrer-Policy')) {

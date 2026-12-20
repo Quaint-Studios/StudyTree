@@ -41,12 +41,11 @@ export const TENANT_DDL_STATEMENTS: readonly string[] = [
 ];
 
 /**
- * Single-round-trip tenant schema bootstrap. Avoid mutating SQLite header pragmas
- * such as PRAGMA user_version or PRAGMA journal_mode here, because remote libSQL
- * servers reject them over HTTP.
+ * Single-round-trip tenant schema bootstrap. Avoid PRAGMA statements here:
+ * remote libSQL servers reject mutating header pragmas and close HTTP streams
+ * after each executeMultiple call.
  */
 export const TENANT_SCHEMA_BOOTSTRAP_SQL = [
-  'PRAGMA foreign_keys = ON',
   'BEGIN IMMEDIATE',
   ...TENANT_DDL_STATEMENTS,
   'COMMIT',

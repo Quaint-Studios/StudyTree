@@ -16,6 +16,7 @@ export interface PlausibleOptions {
 
 export interface PlausibleRequestPayload {
   readonly u?: string;
+  readonly r?: string | null;
   readonly [key: string]: unknown;
 }
 
@@ -48,6 +49,54 @@ export type GetAnalyticsWindow = () => AnalyticsWindow | undefined;
 
 function defaultGetWindow(): AnalyticsWindow | undefined {
   return typeof window === 'undefined' ? undefined : (window as AnalyticsWindow);
+}
+
+function sanitizeReferrerUrl(rawReferrer: unknown, currentOrigin: string): string | null {
+  if (typeof rawReferrer !== 'string') {
+    return null;
+  }
+
+  const trimmed = rawReferrer.trim();
+  if (trimmed.length === 0) {
+    return null;
+  }
+
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    return null;
+  }
+
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+    return null;
+  }
+
+  if (parsed.username !== '' || parsed.password !== '') {
+    return null;
+  }
+
+  let normalizedCurrentOrigin = '';
+  if (currentOrigin.trim().length > 0) {
+    try {
+      normalizedCurrentOrigin = new URL(currentOrigin).origin.toLowerCase();
+    } catch {
+      normalizedCurrentOrigin = currentOrigin.trim().toLowerCase();
+    }
+  }
+
+  if (
+    normalizedCurrentOrigin.length > 0 &&
+    parsed.origin.toLowerCase() === normalizedCurrentOrigin
+  ) {
+    return null;
+  }
+
+  if (!isAnalyticsAllowedForPath(parsed.pathname)) {
+    return null;
+  }
+
+  return sanitizePageviewUrl(parsed.origin, parsed.pathname);
 }
 
 /**
@@ -109,9 +158,11 @@ export class StudyTreeAnalytics {
 
       const origin = typeof win.location?.origin === 'string' ? win.location.origin : '';
       const cleanUrl = sanitizePageviewUrl(origin, livePathname);
+      const cleanReferrer = sanitizeReferrerUrl(payload.r, origin);
       return {
         ...payload,
         u: cleanUrl,
+        r: cleanReferrer,
       };
     } catch {
       return null;

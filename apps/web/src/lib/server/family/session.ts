@@ -1,6 +1,8 @@
 import { BETTER_AUTH_SECRET } from '$app/env/private';
+import { hasRole, type Role } from '#lib/domain/auth/index.ts';
 import type { ActiveLearnerContext } from '#lib/domain/family/index.ts';
 import { DEFAULT_PROGRESS_PROFILE_ID } from '#lib/domain/progress/index.ts';
+import { getUserRoles } from '#lib/server/auth/roles.ts';
 import type { ControlDb } from '#lib/server/db/control/client.ts';
 import type { TenantDbRouter } from '#lib/server/db/tenant/router.ts';
 import { getChildProfile, getParentalConsent } from '#lib/server/family/store.ts';
@@ -46,6 +48,7 @@ export interface ResolveActiveLearnerContextInput {
   readonly userId: string;
   readonly sessionId: string;
   readonly cookieValue: string | null | undefined;
+  readonly roles?: readonly Role[];
 }
 
 export interface ResolveActiveLearnerContextResult {
@@ -244,6 +247,15 @@ export async function resolveActiveLearnerContext(
   }
 
   try {
+    const roles =
+      input.roles !== undefined ? input.roles : await getUserRoles(deps.controlDb, input.userId);
+    if (!hasRole(roles, 'parent')) {
+      return {
+        context: SELF_LEARNER_CONTEXT,
+        shouldClearCookie: true,
+      };
+    }
+
     const consent = await getParentalConsent(deps.controlDb, input.userId);
     if (consent.status !== 'active') {
       return {

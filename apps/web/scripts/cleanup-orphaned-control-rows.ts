@@ -342,6 +342,14 @@ function isDirectExecution(): boolean {
 }
 
 async function main(): Promise<void> {
+  if (typeof process.loadEnvFile === 'function') {
+    try {
+      process.loadEnvFile();
+    } catch {
+      // Local .env file is optional when environment variables are supplied directly.
+    }
+  }
+
   const parsed = parseCleanupOrphansArgs(process.argv.slice(2));
   if (!parsed.ok) {
     console.error(parsed.error);

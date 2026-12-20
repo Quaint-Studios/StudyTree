@@ -10,6 +10,7 @@ test('auth lifecycle: signup -> /learn -> /account opt-in -> logout -> login', a
   await page.getByLabel('Email').fill(uniqueEmail);
   await page.getByLabel('Password', { exact: true }).fill('secure-pass-123');
   await page.getByRole('radio', { name: '18 or older' }).click();
+  await page.getByRole('checkbox', { name: /Terms of Service/ }).check();
   await page.getByRole('button', { name: 'Create Account' }).click();
 
   await expect(page).toHaveURL(/\/learn/);
@@ -23,8 +24,13 @@ test('auth lifecycle: signup -> /learn -> /account opt-in -> logout -> login', a
   await page.getByRole('button', { name: 'Save Role Settings' }).click();
   await expect(page.getByText('Role settings updated.')).toBeVisible();
 
-  const logoutResponse = await page.request.post('/logout');
-  expect(logoutResponse.ok() || logoutResponse.status() === 303).toBe(true);
+  // Exercise the real HTML form inside AccountMenu so same-origin CSRF headers are verified end to end.
+  await page.getByRole('button', { name: 'Open account menu' }).click();
+  await page.getByRole('menuitem', { name: 'Log Out' }).click();
+  await expect(page).toHaveURL(/\/$/);
+
+  await page.goto('/account');
+  await expect(page).toHaveURL(/\/login/);
 
   await page.goto('/login');
   await page.getByLabel('Email').fill(uniqueEmail);
@@ -32,4 +38,5 @@ test('auth lifecycle: signup -> /learn -> /account opt-in -> logout -> login', a
   await page.getByRole('button', { name: 'Sign In' }).click();
 
   await expect(page).toHaveURL(/\/learn/);
+  await expect(page.getByRole('heading', { name: /Welcome back, E2E Learner/ })).toBeVisible();
 });

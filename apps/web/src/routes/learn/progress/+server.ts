@@ -38,7 +38,8 @@ export interface RecordProgressDeps {
 }
 
 export interface RecordProgressEvent {
-  readonly locals: Pick<App.Locals, 'user' | 'session'> & Partial<Pick<App.Locals, 'getTenantDb'>>;
+  readonly locals: Pick<App.Locals, 'user' | 'session'> &
+    Partial<Pick<App.Locals, 'getTenantDb' | 'roles'>>;
   readonly request: Request;
   readonly cookies?: Pick<Cookies, 'get'> & Partial<Pick<Cookies, 'delete'>>;
 }
@@ -151,6 +152,7 @@ export function _createRecordProgressHandler(deps: RecordProgressDeps = defaultR
             userId: locals.user.id,
             sessionId: locals.session.id,
             cookieValue: activeProfileCookie,
+            roles: locals.roles,
           },
         );
         if (resolved.shouldClearCookie) {

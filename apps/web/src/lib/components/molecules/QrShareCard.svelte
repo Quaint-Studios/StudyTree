@@ -111,6 +111,9 @@
 
 <style>
   .qr-card {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
     background: var(--color-surface-subtle);
     border: 1px solid var(--color-border);
     border-radius: var(--radius-lg);
@@ -130,6 +133,7 @@
     display: inline-flex;
     cursor: pointer;
     width: 176px;
+    max-width: 100%;
     height: 176px;
     align-items: center;
     justify-content: center;
@@ -197,6 +201,18 @@
     .qr-card {
       background: #ffffff !important;
       border-color: #d6d1c7 !important;
+      padding: 8px !important;
+      gap: 4px !important;
+    }
+
+    .qr-card__frame {
+      width: 106px !important;
+      height: 106px !important;
+      padding: 5px !important;
+    }
+
+    .qr-card__url {
+      font-size: 9.5px !important;
     }
   }
 </style>

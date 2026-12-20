@@ -216,7 +216,9 @@ async function sendConfirmationEmail(
     });
     const origin = resolveTrustedAuthOrigin(deps.getOrigin?.() ?? ORIGIN);
     const feedbackUrl = `${origin}/feedback?thread=${encodeURIComponent(input.threadId)}`;
-    const unsubscribeUrl = `${origin}/feedback/unsubscribe?token=${encodeURIComponent(token)}`;
+    const encodedToken = encodeURIComponent(token);
+    const unsubscribeUrl = `${origin}/feedback/unsubscribe?token=${encodedToken}`;
+    const oneClickUnsubscribeUrl = `${origin}/feedback/unsubscribe/one-click?token=${encodedToken}`;
     const rendered = buildFeedbackConfirmationEmail({
       displayName: input.displayName,
       feedbackUrl,
@@ -229,7 +231,7 @@ async function sendConfirmationEmail(
       html: rendered.html,
       text: rendered.text,
       headers: {
-        'List-Unsubscribe': `<${unsubscribeUrl}>`,
+        'List-Unsubscribe': `<${oneClickUnsubscribeUrl}>`,
         'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
       },
     });

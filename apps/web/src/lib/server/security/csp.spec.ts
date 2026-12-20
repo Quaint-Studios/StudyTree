@@ -26,6 +26,7 @@ import {
   CSP_CONFIG,
   CSP_DIRECTIVES,
   CSP_PLAUSIBLE_ORIGIN,
+  NON_HTML_CSP_HEADER_VALUE,
   PLAUSIBLE_INIT_SCRIPT_PATH,
 } from './csp.ts';
 
@@ -90,6 +91,7 @@ describe('enforcing nonce-based CSP configuration', () => {
       'default-src': ['self'],
       'base-uri': ['self'],
       'object-src': ['none'],
+      'frame-src': ['none'],
       'frame-ancestors': ['none'],
       'form-action': ['self'],
       'manifest-src': ['self'],
@@ -100,6 +102,7 @@ describe('enforcing nonce-based CSP configuration', () => {
       'font-src': ['self', 'data:'],
       'connect-src': ['self', CSP_PLAUSIBLE_ORIGIN],
     });
+    expect(NON_HTML_CSP_HEADER_VALUE).toBe("default-src 'none'; frame-ancestors 'none'");
     expect(CSP_DIRECTIVES['upgrade-insecure-requests']).toBeUndefined();
   });
 

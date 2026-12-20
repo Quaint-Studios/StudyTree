@@ -24,6 +24,7 @@ import {
   verification,
 } from '#lib/server/db/control/schema.ts';
 import type { TenantDbRouter } from '#lib/server/db/tenant/router.ts';
+import { sanitizeErrorForLog } from '#lib/server/logging/sanitize.ts';
 
 export const GDPR_REDACTED_EMAIL = '[deleted]';
 export const GDPR_REDACTED_NAME = '[deleted]';
@@ -55,7 +56,7 @@ export interface RoleMutationInput {
   readonly reason?: string | null;
 }
 
-export type RoleMutationError = RoleMutationErrorCode | 'USER_NOT_FOUND';
+export type RoleMutationError = RoleMutationErrorCode | 'USER_NOT_FOUND' | 'ACCOUNT_DELETING';
 
 export type RoleMutationResult =
   | {
@@ -180,6 +181,21 @@ export async function grantRole(
 
     if (!decision.ok) {
       return decision;
+    }
+
+    if (input.role === 'admin') {
+      const [tenantRow] = await tx
+        .select({ status: userTenant.status })
+        .from(userTenant)
+        .where(eq(userTenant.userId, targetUser.id))
+        .limit(1);
+      if (tenantRow?.status === 'deleting') {
+        return {
+          ok: false,
+          code: 'ACCOUNT_DELETING',
+          message: 'Cannot grant administrator access while this account is being deleted.',
+        };
+      }
     }
 
     const inserted = await tx
@@ -354,6 +370,19 @@ export async function promoteUserToAdminByEmail(
       };
     }
 
+    const [tenantRow] = await tx
+      .select({ status: userTenant.status })
+      .from(userTenant)
+      .where(eq(userTenant.userId, targetUser.id))
+      .limit(1);
+    if (tenantRow?.status === 'deleting') {
+      return {
+        ok: false,
+        code: 'USER_NOT_FOUND',
+        message: 'Cannot promote an account that is currently being deleted.',
+      };
+    }
+
     const rolesToEnsure: readonly Role[] = ['learner', 'admin'];
     const grantedRoles: Role[] = [];
 
@@ -501,7 +530,11 @@ export async function eraseUserAccount(
             grantedBy: preflight.reservedAdmin.grantedBy,
           })
           .onConflictDoNothing({ target: [userRole.userId, userRole.role] });
-      } catch {
+      } catch (restoreErr) {
+        console.error(
+          '[Roles] Failed restoring admin role with original grantedBy after tenant drop error:',
+          sanitizeErrorForLog(restoreErr),
+        );
         await db
           .insert(userRole)
           .values({
@@ -511,7 +544,12 @@ export async function eraseUserAccount(
             grantedBy: null,
           })
           .onConflictDoNothing({ target: [userRole.userId, userRole.role] })
-          .catch(() => undefined);
+          .catch((fallbackErr) => {
+            console.error(
+              '[Roles] Fallback admin role restore failed after tenant drop error:',
+              sanitizeErrorForLog(fallbackErr),
+            );
+          });
       }
     }
     throw err;

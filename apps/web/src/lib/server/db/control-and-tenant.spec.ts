@@ -21,7 +21,12 @@ import {
   revokeRole,
 } from '#lib/server/auth/roles.ts';
 import { createControlDb, type ControlDb } from '#lib/server/db/control/client.ts';
-import { ensureControlSchema, planControlSchemaSync } from '#lib/server/db/control/ddl.ts';
+import {
+  CONTROL_COLUMN_MIGRATIONS,
+  CONTROL_DDL_STATEMENTS,
+  ensureControlSchema,
+  planControlSchemaSync,
+} from '#lib/server/db/control/ddl.ts';
 import {
   normalizeDatabaseUrl,
   parseSyncControlSchemaArgs,
@@ -45,7 +50,11 @@ import {
   type TenantDb,
   type TenantDbDriver,
 } from '#lib/server/db/tenant/router.ts';
-import { ensureTenantSchema, TENANT_SCHEMA_BOOTSTRAP_SQL } from '#lib/server/db/tenant/ddl.ts';
+import {
+  ensureTenantSchema,
+  TENANT_DDL_STATEMENTS,
+  TENANT_SCHEMA_BOOTSTRAP_SQL,
+} from '#lib/server/db/tenant/ddl.ts';
 import {
   createChildProfile,
   getFamilySettings,
@@ -1346,7 +1355,7 @@ describe('additive Control DB schema sync and legacy upgrades', () => {
 });
 
 describe('tenant DDL batching, router LRU eviction, in-flight dedup, and per-request cache', () => {
-  it('runs ensureTenantSchema in a single executeMultiple roundtrip enabling foreign_keys and creating all tenant tables and index', async () => {
+  it('runs ensureTenantSchema in a single executeMultiple roundtrip with zero PRAGMAs across Control and Tenant DDL', async () => {
     const client = createClient({ url: ':memory:' });
     try {
       await client.execute('PRAGMA foreign_keys = OFF');
@@ -1383,12 +1392,18 @@ describe('tenant DDL batching, router LRU eviction, in-flight dedup, and per-req
       );
       expect(indexes.rows).toHaveLength(1);
 
-      expect(TENANT_SCHEMA_BOOTSTRAP_SQL).not.toMatch(
-        /\bPRAGMA\s+(?:user_version|journal_mode|wal_checkpoint|page_size|auto_vacuum|synchronous)\b/i,
-      );
+      const allRemoteDdlStatements: readonly string[] = [
+        ...CONTROL_DDL_STATEMENTS,
+        ...CONTROL_COLUMN_MIGRATIONS.map((migration) => migration.sql),
+        ...TENANT_DDL_STATEMENTS,
+        TENANT_SCHEMA_BOOTSTRAP_SQL,
+      ];
+      for (const statement of allRemoteDdlStatements) {
+        expect(statement).not.toMatch(/\bPRAGMA\b/i);
+      }
 
       const fkPragma = await client.execute('PRAGMA foreign_keys');
-      expect(Number((fkPragma.rows[0] as Record<string, unknown>).foreign_keys)).toBe(1);
+      expect(Number((fkPragma.rows[0] as Record<string, unknown>).foreign_keys)).toBe(0);
     } finally {
       client.close();
     }
@@ -1751,5 +1766,97 @@ describe('tenant DDL batching, router LRU eviction, in-flight dedup, and per-req
     expect(await cache.getTenantDb('usr_a')).toBe(dbA);
     expect(await cache.getTenantDb('usr_b')).toBe(dbB);
     expect(getTenantDb).toHaveBeenCalledTimes(7);
+  });
+
+  it('disables cross-request in-flight Promise sharing on Turso drivers and resolves concurrent provisions cleanly', async () => {
+    const tursoDriver = createTursoTenantDriver({
+      org: 'studytree-org',
+      group: 'default',
+      apiToken: 'test-api-token',
+      tenantAuthToken: 'test-tenant-token',
+    });
+    expect(tursoDriver.shareInFlightPromises).toBe(false);
+
+    const { controlDb, driver } = await createIsolatedHarness();
+    const userA = await seedUser(controlDb, {
+      email: 'no-share@example.com',
+      name: 'No Share User',
+    });
+
+    let releaseFirst: (() => void) | undefined;
+    const firstGate = new Promise<void>((resolve) => {
+      releaseFirst = resolve;
+    });
+    let firstEntered: (() => void) | undefined;
+    const waitFirstEntered = new Promise<void>((resolve) => {
+      firstEntered = resolve;
+    });
+
+    let provisionCalls = 0;
+    const droppedDbs: string[] = [];
+    const isolatedDriver: TenantDbDriver = {
+      ...driver,
+      shareInFlightPromises: false,
+      async provision(dbName: string) {
+        provisionCalls += 1;
+        if (provisionCalls === 1) {
+          firstEntered?.();
+          await firstGate;
+        }
+        return driver.provision(dbName);
+      },
+      async drop(dbName: string) {
+        droppedDbs.push(dbName);
+        return driver.drop(dbName);
+      },
+    };
+
+    const router = createTenantDbRouter({ controlDb, driver: isolatedDriver });
+    const p1 = router.provisionTenantForUser(userA.id);
+    await waitFirstEntered;
+    const p2 = router.provisionTenantForUser(userA.id);
+    const res2 = await p2;
+    releaseFirst?.();
+    const res1 = await p1;
+
+    expect(provisionCalls).toBe(2);
+    expect(res1.dbName).toBe(res2.dbName);
+    expect(res1.tenantId).toBe(res2.tenantId);
+    expect(droppedDbs).toHaveLength(1);
+    expect(droppedDbs[0]).not.toBe(res2.dbName);
+  });
+
+  it('rejects admin role grants and promotions when user_tenant status is deleting', async () => {
+    const { controlDb, tenantRouter } = await createIsolatedHarness();
+    const admin = await seedUser(controlDb, {
+      email: 'active-admin@example.com',
+      name: 'Active Admin',
+    });
+    const deletingUser = await seedUser(controlDb, {
+      email: 'deleting-user@example.com',
+      name: 'Deleting User',
+    });
+
+    await promoteUserToAdminByEmail(controlDb, admin.email);
+    await tenantRouter.provisionTenantForUser(deletingUser.id);
+    await controlDb
+      .update(userTenant)
+      .set({ status: 'deleting' })
+      .where(eq(userTenant.userId, deletingUser.id));
+
+    const grantRes = await grantRole(controlDb, {
+      targetUserId: deletingUser.id,
+      role: 'admin',
+      actorUserId: admin.id,
+      actorLabel: admin.email,
+    });
+    expect(grantRes).toMatchObject({
+      ok: false,
+      code: 'ACCOUNT_DELETING',
+    });
+
+    const promoteRes = await promoteUserToAdminByEmail(controlDb, deletingUser.email);
+    expect(promoteRes.ok).toBe(false);
+    expect(await getUserRoles(controlDb, deletingUser.id)).toEqual([]);
   });
 });

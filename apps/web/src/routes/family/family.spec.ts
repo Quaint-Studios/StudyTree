@@ -44,7 +44,11 @@ import {
 import { _createAccountExportHandler } from '../account/export/+server.ts';
 import { _createAdminLoad, _createAdminMutateRoleAction } from '../admin/+page.server.ts';
 import { _createFamilyActions, _createFamilyLoad } from './+page.server.ts';
-import { _createFamilyConsentAction, _createFamilyConsentLoad } from './consent/+page.server.ts';
+import {
+  _FAMILY_CONSENT_TOKEN_COOKIE,
+  _createFamilyConsentAction,
+  _createFamilyConsentLoad,
+} from './consent/+page.server.ts';
 import { _CHILD_EXPORT_FILENAME, _createChildExportHandler } from './export/[childId]/+server.ts';
 import { _createFamilySwitchGetHandler, _createFamilySwitchPostHandler } from './switch/+server.ts';
 
@@ -448,18 +452,68 @@ describe('/family route gates and full COPPA VPC lifecycle', () => {
     expect(tokenMatch?.[1]).toBeDefined();
     const rawToken = tokenMatch![1]!;
 
-    const consentHeaders: Record<string, string> = {};
-    const consentGet = await consentLoad({
-      locals: parent.locals,
-      url: new URL(`https://studytree.org/family/consent?token=${rawToken}`),
-      cookies: jar.cookies,
-      setHeaders: (h) => Object.assign(consentHeaders, h),
+    // Unauthenticated GET with ?token= scrubs the URL into a short-lived cookie before /login redirect.
+    const guestConsentJar = makeCookieJar();
+    const guestConsentScrub = await catchRedirect(() =>
+      consentLoad({
+        locals: { user: undefined, session: undefined, roles: [] },
+        url: new URL(`https://studytree.org/family/consent?token=${rawToken}`),
+        cookies: guestConsentJar.cookies,
+        setHeaders: () => {},
+      }),
+    );
+    expect(guestConsentScrub).toEqual({ status: 303, location: '/family/consent' });
+    expect(guestConsentJar.store.get(_FAMILY_CONSENT_TOKEN_COOKIE)).toBe(rawToken);
+    const guestLoginRedirect = await catchRedirect(() =>
+      consentLoad({
+        locals: { user: undefined, session: undefined, roles: [] },
+        url: new URL('https://studytree.org/family/consent'),
+        cookies: guestConsentJar.cookies,
+        setHeaders: () => {},
+      }),
+    );
+    expect(guestLoginRedirect).toEqual({
+      status: 303,
+      location: '/login?redirectTo=%2Ffamily%2Fconsent',
     });
+
+    const consentHeaders: Record<string, string> = {};
+    const consentScrub = await catchRedirect(() =>
+      consentLoad({
+        locals: parent.locals,
+        url: new URL(`https://studytree.org/family/consent?token=${rawToken}`),
+        cookies: jar.cookies,
+        setHeaders: (h) => Object.assign(consentHeaders, h),
+      }),
+    );
+    expect(consentScrub).toEqual({ status: 303, location: '/family/consent' });
     expect(consentHeaders['Cache-Control']).toBe('no-store');
     expect(consentHeaders['Referrer-Policy']).toBe('same-origin');
+    expect(jar.store.get(_FAMILY_CONSENT_TOKEN_COOKIE)).toBe(rawToken);
+    expect(jar.setCalls[jar.setCalls.length - 1]).toEqual({
+      name: _FAMILY_CONSENT_TOKEN_COOKIE,
+      value: rawToken,
+      opts: {
+        path: '/family/consent',
+        httpOnly: true,
+        sameSite: 'lax',
+        secure: true,
+        maxAge: 600,
+      },
+    });
+
+    const cleanConsentHeaders: Record<string, string> = {};
+    const consentGet = await consentLoad({
+      locals: parent.locals,
+      url: new URL('https://studytree.org/family/consent'),
+      cookies: jar.cookies,
+      setHeaders: (h) => Object.assign(cleanConsentHeaders, h),
+    });
+    expect(cleanConsentHeaders['Cache-Control']).toBe('no-store');
+    expect(cleanConsentHeaders['Referrer-Policy']).toBe('same-origin');
     expect(consentGet).toEqual({
       hasToken: true,
-      token: rawToken,
+      token: '',
       consentStatus: 'pending',
     });
     expect((await getParentalConsent(harness.controlDb, parent.userId)).status).toBe('pending');
@@ -476,11 +530,12 @@ describe('/family route gates and full COPPA VPC lifecycle', () => {
       consentAction({
         locals: parent.locals,
         url: new URL('https://studytree.org/family/consent'),
-        request: makeFormRequest({ token: rawToken }),
+        request: makeFormRequest({ token: '' }),
         cookies: jar.cookies,
       }),
     );
     expect(confirmRedirect).toEqual({ status: 303, location: '/family?consent=confirmed' });
+    expect(jar.store.has(_FAMILY_CONSENT_TOKEN_COOKIE)).toBe(false);
     expect((await getParentalConsent(harness.controlDb, parent.userId)).status).toBe('active');
 
     const replayPost = await consentAction({

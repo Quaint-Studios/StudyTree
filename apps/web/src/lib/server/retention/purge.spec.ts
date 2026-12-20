@@ -53,6 +53,7 @@ import { createChildProfile, upsertFamilySettings } from '#lib/server/family/sto
 import { recordLessonCompletion } from '#lib/server/progress/store.ts';
 import {
   AUDIT_PII_RETENTION_MS,
+  DORMANT_PURGE_BATCH_LIMIT,
   FEEDBACK_PURGE_BATCH_LIMIT,
   FEEDBACK_RETENTION_MS,
   INACTIVE_ACCOUNT_RETENTION_MS,
@@ -289,6 +290,7 @@ describe('retention purge boundaries and dormant account rules', () => {
       auditActorsScrubbed: 1,
       dormantAccountsDeleted: 1,
       dormantAdminsSkipped: 1,
+      erasureErrors: 0,
       expiredParentalConsentsDeleted: 0,
       parentalConsentFollowUpsSent: 0,
       feedbackThreadsDeleted: 0,
@@ -589,6 +591,7 @@ describe('tenant drop safety, scheduled worker env resilience, and operator CLIs
       auditActorsScrubbed: 0,
       dormantAccountsDeleted: 0,
       dormantAdminsSkipped: 0,
+      erasureErrors: 0,
       expiredParentalConsentsDeleted: 0,
       parentalConsentFollowUpsSent: 0,
       feedbackThreadsDeleted: 0,
@@ -611,6 +614,7 @@ describe('tenant drop safety, scheduled worker env resilience, and operator CLIs
       auditActorsScrubbed: 0,
       dormantAccountsDeleted: 0,
       dormantAdminsSkipped: 0,
+      erasureErrors: 0,
       expiredParentalConsentsDeleted: 0,
       parentalConsentFollowUpsSent: 0,
       feedbackThreadsDeleted: 0,
@@ -843,7 +847,7 @@ describe('tenant drop safety, scheduled worker env resilience, and operator CLIs
     expect(sentFollowUps).toHaveLength(1);
   });
 
-  it('enforces 365-day feedback retention with per-thread preservation, global pause, and 100-thread batch bound', async () => {
+  it('enforces unconditional 365-day feedback retention on unpreserved threads, protects preserved threads, and respects the 100-thread batch bound', async () => {
     const { controlDb, tenantRouter } = await createRetentionHarness();
     expect(FEEDBACK_RETENTION_MS).toBe(365 * DAY_MS);
     expect(FEEDBACK_PURGE_BATCH_LIMIT).toBe(100);
@@ -884,13 +888,9 @@ describe('tenant drop safety, scheduled worker env resilience, and operator CLIs
 
     await setThreadPreserved(controlDb, expiredPreserved.thread.id, true);
 
+    // Even if a legacy control_setting row disables feedback_auto_purge_enabled,
+    // 365-day purging runs unconditionally on unpreserved threads while honoring preserved flags.
     await setFeedbackAutoPurgeEnabled(controlDb, false, userId, runAt);
-    const pausedSummary = await runRetentionPurge({ controlDb, tenantRouter }, runAt);
-    expect(pausedSummary.feedbackThreadsDeleted).toBe(0);
-    expect(pausedSummary.feedbackMessagesDeleted).toBe(0);
-    expect(await controlDb.select().from(feedbackThread)).toHaveLength(3);
-
-    await setFeedbackAutoPurgeEnabled(controlDb, true, userId, runAt);
     const activeSummary = await runRetentionPurge({ controlDb, tenantRouter }, runAt);
     expect(activeSummary.feedbackThreadsDeleted).toBe(1);
     expect(activeSummary.feedbackMessagesDeleted).toBe(1);
@@ -940,14 +940,157 @@ describe('tenant drop safety, scheduled worker env resilience, and operator CLIs
     expect(firstBatch).toEqual({
       threadsDeleted: FEEDBACK_PURGE_BATCH_LIMIT,
       messagesDeleted: FEEDBACK_PURGE_BATCH_LIMIT,
-      skippedBecausePaused: false,
     });
 
     const secondBatch = await purgeExpiredFeedbackThreads(controlDb, runAt);
     expect(secondBatch).toEqual({
       threadsDeleted: 5,
       messagesDeleted: 5,
-      skippedBecausePaused: false,
     });
+  });
+
+  it('runs parental consent follow-ups before dormant purges with atomic claim-first and rollback on send failure', async () => {
+    const { controlDb, tenantRouter } = await createRetentionHarness();
+    const runAt = new Date('2029-07-01T03:00:00.000Z');
+    const runAtMs = runAt.getTime();
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+
+    const parentId = createEntityId('user');
+    const dormantId = createEntityId('user');
+    await controlDb.insert(user).values([
+      {
+        id: parentId,
+        name: 'Active Parent',
+        email: 'claim-parent@studytree.example',
+        createdAt: new Date(runAtMs - 10 * DAY_MS),
+      },
+      {
+        id: dormantId,
+        name: 'Dormant User',
+        email: 'order-dormant@studytree.example',
+        createdAt: new Date(runAtMs - 800 * DAY_MS),
+      },
+    ]);
+    await tenantRouter.provisionTenantForUser(dormantId);
+
+    const pending = await createOrRefreshPendingParentalConsent(
+      controlDb,
+      parentId,
+      new Date(runAtMs - PARENTAL_CONSENT_FOLLOWUP_DELAY_MS - 2 * HOUR_MS),
+    );
+    expect(pending.ok).toBe(true);
+    if (!pending.ok) return;
+    await confirmParentalConsentByToken(
+      controlDb,
+      parentId,
+      pending.rawToken,
+      new Date(runAtMs - PARENTAL_CONSENT_FOLLOWUP_DELAY_MS - MINUTE_MS),
+    );
+
+    const events: string[] = [];
+    let failFirstSend = true;
+    let claimedBeforeSend = false;
+
+    const trackingRouter = {
+      async dropTenantForUser(userId: string): Promise<boolean> {
+        events.push(`drop:${userId}`);
+        return tenantRouter.dropTenantForUser(userId);
+      },
+    };
+
+    const firstSummary = await runRetentionPurge(
+      {
+        controlDb,
+        tenantRouter: trackingRouter,
+        sendParentalConsentFollowUp: async (payload) => {
+          events.push(`followup:${payload.userId}`);
+          const [rowDuringSend] = await controlDb
+            .select({ followUpSentAt: parentalConsent.followUpSentAt })
+            .from(parentalConsent)
+            .where(eq(parentalConsent.userId, payload.userId));
+          claimedBeforeSend = rowDuringSend?.followUpSentAt?.getTime() === runAtMs;
+
+          if (failFirstSend) {
+            failFirstSend = false;
+            throw new Error('Transient Plunk outage');
+          }
+        },
+      },
+      runAt,
+    );
+
+    expect(claimedBeforeSend).toBe(true);
+    expect(events).toEqual([`followup:${parentId}`, `drop:${dormantId}`]);
+    expect(firstSummary.parentalConsentFollowUpsSent).toBe(0);
+    expect(firstSummary.dormantAccountsDeleted).toBe(1);
+    expect(warnSpy).toHaveBeenCalledTimes(1);
+
+    // Failed send rolled back followUpSentAt to null so a retry delivers the notice.
+    const [afterFailure] = await controlDb
+      .select({ followUpSentAt: parentalConsent.followUpSentAt })
+      .from(parentalConsent)
+      .where(eq(parentalConsent.userId, parentId));
+    expect(afterFailure?.followUpSentAt).toBeNull();
+
+    const retrySummary = await runRetentionPurge(
+      {
+        controlDb,
+        tenantRouter: trackingRouter,
+        sendParentalConsentFollowUp: async () => undefined,
+      },
+      new Date(runAtMs + MINUTE_MS),
+    );
+    expect(retrySummary.parentalConsentFollowUpsSent).toBe(1);
+
+    const [afterRetry] = await controlDb
+      .select({ followUpSentAt: parentalConsent.followUpSentAt })
+      .from(parentalConsent)
+      .where(eq(parentalConsent.userId, parentId));
+    expect(afterRetry?.followUpSentAt?.getTime()).toBe(runAtMs + MINUTE_MS);
+  });
+
+  it('isolates per-account dormant erasure errors and enforces DORMANT_PURGE_BATCH_LIMIT = 25', async () => {
+    const { controlDb, tenantRouter } = await createRetentionHarness();
+    expect(DORMANT_PURGE_BATCH_LIMIT).toBe(25);
+
+    const runAt = new Date('2029-08-01T03:00:00.000Z');
+    const runAtMs = runAt.getTime();
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+    const dormantIds: string[] = [];
+    for (let i = 0; i < 30; i += 1) {
+      const uid = createEntityId('user');
+      dormantIds.push(uid);
+      await controlDb.insert(user).values({
+        id: uid,
+        name: `Dormant ${i}`,
+        email: `dormant-${i}@studytree.example`,
+        createdAt: new Date(runAtMs - (800 + (30 - i)) * DAY_MS),
+      });
+    }
+
+    const failingUserId = dormantIds[0]!;
+    let shouldFailFirstUser = true;
+    const flakyRouter = {
+      async dropTenantForUser(userId: string): Promise<boolean> {
+        if (userId === failingUserId && shouldFailFirstUser) {
+          shouldFailFirstUser = false;
+          throw new Error('Turso API 503 for dormant-0@studytree.example');
+        }
+        return tenantRouter.dropTenantForUser(userId);
+      },
+    };
+
+    const firstRun = await runRetentionPurge({ controlDb, tenantRouter: flakyRouter }, runAt);
+    expect(firstRun.erasureErrors).toBe(1);
+    expect(firstRun.dormantAccountsDeleted).toBe(DORMANT_PURGE_BATCH_LIMIT - 1);
+    expect(errorSpy).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(errorSpy.mock.calls)).not.toContain('dormant-0@studytree.example');
+
+    // Remaining 6 dormant accounts (the failed first user + 5 beyond the 25-user batch cap) clear on run 2.
+    const secondRun = await runRetentionPurge({ controlDb, tenantRouter: flakyRouter }, runAt);
+    expect(secondRun.erasureErrors).toBe(0);
+    expect(secondRun.dormantAccountsDeleted).toBe(6);
+    expect(await controlDb.select({ id: user.id }).from(user)).toHaveLength(0);
   });
 });

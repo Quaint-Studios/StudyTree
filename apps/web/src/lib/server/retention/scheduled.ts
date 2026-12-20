@@ -42,6 +42,7 @@ const ZERO_RETENTION_SUMMARY: RetentionPurgeSummary = {
   auditActorsScrubbed: 0,
   dormantAccountsDeleted: 0,
   dormantAdminsSkipped: 0,
+  erasureErrors: 0,
   expiredParentalConsentsDeleted: 0,
   parentalConsentFollowUpsSent: 0,
   feedbackThreadsDeleted: 0,
@@ -151,6 +152,7 @@ export async function handleScheduledRetention(
     client = createClient({
       url: databaseUrl,
       authToken: env.DATABASE_AUTH_TOKEN || undefined,
+      fetch: (input: RequestInfo | URL, init?: RequestInit) => globalThis.fetch(input, init),
     });
     const db = drizzle(client, { schema: controlSchema });
     const { handler, skipDormantAccounts } = resolveWorkerTenantDropStrategy(env);

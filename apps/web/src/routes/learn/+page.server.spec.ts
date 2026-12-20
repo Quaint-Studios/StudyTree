@@ -5,9 +5,15 @@ import { isAnalyticsAllowedByAccount } from '#lib/domain/analytics/index.ts';
 import { getLearnerProfile, upsertLearnerProfile } from '#lib/server/auth/profile.ts';
 import { createControlDb } from '#lib/server/db/control/client.ts';
 import { ensureControlSchema } from '#lib/server/db/control/ddl.ts';
+import { user as controlUser, userRole } from '#lib/server/db/control/schema.ts';
 import { ensureTenantSchema } from '#lib/server/db/tenant/ddl.ts';
 import { createTenantDb, type TenantDbRouter } from '#lib/server/db/tenant/router.ts';
 import { ACTIVE_PROFILE_COOKIE, signActiveProfileCookie } from '#lib/server/family/session.ts';
+import {
+  confirmParentalConsentByToken,
+  createChildProfile,
+  createOrRefreshPendingParentalConsent,
+} from '#lib/server/family/store.ts';
 import { recordLessonCompletion } from '#lib/server/progress/store.ts';
 import { RATE_LIMIT_UNAVAILABLE_MESSAGE } from '#lib/server/security/rate-limit.ts';
 import { _createLearnLoad, _createSetLayoutAction, _LEARN_LAYOUT_COOKIE } from './+page.server.ts';
@@ -61,6 +67,12 @@ async function createInMemoryTenantRouter() {
   };
 
   return { client, db, router };
+}
+
+async function createInMemoryControlDb() {
+  const client = createClient({ url: ':memory:' });
+  await ensureControlSchema(client);
+  return { client, db: createControlDb(client) };
 }
 
 const sampleUser = {
@@ -352,15 +364,17 @@ describe('/learn server load and setLayout action', () => {
     }
   });
 
-  it('persists layout cookie for guests and syncs tenant DB for signed-in users', async () => {
+  it('persists layout cookie with protocol-aware secure flag for guests and syncs tenant DB for signed-in users', async () => {
     const { client, db, router } = await createInMemoryTenantRouter();
-    const setLayout = _createSetLayoutAction({ tenantRouter: router });
+    const control = await createInMemoryControlDb();
+    const setLayout = _createSetLayoutAction({ tenantRouter: router, controlDb: control.db });
 
     try {
       const guestCookies = makeCookies();
       const guestResult = await setLayout({
         locals: { user: undefined },
         request: makeLayoutRequest('compact'),
+        url: new URL('http://localhost/learn?/setLayout'),
         cookies: guestCookies,
       });
 
@@ -371,6 +385,7 @@ describe('/learn server load and setLayout action', () => {
           path: '/',
           sameSite: 'lax',
           httpOnly: false,
+          secure: false,
           maxAge: 60 * 60 * 24 * 365,
         },
       });
@@ -386,24 +401,108 @@ describe('/learn server load and setLayout action', () => {
       const userResult = await setLayout({
         locals: { user: sampleUser },
         request: makeLayoutRequest('browse'),
+        url: new URL('https://studytree.org/learn?/setLayout'),
         cookies: userCookies,
       });
 
       expect(userResult).toEqual({ layoutSaved: true, learnLayout: 'browse' });
-      expect(userCookies.getSetCall(_LEARN_LAYOUT_COOKIE)?.value).toBe('browse');
+      expect(userCookies.getSetCall(_LEARN_LAYOUT_COOKIE)).toEqual({
+        value: 'browse',
+        options: {
+          path: '/',
+          sameSite: 'lax',
+          httpOnly: false,
+          secure: true,
+          maxAge: 60 * 60 * 24 * 365,
+        },
+      });
 
       const synced = await getLearnerProfile(db, sampleUser.id);
       expect(synced?.learnLayout).toBe('browse');
       expect(synced?.ageBand).toBe('under_13');
       expect(synced?.guardianConfirmed).toBe(true);
     } finally {
+      control.client.close();
+      client.close();
+    }
+  });
+
+  it('skips persisted learnLayout writes while child mode is locked so a child cannot mutate the parent profile', async () => {
+    const { client, db, router } = await createInMemoryTenantRouter();
+    const control = await createInMemoryControlDb();
+    const secret = 'test-learn-child-lock-layout-secret-0123456789';
+    const now = new Date('2026-12-14T18:00:00.000Z');
+
+    try {
+      await control.db.insert(controlUser).values({
+        id: sampleUser.id,
+        name: sampleUser.name,
+        email: sampleUser.email,
+        emailVerified: true,
+      });
+      await control.db.insert(userRole).values([
+        { userId: sampleUser.id, role: 'learner' },
+        { userId: sampleUser.id, role: 'parent' },
+      ]);
+      const pending = await createOrRefreshPendingParentalConsent(control.db, sampleUser.id, now);
+      expect(pending.ok).toBe(true);
+      if (!pending.ok) return;
+      await confirmParentalConsentByToken(control.db, sampleUser.id, pending.rawToken, now);
+
+      await upsertLearnerProfile(db, {
+        userId: sampleUser.id,
+        ageBand: '18_plus',
+        guardianConfirmed: false,
+        learnLayout: 'browse',
+      });
+      const childRes = await createChildProfile(
+        db,
+        { nickname: 'Mia', avatarIcon: 'sprout', avatarColor: 'sage' },
+        now,
+      );
+      expect(childRes.ok).toBe(true);
+      if (!childRes.ok) return;
+
+      const signedChildCookie = await signActiveProfileCookie(
+        sampleSession.id,
+        childRes.child.id,
+        secret,
+      );
+      const setLayout = _createSetLayoutAction({
+        tenantRouter: router,
+        controlDb: control.db,
+        secret,
+      });
+
+      const cookies = makeCookies({ [ACTIVE_PROFILE_COOKIE]: signedChildCookie });
+      const result = await setLayout({
+        locals: {
+          user: sampleUser,
+          session: sampleSession,
+          roles: ['learner', 'parent'],
+        },
+        request: makeLayoutRequest('compact'),
+        url: new URL('https://studytree.org/learn?/setLayout'),
+        cookies,
+      });
+
+      expect(result).toEqual({ layoutSaved: true, learnLayout: 'compact' });
+      expect(cookies.getSetCall(_LEARN_LAYOUT_COOKIE)?.value).toBe('compact');
+      expect(cookies.getSetCall(_LEARN_LAYOUT_COOKIE)?.options?.secure).toBe(true);
+
+      // Parent's persisted learner_profile.learnLayout remains untouched while child mode is locked.
+      const parentProfile = await getLearnerProfile(db, sampleUser.id);
+      expect(parentProfile?.learnLayout).toBe('browse');
+    } finally {
+      control.client.close();
       client.close();
     }
   });
 
   it('never inserts a synthetic adult learner_profile row when setLayout runs for a user with a deferred profile', async () => {
     const { client, db, router } = await createInMemoryTenantRouter();
-    const setLayout = _createSetLayoutAction({ tenantRouter: router });
+    const control = await createInMemoryControlDb();
+    const setLayout = _createSetLayoutAction({ tenantRouter: router, controlDb: control.db });
 
     try {
       const cookies = makeCookies();
@@ -420,14 +519,17 @@ describe('/learn server load and setLayout action', () => {
       expect(profile).toBeNull();
       expect(isAnalyticsAllowedByAccount(profile?.ageBand ?? null, true)).toBe(false);
     } finally {
+      control.client.close();
       client.close();
     }
   });
 
   it('sanitizes tenant DB sync warnings so raw emails and SQL text are never logged', async () => {
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const control = await createInMemoryControlDb();
     try {
       const setLayout = _createSetLayoutAction({
+        controlDb: control.db,
         tenantRouter: {
           provisionTenantForUser: async () => {
             throw new Error('unused');
@@ -453,13 +555,15 @@ describe('/learn server load and setLayout action', () => {
       expect(JSON.stringify(warnSpy.mock.calls)).not.toContain('kid@example.com');
       expect(warnSpy.mock.calls[0]?.[1]).toEqual({ name: 'Error', code: 'SQLITE_BUSY' });
     } finally {
+      control.client.close();
       warnSpy.mockRestore();
     }
   });
 
   it('rejects invalid and adversarial layout payloads without writing cookies', async () => {
     const { client, router } = await createInMemoryTenantRouter();
-    const setLayout = _createSetLayoutAction({ tenantRouter: router });
+    const control = await createInMemoryControlDb();
+    const setLayout = _createSetLayoutAction({ tenantRouter: router, controlDb: control.db });
 
     try {
       const badPayloads = ['', 'grid', 'default\0', '../browse', 'x'.repeat(256)];
@@ -480,6 +584,7 @@ describe('/learn server load and setLayout action', () => {
         expect(cookies.getSetCall(_LEARN_LAYOUT_COOKIE)).toBeUndefined();
       }
     } finally {
+      control.client.close();
       client.close();
     }
   });

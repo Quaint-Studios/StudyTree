@@ -9,11 +9,7 @@ import { ensureControlSchema } from '#lib/server/db/control/ddl.ts';
 import { user as controlUserTable, userRole } from '#lib/server/db/control/schema.ts';
 import type { TransactionalEmailMessage } from '#lib/server/email/index.ts';
 import { ACTIVE_PROFILE_COOKIE } from '#lib/server/family/session.ts';
-import {
-  createFeedbackThread,
-  getAdminFeedbackThreadDetail,
-  isFeedbackAutoPurgeEnabled,
-} from '#lib/server/feedback/store.ts';
+import { createFeedbackThread, getAdminFeedbackThreadDetail } from '#lib/server/feedback/store.ts';
 import { _createAdminFeedbackActions, _createAdminFeedbackLoad } from './+page.server.ts';
 import {
   _ADMIN_FEEDBACK_EXPORT_FILENAME,
@@ -123,10 +119,13 @@ describe('/admin/feedback console, actions, and JSON export', () => {
           cookies: makeCookies(),
         }),
       () =>
-        actions.setAutoPurge({
+        actions.togglePreserve({
           locals: nonAdminLocals,
           url: new URL('https://studytree.org/admin/feedback'),
-          request: makeFormRequest({ enabled: 'false' }),
+          request: makeFormRequest({
+            threadId: 'fbt_01jfeedbackdemo000000000001',
+            preserved: 'true',
+          }),
           cookies: makeCookies(),
         }),
       () =>
@@ -166,13 +165,14 @@ describe('/admin/feedback console, actions, and JSON export', () => {
       }
     }
 
-    const blockedAction = await actions.setAutoPurge({
+    const blockedAction = await actions.togglePreserve({
       locals: adminLocals,
       url: new URL('https://studytree.org/admin/feedback'),
-      request: makeFormRequest({ enabled: 'false' }),
+      request: makeFormRequest({ threadId: 'fbt_01jfeedbackdemo000000000001', preserved: 'true' }),
       cookies: childCookies,
     });
     expect(blockedAction && 'status' in blockedAction ? blockedAction.status : 0).toBe(403);
+    expect('setAutoPurge' in actions).toBe(false);
 
     const blockedExport = await exportHandler({
       locals: adminLocals,
@@ -183,7 +183,7 @@ describe('/admin/feedback console, actions, and JSON export', () => {
     expect(blockedExport.headers.get('Cache-Control')).toBe('no-store');
   });
 
-  it('supports reply with 15-min email cooldown + rollback, preserve, status, PII purge, global pause, and JSON export', async () => {
+  it('supports reply with 15-min email cooldown + rollback, preserve, status, PII purge, and JSON export', async () => {
     const { controlDb, adminId, learnerId } = await createFixture();
     const sentEmails: TransactionalEmailMessage[] = [];
     let shouldFailEmail = true;
@@ -249,6 +249,10 @@ describe('/admin/feedback console, actions, and JSON export', () => {
     expect(sentEmails[0]?.html).not.toContain('ADMIN_SECRET_REPLY_BODY_2');
     expect(sentEmails[0]?.text).not.toContain('ADMIN_SECRET_REPLY_BODY_2');
     expect(sentEmails[0]?.text).toContain('/feedback/unsubscribe?token=');
+    expect(sentEmails[0]?.headers?.['List-Unsubscribe']).toMatch(
+      /^<https:\/\/studytree\.org\/feedback\/unsubscribe\/one-click\?token=[^>\s]+>$/,
+    );
+    expect(sentEmails[0]?.headers?.['List-Unsubscribe-Post']).toBe('List-Unsubscribe=One-Click');
 
     // Follow-up reply 2 minutes later (within 15-min cooldown): saves reply without duplicate email.
     currentTime = new Date(currentTime.getTime() + 120_000);
@@ -264,7 +268,7 @@ describe('/admin/feedback console, actions, and JSON export', () => {
     });
     expect(sentEmails).toHaveLength(1);
 
-    // Preserve thread, purge user message PII, and pause global auto-purge.
+    // Preserve individual thread and purge user message PII (no global auto-purge pause).
     await actions.togglePreserve({
       locals: adminLocals,
       url: new URL('https://studytree.org/admin/feedback'),
@@ -277,14 +281,6 @@ describe('/admin/feedback console, actions, and JSON export', () => {
       request: makeFormRequest({ messageId: firstMsgId }),
       cookies: makeCookies(),
     });
-    await actions.setAutoPurge({
-      locals: adminLocals,
-      url: new URL('https://studytree.org/admin/feedback'),
-      request: makeFormRequest({ enabled: 'false' }),
-      cookies: makeCookies(),
-    });
-
-    expect(await isFeedbackAutoPurgeEnabled(controlDb)).toBe(false);
 
     const detail = await getAdminFeedbackThreadDetail(controlDb, threadId);
     expect(detail?.status).toBe('closed');
@@ -301,7 +297,7 @@ describe('/admin/feedback console, actions, and JSON export', () => {
       setHeaders: (headers) => Object.assign(loadHeaders, headers),
     });
     expect(loadHeaders['Cache-Control']).toBe('no-store');
-    expect(preservedView.autoPurgeEnabled).toBe(false);
+    expect('autoPurgeEnabled' in preservedView).toBe(false);
     expect(preservedView.counts.preserved).toBe(1);
     expect(preservedView.queue).toHaveLength(1);
     expect(preservedView.queue[0]?.id).toBe(threadId);
@@ -335,7 +331,7 @@ describe('/admin/feedback console, actions, and JSON export', () => {
       threadCount: number;
       threads: { id: string; preserved: boolean; messages: { body: string }[] }[];
     };
-    expect(snapshot.autoPurgeEnabled).toBe(false);
+    expect(snapshot.autoPurgeEnabled).toBe(true);
     expect(snapshot.threadCount).toBe(1);
     expect(snapshot.threads[0]?.id).toBe(threadId);
     expect(snapshot.threads[0]?.preserved).toBe(true);

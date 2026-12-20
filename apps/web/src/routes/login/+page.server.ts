@@ -47,6 +47,20 @@ function extractSignedInUserId(result: unknown): string | null {
   return typeof id === 'string' && id.trim().length > 0 ? id : null;
 }
 
+function isExpectedAuthClientError(err: unknown): boolean {
+  if (typeof err !== 'object' || err === null) {
+    return false;
+  }
+  const candidate = err as { readonly statusCode?: unknown; readonly status?: unknown };
+  const numericStatus =
+    typeof candidate.statusCode === 'number'
+      ? candidate.statusCode
+      : typeof candidate.status === 'number'
+        ? candidate.status
+        : null;
+  return numericStatus !== null && numericStatus >= 400 && numericStatus < 500;
+}
+
 export interface LoginPageData {
   readonly redirectTo: string;
   readonly passwordReset?: boolean;
@@ -126,7 +140,10 @@ export function _createLoginAction(deps: LoginDeps = defaultLoginDeps) {
         password,
         headers: request.headers,
       });
-    } catch {
+    } catch (err) {
+      if (!isExpectedAuthClientError(err)) {
+        console.warn('[Login] Unexpected sign-in error:', sanitizeErrorForLog(err));
+      }
       return fail(400, {
         formError: 'Invalid email or password. Please try again.',
         values: { email, redirectTo },

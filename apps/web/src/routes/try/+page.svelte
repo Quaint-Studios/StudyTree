@@ -169,10 +169,14 @@
     border-radius: var(--radius-xl);
     padding: 28px;
     display: grid;
-    grid-template-columns: 1fr 228px;
+    grid-template-columns: minmax(0, 1fr) 228px;
     gap: 28px;
     align-items: center;
     box-shadow: var(--shadow-sm);
+  }
+
+  .hero-copy {
+    min-width: 0;
   }
 
   .hero-copy h1 {
@@ -213,6 +217,7 @@
     display: flex;
     flex-direction: column;
     gap: 10px;
+    min-width: 0;
   }
 
   .info-card h2 {
@@ -247,6 +252,12 @@
     font-weight: 600;
     text-decoration: underline;
     text-underline-offset: 2px;
+  }
+
+  .inline-link:focus-visible {
+    outline: 2px solid var(--color-brand);
+    outline-offset: 2px;
+    border-radius: 3px;
   }
 
   .checklist-card {
@@ -355,6 +366,10 @@
     margin-top: 8px;
   }
 
+  .contact-card > div {
+    min-width: 0;
+  }
+
   .contact-card__actions {
     display: flex;
     flex-wrap: wrap;
@@ -364,16 +379,64 @@
 
   @media (max-width: 720px) {
     .hero-card {
-      grid-template-columns: 1fr;
-      padding: 22px;
+      grid-template-columns: minmax(0, 1fr);
+      padding: 18px;
+      gap: 18px;
     }
 
     .info-grid {
       grid-template-columns: 1fr;
     }
+
+    .info-card,
+    .checklist-card,
+    .contact-card {
+      padding: 18px;
+    }
+  }
+
+  @media (max-width: 520px) {
+    .contact-card__actions {
+      width: 100%;
+    }
+
+    .hero-actions :global(.btn),
+    .contact-card__actions :global(.btn) {
+      width: 100%;
+      max-width: 100%;
+      white-space: normal;
+      text-align: center;
+      height: auto;
+      min-height: 44px;
+      padding: 10px 14px;
+      line-height: 1.3;
+    }
+
+    .hero-actions :global(.btn svg),
+    .contact-card__actions :global(.btn svg) {
+      flex-shrink: 0;
+    }
   }
 
   @media print {
+    @page {
+      size: letter portrait;
+      margin: 0.45in;
+    }
+
+    :global(html),
+    :global(body),
+    :global(.app-shell),
+    :global(.main-content) {
+      display: block !important;
+      min-height: 0 !important;
+      height: auto !important;
+      padding: 0 !important;
+      margin: 0 !important;
+      background: #ffffff !important;
+      overflow: visible !important;
+    }
+
     :global(.st-nav),
     :global(.st-footer),
     :global(.drawer),
@@ -385,7 +448,7 @@
     .try-page {
       max-width: 100%;
       padding: 0;
-      gap: 12px;
+      gap: 8px;
     }
 
     .hero-card,
@@ -396,7 +459,80 @@
       background: #ffffff !important;
       border-color: #d6d1c7 !important;
       break-inside: avoid;
-      padding: 14px 16px !important;
+    }
+
+    .hero-card {
+      grid-template-columns: minmax(0, 1fr) 144px !important;
+      gap: 14px !important;
+      padding: 10px 12px !important;
+      align-items: center !important;
+    }
+
+    .hero-copy h1 {
+      font-size: 17px !important;
+      line-height: 1.18 !important;
+    }
+
+    .hero-copy p {
+      font-size: 10px !important;
+      line-height: 1.4 !important;
+      margin-top: 5px !important;
+      max-width: none !important;
+    }
+
+    .info-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+      gap: 8px !important;
+    }
+
+    .info-card,
+    .checklist-card,
+    .contact-card {
+      padding: 9px 11px !important;
+      gap: 5px !important;
+      border-radius: 8px !important;
+    }
+
+    .info-card h2,
+    .checklist-head h2,
+    .contact-card h2 {
+      font-size: 12px !important;
+    }
+
+    .info-card p,
+    .info-card li,
+    .checklist-head p,
+    .checklist-item__title,
+    .checklist-item__body,
+    .contact-card p {
+      font-size: 9.5px !important;
+      line-height: 1.35 !important;
+    }
+
+    .info-card ul {
+      gap: 4px !important;
+    }
+
+    .checklist-item {
+      padding: 4px 0 !important;
+      grid-template-columns: 20px 1fr !important;
+      gap: 6px !important;
+    }
+
+    .checklist-num {
+      width: 17px !important;
+      height: 17px !important;
+      font-size: 9px !important;
+    }
+
+    .contact-card p {
+      max-width: none !important;
+      margin-top: 2px !important;
+    }
+
+    .contact-card .voicemail-note {
+      font-size: 9px !important;
+      margin-top: 4px !important;
     }
   }
 </style>

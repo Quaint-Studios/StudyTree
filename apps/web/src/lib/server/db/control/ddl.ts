@@ -285,7 +285,6 @@ export async function planControlSchemaSync(client: Client): Promise<ControlSche
  * without dropping or truncating existing tables or rows.
  */
 export async function ensureControlSchema(client: Client): Promise<void> {
-  await client.execute('PRAGMA foreign_keys = ON');
   for (const statement of CONTROL_DDL_STATEMENTS) {
     await client.execute(statement);
   }

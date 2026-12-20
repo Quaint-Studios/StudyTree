@@ -13,18 +13,40 @@ import type { TransactionalEmailMessage } from '#lib/server/email/index.ts';
 import { ACTIVE_PROFILE_COOKIE } from '#lib/server/family/session.ts';
 import { createFeedbackThread, getUserFeedbackThreadDetail } from '#lib/server/feedback/store.ts';
 import { createFeedbackUnsubscribeToken } from '#lib/server/feedback/tokens.ts';
+import {
+  handleOneClickUnsubscribe,
+  handleWorkerOneClickUnsubscribe,
+} from '#lib/server/feedback/one-click-unsubscribe.ts';
 import { _createFeedbackActions, _createFeedbackLoad } from './+page.server.ts';
 import {
+  _FEEDBACK_UNSUB_TOKEN_COOKIE,
   _createFeedbackUnsubscribeAction,
   _createFeedbackUnsubscribeLoad,
 } from './unsubscribe/+page.server.ts';
+import { _createOneClickUnsubscribeHandler } from './unsubscribe/one-click/+server.ts';
 
 const TEST_SECRET = 'test-feedback-route-secret-32-chars-minimum';
 
 function makeCookies(values: Record<string, string | undefined> = {}) {
+  const store = new Map<string, string>();
+  for (const [key, value] of Object.entries(values)) {
+    if (value !== undefined) {
+      store.set(key, value);
+    }
+  }
+  const set = vi.fn((name: string, value: string, opts?: unknown) => {
+    void opts;
+    store.set(name, value);
+  });
+  const del = vi.fn((name: string, opts?: unknown) => {
+    void opts;
+    store.delete(name);
+  });
   return {
-    get: (name: string) => values[name],
-    delete: vi.fn(),
+    store,
+    set,
+    delete: del,
+    get: (name: string) => store.get(name),
   };
 }
 
@@ -415,6 +437,10 @@ describe('/feedback and /feedback/unsubscribe route guards and workflows', () =>
     expect(sentEmails[0]?.html).not.toContain(secretMessageText);
     expect(sentEmails[0]?.text).not.toContain(secretMessageText);
     expect(sentEmails[0]?.text).toContain('/feedback/unsubscribe?token=');
+    expect(sentEmails[0]?.headers?.['List-Unsubscribe']).toMatch(
+      /^<https:\/\/studytree\.org\/feedback\/unsubscribe\/one-click\?token=[^>\s]+>$/,
+    );
+    expect(sentEmails[0]?.headers?.['List-Unsubscribe-Post']).toBe('List-Unsubscribe=One-Click');
 
     // Cross-user IDOR attempts fail with 404.
     const otherLocals = makeLocals({ userId: otherAdult.userId, email: 'other@example.com' });
@@ -544,15 +570,47 @@ describe('/feedback and /feedback/unsubscribe route guards and workflows', () =>
       now: () => now,
     });
 
+    const cookies = makeCookies();
     const loadHeaders: Record<string, string> = {};
-    const loadResult = await unsubLoad({
-      url: new URL(`https://studytree.org/feedback/unsubscribe?token=${encodeURIComponent(token)}`),
-      setHeaders: (headers) => Object.assign(loadHeaders, headers),
-    });
-
-    expect(loadResult).toEqual({ status: 'ready', token });
+    try {
+      await unsubLoad({
+        url: new URL(
+          `https://studytree.org/feedback/unsubscribe?token=${encodeURIComponent(token)}`,
+        ),
+        cookies,
+        setHeaders: (headers) => Object.assign(loadHeaders, headers),
+      });
+      expect.unreachable('Expected 303 redirect scrubbing ?token=');
+    } catch (err) {
+      expect(isRedirect(err)).toBe(true);
+      if (isRedirect(err)) {
+        expect(err.status).toBe(303);
+        expect(err.location).toBe('/feedback/unsubscribe');
+      }
+    }
     expect(loadHeaders['Cache-Control']).toBe('no-store');
     expect(loadHeaders['Referrer-Policy']).toBe('same-origin');
+    expect(cookies.set).toHaveBeenCalledWith(
+      _FEEDBACK_UNSUB_TOKEN_COOKIE,
+      token,
+      expect.objectContaining({
+        path: '/feedback/unsubscribe',
+        httpOnly: true,
+        sameSite: 'lax',
+        secure: true,
+        maxAge: 600,
+      }),
+    );
+
+    const cleanLoadHeaders: Record<string, string> = {};
+    const loadResult = await unsubLoad({
+      url: new URL('https://studytree.org/feedback/unsubscribe'),
+      cookies,
+      setHeaders: (headers) => Object.assign(cleanLoadHeaders, headers),
+    });
+    expect(loadResult).toEqual({ status: 'ready', token: '' });
+    expect(cleanLoadHeaders['Cache-Control']).toBe('no-store');
+    expect(cleanLoadHeaders['Referrer-Policy']).toBe('same-origin');
 
     // Scanner-safe invariant: GET performs zero DB writes (no thread mutation, no rate-limit rows).
     const afterGet = await getUserFeedbackThreadDetail(controlDb, userId, created.thread.id);
@@ -560,26 +618,52 @@ describe('/feedback and /feedback/unsubscribe route guards and workflows', () =>
     const rateLimitRowsAfterGet = await controlDb.select().from(rateLimitBucket);
     expect(rateLimitRowsAfterGet).toHaveLength(0);
 
-    // Invalid token on GET returns invalid cleanly with zero DB writes.
+    // Invalid token on GET redirects to scrub URL and clean GET returns invalid with zero DB writes.
+    const invalidCookies = makeCookies();
+    try {
+      await unsubLoad({
+        url: new URL('https://studytree.org/feedback/unsubscribe?token=tampered.token.value'),
+        cookies: invalidCookies,
+        setHeaders: () => {},
+      });
+      expect.unreachable('Expected redirect');
+    } catch (err) {
+      expect(isRedirect(err)).toBe(true);
+    }
     const invalidGet = await unsubLoad({
-      url: new URL('https://studytree.org/feedback/unsubscribe?token=tampered.token.value'),
+      url: new URL('https://studytree.org/feedback/unsubscribe'),
+      cookies: invalidCookies,
       setHeaders: () => {},
     });
     expect(invalidGet).toEqual({ status: 'invalid', token: '' });
+    expect(invalidCookies.delete).toHaveBeenCalledWith(_FEEDBACK_UNSUB_TOKEN_COOKIE, {
+      path: '/feedback/unsubscribe',
+    });
     expect(await controlDb.select().from(rateLimitBucket)).toHaveLength(0);
 
-    // POST with valid token disables notifications with no login required.
+    // POST reads token from HttpOnly cookie, disables notifications with no login, and clears cookie.
     const postHeaders: Record<string, string> = {};
     const postResult = await unsubAction({
-      request: makeFormRequest({ token }, { 'cf-connecting-ip': '203.0.113.10' }),
+      request: makeFormRequest({ token: '' }, { 'cf-connecting-ip': '203.0.113.10' }),
+      cookies,
       setHeaders: (headers) => Object.assign(postHeaders, headers),
     });
     expect(postResult).toEqual({ unsubscribed: true });
     expect(postHeaders['Cache-Control']).toBe('no-store');
     expect(postHeaders['Referrer-Policy']).toBe('same-origin');
+    expect(cookies.delete).toHaveBeenCalledWith(_FEEDBACK_UNSUB_TOKEN_COOKIE, {
+      path: '/feedback/unsubscribe',
+    });
 
     const afterPost = await getUserFeedbackThreadDetail(controlDb, userId, created.thread.id);
     expect(afterPost?.notifyByEmail).toBe(false);
+
+    // Backward compatibility: POST with formData token directly still works.
+    const compatResult = await unsubAction({
+      request: makeFormRequest({ token }, { 'cf-connecting-ip': '203.0.113.11' }),
+      setHeaders: () => {},
+    });
+    expect(compatResult).toEqual({ unsubscribed: true });
 
     // POST with tampered token returns 400.
     const invalidPost = await unsubAction({
@@ -587,5 +671,200 @@ describe('/feedback and /feedback/unsubscribe route guards and workflows', () =>
       setHeaders: () => {},
     });
     expect(invalidPost && 'status' in invalidPost ? invalidPost.status : 0).toBe(400);
+  });
+
+  it('handles stateless RFC 8058 one-click POSTs without cookies, enforces validation and IP rate limits, and fails closed', async () => {
+    const { controlDb, addUser } = await createFixture();
+    const { userId } = await addUser({
+      email: 'oneclick@example.com',
+      name: 'One Click User',
+      emailVerified: true,
+      ageBand: '18_plus',
+    });
+
+    const now = new Date('2026-12-16T15:00:00.000Z');
+    const created = await createFeedbackThread(controlDb, {
+      userId,
+      topic: 'feedback',
+      body: 'Enable alerts for one-click test.',
+      notifyByEmail: true,
+      now,
+    });
+    expect(created.ok).toBe(true);
+    if (!created.ok || created.notifyOptInAtMs === null) {
+      throw new Error('Expected thread');
+    }
+
+    const token = await createFeedbackUnsubscribeToken({
+      threadId: created.thread.id,
+      userId,
+      optInAtMs: created.notifyOptInAtMs,
+      now,
+      secret: TEST_SECRET,
+    });
+
+    const endpointUrl = `https://studytree.org/feedback/unsubscribe/one-click?token=${encodeURIComponent(token)}`;
+    const deps = {
+      controlDb,
+      secret: TEST_SECRET,
+      now: () => now,
+    };
+
+    const assertSecurityHeaders = (res: Response) => {
+      expect(res.headers.get('cache-control')).toBe('no-store');
+      expect(res.headers.get('x-content-type-options')).toBe('nosniff');
+      expect(res.headers.get('x-frame-options')).toBe('DENY');
+      expect(res.headers.get('referrer-policy')).toBe('same-origin');
+      expect(res.headers.get('content-security-policy')).toBe(
+        "default-src 'none'; frame-ancestors 'none'",
+      );
+    };
+
+    // Origin-less RFC 8058 POST with application/x-www-form-urlencoded succeeds idempotently.
+    const validReq = new Request(endpointUrl, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/x-www-form-urlencoded; charset=utf-8',
+        'cf-connecting-ip': '203.0.113.50',
+      },
+      body: 'List-Unsubscribe=One-Click',
+    });
+    const okRes = await handleOneClickUnsubscribe(validReq, deps);
+    expect(okRes.status).toBe(200);
+    assertSecurityHeaders(okRes);
+    expect(await okRes.json()).toEqual({ ok: true, unsubscribed: true });
+
+    const afterOneClick = await getUserFeedbackThreadDetail(controlDb, userId, created.thread.id);
+    expect(afterOneClick?.notifyByEmail).toBe(false);
+
+    // Missing Content-Type with valid body is accepted and remains idempotent.
+    const noContentTypeReq = new Request(endpointUrl, {
+      method: 'POST',
+      headers: { 'cf-connecting-ip': '203.0.113.51' },
+      body: new TextEncoder().encode('List-Unsubscribe=One-Click'),
+    });
+    expect(noContentTypeReq.headers.get('content-type')).toBeNull();
+    const idempotentRes = await handleOneClickUnsubscribe(noContentTypeReq, deps);
+    expect(idempotentRes.status).toBe(200);
+    assertSecurityHeaders(idempotentRes);
+
+    // Explicit text/plain Content-Type is rejected.
+    const textPlainRes = await handleOneClickUnsubscribe(
+      new Request(endpointUrl, {
+        method: 'POST',
+        headers: {
+          'content-type': 'text/plain; charset=utf-8',
+          'cf-connecting-ip': '203.0.113.51',
+        },
+        body: 'List-Unsubscribe=One-Click',
+      }),
+      deps,
+    );
+    expect(textPlainRes.status).toBe(400);
+    assertSecurityHeaders(textPlainRes);
+
+    // Rejects wrong method, wrong content-type, missing body parameter, and invalid token.
+    const getRes = await handleOneClickUnsubscribe(
+      new Request(endpointUrl, { method: 'GET' }),
+      deps,
+    );
+    expect(getRes.status).toBe(405);
+    assertSecurityHeaders(getRes);
+
+    const jsonCtRes = await handleOneClickUnsubscribe(
+      new Request(endpointUrl, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: 'List-Unsubscribe=One-Click',
+      }),
+      deps,
+    );
+    expect(jsonCtRes.status).toBe(400);
+    assertSecurityHeaders(jsonCtRes);
+
+    const badBodyRes = await handleOneClickUnsubscribe(
+      new Request(endpointUrl, {
+        method: 'POST',
+        headers: { 'content-type': 'application/x-www-form-urlencoded' },
+        body: 'List-Unsubscribe=Wrong',
+      }),
+      deps,
+    );
+    expect(badBodyRes.status).toBe(400);
+    assertSecurityHeaders(badBodyRes);
+
+    const invalidTokenRes = await handleOneClickUnsubscribe(
+      new Request('https://studytree.org/feedback/unsubscribe/one-click?token=invalid', {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/x-www-form-urlencoded',
+          'cf-connecting-ip': '203.0.113.52',
+        },
+        body: 'List-Unsubscribe=One-Click',
+      }),
+      deps,
+    );
+    expect(invalidTokenRes.status).toBe(400);
+    assertSecurityHeaders(invalidTokenRes);
+
+    // Route handler wrapper delegates identically for vite dev parity.
+    const routeHandler = _createOneClickUnsubscribeHandler(deps);
+    const routeRes = await routeHandler({
+      request: new Request(endpointUrl, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/x-www-form-urlencoded',
+          'cf-connecting-ip': '203.0.113.53',
+        },
+        body: 'List-Unsubscribe=One-Click',
+      }),
+      getClientAddress: () => '203.0.113.53',
+    } as never);
+    expect(routeRes.status).toBe(200);
+    assertSecurityHeaders(routeRes);
+
+    // Enforces 20/15m per-IP rate limit with 429 and Retry-After.
+    for (let i = 0; i < 20; i += 1) {
+      const res = await handleOneClickUnsubscribe(
+        new Request('https://studytree.org/feedback/unsubscribe/one-click?token=invalid', {
+          method: 'POST',
+          headers: {
+            'content-type': 'application/x-www-form-urlencoded',
+            'cf-connecting-ip': '203.0.113.99',
+          },
+          body: 'List-Unsubscribe=One-Click',
+        }),
+        deps,
+      );
+      expect(res.status).toBe(400);
+    }
+    const throttledRes = await handleOneClickUnsubscribe(
+      new Request(endpointUrl, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/x-www-form-urlencoded',
+          'cf-connecting-ip': '203.0.113.99',
+        },
+        body: 'List-Unsubscribe=One-Click',
+      }),
+      deps,
+    );
+    expect(throttledRes.status).toBe(429);
+    expect(Number(throttledRes.headers.get('retry-after'))).toBeGreaterThan(0);
+    assertSecurityHeaders(throttledRes);
+
+    // Worker wrapper fails closed (503) with full security headers when DB URL is missing.
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const workerMissingDb = await handleWorkerOneClickUnsubscribe(
+      new Request(endpointUrl, {
+        method: 'POST',
+        headers: { 'content-type': 'application/x-www-form-urlencoded' },
+        body: 'List-Unsubscribe=One-Click',
+      }),
+      { DATABASE_URL: '', BETTER_AUTH_SECRET: TEST_SECRET },
+    );
+    expect(workerMissingDb.status).toBe(503);
+    assertSecurityHeaders(workerMissingDb);
+    warnSpy.mockRestore();
   });
 });

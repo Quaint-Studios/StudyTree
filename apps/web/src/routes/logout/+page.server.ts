@@ -1,7 +1,13 @@
 import { redirect, type Cookies } from '@sveltejs/kit';
 import { auth } from '#lib/server/auth/index.ts';
 import { clearActiveProfileCookie } from '#lib/server/family/guard.ts';
+import { sanitizeErrorForLog } from '#lib/server/logging/sanitize.ts';
 import type { Actions, PageServerLoad } from './$types';
+
+export const _SESSION_COOKIE_NAMES = [
+  'better-auth.session_token',
+  '__Secure-better-auth.session_token',
+] as const;
 
 export interface LogoutDeps {
   readonly signOut: (headers: Headers) => Promise<unknown>;
@@ -28,8 +34,14 @@ export function _createLogoutAction(deps: LogoutDeps = defaultLogoutDeps) {
   }) => {
     try {
       await deps.signOut(request.headers);
-    } catch {
-      // Ignore sign-out errors when session is already expired or missing.
+    } catch (err) {
+      console.warn(
+        '[Logout] Sign-out request failed; clearing session cookies locally:',
+        sanitizeErrorForLog(err),
+      );
+    }
+    for (const cookieName of _SESSION_COOKIE_NAMES) {
+      cookies?.delete?.(cookieName, { path: '/' });
     }
     clearActiveProfileCookie(cookies);
     redirect(303, '/');

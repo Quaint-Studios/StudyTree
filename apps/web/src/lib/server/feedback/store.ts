@@ -398,6 +398,16 @@ function toAdminThreadSummary(
   };
 }
 
+const IN_ARRAY_CHUNK_SIZE = 200;
+
+function chunkArray<T>(items: readonly T[], size: number): T[][] {
+  const chunks: T[][] = [];
+  for (let i = 0; i < items.length; i += size) {
+    chunks.push(items.slice(i, i + size));
+  }
+  return chunks;
+}
+
 function escapeSqlLikePattern(value: string): string {
   return value.replace(/[\\%_]/g, (match) => `\\${match}`);
 }
@@ -412,21 +422,23 @@ async function readRolesByUserIds(
     return map;
   }
 
-  const rows = await db
-    .select({
-      userId: userRole.userId,
-      role: userRole.role,
-    })
-    .from(userRole)
-    .where(inArray(userRole.userId, uniqueIds));
-
   const grouped = new Map<string, Role[]>();
-  for (const row of rows) {
-    const existing = grouped.get(row.userId);
-    if (existing) {
-      existing.push(row.role);
-    } else {
-      grouped.set(row.userId, [row.role]);
+  for (const chunk of chunkArray(uniqueIds, IN_ARRAY_CHUNK_SIZE)) {
+    const rows = await db
+      .select({
+        userId: userRole.userId,
+        role: userRole.role,
+      })
+      .from(userRole)
+      .where(inArray(userRole.userId, chunk));
+
+    for (const row of rows) {
+      const existing = grouped.get(row.userId);
+      if (existing) {
+        existing.push(row.role);
+      } else {
+        grouped.set(row.userId, [row.role]);
+      }
     }
   }
 
@@ -1649,12 +1661,14 @@ export async function exportAllFeedbackThreadsForAdmin(
   }
 
   const threadIds = threadRows.map((row) => row.id);
-  const [rolesByUser, messageRows] = await Promise.all([
-    readRolesByUserIds(
-      db,
-      threadRows.map((row) => row.userId),
-    ),
-    db
+  const rolesByUser = await readRolesByUserIds(
+    db,
+    threadRows.map((row) => row.userId),
+  );
+
+  const messagesByThread = new Map<string, AdminFeedbackMessage[]>();
+  for (const chunk of chunkArray(threadIds, IN_ARRAY_CHUNK_SIZE)) {
+    const messageRows = await db
       .select({
         id: feedbackMessage.id,
         threadId: feedbackMessage.threadId,
@@ -1665,18 +1679,17 @@ export async function exportAllFeedbackThreadsForAdmin(
         createdAt: feedbackMessage.createdAt,
       })
       .from(feedbackMessage)
-      .where(inArray(feedbackMessage.threadId, threadIds))
-      .orderBy(asc(feedbackMessage.createdAt), asc(feedbackMessage.id)),
-  ]);
+      .where(inArray(feedbackMessage.threadId, chunk))
+      .orderBy(asc(feedbackMessage.createdAt), asc(feedbackMessage.id));
 
-  const messagesByThread = new Map<string, AdminFeedbackMessage[]>();
-  for (const row of messageRows) {
-    const mapped = toAdminMessage(row);
-    const list = messagesByThread.get(row.threadId);
-    if (list) {
-      list.push(mapped);
-    } else {
-      messagesByThread.set(row.threadId, [mapped]);
+    for (const row of messageRows) {
+      const mapped = toAdminMessage(row);
+      const list = messagesByThread.get(row.threadId);
+      if (list) {
+        list.push(mapped);
+      } else {
+        messagesByThread.set(row.threadId, [mapped]);
+      }
     }
   }
 

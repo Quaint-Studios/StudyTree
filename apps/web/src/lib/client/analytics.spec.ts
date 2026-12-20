@@ -116,6 +116,65 @@ describe('StudyTreeAnalytics client facade', () => {
     expect(sanitized).toEqual({
       n: 'pageview',
       u: 'https://studytree.org/learn',
+      r: null,
+    });
+
+    // Same-origin referrers (especially token routes) are nulled out to prevent multi-hop leaks.
+    for (const sameOriginRef of [
+      'https://studytree.org/family/consent?token=SECRET_CONSENT_TOKEN',
+      'https://studytree.org/reset-password?token=SECRET_RESET_TOKEN#top',
+      'https://studytree.org/verify-email?token=SECRET_VERIFY_TOKEN',
+      'https://studytree.org/feedback/unsubscribe?token=SECRET_UNSUB_TOKEN',
+      'https://studytree.org/',
+    ]) {
+      expect(
+        initArgs?.transformRequest?.({
+          n: 'pageview',
+          u: 'https://studytree.org/privacy',
+          r: sameOriginRef,
+        }),
+        sameOriginRef,
+      ).toEqual({
+        n: 'pageview',
+        u: 'https://studytree.org/learn',
+        r: null,
+      });
+    }
+
+    // External referrers with private/blocked paths or unsafe schemes are nulled out.
+    for (const blockedExternalRef of [
+      'https://other.example/account?session=1',
+      'https://other.example/learn/math/subitizing?round=1',
+      'https://other.example/reset-password?token=abc',
+      'javascript:alert(1)',
+      'https://user:pass@external.example/search?q=1',
+      'not-a-valid-url',
+    ]) {
+      expect(
+        initArgs?.transformRequest?.({
+          n: 'pageview',
+          u: 'https://studytree.org/learn',
+          r: blockedExternalRef,
+        }),
+        blockedExternalRef,
+      ).toEqual({
+        n: 'pageview',
+        u: 'https://studytree.org/learn',
+        r: null,
+      });
+    }
+
+    // Allowed external referrers have query strings and hash fragments stripped cleanly.
+    expect(
+      initArgs?.transformRequest?.({
+        n: 'pageview',
+        u: 'https://studytree.org/learn',
+        r: 'https://search.example/results?q=subitizing&token=secret#section',
+      }),
+    ).toEqual({
+      n: 'pageview',
+      u: 'https://studytree.org/learn',
+      r: 'https://search.example/results',
     });
 
     // SPA navigation onto a Stage 1 child-directed route immediately drops any queued/engagement beacon.

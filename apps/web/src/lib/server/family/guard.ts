@@ -36,7 +36,7 @@ export interface SessionFamilyStateDeps {
 }
 
 export interface SessionFamilyStateInput {
-  readonly locals: Pick<App.Locals, 'user'> & Partial<Pick<App.Locals, 'session'>>;
+  readonly locals: Pick<App.Locals, 'user'> & Partial<Pick<App.Locals, 'session' | 'roles'>>;
   readonly cookies?: Pick<Cookies, 'get'> & Partial<Pick<Cookies, 'delete'>>;
   readonly loadSettingsWhenSelf?: boolean;
 }
@@ -113,6 +113,7 @@ export async function resolveSessionFamilyState(
         userId: user.id,
         sessionId,
         cookieValue,
+        roles: input.locals.roles,
       },
     );
     activeLearner = resolved.context;
@@ -182,7 +183,11 @@ export async function verifyParentPassword(
       hash: credentialAccount.password,
       password,
     });
-  } catch {
+  } catch (err) {
+    console.warn(
+      '[FamilyGuard] Unexpected error verifying parent password:',
+      sanitizeErrorForLog(err),
+    );
     return false;
   }
 }

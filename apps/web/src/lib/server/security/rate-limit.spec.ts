@@ -402,6 +402,53 @@ describe('atomic fixed-window enforcement, chain short-circuiting, and fail-clos
     expect(headers['Retry-After']).toBe('42');
   });
 
+  it('honors failMode when db is undefined (fails closed by default, fails open only when explicitly configured)', async () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const checks = [
+      {
+        scope: 'login_ip',
+        subject: '203.0.113.5',
+        subjectKind: 'ip' as const,
+        limit: 5,
+        windowMs: 60_000,
+      },
+    ];
+
+    const defaultClosed = await evaluateRateLimit(undefined, checks, {
+      logPrefix: '[MissingDbTest]',
+      fallbackRetryAfterSeconds: 30,
+    });
+    expect(defaultClosed).toEqual({
+      allowed: false,
+      remaining: 0,
+      retryAfterSeconds: 30,
+      degraded: true,
+    });
+
+    const explicitClosed = await evaluateRateLimit(undefined, checks, {
+      failMode: 'closed',
+      logPrefix: '[MissingDbTest]',
+    });
+    expect(explicitClosed).toEqual({
+      allowed: false,
+      remaining: 0,
+      retryAfterSeconds: 60,
+      degraded: true,
+    });
+
+    const explicitOpen = await evaluateRateLimit(undefined, checks, {
+      failMode: 'open',
+      logPrefix: '[MissingDbTest]',
+    });
+    expect(explicitOpen).toEqual({
+      allowed: true,
+      remaining: 0,
+      retryAfterSeconds: 0,
+    });
+
+    expect(warnSpy).toHaveBeenCalledTimes(3);
+  });
+
   it('defines feedback burst, daily, hourly, unsubscribe IP, and admin triage rate-limit policies', () => {
     expect(RATE_LIMIT_POLICIES.feedbackCreateThreadBurst).toMatchObject({
       subjectKind: 'user',

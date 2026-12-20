@@ -189,8 +189,8 @@ export function _createAccountLoad(deps: AccountDeps = defaultAccountDeps) {
     try {
       const recorded = await getUserLastSignInAt(deps.controlDb, user.id);
       lastSignInAt = recorded ? recorded.toISOString() : null;
-    } catch {
-      // Omit last sign-in timestamp if control plane activity query fails.
+    } catch (err) {
+      console.warn('[Account] Failed loading last sign-in timestamp:', sanitizeErrorForLog(err));
     }
 
     let familySummary: AccountFamilySummary | null = null;
@@ -420,6 +420,7 @@ export function _createAccountUpdateLayoutAction(deps: AccountDeps = defaultAcco
       path: '/',
       sameSite: 'lax',
       httpOnly: false,
+      secure: event.url.protocol === 'https:',
       maxAge: 60 * 60 * 24 * 365,
     });
 

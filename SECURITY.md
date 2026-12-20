@@ -18,7 +18,7 @@ This policy covers:
 - Authentication, session handling, and family account boundaries
 - The open-source `apps/web` codebase in this repository
 
-For general privacy questions or data requests, see our Privacy Policy at [studytree.org/privacy](https://studytree.org/privacy).
+For privacy requests, data-rights notices, child-data inquiries, or suspected unauthorized access to your account, email [privacy@studytree.org](mailto:privacy@studytree.org) or see our Privacy Policy at [studytree.org/privacy](https://studytree.org/privacy).
 
 ## What to include
 

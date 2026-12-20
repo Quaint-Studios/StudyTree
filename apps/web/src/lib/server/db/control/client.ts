@@ -31,6 +31,7 @@ const defaultControlUrl =
 const controlClient = createClient({
   url: defaultControlUrl,
   authToken: DATABASE_AUTH_TOKEN || undefined,
+  fetch: (input: RequestInfo | URL, init?: RequestInit) => globalThis.fetch(input, init),
 });
 
 export const controlDb: ControlDb = createControlDb(controlClient);

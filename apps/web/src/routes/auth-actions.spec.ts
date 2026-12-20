@@ -361,37 +361,39 @@ describe('route server actions & loaders integration', () => {
   });
 
   it('login returns generic error on auth failure and redirects safely on success', async () => {
-    const failingLogin = createLoginAction({
-      signInEmail: async () => {
-        throw new Error('User not found');
-      },
-    });
-    const failRes = await failingLogin({
-      request: makeFormRequest([
-        ['email', 'missing@studytree.example'],
-        ['password', 'wrong-pass'],
-      ]),
-    });
-    expect(failRes.status).toBe(400);
-    expect(failRes.data.formError).toBe('Invalid email or password. Please try again.');
-
-    const okLogin = createLoginAction({
-      signInEmail: async () => ({ ok: true }),
-    });
-    const okThrown = await catchRedirectOrError(() =>
-      okLogin({
-        request: makeFormRequest([
-          ['email', 'maya@studytree.example'],
-          ['password', 'valid-pass'],
-          ['redirectTo', '/account'],
-        ]),
-      }),
-    );
-    expect(okThrown.status).toBe(303);
-    expect(okThrown.location).toBe('/account');
-
     const { client, db } = await setupEnv();
     try {
+      const failingLogin = createLoginAction({
+        controlDb: db,
+        signInEmail: async () => {
+          throw new Error('User not found');
+        },
+      });
+      const failRes = await failingLogin({
+        request: makeFormRequest([
+          ['email', 'missing@studytree.example'],
+          ['password', 'wrong-pass'],
+        ]),
+      });
+      expect(failRes.status).toBe(400);
+      expect(failRes.data.formError).toBe('Invalid email or password. Please try again.');
+
+      const okLogin = createLoginAction({
+        controlDb: db,
+        signInEmail: async () => ({ ok: true }),
+      });
+      const okThrown = await catchRedirectOrError(() =>
+        okLogin({
+          request: makeFormRequest([
+            ['email', 'maya@studytree.example'],
+            ['password', 'valid-pass'],
+            ['redirectTo', '/account'],
+          ]),
+        }),
+      );
+      expect(okThrown.status).toBe(303);
+      expect(okThrown.location).toBe('/account');
+
       const uid = createEntityId('user');
       await db.insert(user).values({ id: uid, name: 'Maya', email: 'maya@studytree.example' });
       const trackedLogin = createLoginAction({
@@ -413,6 +415,7 @@ describe('route server actions & loaders integration', () => {
 
       const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
       const nonBlockingLogin = createLoginAction({
+        controlDb: db,
         signInEmail: async () => ({ user: { id: uid } }),
         recordSignIn: async () => {
           throw new Error('Activity store offline');

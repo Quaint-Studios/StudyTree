@@ -20,6 +20,11 @@ const DRAWER_SOURCE = readFileSync(
   'utf8',
 );
 const LEARN_SOURCE = readFileSync(new URL('../learn/+page.svelte', import.meta.url), 'utf8');
+const TRY_PAGE_SOURCE = readFileSync(new URL('./+page.svelte', import.meta.url), 'utf8');
+const QR_SHARE_CARD_SOURCE = readFileSync(
+  new URL('../../lib/components/molecules/QrShareCard.svelte', import.meta.url),
+  'utf8',
+);
 
 describe('unlisted /try parent playtest route contracts', () => {
   it('emits strict noindex X-Robots-Tag and same-origin Referrer-Policy headers from +page.server.ts', () => {
@@ -50,9 +55,33 @@ describe('unlisted /try parent playtest route contracts', () => {
     expect(body).toContain('mailto:contact@studytree.org');
     expect(body).toContain(TRY_VOICEMAIL_NOTE);
     expect(body).toContain('30-day pause');
+    expect(body).toMatch(/<a\s+class="inline-link\b[^"]*"\s+href="\/privacy"/);
+    expect(body).toMatch(/<a\s+class="inline-link\b[^"]*"\s+href="tel:\+18137733339"/);
     for (const prompt of TRY_OBSERVATION_PROMPTS) {
       expect(body).toContain(prompt.title.replaceAll('&', '&amp;'));
     }
+  });
+
+  it('defines mobile overflow guards, focus-visible styling, and single-page letter print rules', () => {
+    expect(TRY_PAGE_SOURCE).toContain('.inline-link:focus-visible');
+    expect(TRY_PAGE_SOURCE).toContain('grid-template-columns: minmax(0, 1fr) 228px;');
+    expect(TRY_PAGE_SOURCE).toContain('@media (max-width: 520px)');
+    expect(TRY_PAGE_SOURCE).toContain('white-space: normal;');
+
+    const mobileMediaIndex = TRY_PAGE_SOURCE.indexOf('@media (max-width: 720px)');
+    const printMediaIndex = TRY_PAGE_SOURCE.indexOf('@media print');
+    expect(mobileMediaIndex).toBeGreaterThan(-1);
+    expect(printMediaIndex).toBeGreaterThan(mobileMediaIndex);
+
+    expect(TRY_PAGE_SOURCE).toContain('size: letter portrait;');
+    expect(TRY_PAGE_SOURCE).toContain(':global(.app-shell)');
+    expect(TRY_PAGE_SOURCE).toContain('min-height: 0 !important;');
+    expect(TRY_PAGE_SOURCE).toContain('grid-template-columns: minmax(0, 1fr) 144px !important;');
+
+    expect(QR_SHARE_CARD_SOURCE).toContain('max-width: 100%;');
+    expect(QR_SHARE_CARD_SOURCE).toContain('min-width: 0;');
+    expect(QR_SHARE_CARD_SOURCE).toContain('width: 106px !important;');
+    expect(QR_SHARE_CARD_SOURCE).toContain('height: 106px !important;');
   });
 
   it('stays completely unlinked across navigation, /learn, robots.txt, and sitemap.xml', () => {

@@ -27,11 +27,9 @@ import { ACTIVE_PROFILE_COOKIE } from '#lib/server/family/session.ts';
 import {
   addAdminReply,
   getAdminFeedbackThreadDetail,
-  isFeedbackAutoPurgeEnabled,
   listAdminFeedbackThreads,
   redactFeedbackMessageBody,
   rollbackReplyEmailCooldownClaim,
-  setFeedbackAutoPurgeEnabled,
   setThreadPreserved,
   setThreadStatus,
   type AdminFeedbackThreadDetail,
@@ -77,7 +75,6 @@ export interface AdminFeedbackDeps {
 
 export interface AdminFeedbackPageData {
   readonly filter: AdminFeedbackQueueFilter;
-  readonly autoPurgeEnabled: boolean;
   readonly counts: AdminFeedbackTriageCounts;
   readonly queue: readonly AdminFeedbackThreadSummary[];
   readonly selectedThread: AdminFeedbackThreadDetail | null;
@@ -233,8 +230,7 @@ export function _createAdminFeedbackLoad(deps: AdminFeedbackDeps = defaultDeps) 
     const requestedThreadId = event.url.searchParams.get('thread')?.trim() ?? '';
     const now = deps.now ? deps.now() : new Date();
 
-    const [autoPurgeEnabled, pageResult, preservedItems] = await Promise.all([
-      isFeedbackAutoPurgeEnabled(deps.controlDb),
+    const [pageResult, preservedItems] = await Promise.all([
       listAdminFeedbackThreads(deps.controlDb, {
         status: filter === 'preserved' ? 'all' : filter,
         page: 1,
@@ -258,7 +254,6 @@ export function _createAdminFeedbackLoad(deps: AdminFeedbackDeps = defaultDeps) 
 
     return {
       filter,
-      autoPurgeEnabled,
       counts: pageResult.counts,
       queue,
       selectedThread,
@@ -366,7 +361,9 @@ export function _createAdminFeedbackActions(deps: AdminFeedbackDeps = defaultDep
           });
           const origin = resolveTrustedAuthOrigin(deps.getOrigin?.() ?? ORIGIN);
           const feedbackUrl = `${origin}/feedback?thread=${encodeURIComponent(target.threadId)}`;
-          const unsubscribeUrl = `${origin}/feedback/unsubscribe?token=${encodeURIComponent(token)}`;
+          const encodedToken = encodeURIComponent(token);
+          const unsubscribeUrl = `${origin}/feedback/unsubscribe?token=${encodedToken}`;
+          const oneClickUnsubscribeUrl = `${origin}/feedback/unsubscribe/one-click?token=${encodedToken}`;
           const rendered = buildFeedbackReplyEmail({
             displayName: target.displayName,
             feedbackUrl,
@@ -379,7 +376,7 @@ export function _createAdminFeedbackActions(deps: AdminFeedbackDeps = defaultDep
             html: rendered.html,
             text: rendered.text,
             headers: {
-              'List-Unsubscribe': `<${unsubscribeUrl}>`,
+              'List-Unsubscribe': `<${oneClickUnsubscribeUrl}>`,
               'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
             },
           });
@@ -514,39 +511,6 @@ export function _createAdminFeedbackActions(deps: AdminFeedbackDeps = defaultDep
         action: 'purgeMessage' as const,
         tone: 'success' as const,
         message: 'Message body permanently replaced with a redacted tombstone.',
-      };
-    },
-
-    setAutoPurge: async (event: AdminFeedbackActionEvent) => {
-      const guarded = await guardAdminMutation(event);
-      if (!guarded.ok) {
-        return guarded.response;
-      }
-
-      const formData = await event.request.formData();
-      const rawEnabled = formData.get('enabled');
-      const enabled = rawEnabled === 'true' ? true : rawEnabled === 'false' ? false : null;
-      if (enabled === null) {
-        return fail(400, {
-          action: 'setAutoPurge' as const,
-          tone: 'error' as const,
-          message: 'Invalid auto-purge setting.',
-        });
-      }
-
-      const updated = await setFeedbackAutoPurgeEnabled(
-        deps.controlDb,
-        enabled,
-        guarded.actor.id,
-        guarded.now,
-      );
-
-      return {
-        action: 'setAutoPurge' as const,
-        tone: 'success' as const,
-        message: updated.enabled
-          ? '365-day inactivity auto-purge resumed.'
-          : 'Global 365-day auto-purge paused (Save All). Account deletion still removes user threads immediately.',
       };
     },
   };

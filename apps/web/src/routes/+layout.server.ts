@@ -30,6 +30,7 @@ import {
 } from '#lib/server/family/guard.ts';
 import { ACTIVE_PROFILE_COOKIE } from '#lib/server/family/session.ts';
 import { getParentalConsent, listChildProfiles } from '#lib/server/family/store.ts';
+import { sanitizeErrorForLog } from '#lib/server/logging/sanitize.ts';
 import type { LayoutServerLoad } from './$types';
 
 export const _THEME_COOKIE = 'st_theme';
@@ -178,8 +179,8 @@ export function _createLayoutLoad(deps?: LayoutLoadDeps) {
           const tenantDb = await input.tenantRouter.getTenantDb(userId);
           childProfiles = await listChildProfiles(tenantDb);
         }
-      } catch {
-        // Omit child profile list if consent or tenant DB lookup is unavailable.
+      } catch (err) {
+        console.warn('[Layout] Failed loading child profiles for shell:', sanitizeErrorForLog(err));
       }
     }
 
@@ -230,8 +231,8 @@ export function _createLayoutLoad(deps?: LayoutLoadDeps) {
       if (isAgeBand(resolved)) {
         ageBand = resolved;
       }
-    } catch {
-      // Fail closed when learner profile lookup is unavailable.
+    } catch (err) {
+      console.warn('[Layout] Failed resolving learner age band:', sanitizeErrorForLog(err));
     }
 
     const canAccessFamily = ageBand === '18_plus' && hasRole(roles, 'parent');
@@ -257,8 +258,8 @@ export function _createLayoutLoad(deps?: LayoutLoadDeps) {
             canAccessFamily,
             tenantRouter: requestTenantRouter,
           });
-    } catch {
-      // Fall back to safe self context, keeping analytics blocked if an active child cookie was present.
+    } catch (err) {
+      console.warn('[Layout] Failed resolving family context:', sanitizeErrorForLog(err));
       if (hasActiveProfileCookie) {
         familyContext = {
           ...familyContext,

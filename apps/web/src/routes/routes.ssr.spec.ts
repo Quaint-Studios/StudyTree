@@ -831,7 +831,6 @@ describe('auth and workspace route SSR privacy and UI contracts', () => {
           isAdmin: true,
           canAccessFeedback: true,
           filter: 'needs_reply' as const,
-          autoPurgeEnabled: true,
           counts: { needsReply: 1, open: 1, closed: 0, preserved: 0, total: 1 },
           queue: [
             {
@@ -892,7 +891,9 @@ describe('auth and workspace route SSR privacy and UI contracts', () => {
         form: null,
       },
     });
-    expect(adminFbRender.body).toContain('Global retention: 365-day inactivity auto-purge');
+    expect(adminFbRender.body).toContain('Retention schedule: 365-day inactivity auto-purge');
+    expect(adminFbRender.body).not.toContain('setAutoPurge');
+    expect(adminFbRender.body).not.toContain('Save all');
     expect(adminFbRender.body).toContain('Export log (.json)');
     expect(adminFbRender.body).toContain('href="/admin/feedback/export"');
     expect(adminFbRender.body).toContain('Purge PII');
@@ -1059,6 +1060,15 @@ describe('auth and workspace route SSR privacy and UI contracts', () => {
     expect(normalizedPrivacy).toContain('opt-in functional');
     expect(normalizedPrivacy).toContain('no passive <code>localStorage</code> writes');
     expect(normalizedPrivacy).toContain('opt-in local guest progress storage');
+    expect(normalizedPrivacy).toContain('st_reset_password_token');
+    expect(normalizedPrivacy).toContain('st_verify_email_token');
+    expect(normalizedPrivacy).toContain('st_family_consent_token');
+    expect(normalizedPrivacy).toContain('st_feedback_unsub_token');
+    expect(normalizedPrivacy).toContain(
+      'processes no on-site payments, subscriptions, or checkout cards',
+    );
+    expect(normalizedPrivacy).toContain('arranged off-site by email');
+    expect(normalizedPrivacy).toContain('progress API, data-export, and administrative routes');
     expect(normalizedPrivacy).toContain('dismiss and clear it on sign-in');
     expect(normalizedPrivacy).not.toContain('clear it at any time in one click');
     expect(normalizedPrivacy).toContain('365 to 366 days');
@@ -1127,6 +1137,11 @@ describe('auth and workspace route SSR privacy and UI contracts', () => {
     const normalizedTerms = terms.body.replace(/\s+/g, ' ');
     expect(normalizedTerms).toContain('Terms of Service');
     expect(normalizedTerms).toContain('opt-in local browser saving');
+    expect(normalizedTerms).toContain('<code>LICENSE</code>');
+    expect(normalizedTerms).toContain('<code>curriculum/LICENSE</code>');
+    expect(normalizedTerms).toContain('<code>NOTICE.md</code>');
+    expect(normalizedTerms).toContain('<code>REUSE.toml</code>');
+    expect(normalizedTerms).not.toContain('LICENSE.md');
     expect(normalizedTerms).toContain('Effective date: December 14, 2026');
     expect(normalizedTerms).toContain('Last updated: December 18, 2026');
     expect(normalizedTerms).toContain('Private adult feedback inbox and emailed suggestions');

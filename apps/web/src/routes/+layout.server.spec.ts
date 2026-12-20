@@ -291,40 +291,49 @@ describe('root layout server load', () => {
     expect(staleResult.canAccessFeedback).toBe(false);
   });
 
-  it('fails closed on analytics when an active child cookie is present and family context resolution throws', async () => {
-    const load = _createLayoutLoad({
-      resolveAgeBand: async () => '18_plus',
-      resolveFamilyContext: async () => {
-        throw new Error('Family context service unavailable');
-      },
-    });
+  it('fails closed on analytics and logs a sanitized warning when an active child cookie is present and family context resolution throws', async () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    try {
+      const load = _createLayoutLoad({
+        resolveAgeBand: async () => '18_plus',
+        resolveFamilyContext: async () => {
+          const err = new Error('Family context service unavailable for maya@untrusted.example');
+          (err as Error & { code?: string }).code = 'FAMILY_OFFLINE';
+          throw err;
+        },
+      });
 
-    const childCookies = makeCookies({ [ACTIVE_PROFILE_COOKIE]: 'v1.signed.cookie' });
-    const withChildCookie = await load({
-      locals: {
-        user: makeSessionUser(),
-        roles: ['learner', 'parent'],
-      },
-      cookies: childCookies,
-    });
-    expect(withChildCookie.analyticsAllowedByAccount).toBe(false);
-    expect(withChildCookie.canAccessFeedback).toBe(false);
-    expect(withChildCookie.activeLearner).toEqual({
-      mode: 'self',
-      profileId: DEFAULT_PROGRESS_PROFILE_ID,
-      child: null,
-    });
-    expect(childCookies.deleted).toEqual([]);
+      const childCookies = makeCookies({ [ACTIVE_PROFILE_COOKIE]: 'v1.signed.cookie' });
+      const withChildCookie = await load({
+        locals: {
+          user: makeSessionUser(),
+          roles: ['learner', 'parent'],
+        },
+        cookies: childCookies,
+      });
+      expect(withChildCookie.analyticsAllowedByAccount).toBe(false);
+      expect(withChildCookie.canAccessFeedback).toBe(false);
+      expect(withChildCookie.activeLearner).toEqual({
+        mode: 'self',
+        profileId: DEFAULT_PROGRESS_PROFILE_ID,
+        child: null,
+      });
+      expect(childCookies.deleted).toEqual([]);
+      expect(warnSpy).toHaveBeenCalledTimes(1);
+      expect(JSON.stringify(warnSpy.mock.calls)).not.toContain('maya@untrusted.example');
 
-    const withoutChildCookie = await load({
-      locals: {
-        user: makeSessionUser(),
-        roles: ['learner', 'parent'],
-      },
-      cookies: makeCookies({}),
-    });
-    expect(withoutChildCookie.analyticsAllowedByAccount).toBe(true);
-    expect(withoutChildCookie.canAccessFeedback).toBe(true);
+      const withoutChildCookie = await load({
+        locals: {
+          user: makeSessionUser(),
+          roles: ['learner', 'parent'],
+        },
+        cookies: makeCookies({}),
+      });
+      expect(withoutChildCookie.analyticsAllowedByAccount).toBe(true);
+      expect(withoutChildCookie.canAccessFeedback).toBe(true);
+    } finally {
+      warnSpy.mockRestore();
+    }
   });
 });
 
@@ -461,6 +470,7 @@ describe('root layout per-request tenant DB cache sharing and fail-closed errors
     };
     const layoutLoad = _createLayoutLoad();
 
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const failedResult = await layoutLoad({
       locals,
       cookies: makeCookies({}),
@@ -471,6 +481,7 @@ describe('root layout per-request tenant DB cache sharing and fail-closed errors
     expect(failedResult.canAccessFeedback).toBe(false);
     expect('ageBand' in failedResult).toBe(false);
     expect(backingGetTenantDb).toHaveBeenCalledTimes(1);
+    expect(warnSpy).toHaveBeenCalledTimes(1);
 
     // Because the failed promise was evicted from the request cache, a retry recovers cleanly.
     const recoveredDb = await requestCache.getTenantDb(userId);

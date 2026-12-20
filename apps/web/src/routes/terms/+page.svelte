@@ -278,7 +278,8 @@
       <a href={OPEN_SOURCE_REPO_URL} target="_blank" rel="noopener" class="legal-link">
         github.com/Quaint-Studios/StudyTree
       </a>
-      are licensed under the terms stated in <code>LICENSE.md</code> (<code>AGPL-3.0-only</code> for
+      are licensed under the terms stated in <code>LICENSE</code>, <code>curriculum/LICENSE</code>,
+      <code>NOTICE.md</code>, and <code>REUSE.toml</code> (<code>AGPL-3.0-only</code> for
       application code in <code>apps/</code> and <code>CC-BY-SA-4.0</code> for curriculum content in
       <code>curriculum/</code>, with sample code snippets inside lessons dedicated under
       <code>CC0-1.0</code>).

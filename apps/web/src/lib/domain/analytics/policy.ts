@@ -29,6 +29,7 @@ export const PRIVATE_ROUTE_PREFIXES: readonly string[] = [
   '/admin',
   '/family',
   '/feedback',
+  '/learn/progress',
   '/logout',
   '/verify-email',
   '/forgot-password',
@@ -38,6 +39,12 @@ export const PRIVATE_ROUTE_PREFIXES: readonly string[] = [
 export interface AnalyticsRouteContext {
   readonly pathname: string;
   readonly accountAllowed: boolean;
+}
+
+export interface NormalizedSecurityPathname {
+  readonly raw: string;
+  readonly canonical: string;
+  readonly safe: boolean;
 }
 
 const NORMALIZED_CHILD_DIRECTED_PREFIXES: readonly string[] = CHILD_DIRECTED_ROUTE_PREFIXES.map(
@@ -50,6 +57,83 @@ const NORMALIZED_PRIVATE_PREFIXES: readonly string[] = PRIVATE_ROUTE_PREFIXES.ma
 
 // eslint-disable-next-line no-control-regex
 const UNSAFE_PATH_CHAR_PATTERN = /[\u0000-\u001f\u007f\\]/;
+const INVALID_PERCENT_ESCAPE_PATTERN = /%(?![0-9A-Fa-f]{2})/;
+const MAX_DECODE_PASSES = 3;
+
+function decodePercentRun(run: string): { readonly value: string; readonly valid: boolean } {
+  try {
+    return { value: decodeURIComponent(run), valid: true };
+  } catch {
+    return {
+      value: run.replace(/%[0-7][0-9A-Fa-f]/g, (byte) =>
+        String.fromCharCode(Number.parseInt(byte.slice(1), 16)),
+      ),
+      valid: false,
+    };
+  }
+}
+
+function resolveNormalizedSegments(pathname: string): string {
+  const segments = pathname.replace(/\\/g, '/').split('/');
+  const resolved: string[] = [];
+  for (const rawSegment of segments) {
+    const segment = rawSegment.trim();
+    if (segment === '' || segment === '.') {
+      continue;
+    }
+    if (segment === '..') {
+      resolved.pop();
+      continue;
+    }
+    resolved.push(segment.toLowerCase());
+  }
+  return `/${resolved.join('/')}`;
+}
+
+/**
+ * Normalizes a URL pathname with multi-pass percent-decoding and dot-segment resolution
+ * so route security guards and analytics policies evaluate identical canonical paths.
+ */
+export function normalizeSecurityPathname(pathname: string): NormalizedSecurityPathname | null {
+  if (typeof pathname !== 'string') {
+    return null;
+  }
+
+  const withoutQuery = pathname.split(/[?#]/, 1)[0] ?? '';
+  let safe = !UNSAFE_PATH_CHAR_PATTERN.test(withoutQuery);
+  const raw = resolveNormalizedSegments(withoutQuery);
+
+  let decoded = withoutQuery;
+  for (let pass = 0; pass < MAX_DECODE_PASSES; pass += 1) {
+    if (!decoded.includes('%')) {
+      break;
+    }
+    if (INVALID_PERCENT_ESCAPE_PATTERN.test(decoded)) {
+      safe = false;
+    }
+    const next = decoded.replace(/(?:%[0-9A-Fa-f]{2})+/g, (run) => {
+      const result = decodePercentRun(run);
+      if (!result.valid) {
+        safe = false;
+      }
+      return result.value;
+    });
+    if (UNSAFE_PATH_CHAR_PATTERN.test(next)) {
+      safe = false;
+    }
+    if (next === decoded) {
+      break;
+    }
+    decoded = next;
+  }
+
+  if (decoded.includes('%') && INVALID_PERCENT_ESCAPE_PATTERN.test(decoded)) {
+    safe = false;
+  }
+
+  const canonical = resolveNormalizedSegments(decoded);
+  return { raw, canonical, safe };
+}
 
 function matchesAnyPrefix(normalizedLowerPath: string, prefixes: readonly string[]): boolean {
   for (const prefix of prefixes) {
@@ -67,46 +151,22 @@ function matchesLearnPracticePath(normalizedLowerPath: string): boolean {
   return normalizedLowerPath.endsWith('/practice') || normalizedLowerPath.includes('/practice/');
 }
 
-function parseNormalizedPathVariants(
-  pathname: string,
-): { readonly raw: string; readonly decoded: string } | null {
-  if (typeof pathname !== 'string' || UNSAFE_PATH_CHAR_PATTERN.test(pathname)) {
-    return null;
-  }
-
-  const raw = normalizeRoutePath(pathname).toLowerCase();
-
-  let decodedPathname: string;
-  try {
-    decodedPathname = decodeURIComponent(pathname);
-  } catch {
-    return null;
-  }
-
-  if (UNSAFE_PATH_CHAR_PATTERN.test(decodedPathname)) {
-    return null;
-  }
-
-  const decoded = normalizeRoutePath(decodedPathname).toLowerCase();
-  return { raw, decoded };
-}
-
 /**
  * Returns true when a pathname is blocked from analytics because it targets a
  * Stage 1 child-directed course (or any subpath beneath it), any interactive
  * /practice route under /learn/, or a malformed/unsafe pathname (fail closed).
  */
 export function isChildDirectedAnalyticsBlockedPath(pathname: string): boolean {
-  const variants = parseNormalizedPathVariants(pathname);
-  if (!variants) {
+  const normalized = normalizeSecurityPathname(pathname);
+  if (!normalized || !normalized.safe) {
     return true;
   }
 
   return (
-    matchesAnyPrefix(variants.raw, NORMALIZED_CHILD_DIRECTED_PREFIXES) ||
-    matchesAnyPrefix(variants.decoded, NORMALIZED_CHILD_DIRECTED_PREFIXES) ||
-    matchesLearnPracticePath(variants.raw) ||
-    matchesLearnPracticePath(variants.decoded)
+    matchesAnyPrefix(normalized.raw, NORMALIZED_CHILD_DIRECTED_PREFIXES) ||
+    matchesAnyPrefix(normalized.canonical, NORMALIZED_CHILD_DIRECTED_PREFIXES) ||
+    matchesLearnPracticePath(normalized.raw) ||
+    matchesLearnPracticePath(normalized.canonical)
   );
 }
 
@@ -134,8 +194,8 @@ export function isAnalyticsAllowedByAccount(
  * private routes, malformed encodings, backslashes, and control characters.
  */
 export function isAnalyticsAllowedForPath(pathname: string): boolean {
-  const variants = parseNormalizedPathVariants(pathname);
-  if (!variants) {
+  const normalized = normalizeSecurityPathname(pathname);
+  if (!normalized || !normalized.safe) {
     return false;
   }
 
@@ -144,8 +204,8 @@ export function isAnalyticsAllowedForPath(pathname: string): boolean {
   }
 
   return !(
-    matchesAnyPrefix(variants.raw, NORMALIZED_PRIVATE_PREFIXES) ||
-    matchesAnyPrefix(variants.decoded, NORMALIZED_PRIVATE_PREFIXES)
+    matchesAnyPrefix(normalized.raw, NORMALIZED_PRIVATE_PREFIXES) ||
+    matchesAnyPrefix(normalized.canonical, NORMALIZED_PRIVATE_PREFIXES)
   );
 }
 

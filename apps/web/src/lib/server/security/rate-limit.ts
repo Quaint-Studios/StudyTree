@@ -509,10 +509,20 @@ export async function evaluateRateLimit(
   options: RateLimitEvaluationOptions = {},
 ): Promise<RateLimitResult> {
   if (!db) {
+    const prefix = options.logPrefix ?? '[RateLimit]';
+    console.warn(`${prefix} Rate-limit database unavailable.`);
+    if (options.failMode === 'open') {
+      return {
+        allowed: true,
+        remaining: 0,
+        retryAfterSeconds: 0,
+      };
+    }
     return {
-      allowed: true,
-      remaining: Number.MAX_SAFE_INTEGER,
-      retryAfterSeconds: 0,
+      allowed: false,
+      remaining: 0,
+      retryAfterSeconds: Math.max(1, options.fallbackRetryAfterSeconds ?? 60),
+      degraded: true,
     };
   }
 

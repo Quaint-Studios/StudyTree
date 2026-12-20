@@ -1,8 +1,5 @@
 import { and, asc, eq, inArray, isNotNull, isNull, lt, lte, sql } from 'drizzle-orm';
-import {
-  FEEDBACK_AUTO_PURGE_SETTING_KEY,
-  FEEDBACK_RETENTION_DAYS,
-} from '#lib/domain/feedback/index.ts';
+import { FEEDBACK_RETENTION_DAYS } from '#lib/domain/feedback/index.ts';
 import {
   GDPR_REDACTED_ACTOR_LABEL,
   GDPR_REDACTED_EMAIL,
@@ -12,7 +9,6 @@ import {
 } from '#lib/server/auth/roles.ts';
 import type { ControlDb } from '#lib/server/db/control/client.ts';
 import {
-  controlSetting,
   feedbackMessage,
   feedbackThread,
   parentalConsent,
@@ -33,6 +29,7 @@ export const SESSION_RETENTION_GRACE_MS = 7 * DAY_MS;
 export const VERIFICATION_RETENTION_GRACE_MS = DAY_MS;
 export const AUDIT_PII_RETENTION_MS = 365 * DAY_MS;
 export const INACTIVE_ACCOUNT_RETENTION_MS = 730 * DAY_MS;
+export const DORMANT_PURGE_BATCH_LIMIT = 25;
 export const FEEDBACK_RETENTION_MS = FEEDBACK_RETENTION_DAYS * DAY_MS;
 export const FEEDBACK_PURGE_BATCH_LIMIT = 100;
 
@@ -66,6 +63,7 @@ export interface RetentionPurgeSummary {
   readonly auditActorsScrubbed: number;
   readonly dormantAccountsDeleted: number;
   readonly dormantAdminsSkipped: number;
+  readonly erasureErrors: number;
   readonly expiredParentalConsentsDeleted: number;
   readonly parentalConsentFollowUpsSent: number;
   readonly feedbackThreadsDeleted: number;
@@ -75,32 +73,17 @@ export interface RetentionPurgeSummary {
 export interface FeedbackRetentionPurgeResult {
   readonly threadsDeleted: number;
   readonly messagesDeleted: number;
-  readonly skippedBecausePaused: boolean;
 }
 
 /**
  * Purges up to 100 unpreserved feedback threads inactive for more than 365 days,
  * explicitly deleting their messages before deleting the thread rows.
- * Performs zero thread writes when the global auto-purge control setting is paused.
+ * Preserved threads remain exempt from automated purging.
  */
 export async function purgeExpiredFeedbackThreads(
   db: ControlDb,
   now: Date = new Date(),
 ): Promise<FeedbackRetentionPurgeResult> {
-  const [autoPurgeRow] = await db
-    .select({ value: controlSetting.value })
-    .from(controlSetting)
-    .where(eq(controlSetting.key, FEEDBACK_AUTO_PURGE_SETTING_KEY))
-    .limit(1);
-
-  if (autoPurgeRow?.value === 'false') {
-    return {
-      threadsDeleted: 0,
-      messagesDeleted: 0,
-      skippedBecausePaused: true,
-    };
-  }
-
   const cutoff = new Date(now.getTime() - FEEDBACK_RETENTION_MS);
   const expiredThreads = await db
     .select({ id: feedbackThread.id })
@@ -113,7 +96,6 @@ export async function purgeExpiredFeedbackThreads(
     return {
       threadsDeleted: 0,
       messagesDeleted: 0,
-      skippedBecausePaused: false,
     };
   }
 
@@ -136,7 +118,6 @@ export async function purgeExpiredFeedbackThreads(
   return {
     threadsDeleted: deleted.threadsDeleted,
     messagesDeleted: deleted.messagesDeleted,
-    skippedBecausePaused: false,
   };
 }
 
@@ -165,8 +146,11 @@ function resolveFamilyUrl(rawOrigin: string | undefined): string {
  * - Removes expired rate-limit bucket windows.
  * - Removes unconfirmed pending parental consent requests past their 72-hour expiration.
  * - Independently scrubs target PII and actor PII from aged role_audit_log rows.
- * - Erases dormant user accounts past the inactivity threshold while skipping the sole active admin.
- * - Dispatches due delayed confirmatory parental consent follow-up emails when a sender is provided.
+ * - Dispatches due delayed confirmatory parental consent follow-up emails using atomic claim-first
+ *   before running dormant account erasure so transient tenant errors never starve time-sensitive notices.
+ * - Erases bounded batches of dormant user accounts past the inactivity threshold while isolating
+ *   per-account failures and skipping the sole active admin.
+ * - Purges expired unpreserved feedback threads past the 365-day retention threshold.
  * Returns aggregate counts only, with zero personal data.
  */
 export async function runRetentionPurge(
@@ -228,36 +212,6 @@ export async function runRetentionPurge(
     .where(and(eq(roleAuditLog.actorPiiScrubbed, false), lt(roleAuditLog.createdAt, auditCutoff)))
     .returning({ id: roleAuditLog.id });
 
-  let dormantAccountsDeleted = 0;
-  let dormantAdminsSkipped = 0;
-
-  if (!options.skipDormantAccounts) {
-    const dormantCandidates = await deps.controlDb
-      .select({
-        id: user.id,
-        createdAt: user.createdAt,
-        lastSignInAt: userActivity.lastSignInAt,
-      })
-      .from(user)
-      .leftJoin(userActivity, eq(userActivity.userId, user.id))
-      .where(sql`coalesce(${userActivity.lastSignInAt}, ${user.createdAt}) < ${inactivityCutoffMs}`)
-      .orderBy(asc(user.createdAt), asc(user.id));
-
-    for (const candidate of dormantCandidates) {
-      const effectiveLastActivityMs = (candidate.lastSignInAt ?? candidate.createdAt).getTime();
-      if (effectiveLastActivityMs >= inactivityCutoffMs) {
-        continue;
-      }
-
-      const result = await eraseUserAccount(deps.controlDb, deps.tenantRouter, candidate.id);
-      if (result.ok) {
-        dormantAccountsDeleted += 1;
-      } else if (result.code === 'LAST_ADMIN_PROTECTED') {
-        dormantAdminsSkipped += 1;
-      }
-    }
-  }
-
   let parentalConsentFollowUpsSent = 0;
 
   if (deps.sendParentalConsentFollowUp) {
@@ -267,6 +221,7 @@ export async function runRetentionPurge(
         userId: parentalConsent.userId,
         email: user.email,
         displayName: user.name,
+        updatedAt: parentalConsent.updatedAt,
       })
       .from(parentalConsent)
       .innerJoin(user, eq(user.id, parentalConsent.userId))
@@ -281,6 +236,25 @@ export async function runRetentionPurge(
       .orderBy(asc(parentalConsent.followUpDueAt), asc(parentalConsent.userId));
 
     for (const candidate of dueFollowUps) {
+      const claimed = await deps.controlDb
+        .update(parentalConsent)
+        .set({
+          followUpSentAt: now,
+          updatedAt: now,
+        })
+        .where(
+          and(
+            eq(parentalConsent.userId, candidate.userId),
+            eq(parentalConsent.status, 'active'),
+            isNull(parentalConsent.followUpSentAt),
+          ),
+        )
+        .returning({ userId: parentalConsent.userId });
+
+      if (claimed.length === 0) {
+        continue;
+      }
+
       try {
         await deps.sendParentalConsentFollowUp({
           userId: candidate.userId,
@@ -288,25 +262,68 @@ export async function runRetentionPurge(
           displayName: candidate.displayName,
           familyUrl,
         });
-        await deps.controlDb
-          .update(parentalConsent)
-          .set({
-            followUpSentAt: now,
-            updatedAt: now,
-          })
-          .where(
-            and(
-              eq(parentalConsent.userId, candidate.userId),
-              eq(parentalConsent.status, 'active'),
-              isNull(parentalConsent.followUpSentAt),
-            ),
-          );
         parentalConsentFollowUpsSent += 1;
       } catch (err) {
         console.warn(
           '[RetentionPurge] Parental consent follow-up email failed:',
           sanitizeErrorForLog(err),
         );
+        await deps.controlDb
+          .update(parentalConsent)
+          .set({
+            followUpSentAt: null,
+            updatedAt: candidate.updatedAt,
+          })
+          .where(
+            and(
+              eq(parentalConsent.userId, candidate.userId),
+              eq(parentalConsent.status, 'active'),
+              eq(parentalConsent.followUpSentAt, now),
+            ),
+          )
+          .catch((rollbackErr) => {
+            console.error(
+              '[RetentionPurge] Failed rolling back parental consent follow-up claim:',
+              sanitizeErrorForLog(rollbackErr),
+            );
+          });
+      }
+    }
+  }
+
+  let dormantAccountsDeleted = 0;
+  let dormantAdminsSkipped = 0;
+  let erasureErrors = 0;
+
+  if (!options.skipDormantAccounts) {
+    const dormantCandidates = await deps.controlDb
+      .select({
+        id: user.id,
+        createdAt: user.createdAt,
+        lastSignInAt: userActivity.lastSignInAt,
+      })
+      .from(user)
+      .leftJoin(userActivity, eq(userActivity.userId, user.id))
+      .where(sql`coalesce(${userActivity.lastSignInAt}, ${user.createdAt}) < ${inactivityCutoffMs}`)
+      .orderBy(asc(user.createdAt), asc(user.id))
+      .limit(DORMANT_PURGE_BATCH_LIMIT);
+
+    for (const candidate of dormantCandidates) {
+      const effectiveLastActivityMs = (candidate.lastSignInAt ?? candidate.createdAt).getTime();
+      if (effectiveLastActivityMs >= inactivityCutoffMs) {
+        continue;
+      }
+
+      try {
+        const result = await eraseUserAccount(deps.controlDb, deps.tenantRouter, candidate.id);
+        if (result.ok) {
+          dormantAccountsDeleted += 1;
+        } else if (result.code === 'LAST_ADMIN_PROTECTED') {
+          dormantAdminsSkipped += 1;
+        }
+      } catch (err) {
+        erasureErrors += 1;
+        console.error('[RetentionPurge] Dormant account erasure failed:', sanitizeErrorForLog(err));
       }
     }
   }
@@ -321,6 +338,7 @@ export async function runRetentionPurge(
     auditActorsScrubbed: scrubbedActors.length,
     dormantAccountsDeleted,
     dormantAdminsSkipped,
+    erasureErrors,
     expiredParentalConsentsDeleted: deletedExpiredConsents.length,
     parentalConsentFollowUpsSent,
     feedbackThreadsDeleted: feedbackPurge.threadsDeleted,

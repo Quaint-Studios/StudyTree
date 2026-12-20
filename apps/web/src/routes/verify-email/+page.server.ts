@@ -1,4 +1,4 @@
-import { fail } from '@sveltejs/kit';
+import { fail, redirect, type Cookies } from '@sveltejs/kit';
 import { auth } from '#lib/server/auth/index.ts';
 import { parseAuthActionToken } from '#lib/server/auth/form-validation.ts';
 import { controlDb, type ControlDb } from '#lib/server/db/control/client.ts';
@@ -14,10 +14,26 @@ import type { Actions, PageServerLoad } from './$types';
 const INVALID_VERIFICATION_LINK_MESSAGE =
   'This verification link is invalid or has expired. Sign in and request a new link from your account page.';
 
+const VERIFY_EMAIL_ROUTE_PATH = '/verify-email';
+export const _VERIFY_EMAIL_TOKEN_COOKIE = 'st_verify_email_token';
+const TOKEN_COOKIE_MAX_AGE_SECONDS = 600;
+
 const SENSITIVE_RESPONSE_HEADERS: Record<string, string> = {
   'Cache-Control': 'no-store',
   'Referrer-Policy': 'same-origin',
 };
+
+type OptionalTokenCookies = Partial<Pick<Cookies, 'get' | 'set' | 'delete'>>;
+
+function buildTokenCookieOptions(url: URL) {
+  return {
+    path: VERIFY_EMAIL_ROUTE_PATH,
+    httpOnly: true,
+    sameSite: 'lax' as const,
+    secure: url.protocol === 'https:',
+    maxAge: TOKEN_COOKIE_MAX_AGE_SECONDS,
+  };
+}
 
 export interface VerifyEmailDeps {
   readonly controlDb?: ControlDb;
@@ -45,17 +61,35 @@ export function _createVerifyEmailLoad() {
   return ({
     locals,
     url,
+    cookies,
     setHeaders,
   }: {
     locals: App.Locals;
     url: URL;
+    cookies?: OptionalTokenCookies;
     setHeaders: (headers: Record<string, string>) => void;
   }): VerifyEmailPageData => {
     setHeaders(SENSITIVE_RESPONSE_HEADERS);
-    const token = parseAuthActionToken(url.searchParams.get('token')) ?? '';
+
+    if (url.searchParams.has('token')) {
+      const queryToken = parseAuthActionToken(url.searchParams.get('token'));
+      if (queryToken) {
+        cookies?.set?.(_VERIFY_EMAIL_TOKEN_COOKIE, queryToken, buildTokenCookieOptions(url));
+      } else {
+        cookies?.delete?.(_VERIFY_EMAIL_TOKEN_COOKIE, { path: VERIFY_EMAIL_ROUTE_PATH });
+      }
+      redirect(303, VERIFY_EMAIL_ROUTE_PATH);
+    }
+
+    const rawCookieToken = cookies?.get?.(_VERIFY_EMAIL_TOKEN_COOKIE);
+    const cookieToken = parseAuthActionToken(rawCookieToken);
+    if (rawCookieToken !== undefined && !cookieToken) {
+      cookies?.delete?.(_VERIFY_EMAIL_TOKEN_COOKIE, { path: VERIFY_EMAIL_ROUTE_PATH });
+    }
+
     return {
-      hasToken: token.length > 0,
-      token,
+      hasToken: Boolean(cookieToken),
+      token: '',
       alreadyVerified: Boolean(locals.user?.emailVerified),
     };
   };
@@ -64,10 +98,12 @@ export function _createVerifyEmailLoad() {
 export function _createVerifyEmailAction(deps: VerifyEmailDeps = defaultVerifyEmailDeps) {
   return async ({
     request,
+    cookies,
     setHeaders,
     getClientAddress,
   }: {
     request: Request;
+    cookies?: OptionalTokenCookies;
     setHeaders?: (headers: Record<string, string>) => void;
     getClientAddress?: () => string;
   }) => {
@@ -99,7 +135,9 @@ export function _createVerifyEmailAction(deps: VerifyEmailDeps = defaultVerifyEm
     }
 
     const formData = await request.formData();
-    const token = parseAuthActionToken(formData.get('token'));
+    const formToken = parseAuthActionToken(formData.get('token'));
+    const cookieToken = parseAuthActionToken(cookies?.get?.(_VERIFY_EMAIL_TOKEN_COOKIE));
+    const token = formToken ?? cookieToken;
 
     if (!token) {
       return fail(400, {
@@ -115,6 +153,7 @@ export function _createVerifyEmailAction(deps: VerifyEmailDeps = defaultVerifyEm
       });
     }
 
+    cookies?.delete?.(_VERIFY_EMAIL_TOKEN_COOKIE, { path: VERIFY_EMAIL_ROUTE_PATH });
     return {
       verified: true,
     };

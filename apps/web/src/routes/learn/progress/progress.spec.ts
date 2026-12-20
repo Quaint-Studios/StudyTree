@@ -5,7 +5,7 @@ import { createEntityId } from '#lib/domain/ids/index.ts';
 import { DEFAULT_PROGRESS_PROFILE_ID } from '#lib/domain/progress/index.ts';
 import { createControlDb, type ControlDb } from '#lib/server/db/control/client.ts';
 import { ensureControlSchema } from '#lib/server/db/control/ddl.ts';
-import { user } from '#lib/server/db/control/schema.ts';
+import { user, userRole } from '#lib/server/db/control/schema.ts';
 import {
   createLocalTenantDriver,
   createTenantDbRouter,
@@ -569,6 +569,10 @@ describe('POST /learn/progress endpoint security and persistence contracts', () 
       name: 'Parent Learner',
       email: 'parent-progress@studytree.example',
       emailVerified: true,
+    });
+    await controlDb.insert(userRole).values({
+      userId,
+      role: 'parent',
     });
 
     const pending = await createOrRefreshPendingParentalConsent(controlDb, userId, now);

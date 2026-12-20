@@ -1,6 +1,6 @@
 import { createClient, type Client } from '@libsql/client/node';
-import { eq } from 'drizzle-orm';
-import { afterEach, describe, expect, it } from 'vitest';
+import { and, eq } from 'drizzle-orm';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   DEFAULT_FAMILY_SETTINGS,
   MAX_CHILD_PROFILES,
@@ -10,13 +10,14 @@ import { createEntityId } from '#lib/domain/ids/index.ts';
 import { DEFAULT_PROGRESS_PROFILE_ID } from '#lib/domain/progress/index.ts';
 import { createControlDb, type ControlDb } from '#lib/server/db/control/client.ts';
 import { ensureControlSchema } from '#lib/server/db/control/ddl.ts';
-import { parentalConsent, user } from '#lib/server/db/control/schema.ts';
+import { account, parentalConsent, user, userRole } from '#lib/server/db/control/schema.ts';
 import {
   createLocalTenantDriver,
   createTenantDbRouter,
   type TenantDbDriver,
 } from '#lib/server/db/tenant/router.ts';
 import { listAllLessonProgress, recordLessonCompletion } from '#lib/server/progress/store.ts';
+import { verifyParentPassword } from './guard.ts';
 import {
   MATH_EXIT_CHALLENGE_TTL_MS,
   createMathExitChallenge,
@@ -80,6 +81,10 @@ async function seedParentUser(controlDb: ControlDb): Promise<string> {
     email: `${userId}@studytree.example`,
     emailVerified: true,
   });
+  await controlDb.insert(userRole).values([
+    { userId, role: 'learner' },
+    { userId, role: 'parent' },
+  ]);
   return userId;
 }
 
@@ -444,6 +449,77 @@ describe('per-session active profile cookie and multi-device independence', () =
       context: { mode: 'self', profileId: DEFAULT_PROGRESS_PROFILE_ID, child: null },
       shouldClearCookie: true,
     });
+  });
+
+  it('clears st_active_profile and returns self context when the parent role is revoked', async () => {
+    const { controlDb, tenantRouter } = await createFamilyHarness();
+    const userId = await seedParentUser(controlDb);
+    const now = new Date('2026-12-14T11:30:00.000Z');
+
+    const pending = await createOrRefreshPendingParentalConsent(controlDb, userId, now);
+    expect(pending.ok).toBe(true);
+    if (!pending.ok) return;
+    await confirmParentalConsentByToken(controlDb, userId, pending.rawToken, now);
+
+    const tenantDb = await tenantRouter.getTenantDb(userId);
+    const mia = await createChildProfile(
+      tenantDb,
+      { nickname: 'Mia', avatarIcon: 'sprout', avatarColor: 'sage' },
+      now,
+    );
+    expect(mia.ok).toBe(true);
+    if (!mia.ok) return;
+
+    const cookie = await signActiveProfileCookie('sess_revoked', mia.child.id, TEST_SECRET);
+
+    const explicitNonParent = await resolveActiveLearnerContext(
+      { controlDb, tenantRouter, secret: TEST_SECRET },
+      { userId, sessionId: 'sess_revoked', cookieValue: cookie, roles: ['learner'] },
+    );
+    expect(explicitNonParent).toEqual({
+      context: { mode: 'self', profileId: DEFAULT_PROGRESS_PROFILE_ID, child: null },
+      shouldClearCookie: true,
+    });
+
+    await controlDb
+      .delete(userRole)
+      .where(and(eq(userRole.userId, userId), eq(userRole.role, 'parent')));
+
+    const dbRevokedParent = await resolveActiveLearnerContext(
+      { controlDb, tenantRouter, secret: TEST_SECRET },
+      { userId, sessionId: 'sess_revoked', cookieValue: cookie },
+    );
+    expect(dbRevokedParent).toEqual({
+      context: { mode: 'self', profileId: DEFAULT_PROGRESS_PROFILE_ID, child: null },
+      shouldClearCookie: true,
+    });
+  });
+
+  it('logs a sanitized warning and returns false when verifyParentPassword hits an unexpected scrypt error', async () => {
+    const { controlDb } = await createFamilyHarness();
+    const userId = await seedParentUser(controlDb);
+    await controlDb.insert(account).values({
+      id: createEntityId('account'),
+      accountId: userId,
+      providerId: 'credential',
+      userId,
+      password: 'corrupted-hash-value',
+    });
+
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    try {
+      const ok = await verifyParentPassword(controlDb, userId, 'SecretPass!123', async () => {
+        const err = new Error('scrypt failed for parent@example.com');
+        (err as Error & { code?: string }).code = 'ERR_CRYPTO_SCRYPT';
+        throw err;
+      });
+      expect(ok).toBe(false);
+      expect(warnSpy).toHaveBeenCalledTimes(1);
+      expect(JSON.stringify(warnSpy.mock.calls)).not.toContain('parent@example.com');
+      expect(JSON.stringify(warnSpy.mock.calls)).not.toContain('SecretPass!123');
+    } finally {
+      warnSpy.mockRestore();
+    }
   });
 });
 

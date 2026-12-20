@@ -77,8 +77,8 @@ describe('child-directed Stage 1 and practice analytics route policy', () => {
     }
   });
 
-  it('blocks analytics on private feedback inbox and unsubscribe routes', () => {
-    const blockedFeedbackPaths = [
+  it('blocks analytics on private feedback, progress API, and dot-segment/multi-encoded private routes', () => {
+    const blockedPrivatePaths = [
       '/feedback',
       '/feedback/',
       '/feedback/unsubscribe',
@@ -87,15 +87,26 @@ describe('child-directed Stage 1 and practice analytics route policy', () => {
       '/FEEDBACK/UNSUBSCRIBE',
       '/%66eedback',
       '/feedback/%75nsubscribe',
+      '/learn/progress',
+      '/learn/progress/',
+      '/learn/progress/claim',
+      '/%256cearn/progress',
+      '/%2e/account',
+      '/%2561ccount',
+      '/learn/../account',
+      '/learn/%2e%2e/feedback',
+      '/learn/math/algebra-i/../subitizing',
+      '/learn/math/%2573ubitizing',
+      '/learn/math/subitizing/./practice',
     ];
 
-    for (const pathname of blockedFeedbackPaths) {
+    for (const pathname of blockedPrivatePaths) {
       expect(isAnalyticsAllowedForPath(pathname), pathname).toBe(false);
       expect(isAnalyticsAllowed({ pathname, accountAllowed: true }), pathname).toBe(false);
     }
   });
 
-  it('keeps general public discovery and non-Stage-1 overview pages eligible when not child-locked', () => {
+  it('keeps general public discovery, /try, /login, /signup, and non-Stage-1 overview pages eligible when not child-locked', () => {
     const allowedPaths = [
       '/learn',
       '/learn/math',
@@ -106,6 +117,9 @@ describe('child-directed Stage 1 and practice analytics route policy', () => {
       '/learn/math/algebra-i/practice-guide',
       '/learn/math/integral-calculus',
       '/learn/math/measure-theory',
+      '/login',
+      '/signup',
+      '/try',
     ];
 
     for (const pathname of allowedPaths) {

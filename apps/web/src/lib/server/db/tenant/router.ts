@@ -17,6 +17,7 @@ import {
 } from '#lib/domain/ids/index.ts';
 import { controlDb, type ControlDb } from '#lib/server/db/control/client.ts';
 import { userTenant } from '#lib/server/db/control/schema.ts';
+import { sanitizeErrorForLog } from '#lib/server/logging/sanitize.ts';
 import { ensureTenantSchema } from './ddl.ts';
 import * as tenantSchema from './schema.ts';
 
@@ -29,6 +30,7 @@ export interface ProvisionedTenant {
 }
 
 export interface TenantDbDriver {
+  readonly shareInFlightPromises?: boolean;
   provision(dbName: string): Promise<ProvisionedTenant>;
   connect(dbName: string, dbUrl?: string | null): Promise<Client>;
   drop(dbName: string): Promise<void>;
@@ -203,6 +205,7 @@ export function createLocalTenantDriver(options: LocalTenantDriverOptions = {}):
   }
 
   return {
+    shareInFlightPromises: true,
     async provision(dbName: string): Promise<ProvisionedTenant> {
       assertSafeTenantDbName(dbName);
       const createNodeClient = await loadNodeLibsqlCreateClient();
@@ -315,6 +318,7 @@ export function createTursoTenantDriver(config: TursoTenantDriverConfig): Tenant
   const encodedOrg = encodeURIComponent(org);
 
   return {
+    shareInFlightPromises: false,
     async provision(dbName: string): Promise<ProvisionedTenant> {
       assertSafeTenantDbName(dbName);
       const url = `${apiBaseUrl}/v1/organizations/${encodedOrg}/databases`;
@@ -361,6 +365,7 @@ export function createTursoTenantDriver(config: TursoTenantDriverConfig): Tenant
       return createClient({
         url: targetUrl,
         authToken: tenantAuthToken,
+        fetch: (input: RequestInfo | URL, init?: RequestInit) => globalThis.fetch(input, init),
       });
     },
 
@@ -387,6 +392,7 @@ export interface TenantDbRouterOptions {
   readonly controlDb: ControlDb;
   readonly driver: TenantDbDriver;
   readonly maxInitializedDbs?: number;
+  readonly shareInFlightPromises?: boolean;
 }
 
 export type CreateTenantDbRouterOptions = TenantDbRouterOptions;
@@ -409,6 +415,7 @@ function normalizeMaxInitializedDbs(raw: number | undefined): number {
 export function createTenantDbRouter(options: TenantDbRouterOptions): TenantDbRouter {
   const { controlDb: db, driver } = options;
   const maxInitializedDbs = normalizeMaxInitializedDbs(options.maxInitializedDbs);
+  const shareInFlight = options.shareInFlightPromises ?? driver.shareInFlightPromises !== false;
   const initializedDbs = new Set<string>();
   const droppingDbs = new Set<string>();
   const inFlightSchemaInit = new Map<string, Promise<void>>();
@@ -474,6 +481,15 @@ export function createTenantDbRouter(options: TenantDbRouterOptions): TenantDbRo
   ): Promise<void> {
     if (touchInitializedDb(dbName)) {
       await assertTenantStillActive(userId, dbName, startEpoch);
+      return;
+    }
+
+    if (!shareInFlight) {
+      await ensureTenantSchema(client);
+      await assertTenantStillActive(userId, dbName, startEpoch);
+      if (!droppingDbs.has(dbName)) {
+        markInitializedDb(dbName);
+      }
       return;
     }
 
@@ -563,7 +579,12 @@ export function createTenantDbRouter(options: TenantDbRouterOptions): TenantDbRo
         })
         .onConflictDoNothing({ target: userTenant.userId });
     } catch (error) {
-      await driver.drop(provisioned.dbName).catch(() => undefined);
+      await driver.drop(provisioned.dbName).catch((rollbackErr) => {
+        console.error(
+          '[TenantRouter] Compensating drop failed after user_tenant insert error:',
+          sanitizeErrorForLog(rollbackErr),
+        );
+      });
       throw error;
     }
 
@@ -575,12 +596,22 @@ export function createTenantDbRouter(options: TenantDbRouterOptions): TenantDbRo
       .limit(1);
 
     if (!stored || stored.status !== 'active') {
-      await driver.drop(provisioned.dbName).catch(() => undefined);
+      await driver.drop(provisioned.dbName).catch((rollbackErr) => {
+        console.error(
+          '[TenantRouter] Compensating drop failed after tenant registration mismatch:',
+          sanitizeErrorForLog(rollbackErr),
+        );
+      });
       throw new Error('Failed to register tenant database for user.');
     }
 
     if (stored.dbName !== provisioned.dbName) {
-      await driver.drop(provisioned.dbName).catch(() => undefined);
+      await driver.drop(provisioned.dbName).catch((rollbackErr) => {
+        console.error(
+          '[TenantRouter] Compensating drop failed for superseded tenant database:',
+          sanitizeErrorForLog(rollbackErr),
+        );
+      });
     }
 
     assertSafeTenantDbName(stored.dbName);
@@ -604,6 +635,10 @@ export function createTenantDbRouter(options: TenantDbRouterOptions): TenantDbRo
   }
 
   async function provisionTenantForUser(userId: string): Promise<ProvisionTenantResult> {
+    if (!shareInFlight) {
+      return runProvisionTenantForUser(userId);
+    }
+
     const existingInFlight = inFlightProvisions.get(userId);
     if (existingInFlight) {
       return existingInFlight;
@@ -643,6 +678,10 @@ export function createTenantDbRouter(options: TenantDbRouterOptions): TenantDbRo
   }
 
   async function getTenantDb(userId: string): Promise<TenantDb> {
+    if (!shareInFlight) {
+      return runGetTenantDb(userId);
+    }
+
     const existingProvision = inFlightProvisions.get(userId);
     if (existingProvision) {
       const provisioned = await existingProvision;
@@ -699,7 +738,12 @@ export function createTenantDbRouter(options: TenantDbRouterOptions): TenantDbRo
             .update(userTenant)
             .set({ status: 'active' })
             .where(eq(userTenant.userId, userId))
-            .catch(() => undefined);
+            .catch((rollbackErr) => {
+              console.error(
+                '[TenantRouter] Failed rolling back user_tenant status to active after drop error:',
+                sanitizeErrorForLog(rollbackErr),
+              );
+            });
         }
         throw err;
       }

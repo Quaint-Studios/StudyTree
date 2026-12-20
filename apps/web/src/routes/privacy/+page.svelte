@@ -81,8 +81,10 @@
             <th scope="row">Cost, ads, and data sales</th>
             <td>
               Free to use. StudyTree runs no ads or ad trackers, performs no behavioral profiling,
-              does not sell or share personal data for advertising, processes no payments, and
-              offers no user-to-user messaging or public user uploads.
+              does not sell or share personal data for advertising, processes no on-site payments,
+              subscriptions, or checkout cards (any optional thank-you stipends for voluntary adult
+              user-research sessions are arranged off-site by email), and offers no user-to-user
+              messaging or public user uploads.
             </td>
           </tr>
           <tr>
@@ -138,15 +140,16 @@
             <td>
               Self-hosted, cookie-free Plausible Community Edition hosted in Germany (EU) by Quaint
               Studios LLC. Blocked completely for accounts under 18, accounts with a missing or
-              unreadable age band, active child learning profiles, Stage 1 child-directed lessons
+              unreadable age band, active child learning profiles, Stage 1 child-directed courses
               (including the
               <a
                 href={resolve('/learn/math/[course]', { course: 'subitizing' })}
                 class="legal-link"
               >
                 Stage 1 Subitizing lesson
-              </a>), and all account, family, feedback, authentication, export, and administrative
-              pages.
+              </a>), all interactive practice routes, and all signed-in account, family, feedback,
+              password-recovery and email-verification, progress API, data-export, and
+              administrative routes.
             </td>
           </tr>
           <tr>
@@ -236,9 +239,11 @@
         public learner profiles, public leaderboards, or public user-generated uploads.
       </li>
       <li>
-        No payment processing, social login, or precise geolocation: We do not collect payment
-        cards, billing addresses, third-party OAuth tokens (such as Google or Apple login), GPS
-        location, biometrics, dates of birth, or profile photos.
+        No on-site payment processing, social login, or precise geolocation: StudyTree processes no
+        on-site payments, subscriptions, or checkout cards and does not collect payment cards,
+        billing addresses, third-party OAuth tokens (such as Google or Apple login), GPS location,
+        biometrics, dates of birth, or profile photos. Any optional thank-you stipend for a
+        voluntary adult user-research session is arranged separately off-site by email.
       </li>
       <li>
         No marketing or promotional emails: Automated emails from StudyTree are strictly
@@ -433,9 +438,9 @@
   <section id="section-4" class="legal-section" aria-labelledby="heading-section-4">
     <h2 id="heading-section-4">4. Cookies, browser storage, and cookieless analytics</h2>
     <p>
-      StudyTree uses only strictly necessary authentication and child-mode cookies, functional
-      interface preference storage, and opt-in local guest progress storage. We do not use
-      advertising cookies, third-party analytics cookies, <code>sessionStorage</code>, or
+      StudyTree uses only strictly necessary authentication, action-token, and child-mode cookies,
+      functional interface preference storage, and opt-in local guest progress storage. We do not
+      use advertising cookies, third-party analytics cookies, <code>sessionStorage</code>, or
       <code>IndexedDB</code>.
     </p>
 
@@ -478,6 +483,24 @@
               Up to 7 days (cryptographically bound to the current session); invalidated immediately
               on sign-out or session expiry, and cleared when exiting child mode, revoking consent,
               or deleting an account.
+            </td>
+          </tr>
+          <tr>
+            <td>Cookie (strictly necessary)</td>
+            <td>
+              <code>st_reset_password_token</code>, <code>st_verify_email_token</code>,
+              <code>st_family_consent_token</code>, and <code>st_feedback_unsub_token</code>
+            </td>
+            <td>
+              Short-lived <code>HttpOnly</code>, <code>SameSite=Lax</code>, <code>Secure</code> (on HTTPS)
+              action cookies scoped strictly to their single confirmation route so emailed verification,
+              password-reset, parental-consent, and notification turn-off tokens are removed from the
+              browser address bar immediately on load and never exposed to client scripts or referrer
+              headers.
+            </td>
+            <td>
+              Up to 10 minutes; cleared immediately after the confirmation action completes or if
+              the token is invalid.
             </td>
           </tr>
           <tr>
@@ -539,9 +562,10 @@
     <p>
       Our Plausible setup uses no cookies, stores no <code>localStorage</code> identifiers, rotates its
       daily visitor hash salt every 24 hours, disables automatic pageview capture so we strip every query
-      string and URL fragment before sending a view, and restricts custom events to a small, fixed allowlist
-      of non-identifying interface interactions (such as interactive preview usage, theme or layout switches,
-      press-kit downloads, outbound link clicks, and adult signup role-group totals).
+      string, URL fragment, and same-origin or private referrer before sending a view, and restricts custom
+      events to a small, fixed allowlist of non-identifying interface interactions (such as interactive
+      preview usage, theme or layout switches, press-kit downloads, outbound link clicks, and adult signup
+      role-group totals).
     </p>
     <p>
       No Plausible script loads and no pageviews or events are ever sent in any of the following
@@ -568,13 +592,16 @@
         the zero-analytics Stage 1 lesson pages.
       </li>
       <li>
-        Every visitor on account, family, feedback, authentication, export, and administrative pages
-        (including <a href={resolve('/account')} class="legal-link">Account Settings</a>,
-        <a href={resolve('/family')} class="legal-link">Family Settings</a>, and the adult feedback
-        inbox and notification turn-off page). Public
-        <a href={resolve('/login')} class="legal-link">sign-in</a> and
+        Every visitor on signed-in account, family, feedback, password-recovery and
+        email-verification, progress API, data-export, administrative, Stage 1 child-directed, and
+        interactive practice routes (including
+        <a href={resolve('/account')} class="legal-link">Account Settings</a>,
+        <a href={resolve('/family')} class="legal-link">Family Settings</a>, password-reset and
+        email-verification confirmation pages, and the adult feedback inbox and notification
+        turn-off page). Public <a href={resolve('/login')} class="legal-link">sign-in</a> and
         <a href={resolve('/signup')} class="legal-link">sign-up</a> pages remain outside this blocked
-        list for unauthenticated visitors while remaining blocked for signed-in minors and child profiles.
+        list for unauthenticated visitors and adult signup role-group totals while remaining blocked for
+        signed-in minors, accounts with a missing age band, and active child profiles.
       </li>
     </ul>
   </section>
@@ -704,8 +731,8 @@
       studytree.org.
     </p>
     <p>
-      StudyTree does not use marketing email platforms, payment processors, advertising networks,
-      social login providers, or external runtime AI APIs.
+      StudyTree does not use marketing email platforms, on-site payment processors, advertising
+      networks, social login providers, or external runtime AI APIs.
     </p>
   </section>
 

@@ -8,6 +8,8 @@ import {
   tenantDbRouter,
   type TenantDbRouter,
 } from '#lib/server/db/tenant/router.ts';
+import { clearActiveProfileCookie, resolveSessionFamilyState } from '#lib/server/family/guard.ts';
+import { ACTIVE_PROFILE_COOKIE } from '#lib/server/family/session.ts';
 import { loadLearnerTenantData } from '#lib/server/learn/progress-load.ts';
 import { sanitizeErrorForLog } from '#lib/server/logging/sanitize.ts';
 import {
@@ -73,12 +75,15 @@ export function _createSetLayoutAction(deps: LearnDeps = defaultLearnDeps) {
   return async ({
     locals,
     request,
+    url,
     cookies,
     setHeaders,
   }: {
-    locals: Pick<App.Locals, 'user'> & Partial<Pick<App.Locals, 'getTenantDb'>>;
+    locals: Pick<App.Locals, 'user'> &
+      Partial<Pick<App.Locals, 'session' | 'roles' | 'getTenantDb'>>;
     request: Request;
-    cookies: Pick<Cookies, 'set'>;
+    url?: URL;
+    cookies: Pick<Cookies, 'set'> & Partial<Pick<Cookies, 'get' | 'delete'>>;
     setHeaders?: (headers: Record<string, string>) => void;
   }) => {
     const formData = await request.formData();
@@ -117,14 +122,43 @@ export function _createSetLayoutAction(deps: LearnDeps = defaultLearnDeps) {
       }
     }
 
+    let skipPersistedLayoutWrite = false;
+    if (locals.user) {
+      const activeProfileCookie = cookies.get?.(ACTIVE_PROFILE_COOKIE);
+      if (activeProfileCookie) {
+        if (!locals.session?.id) {
+          skipPersistedLayoutWrite = true;
+        } else {
+          const requestTenantRouter = resolveRequestTenantRouter(deps.tenantRouter, locals);
+          const familyState = await resolveSessionFamilyState(
+            {
+              controlDb: deps.controlDb ?? controlDb,
+              tenantRouter: requestTenantRouter,
+              secret: deps.secret,
+            },
+            {
+              locals,
+              cookies: cookies.get ? { get: cookies.get, delete: cookies.delete } : undefined,
+            },
+          );
+          if (familyState.shouldClearCookie) {
+            clearActiveProfileCookie(cookies);
+          }
+          skipPersistedLayoutWrite = familyState.isChildModeLocked;
+        }
+      }
+    }
+
+    const isSecure = (url ? url.protocol : new URL(request.url).protocol) === 'https:';
     cookies.set(_LEARN_LAYOUT_COOKIE, parsed.layout, {
       path: '/',
       sameSite: 'lax',
       httpOnly: false,
+      secure: isSecure,
       maxAge: ONE_YEAR_SECONDS,
     });
 
-    if (locals.user) {
+    if (locals.user && !skipPersistedLayoutWrite) {
       try {
         const tenantDb = await resolveRequestTenantRouter(deps.tenantRouter, locals).getTenantDb(
           locals.user.id,

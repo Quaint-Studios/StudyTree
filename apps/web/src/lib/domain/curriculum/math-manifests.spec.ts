@@ -52,30 +52,39 @@ describe('lazy per-course Mathematics manifests', () => {
     expect(loaded?.lesson.overviewContent).toEqual(SUBITIZING_OVERVIEW_CONTENT);
   });
 
-  it('synthesizes read-only upcoming course manifests cleanly for planned courses', async () => {
+  it('lazy-loads authored Open Syllabus manifests across Stages 1 to 6 for all non-bespoke courses', async () => {
     const algebraManifest = await loadMathCourseManifest('algebra-i');
     expect(algebraManifest).not.toBeNull();
-    expect(algebraManifest?.isSynthesized).toBe(true);
+    expect(algebraManifest?.isSynthesized).toBe(false);
+    expect(algebraManifest?.hasRichSyllabus).toBe(true);
     expect(algebraManifest?.course.slug).toBe('algebra-i');
     expect(algebraManifest?.courseHref).toBe('/learn/math/algebra-i');
     expect(algebraManifest?.units).toHaveLength(5);
     expect(algebraManifest?.readyLessonCount).toBe(0);
     expect(algebraManifest?.units.every((u) => u.status === 'upcoming')).toBe(true);
     expect(algebraManifest?.educationalLevel).toBe('High School (Ages 14 to 18)');
+    expect(algebraManifest?.milestones?.length ?? 0).toBeGreaterThanOrEqual(2);
+    expect(algebraManifest?.misconceptions?.length ?? 0).toBeGreaterThanOrEqual(2);
+    expect(algebraManifest?.faqs?.length ?? 0).toBeGreaterThanOrEqual(3);
 
     const calc2Manifest = await loadMathCourseManifest('integral-calculus');
     expect(calc2Manifest).not.toBeNull();
-    expect(calc2Manifest?.isSynthesized).toBe(true);
+    expect(calc2Manifest?.isSynthesized).toBe(false);
+    expect(calc2Manifest?.hasRichSyllabus).toBe(true);
     expect(calc2Manifest?.units).toHaveLength(6);
 
     const measureManifest = await loadMathCourseManifest('measure-theory');
     expect(measureManifest).not.toBeNull();
+    expect(measureManifest?.isSynthesized).toBe(false);
+    expect(measureManifest?.hasRichSyllabus).toBe(true);
     expect(measureManifest?.educationalLevel).toBe('Graduate');
 
-    // Every one of the 77 courses resolves to a valid manifest.
+    // Every one of the 77 courses resolves to a non-synthesized manifest.
     for (const course of MATH_COURSES) {
       const manifest = await loadMathCourseManifest(course.slug);
       expect(manifest, course.slug).not.toBeNull();
+      expect(manifest?.isSynthesized, course.slug).toBe(false);
+      expect(manifest?.hasRichSyllabus, course.slug).toBe(course.slug !== 'subitizing');
       expect(manifest?.units).toHaveLength(course.unitCount);
     }
   });

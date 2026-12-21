@@ -34,14 +34,37 @@ describe('getAdjacentMathCourses', () => {
     expect(nav?.next?.statusLabel).toBe('Open syllabus');
   });
 
-  it('marks stage boundaries cleanly in both directions', () => {
+  it('marks stage boundaries cleanly in both directions and labels Stage 2 to 6 neighbors as Open syllabus', () => {
     const endOfStage1 = getAdjacentMathCourses('comparative-measurement');
     expect(endOfStage1?.next?.href).toBe('/learn/math/number-sense-place-value');
     expect(endOfStage1?.next?.badge).toBe('Enters Stage 2');
+    expect(endOfStage1?.next?.statusLabel).toBe('Open syllabus');
 
     const startOfStage2 = getAdjacentMathCourses('number-sense-place-value');
     expect(startOfStage2?.prev?.href).toBe('/learn/math/comparative-measurement');
     expect(startOfStage2?.prev?.badge).toBe('Back to Stage 1');
+    expect(startOfStage2?.prev?.statusLabel).toBe('Open syllabus');
+    expect(startOfStage2?.next?.statusLabel).toBe('Open syllabus');
+
+    for (const course of MATH_COURSES) {
+      const nav = getAdjacentMathCourses(course.slug);
+      expect(nav, course.slug).not.toBeNull();
+      if (!nav) continue;
+
+      if (nav.prev) {
+        if (nav.prev.href === '/learn/math/subitizing') {
+          expect(nav.prev.statusLabel).toBeNull();
+        } else {
+          expect(nav.prev.statusLabel, `${course.slug} prev`).toBe('Open syllabus');
+        }
+        expect(nav.prev.statusLabel).not.toBe('Live');
+      }
+
+      if (nav.next) {
+        expect(nav.next.statusLabel, `${course.slug} next`).toBe('Open syllabus');
+        expect(nav.next.statusLabel).not.toBe('Live');
+      }
+    }
   });
 
   it('returns prev-only navigation for the final catalog course and null for unknown or prototype slugs', () => {

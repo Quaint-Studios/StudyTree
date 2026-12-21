@@ -8,7 +8,11 @@ import {
   SUBITIZING_OVERVIEW_CONTENT,
 } from '#lib/domain/curriculum/catalog.ts';
 import { MATH_COURSES } from '#lib/domain/curriculum/math-courses.ts';
-import { isMathCourseIndexable } from '#lib/domain/curriculum/math-manifests.ts';
+import {
+  isMathCourseIndexable,
+  loadMathCourseManifest,
+  type CurriculumCourseManifest,
+} from '#lib/domain/curriculum/math-manifests.ts';
 import { SUBITIZING_MANIFEST } from '#lib/domain/curriculum/manifests/subitizing.ts';
 import {
   DEFAULT_FAMILY_SETTINGS,
@@ -1489,18 +1493,19 @@ describe('site-wide SSR SEO, privacy, manifest, and structured data contracts', 
     const mathItemsWithUrl = (mathItemList?.itemListElement ?? []).filter(
       (item) => typeof item.url === 'string',
     );
-    expect(mathItemsWithUrl).toHaveLength(
-      MATH_COURSES.filter((course) => isMathCourseIndexable(course.slug)).length,
+    expect(mathItemsWithUrl).toHaveLength(MATH_COURSES.length);
+    expect(MATH_COURSES.filter((course) => isMathCourseIndexable(course.slug))).toHaveLength(
+      MATH_COURSES.length,
     );
     expect(mathItemList?.itemListElement.find((item) => item.name === 'Subitizing')?.url).toBe(
       'https://studytree.org/learn/math/subitizing',
     );
-    expect(
-      mathItemList?.itemListElement.find((item) => item.name === 'Algebra I')?.url,
-    ).toBeUndefined();
+    expect(mathItemList?.itemListElement.find((item) => item.name === 'Algebra I')?.url).toBe(
+      'https://studytree.org/learn/math/algebra-i',
+    );
     expect(
       mathItemList?.itemListElement.find((item) => item.name === 'Representation Theory')?.url,
-    ).toBeUndefined();
+    ).toBe('https://studytree.org/learn/math/representation-theory');
     const mathBreadcrumb = mathGraph.find((node) => node['@type'] === 'BreadcrumbList');
     expect((mathBreadcrumb?.['itemListElement'] as unknown[] | undefined)?.length).toBe(3);
 
@@ -1615,6 +1620,88 @@ describe('site-wide SSR SEO, privacy, manifest, and structured data contracts', 
     expect(extractJsonLdScripts(routeRenders.forgotPassword)).toHaveLength(0);
     expect(extractJsonLdScripts(routeRenders.resetPassword)).toHaveLength(0);
     expect(extractJsonLdScripts(routeRenders.verifyEmail)).toHaveLength(0);
+  });
+
+  it('renders authored Stage 4 and Stage 6 Open Syllabus pages with indexable syllabus JSON-LD and preserves fail-closed noindex for synthetic unauthored stubs', async () => {
+    for (const slug of ['algebra-i', 'representation-theory'] as const) {
+      const manifest = await loadMathCourseManifest(slug);
+      expect(manifest, slug).not.toBeNull();
+      if (!manifest) continue;
+
+      expect(manifest.isSynthesized, slug).toBe(false);
+      expect(manifest.hasRichSyllabus, slug).toBe(true);
+
+      const { head, body } = render(MathCoursePage, {
+        props: {
+          data: {
+            ...guestLayoutData,
+            manifest,
+            lessonProgressById: {},
+          },
+        },
+      });
+
+      assertUniqueHeadMetadata(head, {
+        canonical: `https://studytree.org/learn/math/${slug}`,
+        robots: 'index, follow',
+        imageUrl: OG_IMAGES[manifest.ogImageKey].url,
+      });
+
+      const graph = parseSingleJsonLdGraph(head)['@graph'];
+      assertEducationalOrganizationNode(graph);
+      const syllabusNode = graph.find((node) => node['@type'] === 'LearningResource');
+      const faqNode = graph.find((node) => node['@type'] === 'FAQPage');
+      expect(syllabusNode?.['@id']).toBe(`https://studytree.org/learn/math/${slug}#syllabus`);
+      expect(syllabusNode?.['learningResourceType']).toBe('syllabus');
+      expect((faqNode?.['mainEntity'] as unknown[] | undefined)?.length).toBe(
+        manifest.faqs?.length ?? 0,
+      );
+      expect(graph.some((node) => node['@type'] === 'Course')).toBe(false);
+
+      expect(body).toContain('What you will be able to do');
+      expect(body).toContain('Common misconceptions to watch for');
+      expect(body).toContain('Back to Mathematics');
+      expect(body).toContain('aria-label="Course navigation (top)"');
+      expect(body).toContain('aria-label="Course navigation"');
+    }
+
+    const syntheticStubManifest: CurriculumCourseManifest = {
+      ...SUBITIZING_MANIFEST,
+      isSynthesized: true,
+      hasRichSyllabus: false,
+      readyLessonCount: 0,
+      totalLessonCount: 0,
+      units: [
+        {
+          id: 'synthetic-stub-u1',
+          unitNumber: 1,
+          label: 'Unit 1',
+          title: 'Unit 1',
+          description: 'Coming soon.',
+          status: 'upcoming',
+          lessons: [],
+        },
+      ],
+      milestones: undefined,
+      misconceptions: undefined,
+      faqs: undefined,
+    };
+
+    const syntheticRender = render(MathCoursePage, {
+      props: {
+        data: {
+          ...guestLayoutData,
+          manifest: syntheticStubManifest,
+          lessonProgressById: {},
+        },
+      },
+    });
+    assertUniqueHeadMetadata(syntheticRender.head, {
+      canonical: 'https://studytree.org/learn/math/subitizing',
+      robots: 'noindex, follow',
+      imageUrl: OG_IMAGES[syntheticStubManifest.ogImageKey].url,
+    });
+    expect(extractJsonLdScripts(syntheticRender.head)).toHaveLength(0);
   });
 
   it('declares stable crawlable ICO, SVG, and 96x96 PNG favicons in app.html backed by static files', () => {

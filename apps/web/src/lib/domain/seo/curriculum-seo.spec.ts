@@ -172,11 +172,16 @@ async function loadAllRegisteredSyllabi(): Promise<
 
 describe('automated curriculum SEO evaluation suite', () => {
   it('enforces exact 1:1 parity across live manifests, Open Syllabi, SEO registries, and sitemap.xml', async () => {
+    expect(MATH_COURSES).toHaveLength(77);
+    expect(STAGE_SYLLABUS_LOADERS.size).toBe(6);
+
     const bespokeSlugs = listBespokeMathCourseSlugs();
+    expect(bespokeSlugs).toEqual(['subitizing']);
     const liveRegistrySlugs = LIVE_MATH_SEO_ENTRIES.map((entry) => entry.courseSlug);
     expect(liveRegistrySlugs).toEqual(bespokeSlugs);
 
     const loadedSyllabi = await loadAllRegisteredSyllabi();
+    expect(loadedSyllabi).toHaveLength(76);
     const loadedSyllabusMap = new Map<
       string,
       { readonly stageNumber: MathStageNumber; readonly syllabus: MathCourseSyllabus }
@@ -189,7 +194,12 @@ describe('automated curriculum SEO evaluation suite', () => {
       loadedSyllabusMap.set(item.syllabus.courseSlug, item);
     }
 
-    expect(INDEXABLE_MATH_SYLLABUS_META).toHaveLength(loadedSyllabi.length);
+    expect(INDEXABLE_MATH_SYLLABUS_META).toHaveLength(76);
+    expect(INDEXABLE_MATH_SYLLABUS_META.map((meta) => meta.courseSlug)).toEqual(
+      MATH_COURSES.filter((course) => !bespokeSlugs.includes(course.slug)).map(
+        (course) => course.slug,
+      ),
+    );
     for (const meta of INDEXABLE_MATH_SYLLABUS_META) {
       const loaded = loadedSyllabusMap.get(meta.courseSlug);
       expect(loaded, `missing loaded syllabus for meta ${meta.courseSlug}`).toBeDefined();
@@ -202,6 +212,7 @@ describe('automated curriculum SEO evaluation suite', () => {
 
     const sitemapRoutes = getPublicSitemapRoutes();
     expect(PUBLIC_SITEMAP_ROUTES).toEqual(sitemapRoutes);
+    expect(sitemapRoutes).toHaveLength(84);
     const sitemapByPath = new Map(sitemapRoutes.map((route) => [route.path, route]));
 
     for (const route of sitemapRoutes) {
@@ -270,19 +281,22 @@ describe('automated curriculum SEO evaluation suite', () => {
       expectedSyllabusPaths.add(path);
     }
 
+    let unauthoredCount = 0;
     for (const course of MATH_COURSES) {
       const path = getMathCourseHref(course.slug);
       const indexable = isMathCourseIndexable(course.slug);
-      if (indexable) {
-        expect(expectedLivePaths.has(path) || expectedSyllabusPaths.has(path), course.slug).toBe(
-          true,
-        );
-      } else {
-        expect(sitemapByPath.has(path), `unauthored course leaked into sitemap: ${path}`).toBe(
-          false,
-        );
+      if (!indexable) {
+        unauthoredCount += 1;
       }
+      expect(indexable, `unauthored course remaining in Mathematics: ${course.slug}`).toBe(true);
+      expect(expectedLivePaths.has(path) || expectedSyllabusPaths.has(path), course.slug).toBe(
+        true,
+      );
+      expect(sitemapByPath.has(path), `missing course in sitemap: ${path}`).toBe(true);
     }
+    expect(unauthoredCount).toBe(0);
+    expect(expectedLivePaths.size).toBe(2);
+    expect(expectedSyllabusPaths.size).toBe(76);
   });
 
   it('validates SEO metadata budgets, ISO dates/durations, OG image keys, and syllabus hygiene across all authored content', async () => {
@@ -340,6 +354,20 @@ describe('automated curriculum SEO evaluation suite', () => {
     }
 
     const loadedSyllabi = await loadAllRegisteredSyllabi();
+    expect(loadedSyllabi).toHaveLength(76);
+    let totalFaqCount = 0;
+    for (const courseSlug of listBespokeMathCourseSlugs()) {
+      const manifest = await loadMathCourseManifest(courseSlug);
+      if (!manifest) continue;
+      for (const unit of manifest.units) {
+        for (const lesson of unit.lessons) {
+          if (lesson.status === 'ready') {
+            totalFaqCount += lesson.overviewContent?.faqs.length ?? 0;
+          }
+        }
+      }
+    }
+
     for (const { stageNumber, syllabus } of loadedSyllabi) {
       const course = getMathCourseBySlug(syllabus.courseSlug);
       expect(course, `unknown course slug in syllabus: ${syllabus.courseSlug}`).toBeDefined();
@@ -353,7 +381,10 @@ describe('automated curriculum SEO evaluation suite', () => {
       expect(loadedManifest?.totalLessonCount).toBe(0);
 
       assertRichSyllabusInvariants(syllabus, course.unitCount, seenFaqQuestions);
+      totalFaqCount += syllabus.faqs.length;
     }
+
+    expect(seenFaqQuestions.size).toBe(totalFaqCount);
   });
 
   it('enforces truthful Schema.org rich-results contracts for live courses, live lessons, syllabi, and /learn/math', async () => {
@@ -431,96 +462,16 @@ describe('automated curriculum SEO evaluation suite', () => {
     }
 
     const loadedSyllabi = await loadAllRegisteredSyllabi();
-    const syllabiToVerify: readonly MathCourseSyllabus[] =
-      loadedSyllabi.length > 0
-        ? loadedSyllabi.map((item) => item.syllabus)
-        : [
-            {
-              courseSlug: 'counting-cardinality',
-              updatedAt: '2026-12-20',
-              seoTitle: 'Counting & Cardinality Open Syllabus | StudyTree',
-              seoDescription:
-                'Explore the free Stage 1 Counting and Cardinality syllabus covering one-to-one counting, numerals to 20, and early number bonds.',
-              excerpt:
-                'Learners move from reciting number names to connecting every counter with one spoken number and understanding total quantity.',
-              typicalAgeRange: '2-6',
-              ogImageKey: 'general',
-              units: [
-                {
-                  unitNumber: 1,
-                  title: 'Stable number sequence',
-                  description: 'Practice saying number names in consistent order up to 20.',
-                },
-                {
-                  unitNumber: 2,
-                  title: 'One-to-one correspondence',
-                  description: 'Pair each object with exactly one count word without skipping.',
-                },
-                {
-                  unitNumber: 3,
-                  title: 'Cardinality and conservation',
-                  description: 'Recognize that the final count word names the whole set.',
-                },
-                {
-                  unitNumber: 4,
-                  title: 'Reading and writing numerals',
-                  description: 'Connect spoken counts and quantities to written numerals 0 to 20.',
-                },
-                {
-                  unitNumber: 5,
-                  title: 'Comparing sets',
-                  description: 'Compare more, fewer, and equal sets using matching and counting.',
-                },
-                {
-                  unitNumber: 6,
-                  title: 'Teen numbers and early bonds',
-                  description: 'See teen numbers as ten and some more using ten-frames.',
-                },
-              ],
-              milestones: [
-                'Counts up to 20 scattered objects accurately without double-counting.',
-                'States the total quantity immediately without recounting from one.',
-              ],
-              misconceptions: [
-                {
-                  title: 'Recounting the entire set when asked how many',
-                  explanation:
-                    'Repeating the count instead of naming the final number indicates cardinality is still forming.',
-                },
-                {
-                  title: 'Believing spread-out rows contain more objects',
-                  explanation:
-                    'Length cues can override quantity until learners test rearranging sets without adding or removing.',
-                },
-              ],
-              faqs: [
-                {
-                  question: 'When do children usually build one-to-one counting skills?',
-                  answer:
-                    'Most learners develop reliable one-to-one counting between ages 3 and 5 through hands-on sets.',
-                },
-                {
-                  question: 'Why does cardinality matter before formal addition?',
-                  answer:
-                    'Knowing a count represents a whole quantity lets learners combine groups instead of starting from one.',
-                },
-                {
-                  question: 'How should parents practice counting at home calmly?',
-                  answer:
-                    'Count small everyday sets of 3 to 10 objects slowly and pause to ask how many are in the group.',
-                },
-              ],
-            },
-          ];
+    expect(loadedSyllabi).toHaveLength(76);
 
-    const fixtureQuestions = new Set<string>();
-    for (const syllabus of syllabiToVerify) {
+    for (const { syllabus } of loadedSyllabi) {
       const course = getMathCourseBySlug(syllabus.courseSlug);
       expect(course).toBeDefined();
       if (!course) continue;
-      if (loadedSyllabi.length === 0) {
-        assertRichSyllabusInvariants(syllabus, course.unitCount, fixtureQuestions);
-      }
+
+      const manifest = await loadMathCourseManifest(course.slug);
+      expect(manifest, course.slug).not.toBeNull();
+      if (!manifest) continue;
 
       const courseUrl = `${SITE_ORIGIN}${getMathCourseHref(course.slug)}`;
       const prerequisiteTitles = getDirectMathCoursePrerequisites(course.id).map(
@@ -530,7 +481,7 @@ describe('automated curriculum SEO evaluation suite', () => {
         slug: course.slug,
         title: course.title,
         description: syllabus.seoDescription,
-        educationalLevel: 'Early Childhood (Ages 2 to 6)',
+        educationalLevel: manifest.educationalLevel,
         typicalAgeRange: syllabus.typicalAgeRange,
         ogImageKey: syllabus.ogImageKey,
         unitTitles: syllabus.units.map((unit) => unit.title),
@@ -569,13 +520,10 @@ describe('automated curriculum SEO evaluation suite', () => {
     );
     expect(collection).toBeDefined();
     if (collection && collection['@type'] === 'CollectionPage') {
-      const indexableCount = MATH_COURSES.filter((course) =>
-        isMathCourseIndexable(course.slug),
-      ).length;
       const itemsWithUrl = collection.mainEntity.itemListElement.filter(
         (item) => typeof item.url === 'string',
       );
-      expect(itemsWithUrl).toHaveLength(indexableCount);
+      expect(itemsWithUrl).toHaveLength(MATH_COURSES.length);
       for (const item of itemsWithUrl) {
         const slug = item.url?.split('/learn/math/')[1] ?? '';
         expect(isMathCourseIndexable(slug), `non-indexable url leaked: ${item.url}`).toBe(true);

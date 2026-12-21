@@ -9,6 +9,7 @@ import {
   isMathCourseIndexable,
   loadMathCourseManifest,
   loadMathLessonDetail,
+  type CurriculumCourseManifest,
 } from '#lib/domain/curriculum/math-manifests.ts';
 import {
   SUBITIZING_DEFAULT_SPEC,
@@ -177,15 +178,26 @@ describe('4-level Mathematics dynamic route server 404 boundaries', () => {
     );
   });
 
-  it('loads synthesized planned course manifests cleanly on [course]', async () => {
-    const result = await courseLoad({
+  it('loads authored Open Syllabus course manifests cleanly on [course]', async () => {
+    const algebraResult = await courseLoad({
       params: { course: 'algebra-i' },
       locals: { user: undefined },
       cookies: makeEmptyCookies(),
     });
-    expect(result.manifest.course.slug).toBe('algebra-i');
-    expect(result.manifest.isSynthesized).toBe(true);
-    expect(result.manifest.units).toHaveLength(5);
+    expect(algebraResult.manifest.course.slug).toBe('algebra-i');
+    expect(algebraResult.manifest.isSynthesized).toBe(false);
+    expect(algebraResult.manifest.hasRichSyllabus).toBe(true);
+    expect(algebraResult.manifest.units).toHaveLength(5);
+
+    const repTheoryResult = await courseLoad({
+      params: { course: 'representation-theory' },
+      locals: { user: undefined },
+      cookies: makeEmptyCookies(),
+    });
+    expect(repTheoryResult.manifest.course.slug).toBe('representation-theory');
+    expect(repTheoryResult.manifest.isSynthesized).toBe(false);
+    expect(repTheoryResult.manifest.hasRichSyllabus).toBe(true);
+    expect(repTheoryResult.manifest.units).toHaveLength(6);
   });
 });
 
@@ -227,12 +239,13 @@ describe('4-level Mathematics SSR contracts and bundle boundaries', () => {
     const algebraItem = listItems.find((item) => item.name === 'Algebra I');
     const repTheoryItem = listItems.find((item) => item.name === 'Representation Theory');
     expect(subitizingItem?.url).toBe('https://studytree.org/learn/math/subitizing');
-    expect(algebraItem?.url).toBeUndefined();
-    expect(repTheoryItem?.url).toBeUndefined();
+    expect(algebraItem?.url).toBe('https://studytree.org/learn/math/algebra-i');
+    expect(repTheoryItem?.url).toBe('https://studytree.org/learn/math/representation-theory');
 
     const expectedIndexableCount = MATH_COURSES.filter((course) =>
       isMathCourseIndexable(course.slug),
     ).length;
+    expect(expectedIndexableCount).toBe(MATH_COURSES.length);
     const itemsWithUrl = listItems.filter((item) => typeof item.url === 'string');
     expect(itemsWithUrl).toHaveLength(expectedIndexableCount);
     for (const item of itemsWithUrl) {
@@ -340,107 +353,136 @@ describe('4-level Mathematics SSR contracts and bundle boundaries', () => {
     expect(completed.body).toContain('Completed');
     expect(completed.body).toContain('Practice Again');
 
-    const plannedManifest = await loadMathCourseManifest('algebra-i');
-    expect(plannedManifest).not.toBeNull();
-    if (plannedManifest) {
-      const planned = render(MathCoursePage, {
-        props: {
-          data: {
-            ...guestPageData,
-            manifest: plannedManifest,
-            lessonProgressById: {},
-          },
+    const syntheticStubManifest: CurriculumCourseManifest = {
+      ...manifest,
+      isSynthesized: true,
+      hasRichSyllabus: false,
+      readyLessonCount: 0,
+      totalLessonCount: 0,
+      units: [
+        {
+          id: 'synthetic-stub-u1',
+          unitNumber: 1,
+          label: 'Unit 1',
+          title: 'Unit 1',
+          description: 'Coming soon.',
+          status: 'upcoming',
+          lessons: [],
         },
-      });
-      expect(planned.head).toMatch(/<meta\s+name="robots"\s+content="noindex, follow"\s*\/?>/);
-      expect(planned.head).not.toContain('application/ld+json');
-    }
-  });
-
-  it('renders authored Stage 1 Open Syllabus course pages with LearningResource syllabus JSON-LD, FAQPage, calm syllabus cards, and minimal CTA', async () => {
-    const manifest = await loadMathCourseManifest('counting-cardinality');
-    expect(manifest).not.toBeNull();
-    if (!manifest) return;
-
-    expect(manifest.isSynthesized).toBe(false);
-    expect(manifest.hasRichSyllabus).toBe(true);
-    expect(manifest.readyLessonCount).toBe(0);
-
-    const { body, head } = render(MathCoursePage, {
+      ],
+      milestones: undefined,
+      misconceptions: undefined,
+      faqs: undefined,
+    };
+    const syntheticStub = render(MathCoursePage, {
       props: {
         data: {
           ...guestPageData,
-          manifest,
+          manifest: syntheticStubManifest,
           lessonProgressById: {},
         },
       },
     });
+    expect(syntheticStub.head).toMatch(/<meta\s+name="robots"\s+content="noindex, follow"\s*\/?>/);
+    expect(syntheticStub.head).not.toContain('application/ld+json');
+  });
 
-    expect(head).toMatch(
-      /<link\s+rel="canonical"\s+href="https:\/\/studytree\.org\/learn\/math\/counting-cardinality"\s*\/?>/,
-    );
-    expect(head).toMatch(/<meta\s+name="robots"\s+content="index, follow"\s*\/?>/);
+  it('renders authored Open Syllabus course pages across Stages 1, 4, and 6 with LearningResource syllabus JSON-LD, FAQPage, calm syllabus cards, minimal CTA, and SequencePager', async () => {
+    const sampleSlugs = ['counting-cardinality', 'algebra-i', 'representation-theory'] as const;
 
-    const jsonLdMatches = [
-      ...head.matchAll(/<script\b[^>]*\btype="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/g),
-    ];
-    expect(jsonLdMatches).toHaveLength(1);
-    const rawJsonLd = jsonLdMatches[0][1];
-    expect(rawJsonLd).not.toContain('CourseInstance');
+    for (const slug of sampleSlugs) {
+      const manifest = await loadMathCourseManifest(slug);
+      expect(manifest, slug).not.toBeNull();
+      if (!manifest) continue;
 
-    const jsonLd = JSON.parse(rawJsonLd) as {
-      '@context': string;
-      '@graph': Record<string, unknown>[];
-    };
-    const types = jsonLd['@graph'].map((node) => node['@type']);
-    expect(types).toContain('LearningResource');
-    expect(types).toContain('FAQPage');
-    expect(types).not.toContain('Course');
+      expect(manifest.isSynthesized, slug).toBe(false);
+      expect(manifest.hasRichSyllabus, slug).toBe(true);
+      expect(manifest.readyLessonCount, slug).toBe(0);
 
-    const syllabusNode = jsonLd['@graph'].find((node) => node['@type'] === 'LearningResource');
-    expect(syllabusNode?.['@id']).toBe(
-      'https://studytree.org/learn/math/counting-cardinality#syllabus',
-    );
-    expect(syllabusNode?.['learningResourceType']).toBe('syllabus');
-    expect(syllabusNode?.['interactivityType']).toBe('expositive');
-    expect(syllabusNode?.['competencyRequired']).toEqual(['Subitizing']);
+      const { body, head } = render(MathCoursePage, {
+        props: {
+          data: {
+            ...guestPageData,
+            manifest,
+            lessonProgressById: {},
+          },
+        },
+      });
 
-    const faqNode = jsonLd['@graph'].find((node) => node['@type'] === 'FAQPage');
-    expect((faqNode?.['mainEntity'] as unknown[] | undefined)?.length).toBe(
-      manifest.faqs?.length ?? 0,
-    );
+      expect(head).toMatch(
+        new RegExp(
+          `<link\\s+rel="canonical"\\s+href="https://studytree\\.org/learn/math/${slug}"\\s*/?>`,
+        ),
+      );
+      expect(head).toMatch(/<meta\s+name="robots"\s+content="index, follow"\s*\/?>/);
 
-    expect(body).toContain('Planned');
-    expect(body).toContain(
-      'Open syllabus preview. Interactive exercises for this course are in development.',
-    );
-    expect(body).toContain('What you will be able to do');
-    expect(body).toContain('Common misconceptions to watch for');
-    expect(body).toContain('Where this course fits');
-    expect(body).toContain('Common questions');
-    expect(body).toContain('Back to Mathematics');
-    expect(body).not.toContain('Coming soon.');
-    expect(body).not.toContain('Start Lesson');
-    expect(body).not.toContain('Practice Again');
+      const jsonLdMatches = [
+        ...head.matchAll(/<script\b[^>]*\btype="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/g),
+      ];
+      expect(jsonLdMatches, slug).toHaveLength(1);
+      const rawJsonLd = jsonLdMatches[0][1];
+      expect(rawJsonLd, slug).not.toContain('CourseInstance');
 
-    for (const unit of manifest.units) {
-      expect(body).toContain(unit.title);
+      const jsonLd = JSON.parse(rawJsonLd) as {
+        '@context': string;
+        '@graph': Record<string, unknown>[];
+      };
+      const types = jsonLd['@graph'].map((node) => node['@type']);
+      expect(types, slug).toContain('LearningResource');
+      expect(types, slug).toContain('FAQPage');
+      expect(types, slug).not.toContain('Course');
+
+      const syllabusNode = jsonLd['@graph'].find((node) => node['@type'] === 'LearningResource');
+      expect(syllabusNode?.['@id'], slug).toBe(`https://studytree.org/learn/math/${slug}#syllabus`);
+      expect(syllabusNode?.['learningResourceType'], slug).toBe('syllabus');
+      expect(syllabusNode?.['interactivityType'], slug).toBe('expositive');
+
+      if (slug === 'counting-cardinality') {
+        expect(syllabusNode?.['competencyRequired']).toEqual(['Subitizing']);
+      }
+
+      const faqNode = jsonLd['@graph'].find((node) => node['@type'] === 'FAQPage');
+      expect((faqNode?.['mainEntity'] as unknown[] | undefined)?.length, slug).toBe(
+        manifest.faqs?.length ?? 0,
+      );
+
+      expect(body, slug).toContain('Planned');
+      expect(body, slug).toContain(
+        'Open syllabus preview. Interactive exercises for this course are in development.',
+      );
+      expect(body, slug).toContain('What you will be able to do');
+      expect(body, slug).toContain('Common misconceptions to watch for');
+      expect(body, slug).toContain('Where this course fits');
+      expect(body, slug).toContain('Common questions');
+      expect(body, slug).toContain('Back to Mathematics');
+      expect(body, slug).toContain('aria-label="Course navigation (top)"');
+      expect(body, slug).toContain('aria-label="Course navigation"');
+      expect(body, slug).not.toContain('Coming soon.');
+      expect(body, slug).not.toContain('Start Lesson');
+      expect(body, slug).not.toContain('Practice Again');
+
+      const escapeSvelteText = (value: string): string =>
+        value.replaceAll('&', '&amp;').replaceAll('<', '&lt;');
+
+      for (const unit of manifest.units) {
+        expect(body, `${slug} unit ${unit.unitNumber}`).toContain(escapeSvelteText(unit.title));
+      }
+      for (const milestone of manifest.milestones ?? []) {
+        expect(body, `${slug} milestone`).toContain(escapeSvelteText(milestone));
+      }
+      for (const misconception of manifest.misconceptions ?? []) {
+        expect(body, `${slug} misconception`).toContain(escapeSvelteText(misconception.title));
+      }
+      for (const faq of manifest.faqs ?? []) {
+        expect(body, `${slug} faq`).toContain(escapeSvelteText(faq.question));
+      }
+
+      const actionsBlock = /<div class="guide-hero__actions\b[^"]*">([\s\S]*?)<\/div>/.exec(body);
+      expect(actionsBlock, slug).not.toBeNull();
+      const heroLinks = [...(actionsBlock?.[1].matchAll(/<a\b[^>]*href="([^"]+)"/g) ?? [])];
+      expect(heroLinks, slug).toHaveLength(1);
+      expect(heroLinks[0]?.[1], slug).toBe('/learn/math');
     }
-    for (const milestone of manifest.milestones ?? []) {
-      expect(body).toContain(milestone);
-    }
-    for (const misconception of manifest.misconceptions ?? []) {
-      expect(body).toContain(misconception.title);
-    }
-    for (const faq of manifest.faqs ?? []) {
-      expect(body).toContain(faq.question);
-    }
-
-    const actionsBlock = /<div class="guide-hero__actions\b[^"]*">([\s\S]*?)<\/div>/.exec(body);
-    expect(actionsBlock).not.toBeNull();
-    const heroLinks = [...(actionsBlock?.[1].matchAll(/<a\b[^>]*href="([^"]+)"/g) ?? [])];
-    expect(heroLinks).toHaveLength(1);
-    expect(heroLinks[0]?.[1]).toBe('/learn/math');
   });
 
   it('renders /learn/math/subitizing/flash-and-five-frames Lesson Overview with Pocket Guide, 4 FAQs, and 5-level Breadcrumb JSON-LD', async () => {

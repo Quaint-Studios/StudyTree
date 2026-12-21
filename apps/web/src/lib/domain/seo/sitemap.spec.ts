@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { MATH_COURSES, getMathCourseHref } from '#lib/domain/curriculum/math-courses.ts';
 import {
   CORE_PUBLIC_SITEMAP_ROUTES,
   DEFAULT_PUBLIC_ORIGIN,
@@ -13,9 +14,14 @@ import {
 } from '#lib/domain/seo/sitemap.ts';
 
 describe('SEO sitemap domain helpers', () => {
-  it('advertises only canonical public content routes and omits private, auth, practice, and unauthored routes', () => {
+  it('advertises all 77 math courses, live lessons, and 6 core pages (84 unique URLs) while omitting private, auth, practice, and unauthored routes', () => {
     const xml = buildSitemapXml('https://studytree.org/');
+    const paths = parseSitemapPaths(xml, 'https://studytree.org');
     expect(xml).toContain('<?xml version="1.0" encoding="UTF-8"?>');
+    expect(paths).toHaveLength(84);
+    expect(PUBLIC_SITEMAP_ROUTES).toHaveLength(84);
+    expect(new Set(paths).size).toBe(84);
+
     expect(xml).toContain('<loc>https://studytree.org/</loc>');
     expect(xml).toContain('<loc>https://studytree.org/learn</loc>');
     expect(xml).toContain('<loc>https://studytree.org/learn/math</loc>');
@@ -23,12 +29,20 @@ describe('SEO sitemap domain helpers', () => {
     expect(xml).toContain(
       '<loc>https://studytree.org/learn/math/subitizing/flash-and-five-frames</loc>',
     );
-    expect(xml).not.toContain('/practice');
-    expect(xml).not.toContain('/learn/math/subitizing/practice');
-    expect(xml).not.toContain('/learn/math/subitizing/flash-and-five-frames/practice');
     expect(xml).toContain('<loc>https://studytree.org/press</loc>');
     expect(xml).toContain('<loc>https://studytree.org/privacy</loc>');
     expect(xml).toContain('<loc>https://studytree.org/terms</loc>');
+
+    for (const course of MATH_COURSES) {
+      const coursePath = getMathCourseHref(course.slug);
+      expect(xml, `missing sitemap URL for ${coursePath}`).toContain(
+        `<loc>https://studytree.org${coursePath}</loc>`,
+      );
+    }
+
+    expect(xml).not.toContain('/practice');
+    expect(xml).not.toContain('/learn/math/subitizing/practice');
+    expect(xml).not.toContain('/learn/math/subitizing/flash-and-five-frames/practice');
     expect(xml).not.toContain('/try');
     expect(xml).not.toContain('/admin');
     expect(xml).not.toContain('/account');
@@ -40,21 +54,26 @@ describe('SEO sitemap domain helpers', () => {
     expect(xml).not.toContain('/verify-email');
     expect(xml).not.toContain('/forgot-password');
     expect(xml).not.toContain('/reset-password');
-    expect(xml).not.toContain('/learn/math/algebra-i');
     expect(PUBLIC_AUTH_SCREENSHOT_ROUTES).toEqual(['/login', '/signup']);
     expect(PUBLIC_SITEMAP_ROUTES).toEqual(getPublicSitemapRoutes());
+    expect(CORE_PUBLIC_SITEMAP_ROUTES).toHaveLength(6);
     expect(CORE_PUBLIC_SITEMAP_ROUTES.find((r) => r.path === '/privacy')?.lastmod).toBe(
       '2026-12-20',
     );
     expect(CORE_PUBLIC_SITEMAP_ROUTES.find((r) => r.path === '/terms')?.lastmod).toBe('2026-12-20');
   });
 
-  it('derives live curriculum routes with expected priority and changefreq and enforces fail-closed filtering', () => {
+  it('derives live curriculum and Open Syllabus routes with expected priority and changefreq and enforces fail-closed filtering', () => {
     const curriculumRoutes = buildCurriculumSitemapRoutes();
+    expect(curriculumRoutes).toHaveLength(78);
+
     const subitizingCourse = curriculumRoutes.find((r) => r.path === '/learn/math/subitizing');
     const subitizingLesson = curriculumRoutes.find(
       (r) => r.path === '/learn/math/subitizing/flash-and-five-frames',
     );
+    const algebraSyllabus = curriculumRoutes.find((r) => r.path === '/learn/math/algebra-i');
+    const measureSyllabus = curriculumRoutes.find((r) => r.path === '/learn/math/measure-theory');
+
     expect(subitizingCourse).toEqual({
       path: '/learn/math/subitizing',
       lastmod: '2026-12-20',
@@ -66,6 +85,18 @@ describe('SEO sitemap domain helpers', () => {
       lastmod: '2026-12-20',
       changefreq: 'weekly',
       priority: '0.8',
+    });
+    expect(algebraSyllabus).toEqual({
+      path: '/learn/math/algebra-i',
+      lastmod: '2026-12-21',
+      changefreq: 'monthly',
+      priority: '0.6',
+    });
+    expect(measureSyllabus).toEqual({
+      path: '/learn/math/measure-theory',
+      lastmod: '2026-12-21',
+      changefreq: 'monthly',
+      priority: '0.6',
     });
 
     const filteredXml = buildSitemapXml('https://studytree.org', [
@@ -79,8 +110,9 @@ describe('SEO sitemap domain helpers', () => {
       { path: '/family/consent', lastmod: '2026-12-20' },
       { path: '/feedback/unsubscribe', lastmod: '2026-12-20' },
       { path: '/learn/math/subitizing/flash-and-five-frames/practice', lastmod: '2026-12-20' },
-      { path: '/learn/math/algebra-i', lastmod: '2026-12-20' },
-      { path: '/learn/math/measure-theory', lastmod: '2026-12-20' },
+      { path: '/learn/math/algebra-i/practice', lastmod: '2026-12-21' },
+      { path: '/learn/math/algebra-i/unbuilt-lesson', lastmod: '2026-12-21' },
+      { path: '/learn/math/unauthored-course', lastmod: '2026-12-21' },
     ]);
     expect(parseSitemapPaths(filteredXml, 'https://studytree.org')).toEqual(['/']);
   });

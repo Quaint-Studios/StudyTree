@@ -12,24 +12,25 @@
     activeChildName?: string | null;
   };
 
-  let {
-    lesson,
-    lessonHref,
-    exitHref = '/learn',
-    isGuest = true,
-    activeChildName = null,
-  }: Props = $props();
+  let { lesson, lessonHref, exitHref, isGuest = true, activeChildName = null }: Props = $props();
 
   const resolvedLessonHref = $derived(
     lessonHref.startsWith('/') && !lessonHref.startsWith('//')
       ? resolve(lessonHref as '/')
       : resolve('/learn/math'),
   );
+  const resolvedExitHref = $derived(exitHref ?? lessonHref);
 </script>
 
 <div class="practice-shell" data-surface="study">
   {#if lesson.engine === 'subitizing'}
-    <SubitizingLesson {isGuest} {activeChildName} {exitHref} overviewHref={lessonHref} />
+    <SubitizingLesson
+      lessonId={lesson.progressLessonId}
+      {isGuest}
+      {activeChildName}
+      exitHref={resolvedExitHref}
+      overviewHref={lessonHref}
+    />
   {:else}
     <main class="practice-fallback" aria-labelledby="practice-unavailable-heading">
       <h1 id="practice-unavailable-heading" class="practice-fallback__title">{lesson.title}</h1>

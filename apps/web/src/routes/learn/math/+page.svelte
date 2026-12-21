@@ -102,7 +102,7 @@
     </WorkspaceSection>
   {/if}
 
-  <MathCourseCatalog {featuredLesson} {featuredLessonProgress} />
+  <MathCourseCatalog {featuredLesson} {featuredLessonProgress} {progressByLessonId} />
 </section>
 
 <style>

@@ -4,7 +4,7 @@ import { render } from 'svelte/server';
 import { describe, expect, it } from 'vitest';
 import type { Role } from '#lib/domain/auth/index.ts';
 import { SUBITIZING_OVERVIEW_CONTENT } from '#lib/domain/curriculum/catalog.ts';
-import { MATH_COURSES } from '#lib/domain/curriculum/math-courses.ts';
+import { MATH_COURSES, type CurriculumCourseSummary } from '#lib/domain/curriculum/math-courses.ts';
 import {
   isMathCourseIndexable,
   loadMathCourseManifest,
@@ -33,13 +33,17 @@ import {
   STUDY_TREE_ORG_ID,
 } from '#lib/domain/seo/structured-data.ts';
 import SeoHead from '#lib/components/atoms/SeoHead.svelte';
+import MathCourseCatalog from '#lib/components/organisms/MathCourseCatalog.svelte';
 import SubitizingLesson from '#lib/components/organisms/SubitizingLesson.svelte';
 import MathSubjectPage from './+page.svelte';
 import { _createMathCourseLoad } from './[course]/+page.server.ts';
 import MathCoursePage from './[course]/+page.svelte';
 import { _createMathLessonLoad } from './[course]/[lesson]/+page.server.ts';
 import MathLessonPage from './[course]/[lesson]/+page.svelte';
-import { _createMathPracticeLoad } from './[course]/[lesson]/practice/+page.server.ts';
+import {
+  _createMathPracticeLoad,
+  _resolvePracticeExitHref,
+} from './[course]/[lesson]/practice/+page.server.ts';
 import MathPracticePage from './[course]/[lesson]/practice/+page.svelte';
 
 const MATH_HUB_SOURCE = readFileSync(new URL('./+page.svelte', import.meta.url), 'utf8');
@@ -176,6 +180,73 @@ describe('4-level Mathematics dynamic route server 404 boundaries', () => {
         params: { course: 'subitizing', lesson: 'practice' },
       }),
     );
+  });
+
+  it('resolves practice exitHref from a strict ?from allowlist and fails closed to lessonHref on missing or hostile values', async () => {
+    const lessonHref = '/learn/math/subitizing/flash-and-five-frames';
+    const courseHref = '/learn/math/subitizing';
+
+    expect(_resolvePracticeExitHref('learn', { lessonHref, courseHref })).toBe('/learn');
+    expect(_resolvePracticeExitHref('math', { lessonHref, courseHref })).toBe('/learn/math');
+    expect(_resolvePracticeExitHref('course', { lessonHref, courseHref })).toBe(courseHref);
+    expect(_resolvePracticeExitHref(null, { lessonHref, courseHref })).toBe(lessonHref);
+    expect(_resolvePracticeExitHref(undefined, { lessonHref, courseHref })).toBe(lessonHref);
+
+    for (const hostile of [
+      '',
+      'LEARN',
+      'learn ',
+      '//evil.example',
+      'https://evil.example',
+      '/admin',
+      'javascript:alert(1)',
+      '__proto__',
+      'constructor',
+      'prototype',
+    ]) {
+      expect(_resolvePracticeExitHref(hostile, { lessonHref, courseHref }), hostile).toBe(
+        lessonHref,
+      );
+    }
+
+    const withoutUrl = await practiceLoad({
+      params: { course: 'subitizing', lesson: 'flash-and-five-frames' },
+    });
+    expect(withoutUrl.exitHref).toBe(lessonHref);
+
+    const fromLearn = await practiceLoad({
+      params: { course: 'subitizing', lesson: 'flash-and-five-frames' },
+      url: new URL(
+        'https://studytree.org/learn/math/subitizing/flash-and-five-frames/practice?from=learn',
+      ),
+    });
+    expect(fromLearn.exitHref).toBe('/learn');
+
+    const fromMath = await practiceLoad({
+      params: { course: 'subitizing', lesson: 'flash-and-five-frames' },
+      url: new URL(
+        'https://studytree.org/learn/math/subitizing/flash-and-five-frames/practice?from=math',
+      ),
+    });
+    expect(fromMath.exitHref).toBe('/learn/math');
+
+    const fromCourse = await practiceLoad({
+      params: { course: 'subitizing', lesson: 'flash-and-five-frames' },
+      url: new URL(
+        'https://studytree.org/learn/math/subitizing/flash-and-five-frames/practice?from=course',
+      ),
+    });
+    expect(fromCourse.exitHref).toBe(courseHref);
+
+    for (const badFrom of ['//evil.example', 'https://evil.example', '/admin']) {
+      const hostileResult = await practiceLoad({
+        params: { course: 'subitizing', lesson: 'flash-and-five-frames' },
+        url: new URL(
+          `https://studytree.org/learn/math/subitizing/flash-and-five-frames/practice?from=${encodeURIComponent(badFrom)}`,
+        ),
+      });
+      expect(hostileResult.exitHref, badFrom).toBe(lessonHref);
+    }
   });
 
   it('loads authored Open Syllabus course manifests cleanly on [course]', async () => {
@@ -596,6 +667,7 @@ describe('4-level Mathematics SSR contracts and bundle boundaries', () => {
           lesson: loaded.lesson,
           lessonHref: '/learn/math/subitizing/flash-and-five-frames',
           practiceHref: '/learn/math/subitizing/flash-and-five-frames/practice',
+          exitHref: '/learn/math/subitizing/flash-and-five-frames',
         },
       },
     });
@@ -624,8 +696,7 @@ describe('4-level Mathematics SSR contracts and bundle boundaries', () => {
       /<link\s+rel="canonical"\s+href="https:\/\/studytree\.org\/learn\/math\/subitizing\/flash-and-five-frames\/practice"\s*\/?>/,
     );
 
-    expect(body).toContain('href="/learn"');
-    expect(body).toContain('aria-label="Back to Learn"');
+    expect(body).not.toContain('href="/learn"');
     expect(body).toContain('href="/learn/math/subitizing/flash-and-five-frames"');
     expect(body).toContain('aria-label="Lesson overview"');
     expect(body).not.toContain('In Review');
@@ -633,6 +704,40 @@ describe('4-level Mathematics SSR contracts and bundle boundaries', () => {
     expect(body).toContain('Ready to see how many?');
     expect(body).toContain('Show Dots');
     expect(body).toContain(`1 of ${SUBITIZING_DEFAULT_SPEC.rounds.length}`);
+
+    const fromLearnRender = render(MathPracticePage, {
+      props: {
+        data: {
+          ...guestPageData,
+          courseSlug: 'subitizing',
+          courseTitle: 'Subitizing',
+          lesson: loaded.lesson,
+          lessonHref: '/learn/math/subitizing/flash-and-five-frames',
+          practiceHref: '/learn/math/subitizing/flash-and-five-frames/practice',
+          exitHref: '/learn',
+        },
+      },
+    });
+    expect(fromLearnRender.body).toContain('href="/learn"');
+    expect(fromLearnRender.body).toContain('aria-label="Back to Learn"');
+    expect(fromLearnRender.body).toContain('href="/learn/math/subitizing/flash-and-five-frames"');
+    expect(fromLearnRender.body).toContain('aria-label="Lesson overview"');
+
+    const fromCourseRender = render(MathPracticePage, {
+      props: {
+        data: {
+          ...guestPageData,
+          courseSlug: 'subitizing',
+          courseTitle: 'Subitizing',
+          lesson: loaded.lesson,
+          lessonHref: '/learn/math/subitizing/flash-and-five-frames',
+          practiceHref: '/learn/math/subitizing/flash-and-five-frames/practice',
+          exitHref: '/learn/math/subitizing',
+        },
+      },
+    });
+    expect(fromCourseRender.body).toContain('href="/learn/math/subitizing"');
+    expect(fromCourseRender.body).toContain('href="/learn/math/subitizing/flash-and-five-frames"');
 
     const miaChild: ChildProfileSummary = {
       id: 'chd_0123456789abcdef0123456789abcdef',
@@ -653,6 +758,7 @@ describe('4-level Mathematics SSR contracts and bundle boundaries', () => {
           lesson: loaded.lesson,
           lessonHref: '/learn/math/subitizing/flash-and-five-frames',
           practiceHref: '/learn/math/subitizing/flash-and-five-frames/practice',
+          exitHref: '/learn/math/subitizing/flash-and-five-frames',
           user: { id: 'usr_parent', name: 'Jordan Parent', email: 'parent@studytree.example' },
           roles: ['learner', 'parent'] as Role[],
           analyticsAllowedByAccount: false,
@@ -789,5 +895,104 @@ describe('4-level Mathematics SSR contracts and bundle boundaries', () => {
     expect(multiLessonRender.body).toContain('Next lesson');
     expect(multiLessonRender.body).toContain('Dice &amp; Split Dot Patterns');
     expect(multiLessonRender.body).not.toContain('Unit 1 &middot; Live');
+  });
+
+  it('renders MathCourseCatalog multi-lesson progress rollups without course-ID fallback and supports Stage 4-6 ready grid cards', () => {
+    const subitizingCourse = MATH_COURSES.find((course) => course.slug === 'subitizing');
+    const linearAlgebraCourse = MATH_COURSES.find((course) => course.slug === 'linear-algebra');
+    const discreteElectiveCourse = MATH_COURSES.find(
+      (course) => course.stageNumber === 4 && course.group === 'Electives',
+    );
+    expect(subitizingCourse).toBeDefined();
+    expect(linearAlgebraCourse).toBeDefined();
+    expect(discreteElectiveCourse).toBeDefined();
+    if (!subitizingCourse || !linearAlgebraCourse || !discreteElectiveCourse) return;
+
+    const multiLessonCourses: readonly CurriculumCourseSummary[] = [
+      {
+        ...subitizingCourse,
+        readyLessonIds: ['math-s1-01-subitizing', 'math-s1-01-subitizing-l2'],
+      },
+      {
+        ...discreteElectiveCourse,
+        status: 'ready',
+        featuredLessonSlug: 'sets-and-logic',
+        readyLessonIds: ['math-s4-elective-l1'],
+      },
+      {
+        ...linearAlgebraCourse,
+        status: 'ready',
+        featuredLessonSlug: 'vectors-and-spans',
+        readyLessonIds: ['math-s5-la-l1', 'math-s5-la-l2'],
+      },
+    ];
+
+    const completedEntry = (lessonId: string): LessonProgressSummary => ({
+      ...masteredProgress,
+      lessonId,
+      status: 'completed',
+      bestTier: 'growing',
+      lastTier: 'growing',
+    });
+    const masteredEntry = (lessonId: string): LessonProgressSummary => ({
+      ...masteredProgress,
+      lessonId,
+      status: 'mastered',
+    });
+
+    const courseIdOnlyRender = render(MathCourseCatalog, {
+      props: {
+        courses: multiLessonCourses,
+        progressByLessonId: {
+          [subitizingCourse.id]: masteredEntry(subitizingCourse.id),
+          [linearAlgebraCourse.id]: masteredEntry(linearAlgebraCourse.id),
+        },
+      },
+    });
+    expect(courseIdOnlyRender.body).not.toContain('1 of 2 completed');
+    expect(courseIdOnlyRender.body).not.toMatch(/>\s*Completed\s*</);
+    expect(courseIdOnlyRender.body).not.toMatch(/>\s*Practiced\s*</);
+    expect(courseIdOnlyRender.body).toContain('Start Lesson');
+    expect(courseIdOnlyRender.body).toContain(
+      `href="/learn/math/${linearAlgebraCourse.slug}/vectors-and-spans/practice"`,
+    );
+    expect(courseIdOnlyRender.body).toContain(
+      `href="/learn/math/${discreteElectiveCourse.slug}/sets-and-logic/practice"`,
+    );
+    expect(courseIdOnlyRender.body).toContain('area-card--ready');
+    expect(courseIdOnlyRender.body).not.toMatch(/>\s*Planned\s*</);
+
+    const partialRender = render(MathCourseCatalog, {
+      props: {
+        courses: multiLessonCourses,
+        progressByLessonId: {
+          'math-s1-01-subitizing': masteredEntry('math-s1-01-subitizing'),
+          'math-s4-elective-l1': completedEntry('math-s4-elective-l1'),
+          'math-s5-la-l1': completedEntry('math-s5-la-l1'),
+        },
+      },
+    });
+    expect(partialRender.body).toContain('1 of 2 completed');
+    expect(partialRender.body).toContain('Practiced');
+    expect(partialRender.body).toContain('Practice Again');
+    expect(partialRender.body).not.toContain('course-row--done');
+    expect(partialRender.body).not.toContain('area-card--done');
+
+    const masteredRender = render(MathCourseCatalog, {
+      props: {
+        courses: multiLessonCourses,
+        progressByLessonId: {
+          'math-s1-01-subitizing': masteredEntry('math-s1-01-subitizing'),
+          'math-s1-01-subitizing-l2': masteredEntry('math-s1-01-subitizing-l2'),
+          'math-s4-elective-l1': masteredEntry('math-s4-elective-l1'),
+          'math-s5-la-l1': masteredEntry('math-s5-la-l1'),
+          'math-s5-la-l2': masteredEntry('math-s5-la-l2'),
+        },
+      },
+    });
+    expect(masteredRender.body).toContain('Completed');
+    expect(masteredRender.body).toContain('course-row--done');
+    expect(masteredRender.body).toContain('area-card--done');
+    expect(masteredRender.body).not.toContain('1 of 2 completed');
   });
 });

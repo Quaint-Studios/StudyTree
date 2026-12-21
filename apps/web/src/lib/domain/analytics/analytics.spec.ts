@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { AgeBand } from '#lib/domain/auth/roles.ts';
+import { isValidAnalyticsLessonSlug } from '#lib/domain/analytics/events.ts';
 import {
   CHILD_DIRECTED_ROUTE_PREFIXES,
   PLAUSIBLE_GOAL_NAMES,
@@ -209,6 +210,10 @@ describe('analytics signup role group and custom event allowlist', () => {
       ['Lesson Launched', { lesson: 'subitizing', source: 'landing' }],
       ['Lesson Launched', { lesson: 'subitizing', source: 'learn_banner' }],
       ['Lesson Launched', { lesson: 'subitizing', source: 'learn_track' }],
+      ['Lesson Launched', { lesson: 'counting-cardinality', source: 'learn_track' }],
+      ['Lesson Launched', { lesson: 'algebra-i', source: 'learn_banner' }],
+      ['Lesson Launched', { lesson: 'flash-and-five-frames', source: 'landing' }],
+      ['Lesson Launched', { lesson: 'a'.repeat(64), source: 'learn_track' }],
       ['Learn Layout Changed', { layout: 'default' }],
       ['Learn Layout Changed', { layout: 'compact' }],
       ['Learn Layout Changed', { layout: 'browse' }],
@@ -302,6 +307,36 @@ describe('analytics signup role group and custom event allowlist', () => {
     ).toBeNull();
     expect(validateAnalyticsEvent('Signup Completed', { role_group: 'admin' })).toBeNull();
     expect(validateAnalyticsEvent('Easter Egg Triggered', { variant: 'konami' })).toBeNull();
+
+    const invalidLessonSlugs: unknown[] = [
+      '',
+      ' ',
+      'Subitizing',
+      'subitizing lesson',
+      'user@example.com',
+      'alice.smith',
+      'algebra_i',
+      'algebra--i',
+      '-algebra',
+      'algebra-',
+      '../subitizing',
+      'subitizing/practice',
+      'a'.repeat(65),
+      '__proto__',
+      'constructor',
+      'prototype',
+      'toString',
+      null,
+      42,
+    ];
+
+    for (const badSlug of invalidLessonSlugs) {
+      expect(isValidAnalyticsLessonSlug(badSlug), String(badSlug)).toBe(false);
+      expect(
+        validateAnalyticsEvent('Lesson Launched', { lesson: badSlug, source: 'learn_track' }),
+        String(badSlug),
+      ).toBeNull();
+    }
   });
 
   it('rejects non-plain objects, symbol keys, and prototype-pollution payloads', () => {

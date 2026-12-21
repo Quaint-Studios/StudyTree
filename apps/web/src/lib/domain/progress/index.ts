@@ -1,11 +1,11 @@
-import { STAGE_1_MATH_LESSONS } from '#lib/domain/curriculum/catalog.ts';
+import { READY_MATH_LESSONS } from '#lib/domain/curriculum/ready-lessons.ts';
 
 export const DEFAULT_PROGRESS_PROFILE_ID = 'self';
 
 export const LESSON_PROGRESS_STATUSES = ['completed', 'mastered'] as const;
 export type LessonProgressStatus = (typeof LESSON_PROGRESS_STATUSES)[number];
 
-export const LESSON_PRACTICE_MODES = ['flash', 'steady'] as const;
+export const LESSON_PRACTICE_MODES = ['flash', 'steady', 'standard', 'guided'] as const;
 export type LessonPracticeMode = (typeof LESSON_PRACTICE_MODES)[number];
 
 export const LESSON_COMPLETION_TIERS = ['tricky', 'growing', 'strong', 'graduate'] as const;
@@ -86,7 +86,7 @@ const ALLOWED_COMPLETION_KEYS: ReadonlySet<string> = new Set([
 ]);
 
 const TRACKABLE_LESSON_IDS: readonly string[] = Object.freeze(
-  STAGE_1_MATH_LESSONS.filter((lesson) => lesson.status === 'ready').map((lesson) => lesson.id),
+  READY_MATH_LESSONS.map((lesson) => lesson.id),
 );
 
 const TRACKABLE_LESSON_ID_SET: ReadonlySet<string> = new Set(TRACKABLE_LESSON_IDS);

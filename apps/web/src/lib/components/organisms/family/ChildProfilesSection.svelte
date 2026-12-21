@@ -2,7 +2,10 @@
   import { goto, refreshAll } from '$app/navigation';
   import { resolve } from '$app/paths';
   import { Download, Plus } from '@lucide/svelte';
-  import { getFeaturedLesson } from '#lib/domain/curriculum/catalog.ts';
+  import {
+    getCourseProgressRollup,
+    READY_MATH_LESSONS,
+  } from '#lib/domain/curriculum/ready-lessons.ts';
   import type { ChildProfileSummary } from '#lib/domain/family/index.ts';
   import type { LessonProgressSummary } from '#lib/domain/progress/index.ts';
   import AlertBanner from '#lib/components/atoms/AlertBanner.svelte';
@@ -27,6 +30,7 @@
     deleteChildError: string | null;
     createChildMessage: string | null;
     deleteChildMessage: string | null;
+    readyLessonIds?: readonly string[];
   };
 
   let {
@@ -40,24 +44,32 @@
     deleteChildError,
     createChildMessage,
     deleteChildMessage,
+    readyLessonIds,
   }: Props = $props();
 
   let showAddChildForm = $state(false);
   let switchingChildId = $state<string | null>(null);
   let switchError = $state<string | null>(null);
 
-  const SUBITIZING_LESSON_ID = getFeaturedLesson('math')?.id ?? 'math-s1-01-subitizing';
+  const DEFAULT_READY_LESSON_IDS: readonly string[] = READY_MATH_LESSONS.map((lesson) => lesson.id);
 
   const atChildLimit = $derived(childrenList.length >= maxChildren);
+  const trackedLessonIds = $derived(readyLessonIds ?? DEFAULT_READY_LESSON_IDS);
+  const progressRowLabel = $derived(
+    trackedLessonIds.length === 1 ? 'Stage 1 | Subitizing' : 'Mathematics progress',
+  );
 
-  function getSubitizingBadgeLabel(
+  function getChildProgressBadgeLabel(
     progressById: Record<string, LessonProgressSummary>,
-  ): 'Completed' | 'Practiced' | null {
-    const entry = Object.hasOwn(progressById, SUBITIZING_LESSON_ID)
-      ? progressById[SUBITIZING_LESSON_ID]
-      : undefined;
-    if (!entry) return null;
-    return entry.status === 'mastered' ? 'Completed' : 'Practiced';
+  ): string | null {
+    const rollup = getCourseProgressRollup(trackedLessonIds, progressById);
+    if (rollup.completedCount === 0) {
+      return null;
+    }
+    if (rollup.totalReadyCount > 1) {
+      return `${rollup.completedCount} of ${rollup.totalReadyCount} lessons completed`;
+    }
+    return rollup.status === 'mastered' ? 'Completed' : 'Practiced';
   }
 
   async function handlePracticeAsChild(childId: string) {
@@ -149,7 +161,7 @@
   {:else}
     <div class="child-grid">
       {#each childrenList as child (child.id)}
-        {@const subitizingBadge = getSubitizingBadgeLabel(child.lessonProgressById)}
+        {@const progressBadge = getChildProgressBadgeLabel(child.lessonProgressById)}
         <article class="child-card">
           <div class="child-card__top">
             <div class="child-card__id">
@@ -172,9 +184,9 @@
           </div>
 
           <div class="child-progress-row">
-            <span class="child-progress-row__label">Stage 1 | Subitizing</span>
-            {#if subitizingBadge}
-              <Badge tone="brand-soft" size="sm" label={subitizingBadge} />
+            <span class="child-progress-row__label">{progressRowLabel}</span>
+            {#if progressBadge}
+              <Badge tone="brand-soft" size="sm" label={progressBadge} />
             {:else}
               <Badge tone="neutral" size="sm" label="Not started yet" />
             {/if}

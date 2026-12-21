@@ -59,10 +59,25 @@
     }
   });
 
+  function withLearnReturnHref(practiceHref: string | null | undefined): string | null {
+    if (!practiceHref) {
+      return null;
+    }
+    if (practiceHref.includes('?')) {
+      return practiceHref.includes('from=') ? practiceHref : `${practiceHref}&from=learn`;
+    }
+    return `${practiceHref}?from=learn`;
+  }
+
   const activeSubjects = getActiveSubjects();
   const upcomingSubjects = getUpcomingSubjects();
   const learnJsonLd = buildLearnJsonLd(SUBJECTS);
-  const mathStageGroups = groupLessonsByStage(MATH_CURRICULUM_LESSONS, MATH_STAGE_DEFINITIONS);
+  const learnMathLessons: readonly CurriculumLesson[] = MATH_CURRICULUM_LESSONS.map((lesson) =>
+    lesson.status === 'ready' && lesson.practiceHref
+      ? { ...lesson, practiceHref: withLearnReturnHref(lesson.practiceHref) }
+      : lesson,
+  );
+  const mathStageGroups = groupLessonsByStage(learnMathLessons, MATH_STAGE_DEFINITIONS);
   const mathStageOnePreview = mathStageGroups.slice(0, 1);
 
   const activeChild = $derived(
@@ -113,7 +128,16 @@
     return activeSubjects[0] ?? SUBJECTS[0];
   });
 
-  const featuredLesson = $derived(getFeaturedLesson(currentSubject.id));
+  const featuredLesson = $derived.by(() => {
+    const lesson = getFeaturedLesson(currentSubject.id);
+    if (!lesson || lesson.status !== 'ready' || !lesson.practiceHref) {
+      return lesson;
+    }
+    return {
+      ...lesson,
+      practiceHref: withLearnReturnHref(lesson.practiceHref),
+    };
+  });
   const progressByLessonId = $derived(
     data.user
       ? (data.lessonProgressById ?? {})
@@ -215,7 +239,7 @@
       </Button>
     {/snippet}
 
-    <TrackStepCard {stageGroups} allLessons={MATH_CURRICULUM_LESSONS} {progressByLessonId} />
+    <TrackStepCard {stageGroups} allLessons={learnMathLessons} {progressByLessonId} />
 
     <div class="track-footer-bar">
       <div class="track-footer-bar__copy">

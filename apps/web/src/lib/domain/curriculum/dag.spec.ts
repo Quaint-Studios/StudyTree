@@ -3,6 +3,7 @@ import { MATH_CURRICULUM_LESSONS, MATH_STAGE_DEFINITIONS } from '#lib/domain/cur
 import {
   RESERVED_COURSE_SLUGS,
   RESERVED_LESSON_SLUGS,
+  createCurriculumDagIndex,
   getDirectDependents,
   getDirectPrerequisites,
   getUpstreamFoundations,
@@ -298,5 +299,40 @@ describe('curriculum DAG validation and traversal', () => {
     const lessonResult = validateCurriculumSlugDag(lessonWithReservedSlug, 'lesson');
     expect(lessonResult.valid).toBe(false);
     expect(lessonResult.errors[0]?.kind).toBe('reserved-slug');
+  });
+
+  it('pre-indexes DAG lookups via createCurriculumDagIndex with exact parity and prototype safety', () => {
+    const index = createCurriculumDagIndex(MATH_CURRICULUM_LESSONS);
+
+    expect(index.uniqueNodes).toHaveLength(MATH_CURRICULUM_LESSONS.length);
+    expect(index.nodeById.size).toBe(MATH_CURRICULUM_LESSONS.length);
+
+    for (const lesson of MATH_CURRICULUM_LESSONS) {
+      expect(index.getDirectPrerequisites(lesson.id)).toEqual(
+        getDirectPrerequisites(MATH_CURRICULUM_LESSONS, lesson.id),
+      );
+      expect(index.getDirectDependents(lesson.id)).toEqual(
+        getDirectDependents(MATH_CURRICULUM_LESSONS, lesson.id),
+      );
+      expect(index.getUpstreamFoundations(lesson.id)).toEqual(
+        getUpstreamFoundations(MATH_CURRICULUM_LESSONS, lesson.id),
+      );
+    }
+
+    expect(index.getDirectPrerequisites('__proto__')).toEqual([]);
+    expect(index.getDirectDependents('constructor')).toEqual([]);
+    expect(index.getUpstreamFoundations('toString')).toEqual([]);
+
+    const withDuplicatesAndCycle: readonly CurriculumDagNode[] = [
+      { id: 'a', prerequisiteIds: ['b', 'b', 'a'] },
+      { id: 'a', prerequisiteIds: ['ignored'] },
+      { id: 'b', prerequisiteIds: ['c'] },
+      { id: 'c', prerequisiteIds: ['b'] },
+    ];
+    const cyclicIndex = createCurriculumDagIndex(withDuplicatesAndCycle);
+    expect(cyclicIndex.uniqueNodes.map((n) => n.id)).toEqual(['a', 'b', 'c']);
+    expect(cyclicIndex.getDirectPrerequisites('a').map((n) => n.id)).toEqual(['b']);
+    expect(cyclicIndex.getDirectDependents('b').map((n) => n.id)).toEqual(['a', 'c']);
+    expect(cyclicIndex.getUpstreamFoundations('a').map((n) => n.id)).toEqual(['b', 'c']);
   });
 });

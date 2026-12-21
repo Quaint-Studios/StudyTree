@@ -1,5 +1,53 @@
+<script lang="ts" module>
+  export const MODAL_FOCUSABLE_SELECTOR =
+    'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+  export function getFocusableElements(
+    container:
+      | { querySelectorAll<E extends Element = Element>(selectors: string): NodeListOf<E> }
+      | null
+      | undefined,
+  ): HTMLElement[] {
+    if (!container || typeof container.querySelectorAll !== 'function') {
+      return [];
+    }
+    return Array.from(container.querySelectorAll<HTMLElement>(MODAL_FOCUSABLE_SELECTOR)).filter(
+      (el) =>
+        !el.hasAttribute('hidden') &&
+        el.getAttribute('aria-hidden') !== 'true' &&
+        (typeof el.closest !== 'function' || el.closest('[inert], [hidden]') === null),
+    );
+  }
+
+  export function resolveNextModalFocusTarget<T>(
+    dialogEl: T,
+    focusable: readonly T[],
+    activeEl: unknown,
+    shiftKey: boolean,
+  ): T | null {
+    if (focusable.length === 0) {
+      return dialogEl;
+    }
+
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
+    const currentIndex = focusable.indexOf(activeEl as T);
+
+    if (shiftKey) {
+      return currentIndex <= 0 ? last : null;
+    }
+
+    if (currentIndex === -1 || currentIndex === focusable.length - 1) {
+      return first;
+    }
+
+    return null;
+  }
+</script>
+
 <script lang="ts">
   import type { Snippet } from 'svelte';
+  import { afterNavigate } from '$app/navigation';
   import { X } from '@lucide/svelte';
 
   type Props = {
@@ -30,10 +78,78 @@
     actions,
   }: Props = $props();
 
+  let dialogEl: HTMLDivElement | undefined = $state();
+
+  try {
+    afterNavigate(() => {
+      if (open && !closeDisabled) {
+        onclose();
+      }
+    });
+  } catch {
+    // Allow isolated component rendering outside the SvelteKit router context.
+  }
+
+  // Shift-free body scroll lock, initial keyboard focus, and focus restoration while open.
+  $effect(() => {
+    if (!open) return;
+
+    const previouslyFocusedEl =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
+
+    const scrollbarWidth = window.innerWidth - document.documentElement.clientWidth;
+    const originalOverflow = document.body.style.overflow;
+    const originalPaddingRight = document.body.style.paddingRight;
+
+    if (scrollbarWidth > 0) {
+      document.body.style.paddingRight = `${scrollbarWidth}px`;
+    }
+    document.body.style.overflow = 'hidden';
+
+    let active = true;
+    queueMicrotask(() => {
+      if (!active || !dialogEl) return;
+      if (document.activeElement && dialogEl.contains(document.activeElement)) return;
+      const focusable = getFocusableElements(dialogEl);
+      const initialTarget = focusable[0] ?? dialogEl;
+      initialTarget.focus();
+    });
+
+    return () => {
+      active = false;
+      document.body.style.overflow = originalOverflow;
+      document.body.style.paddingRight = originalPaddingRight;
+      if (
+        previouslyFocusedEl &&
+        previouslyFocusedEl.isConnected &&
+        typeof previouslyFocusedEl.focus === 'function'
+      ) {
+        previouslyFocusedEl.focus();
+      }
+    };
+  });
+
   function handleWindowKeydown(event: KeyboardEvent) {
-    if (open && event.key === 'Escape' && !closeDisabled) {
+    if (!open) return;
+
+    if (event.key === 'Escape' && !closeDisabled) {
       event.preventDefault();
       onclose();
+      return;
+    }
+
+    if (event.key === 'Tab' && dialogEl) {
+      const focusable = getFocusableElements(dialogEl);
+      const nextTarget = resolveNextModalFocusTarget(
+        dialogEl,
+        focusable,
+        document.activeElement,
+        event.shiftKey,
+      );
+      if (nextTarget) {
+        event.preventDefault();
+        nextTarget.focus();
+      }
     }
   }
 </script>
@@ -51,11 +167,13 @@
     }}
   >
     <div
+      bind:this={dialogEl}
       class="modal-dialog"
       style:max-width={maxWidth}
       role="dialog"
       aria-modal="true"
       aria-labelledby={titleId}
+      tabindex="-1"
     >
       {#if header || title || showCloseButton}
         <div class="modal-dialog__head">
@@ -118,6 +236,15 @@
     gap: 14px;
   }
 
+  .modal-dialog:focus {
+    outline: none;
+  }
+
+  .modal-dialog:focus-visible {
+    outline: 2px solid var(--color-brand);
+    outline-offset: 2px;
+  }
+
   .modal-dialog__head {
     display: flex;
     align-items: center;
@@ -146,6 +273,11 @@
   .modal-dialog__close:hover:not(:disabled) {
     background-color: var(--color-surface-hover);
     color: var(--color-text);
+  }
+
+  .modal-dialog__close:focus-visible {
+    outline: 2px solid var(--color-brand);
+    outline-offset: 2px;
   }
 
   .modal-dialog__body {

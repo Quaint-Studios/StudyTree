@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { READY_MATH_LESSONS } from '#lib/domain/curriculum/ready-lessons.ts';
 import {
   DEFAULT_PROGRESS_PROFILE_ID,
   LEGACY_COMPLETION_TIER_MAP,
@@ -30,7 +31,7 @@ describe('progress domain helpers and trackable lesson allowlist', () => {
   it('defines canonical profile id, warm completion tiers, enum guards, and strict tier ranking', () => {
     expect(DEFAULT_PROGRESS_PROFILE_ID).toBe('self');
     expect(LESSON_PROGRESS_STATUSES).toEqual(['completed', 'mastered']);
-    expect(LESSON_PRACTICE_MODES).toEqual(['flash', 'steady']);
+    expect(LESSON_PRACTICE_MODES).toEqual(['flash', 'steady', 'standard', 'guided']);
     expect(LESSON_COMPLETION_TIERS).toEqual(['tricky', 'growing', 'strong', 'graduate']);
 
     expect(isLessonProgressStatus('completed')).toBe(true);
@@ -40,6 +41,8 @@ describe('progress domain helpers and trackable lesson allowlist', () => {
 
     expect(isLessonPracticeMode('flash')).toBe(true);
     expect(isLessonPracticeMode('steady')).toBe(true);
+    expect(isLessonPracticeMode('standard')).toBe(true);
+    expect(isLessonPracticeMode('guided')).toBe(true);
     expect(isLessonPracticeMode('timed')).toBe(false);
     expect(isLessonPracticeMode(42)).toBe(false);
 
@@ -74,6 +77,7 @@ describe('progress domain helpers and trackable lesson allowlist', () => {
   });
 
   it('allows only canonical ready curriculum lessons and rejects legacy, upcoming, or malformed lesson IDs', () => {
+    expect(getTrackableLessonIds()).toEqual(READY_MATH_LESSONS.map((lesson) => lesson.id));
     expect(getTrackableLessonIds()).toEqual(['math-s1-01-subitizing']);
     expect(isTrackableLessonId('math-s1-01-subitizing')).toBe(true);
     expect(isTrackableLessonId(SUBITIZING_DEFAULT_SPEC.id)).toBe(true);

@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { render } from 'svelte/server';
 import { describe, expect, it } from 'vitest';
 import type { Role } from '#lib/domain/auth/index.ts';
@@ -28,7 +29,13 @@ import {
 import LessonLaunchCard from '#lib/components/molecules/LessonLaunchCard.svelte';
 import QuickPreferencesPopover from '#lib/components/molecules/QuickPreferencesPopover.svelte';
 import TrackStepCard from '#lib/components/molecules/TrackStepCard.svelte';
+import ChildProfilesSection from '#lib/components/organisms/family/ChildProfilesSection.svelte';
 import LearnPage from './+page.svelte';
+
+const GUEST_CLAIM_BANNER_SOURCE = readFileSync(
+  new URL('../../lib/components/organisms/GuestProgressClaimBanner.svelte', import.meta.url),
+  'utf8',
+);
 
 const SUBITIZING_REVIEW_URL = SUBITIZING_DEFAULT_SPEC.reviewUrl;
 const SUBITIZING_LESSON_ID = SUBITIZING_DEFAULT_SPEC.id;
@@ -284,6 +291,14 @@ describe('/learn molecules and 3-layout SSR contracts', () => {
     expect(guestDefault.body).toContain('All Math stages');
     expect(guestDefault.body).toContain('View all Math stages');
     expect(guestDefault.body).toContain('href="/learn/math"');
+    expect(guestDefault.body).toContain('href="/learn/math/subitizing"');
+    expect(guestDefault.body).toContain('href="/learn/math/subitizing/flash-and-five-frames"');
+    expect(guestDefault.body).toContain(
+      'href="/learn/math/subitizing/flash-and-five-frames/practice?from=learn"',
+    );
+    expect(guestDefault.body).not.toContain(
+      'href="/learn/math/subitizing/flash-and-five-frames/practice"',
+    );
     expect(guestDefault.body).toContain('Stage 1: Early Foundations');
     expect(guestDefault.body).toContain('Stage 2: Elementary Foundations');
     expect(guestDefault.body).toContain('More subjects coming soon');
@@ -320,6 +335,9 @@ describe('/learn molecules and 3-layout SSR contracts', () => {
     expect(signedInCompact.body).not.toMatch(/>\s*Ready\s*</);
     expect(signedInCompact.body).toContain('In Review');
     expect(signedInCompact.body).toContain(`href="${SUBITIZING_REVIEW_URL}"`);
+    expect(signedInCompact.body).toContain(
+      'href="/learn/math/subitizing/flash-and-five-frames/practice?from=learn"',
+    );
 
     const guestBrowse = render(LearnPage, {
       props: {
@@ -337,6 +355,9 @@ describe('/learn molecules and 3-layout SSR contracts', () => {
     expect(guestBrowse.body).toContain('4 coming soon');
     expect(guestBrowse.body).toContain('Open Mathematics');
     expect(guestBrowse.body).toContain('href="/learn/math"');
+    expect(guestBrowse.body).toContain(
+      'href="/learn/math/subitizing/flash-and-five-frames/practice?from=learn"',
+    );
     expect(guestBrowse.body).toContain('Foundations of Mathematics');
     expect(guestBrowse.body).not.toMatch(/>\s*Ready\s*</);
     expect(guestBrowse.body).toContain('In Review');
@@ -453,5 +474,71 @@ describe('/learn molecules and 3-layout SSR contracts', () => {
     expect(body).toContain('Welcome back, Mia');
     expect(body).not.toContain('Exploring as a guest');
     expect(body).not.toMatch(/\b\d+\s*%/);
+  });
+
+  it('summarizes ChildProfilesSection across multiple ready lessons and wires GuestProgressClaimBanner to ready-lesson titles and storage sync', () => {
+    const baseChild = {
+      id: 'chd_0123456789abcdef0123456789abcdef',
+      nickname: 'Mia',
+      avatarIcon: 'sprout' as const,
+      avatarColor: 'sage' as const,
+      ageBand: 'under_13' as const,
+      createdAt: '2026-12-14T10:00:00.000Z',
+      updatedAt: '2026-12-14T10:00:00.000Z',
+    };
+    const secondChild = {
+      id: 'chd_fedcba9876543210fedcba9876543210',
+      nickname: 'Leo',
+      avatarIcon: 'star' as const,
+      avatarColor: 'sky' as const,
+      ageBand: 'under_13' as const,
+      createdAt: '2026-12-14T10:05:00.000Z',
+      updatedAt: '2026-12-14T10:05:00.000Z',
+    };
+
+    const multiLessonFamily = render(ChildProfilesSection, {
+      props: {
+        childrenList: [
+          {
+            ...baseChild,
+            lessonProgressById: {
+              [SUBITIZING_LESSON_ID]: masteredSubitizingProgress,
+            },
+          },
+          {
+            ...secondChild,
+            lessonProgressById: {
+              [SUBITIZING_LESSON_ID]: masteredSubitizingProgress,
+              'math-s1-01-subitizing-l2': {
+                ...practicedSubitizingProgress,
+                lessonId: 'math-s1-01-subitizing-l2',
+              },
+            },
+          },
+        ],
+        maxChildren: 6,
+        parentEmail: 'parent@studytree.example',
+        busyAction: null,
+        onBusyChange: () => {},
+        onDeleteChild: () => {},
+        createChildError: null,
+        deleteChildError: null,
+        createChildMessage: null,
+        deleteChildMessage: null,
+        readyLessonIds: [SUBITIZING_LESSON_ID, 'math-s1-01-subitizing-l2'],
+      },
+    });
+
+    expect(multiLessonFamily.body).toContain('Mathematics progress');
+    expect(multiLessonFamily.body).toContain('1 of 2 lessons completed');
+    expect(multiLessonFamily.body).toContain('2 of 2 lessons completed');
+    expect(multiLessonFamily.body).not.toMatch(/\b\d+\s*%/);
+    expect(multiLessonFamily.body).not.toMatch(/\b\d+\s*\/\s*\d+\b/);
+
+    expect(GUEST_CLAIM_BANNER_SOURCE).toContain('getReadyMathLessonById');
+    expect(GUEST_CLAIM_BANNER_SOURCE).not.toContain('MATH_CURRICULUM_LESSONS');
+    expect(GUEST_CLAIM_BANNER_SOURCE).toContain('GUEST_PROGRESS_STORAGE_KEY');
+    expect(GUEST_CLAIM_BANNER_SOURCE).toContain("window.addEventListener('storage'");
+    expect(GUEST_CLAIM_BANNER_SOURCE).toContain("window.removeEventListener('storage'");
   });
 });

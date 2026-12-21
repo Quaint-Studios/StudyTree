@@ -1,0 +1,166 @@
+/**
+ * Static registry of ready interactive Mathematics lessons and pure course-progress
+ * rollup helpers. Keeps synchronous lesson-ID validation, guest claim title lookup,
+ * and course catalog progress summaries decoupled from lazy course manifests.
+ */
+
+export interface ReadyMathLessonEntry {
+  readonly id: string;
+  readonly courseSlug: string;
+  readonly lessonSlug: string;
+  readonly title: string;
+  readonly overviewHref: string;
+  readonly practiceHref: string;
+}
+
+export type CourseProgressRollupStatus = 'none' | 'in_progress' | 'completed' | 'mastered';
+
+export interface CourseProgressRollup {
+  readonly totalReadyCount: number;
+  readonly completedCount: number;
+  readonly masteredCount: number;
+  readonly status: CourseProgressRollupStatus;
+}
+
+export interface CourseProgressStatusRecord {
+  readonly status: 'completed' | 'mastered';
+}
+
+export const READY_MATH_LESSONS: readonly ReadyMathLessonEntry[] = Object.freeze([
+  Object.freeze({
+    id: 'math-s1-01-subitizing',
+    courseSlug: 'subitizing',
+    lessonSlug: 'flash-and-five-frames',
+    title: 'Flash & Five-Frames (1 to 8)',
+    overviewHref: '/learn/math/subitizing/flash-and-five-frames',
+    practiceHref: '/learn/math/subitizing/flash-and-five-frames/practice',
+  }),
+]);
+
+const EMPTY_READY_LESSONS: readonly ReadyMathLessonEntry[] = Object.freeze([]);
+const EMPTY_READY_LESSON_IDS: readonly string[] = Object.freeze([]);
+
+const READY_MATH_LESSON_BY_ID: ReadonlyMap<string, ReadyMathLessonEntry> = new Map(
+  READY_MATH_LESSONS.map((entry) => [entry.id, entry]),
+);
+
+const READY_MATH_LESSONS_BY_COURSE_SLUG: ReadonlyMap<string, readonly ReadyMathLessonEntry[]> =
+  (() => {
+    const grouped = new Map<string, ReadyMathLessonEntry[]>();
+    for (const entry of READY_MATH_LESSONS) {
+      const bucket = grouped.get(entry.courseSlug);
+      if (bucket) {
+        bucket.push(entry);
+      } else {
+        grouped.set(entry.courseSlug, [entry]);
+      }
+    }
+    return new Map(
+      Array.from(grouped.entries(), ([courseSlug, entries]) => [
+        courseSlug,
+        Object.freeze(entries),
+      ]),
+    );
+  })();
+
+const READY_MATH_LESSON_IDS_BY_COURSE_SLUG: ReadonlyMap<string, readonly string[]> = new Map(
+  Array.from(READY_MATH_LESSONS_BY_COURSE_SLUG.entries(), ([courseSlug, entries]) => [
+    courseSlug,
+    Object.freeze(entries.map((entry) => entry.id)),
+  ]),
+);
+
+/**
+ * Looks up a ready Mathematics lesson entry by canonical lesson ID using a prototype-safe map.
+ */
+export function getReadyMathLessonById(lessonId: string): ReadyMathLessonEntry | null {
+  if (typeof lessonId !== 'string' || lessonId.length === 0) {
+    return null;
+  }
+  return READY_MATH_LESSON_BY_ID.get(lessonId) ?? null;
+}
+
+/**
+ * Lists all ready Mathematics lessons belonging to a given course slug in curriculum order.
+ */
+export function getReadyMathLessonsForCourse(courseSlug: string): readonly ReadyMathLessonEntry[] {
+  if (typeof courseSlug !== 'string' || courseSlug.length === 0) {
+    return EMPTY_READY_LESSONS;
+  }
+  return READY_MATH_LESSONS_BY_COURSE_SLUG.get(courseSlug) ?? EMPTY_READY_LESSONS;
+}
+
+/**
+ * Lists canonical ready lesson IDs belonging to a given course slug in curriculum order.
+ */
+export function getReadyMathLessonIdsForCourse(courseSlug: string): readonly string[] {
+  if (typeof courseSlug !== 'string' || courseSlug.length === 0) {
+    return EMPTY_READY_LESSON_IDS;
+  }
+  return READY_MATH_LESSON_IDS_BY_COURSE_SLUG.get(courseSlug) ?? EMPTY_READY_LESSON_IDS;
+}
+
+/**
+ * Aggregates course-level completion and mastery counts across a course's ready lesson IDs.
+ * Uses Object.hasOwn so progress lookups remain prototype-safe and never fall back to course IDs.
+ */
+export function getCourseProgressRollup(
+  readyLessonIds: readonly string[],
+  progressByLessonId: Readonly<Record<string, CourseProgressStatusRecord>> | null | undefined,
+): CourseProgressRollup {
+  const uniqueIds = new Set<string>();
+  for (const lessonId of readyLessonIds) {
+    if (typeof lessonId === 'string' && lessonId.length > 0) {
+      uniqueIds.add(lessonId);
+    }
+  }
+
+  const totalReadyCount = uniqueIds.size;
+  if (totalReadyCount === 0) {
+    return {
+      totalReadyCount: 0,
+      completedCount: 0,
+      masteredCount: 0,
+      status: 'none',
+    };
+  }
+
+  let completedCount = 0;
+  let masteredCount = 0;
+
+  if (progressByLessonId && typeof progressByLessonId === 'object') {
+    for (const lessonId of uniqueIds) {
+      if (!Object.hasOwn(progressByLessonId, lessonId)) {
+        continue;
+      }
+      const record = progressByLessonId[lessonId];
+      if (!record || typeof record !== 'object') {
+        continue;
+      }
+      if (record.status === 'mastered') {
+        completedCount += 1;
+        masteredCount += 1;
+      } else if (record.status === 'completed') {
+        completedCount += 1;
+      }
+    }
+  }
+
+  let status: CourseProgressRollupStatus;
+  if (completedCount === 0) {
+    status = 'none';
+  } else if (masteredCount === totalReadyCount) {
+    status = 'mastered';
+  } else if (completedCount === totalReadyCount) {
+    status = 'completed';
+  } else {
+    status = 'in_progress';
+  }
+
+  return {
+    totalReadyCount,
+    completedCount,
+    masteredCount,
+    status,
+  };
+}

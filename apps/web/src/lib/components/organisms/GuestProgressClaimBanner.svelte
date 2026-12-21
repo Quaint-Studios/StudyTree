@@ -6,8 +6,11 @@
   import Select, { type SelectOption } from '#lib/components/atoms/Select.svelte';
   import ModalDialog from '#lib/components/molecules/ModalDialog.svelte';
   import { clearGuestProgress, readGuestProgress } from '#lib/client/guest-progress.ts';
-  import { MATH_CURRICULUM_LESSONS } from '#lib/domain/curriculum/catalog.ts';
-  import type { GuestProgressStore } from '#lib/domain/progress/guest.ts';
+  import { getReadyMathLessonById } from '#lib/domain/curriculum/ready-lessons.ts';
+  import {
+    GUEST_PROGRESS_STORAGE_KEY,
+    type GuestProgressStore,
+  } from '#lib/domain/progress/guest.ts';
   import {
     DEFAULT_PROGRESS_PROFILE_ID,
     type LessonCompletionTier,
@@ -40,13 +43,6 @@
     strong: 'Strong',
     graduate: 'Graduate',
   };
-
-  const LESSON_TITLE_BY_ID: ReadonlyMap<string, string> = new Map(
-    MATH_CURRICULUM_LESSONS.map((lesson) => [
-      lesson.id,
-      lesson.featuredLessonTitle ?? lesson.title,
-    ]),
-  );
 
   let guestStore = $state<GuestProgressStore | null>(null);
   let selectedProfileId = $state<string>(DEFAULT_PROGRESS_PROFILE_ID);
@@ -92,7 +88,29 @@
       confirmDismissOpen = false;
       return;
     }
+
     guestStore = readGuestProgress();
+
+    if (typeof window === 'undefined') {
+      return;
+    }
+
+    const handleStorage = (event: StorageEvent) => {
+      if (event.key !== null && event.key !== GUEST_PROGRESS_STORAGE_KEY) {
+        return;
+      }
+      const nextStore = readGuestProgress();
+      guestStore = nextStore;
+      if (!nextStore || nextStore.entries.length === 0) {
+        confirmSaveOpen = false;
+        confirmDismissOpen = false;
+      }
+    };
+
+    window.addEventListener('storage', handleStorage);
+    return () => {
+      window.removeEventListener('storage', handleStorage);
+    };
   });
 
   $effect(() => {
@@ -106,7 +124,7 @@
   });
 
   function getLessonTitle(lessonId: string): string {
-    return LESSON_TITLE_BY_ID.get(lessonId) ?? lessonId;
+    return getReadyMathLessonById(lessonId)?.title ?? lessonId;
   }
 
   async function handleConfirmClaim() {

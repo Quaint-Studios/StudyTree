@@ -1,7 +1,7 @@
 import { page } from 'vitest/browser';
 import { describe, expect, it } from 'vitest';
 import { render } from 'vitest-browser-svelte';
-import { SUBITIZING_OVERVIEW_CONTENT } from '#lib/domain/curriculum/catalog.ts';
+import { LANDING_FAQS, SUBITIZING_OVERVIEW_CONTENT } from '#lib/domain/curriculum/catalog.ts';
 import FaqCard from '#lib/components/molecules/FaqCard.svelte';
 
 describe('FaqCard accordion', () => {
@@ -86,5 +86,67 @@ describe('FaqCard accordion', () => {
 
     await expect.element(firstBtn).toHaveAttribute('aria-expanded', 'true');
     await expect.element(secondBtn).toHaveAttribute('aria-expanded', 'true');
+  });
+
+  it('emits distinct scoped button and panel IDs across two FaqCard instances', async () => {
+    const sharedItems = LANDING_FAQS.slice(0, 2);
+    const first = await render(FaqCard, {
+      props: { items: sharedItems, defaultOpenId: sharedItems[0].id },
+    });
+    const second = await render(FaqCard, {
+      props: { items: sharedItems, defaultOpenId: sharedItems[0].id },
+    });
+
+    const firstBtn = first.container.querySelector('button.faq-btn');
+    const secondBtn = second.container.querySelector('button.faq-btn');
+    const firstPanel = first.container.querySelector('.faq-panel');
+    const secondPanel = second.container.querySelector('.faq-panel');
+
+    expect(firstBtn?.id).toBeTruthy();
+    expect(secondBtn?.id).toBeTruthy();
+    expect(firstBtn?.id).not.toBe(secondBtn?.id);
+
+    expect(firstPanel?.id).toBeTruthy();
+    expect(secondPanel?.id).toBeTruthy();
+    expect(firstPanel?.id).not.toBe(secondPanel?.id);
+
+    expect(firstBtn?.getAttribute('aria-controls')).toBe(firstPanel?.id);
+    expect(firstPanel?.getAttribute('aria-labelledby')).toBe(firstBtn?.id);
+    expect(secondBtn?.getAttribute('aria-controls')).toBe(secondPanel?.id);
+    expect(secondPanel?.getAttribute('aria-labelledby')).toBe(secondBtn?.id);
+  });
+
+  it('resets user open state when items change while preserving user toggles on the same items', async () => {
+    const firstSet = LANDING_FAQS.slice(0, 2);
+    const secondSet = SUBITIZING_OVERVIEW_CONTENT.faqs.slice(0, 2);
+
+    const view = await render(FaqCard, {
+      props: {
+        items: firstSet,
+        defaultOpenId: firstSet[0].id,
+      },
+    });
+
+    const firstSetBtn0 = page.getByRole('button', { name: firstSet[0].question });
+    await expect.element(firstSetBtn0).toHaveAttribute('aria-expanded', 'true');
+
+    await firstSetBtn0.click();
+    await expect.element(firstSetBtn0).toHaveAttribute('aria-expanded', 'false');
+
+    await view.rerender({
+      items: firstSet.map((item) => ({ ...item })),
+      defaultOpenId: firstSet[0].id,
+    });
+    await expect.element(firstSetBtn0).toHaveAttribute('aria-expanded', 'false');
+
+    await view.rerender({
+      items: secondSet,
+      defaultOpenId: secondSet[0].id,
+    });
+
+    const secondSetBtn0 = page.getByRole('button', { name: secondSet[0].question });
+    const secondSetBtn1 = page.getByRole('button', { name: secondSet[1].question });
+    await expect.element(secondSetBtn0).toHaveAttribute('aria-expanded', 'true');
+    await expect.element(secondSetBtn1).toHaveAttribute('aria-expanded', 'false');
   });
 });

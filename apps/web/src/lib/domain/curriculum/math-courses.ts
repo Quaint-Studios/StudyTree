@@ -5,12 +5,11 @@
  */
 
 import {
-  getDirectDependents,
-  getDirectPrerequisites,
-  getUpstreamFoundations,
+  createCurriculumDagIndex,
   isValidCurriculumSlug,
   type StageDefinition,
 } from '#lib/domain/curriculum/dag.ts';
+import { getReadyMathLessonIdsForCourse } from '#lib/domain/curriculum/ready-lessons.ts';
 
 export type MathStageNumber = 1 | 2 | 3 | 4 | 5 | 6;
 export type MathStageLayout = 'step' | 'hybrid' | 'areas';
@@ -55,6 +54,7 @@ export interface CurriculumCourseSummary {
   readonly reviewStatus?: MathCourseReviewStatus;
   readonly reviewUrl?: string;
   readonly featuredLessonSlug?: string;
+  readonly readyLessonIds?: readonly string[];
 }
 
 export interface MathCourseSearchMatch {
@@ -153,6 +153,7 @@ export const MATH_COURSES: readonly CurriculumCourseSummary[] = [
     reviewStatus: 'in-review',
     reviewUrl: SUBITIZING_REVIEW_URL,
     featuredLessonSlug: 'flash-and-five-frames',
+    readyLessonIds: getReadyMathLessonIdsForCourse('subitizing'),
   },
   {
     id: 'math-c03-counting-cardinality',
@@ -2095,6 +2096,8 @@ const MATH_STAGE_BY_NUMBER: ReadonlyMap<MathStageNumber, MathStageDefinition> = 
   MATH_ALL_STAGE_DEFINITIONS.map((stage) => [stage.stageNumber, stage]),
 );
 
+const MATH_COURSE_DAG_INDEX = createCurriculumDagIndex(MATH_COURSES);
+
 /**
  * Returns the canonical Course Hub path for a Mathematics course slug.
  */
@@ -2162,7 +2165,7 @@ export function getMathCoursesByStage(
 export function getDirectMathCoursePrerequisites(
   courseId: string,
 ): readonly CurriculumCourseSummary[] {
-  return getDirectPrerequisites(MATH_COURSES, courseId);
+  return MATH_COURSE_DAG_INDEX.getDirectPrerequisites(courseId);
 }
 
 /**
@@ -2171,7 +2174,7 @@ export function getDirectMathCoursePrerequisites(
 export function getDirectMathCourseDependents(
   courseId: string,
 ): readonly CurriculumCourseSummary[] {
-  return getDirectDependents(MATH_COURSES, courseId);
+  return MATH_COURSE_DAG_INDEX.getDirectDependents(courseId);
 }
 
 /**
@@ -2180,7 +2183,7 @@ export function getDirectMathCourseDependents(
 export function getUpstreamMathCourseFoundations(
   courseId: string,
 ): readonly CurriculumCourseSummary[] {
-  return getUpstreamFoundations(MATH_COURSES, courseId);
+  return MATH_COURSE_DAG_INDEX.getUpstreamFoundations(courseId);
 }
 
 function normalizeSearchText(value: string): string {

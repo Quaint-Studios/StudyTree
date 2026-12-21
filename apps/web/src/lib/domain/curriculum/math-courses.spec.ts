@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { SUBITIZING_DEFAULT_SPEC } from '#lib/domain/exercises/subitizing/lesson-spec.ts';
 import { validateCurriculumSlugDag } from '#lib/domain/curriculum/dag.ts';
+import { getReadyMathLessonIdsForCourse } from '#lib/domain/curriculum/ready-lessons.ts';
 import {
   MATH_ALL_STAGE_DEFINITIONS,
   MATH_COURSES,
@@ -140,6 +141,9 @@ describe('77-course Mathematics subject index', () => {
     expect(subitizing).not.toBeNull();
     expect(subitizing?.status).toBe('ready');
     expect(subitizing?.featuredLessonSlug).toBe('flash-and-five-frames');
+    expect(subitizing?.readyLessonIds).toEqual(['math-s1-01-subitizing']);
+    expect(subitizing?.readyLessonIds).toEqual(getReadyMathLessonIdsForCourse('subitizing'));
+    expect(getMathCourseBySlug('algebra-i')?.readyLessonIds).toBeUndefined();
     expect(subitizing?.reviewStatus).toBe(
       SUBITIZING_DEFAULT_SPEC.reviewStatus === 'in-review' ? 'in-review' : 'reviewed',
     );

@@ -9,6 +9,7 @@ import {
   claimGuestLessonProgress,
   listAllLessonProgress,
   listLessonProgress,
+  mergeAndUpsertLessonProgressInTx,
   recordLessonCompletion,
 } from '#lib/server/progress/store.ts';
 
@@ -868,5 +869,100 @@ describe('tenant lesson_progress store', () => {
       { profileId: 'self', now: t2 },
     );
     expect(recorded.sessionsCompleted).toBe(MAX_STORED_SESSIONS);
+  });
+
+  it('batches multi-lesson reads, monotonic merges, and legacy alias cleanup inside mergeAndUpsertLessonProgressInTx', async () => {
+    const { client, tenantDb } = await createTenantHarness();
+    const tOld = new Date('2026-12-10T08:00:00.000Z');
+    const tBatch = new Date('2026-12-19T12:00:00.000Z');
+
+    await seedRawProgressRow(client, {
+      profileId: 'self',
+      lessonId: 'subitizing',
+      status: 'mastered',
+      sessionsCompleted: 2,
+      bestTier: 'strong',
+      lastTier: 'strong',
+      lastMode: 'flash',
+      lastCompletedAt: tOld,
+      createdAt: tOld,
+      updatedAt: tOld,
+    });
+
+    await seedRawProgressRow(client, {
+      profileId: 'self',
+      lessonId: 'math-s1-02-sample-lesson',
+      status: 'completed',
+      sessionsCompleted: 1,
+      bestTier: 'tricky',
+      lastTier: 'tricky',
+      lastMode: 'guided',
+      lastCompletedAt: tOld,
+      createdAt: tOld,
+      updatedAt: tOld,
+    });
+
+    const summaries = await tenantDb.transaction((tx) =>
+      mergeAndUpsertLessonProgressInTx(
+        tx,
+        'self',
+        [
+          {
+            lessonId: 'math-s1-01-subitizing',
+            bestTier: 'growing',
+            lastTier: 'growing',
+            lastMode: 'standard',
+            sessionsDelta: 3,
+          },
+          {
+            lessonId: 'math-s1-02-sample-lesson',
+            bestTier: 'graduate',
+            lastTier: 'graduate',
+            lastMode: 'guided',
+            sessionsDelta: 2,
+          },
+        ],
+        tBatch,
+      ),
+    );
+
+    expect(summaries).toEqual([
+      {
+        profileId: 'self',
+        lessonId: 'math-s1-01-subitizing',
+        status: 'mastered',
+        sessionsCompleted: 5,
+        bestTier: 'strong',
+        lastTier: 'growing',
+        lastMode: 'standard',
+        lastCompletedAt: tBatch.toISOString(),
+        updatedAt: tBatch.toISOString(),
+      },
+      {
+        profileId: 'self',
+        lessonId: 'math-s1-02-sample-lesson',
+        status: 'mastered',
+        sessionsCompleted: 3,
+        bestTier: 'graduate',
+        lastTier: 'graduate',
+        lastMode: 'guided',
+        lastCompletedAt: tBatch.toISOString(),
+        updatedAt: tBatch.toISOString(),
+      },
+    ]);
+
+    const rawRows = await tenantDb.select().from(lessonProgress);
+    const byLesson = new Map(rawRows.map((row) => [row.lessonId, row]));
+    expect([...byLesson.keys()].sort()).toEqual([
+      'math-s1-01-subitizing',
+      'math-s1-02-sample-lesson',
+    ]);
+    expect(byLesson.get('math-s1-01-subitizing')?.createdAt.getTime()).toBe(tOld.getTime());
+    expect(byLesson.get('math-s1-02-sample-lesson')?.createdAt.getTime()).toBe(tOld.getTime());
+
+    const empty = await tenantDb.transaction((tx) =>
+      mergeAndUpsertLessonProgressInTx(tx, 'self', [], tBatch),
+    );
+    expect(empty).toEqual([]);
   });
 });

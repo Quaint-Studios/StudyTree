@@ -1,0 +1,211 @@
+import { describe, expect, it } from 'vitest';
+import { getMathCourseBySlug } from '#lib/domain/curriculum/math-courses.ts';
+import {
+  listBespokeMathCourseSlugs,
+  loadMathCourseManifest,
+} from '#lib/domain/curriculum/math-manifests.ts';
+import {
+  READY_MATH_LESSONS,
+  getCourseProgressRollup,
+  getReadyMathLessonById,
+  getReadyMathLessonIdsForCourse,
+  getReadyMathLessonsForCourse,
+  type CourseProgressStatusRecord,
+  type ReadyMathLessonEntry,
+} from '#lib/domain/curriculum/ready-lessons.ts';
+
+describe('static ready Mathematics lesson registry', () => {
+  it('maintains exact 1:1 parity with every ready lesson across all bespoke course manifests', async () => {
+    const bespokeSlugs = listBespokeMathCourseSlugs();
+    expect(bespokeSlugs.length).toBeGreaterThan(0);
+
+    const manifestReadyLessons: ReadyMathLessonEntry[] = [];
+
+    for (const courseSlug of bespokeSlugs) {
+      const manifest = await loadMathCourseManifest(courseSlug);
+      expect(manifest, courseSlug).not.toBeNull();
+
+      const courseReadyIds: string[] = [];
+      for (const unit of manifest?.units ?? []) {
+        for (const lesson of unit.lessons) {
+          if (lesson.status !== 'ready') {
+            continue;
+          }
+          expect(lesson.overviewHref, lesson.id).not.toBeNull();
+          expect(lesson.practiceHref, lesson.id).not.toBeNull();
+
+          courseReadyIds.push(lesson.progressLessonId);
+          manifestReadyLessons.push({
+            id: lesson.progressLessonId,
+            courseSlug: lesson.courseSlug,
+            lessonSlug: lesson.slug,
+            title: lesson.title,
+            overviewHref: lesson.overviewHref!,
+            practiceHref: lesson.practiceHref!,
+          });
+        }
+      }
+
+      expect(getReadyMathLessonIdsForCourse(courseSlug)).toEqual(courseReadyIds);
+      const courseSummary = getMathCourseBySlug(courseSlug);
+      expect(courseSummary?.readyLessonIds).toEqual(courseReadyIds);
+    }
+
+    expect(READY_MATH_LESSONS).toHaveLength(manifestReadyLessons.length);
+    expect(READY_MATH_LESSONS).toEqual(manifestReadyLessons);
+  });
+
+  it('performs prototype-safe lookups by lesson ID and course slug', () => {
+    const subitizingLesson = getReadyMathLessonById('math-s1-01-subitizing');
+    expect(subitizingLesson).toEqual({
+      id: 'math-s1-01-subitizing',
+      courseSlug: 'subitizing',
+      lessonSlug: 'flash-and-five-frames',
+      title: 'Flash & Five-Frames (1 to 8)',
+      overviewHref: '/learn/math/subitizing/flash-and-five-frames',
+      practiceHref: '/learn/math/subitizing/flash-and-five-frames/practice',
+    });
+
+    expect(getReadyMathLessonsForCourse('subitizing')).toEqual([subitizingLesson]);
+    expect(getReadyMathLessonIdsForCourse('subitizing')).toEqual(['math-s1-01-subitizing']);
+
+    for (const missingKey of [
+      '',
+      'unknown-lesson',
+      'algebra-i',
+      '__proto__',
+      'constructor',
+      'prototype',
+      'toString',
+      'valueOf',
+      'hasOwnProperty',
+    ]) {
+      expect(getReadyMathLessonById(missingKey), missingKey).toBeNull();
+      expect(getReadyMathLessonsForCourse(missingKey), missingKey).toEqual([]);
+      expect(getReadyMathLessonIdsForCourse(missingKey), missingKey).toEqual([]);
+    }
+  });
+
+  it('computes accurate multi-lesson course progress rollups across all status combinations', () => {
+    const twoLessonIds = ['math-s1-01-a', 'math-s1-01-b'] as const;
+
+    // 0/0 ready lessons
+    expect(getCourseProgressRollup([], {})).toEqual({
+      totalReadyCount: 0,
+      completedCount: 0,
+      masteredCount: 0,
+      status: 'none',
+    });
+
+    // 0/2 completed (null, undefined, empty, or keyed only by unrelated course ID)
+    expect(getCourseProgressRollup(twoLessonIds, null)).toEqual({
+      totalReadyCount: 2,
+      completedCount: 0,
+      masteredCount: 0,
+      status: 'none',
+    });
+    expect(getCourseProgressRollup(twoLessonIds, undefined)).toEqual({
+      totalReadyCount: 2,
+      completedCount: 0,
+      masteredCount: 0,
+      status: 'none',
+    });
+    expect(
+      getCourseProgressRollup(twoLessonIds, {
+        'math-c01-subitizing': { status: 'mastered' },
+      }),
+    ).toEqual({
+      totalReadyCount: 2,
+      completedCount: 0,
+      masteredCount: 0,
+      status: 'none',
+    });
+
+    // 1/2 completed
+    expect(
+      getCourseProgressRollup(twoLessonIds, {
+        'math-s1-01-a': { status: 'completed' },
+      }),
+    ).toEqual({
+      totalReadyCount: 2,
+      completedCount: 1,
+      masteredCount: 0,
+      status: 'in_progress',
+    });
+
+    // 1/2 mastered still counts as in_progress until all ready lessons are done
+    expect(
+      getCourseProgressRollup(twoLessonIds, {
+        'math-s1-01-a': { status: 'mastered' },
+      }),
+    ).toEqual({
+      totalReadyCount: 2,
+      completedCount: 1,
+      masteredCount: 1,
+      status: 'in_progress',
+    });
+
+    // 2/2 completed
+    expect(
+      getCourseProgressRollup(twoLessonIds, {
+        'math-s1-01-a': { status: 'completed' },
+        'math-s1-01-b': { status: 'completed' },
+      }),
+    ).toEqual({
+      totalReadyCount: 2,
+      completedCount: 2,
+      masteredCount: 0,
+      status: 'completed',
+    });
+
+    // 2/2 mastered
+    expect(
+      getCourseProgressRollup(twoLessonIds, {
+        'math-s1-01-a': { status: 'mastered' },
+        'math-s1-01-b': { status: 'mastered' },
+      }),
+    ).toEqual({
+      totalReadyCount: 2,
+      completedCount: 2,
+      masteredCount: 2,
+      status: 'mastered',
+    });
+
+    // Mixed completed + mastered across all 2 ready lessons
+    expect(
+      getCourseProgressRollup(twoLessonIds, {
+        'math-s1-01-a': { status: 'completed' },
+        'math-s1-01-b': { status: 'mastered' },
+      }),
+    ).toEqual({
+      totalReadyCount: 2,
+      completedCount: 2,
+      masteredCount: 1,
+      status: 'completed',
+    });
+
+    // Deduplicates repeated lesson IDs and supports null-prototype progress records safely
+    const nullProtoMap = Object.assign(
+      Object.create(null) as Record<string, CourseProgressStatusRecord>,
+      {
+        'math-s1-01-subitizing': { status: 'mastered' as const },
+      },
+    );
+    expect(
+      getCourseProgressRollup(['math-s1-01-subitizing', 'math-s1-01-subitizing'], nullProtoMap),
+    ).toEqual({
+      totalReadyCount: 1,
+      completedCount: 1,
+      masteredCount: 1,
+      status: 'mastered',
+    });
+
+    // Never reads inherited Object.prototype properties
+    expect(getCourseProgressRollup(['__proto__', 'constructor', 'toString'], {})).toEqual({
+      totalReadyCount: 3,
+      completedCount: 0,
+      masteredCount: 0,
+      status: 'none',
+    });
+  });
+});

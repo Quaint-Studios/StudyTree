@@ -4,8 +4,12 @@
   import { resolveOgImageByKey } from '#lib/domain/seo/metadata.ts';
   import type { PageData } from './$types';
 
+  type PracticePageData = Omit<PageData, 'exitHref'> & {
+    readonly exitHref?: string;
+  };
+
   type Props = {
-    data: PageData;
+    data: PracticePageData;
   };
 
   let { data }: Props = $props();
@@ -31,7 +35,7 @@
 <PracticeShell
   lesson={data.lesson}
   lessonHref={data.lessonHref}
-  exitHref="/learn"
+  exitHref={data.exitHref ?? data.lessonHref}
   isGuest={!data.user}
   {activeChildName}
 />

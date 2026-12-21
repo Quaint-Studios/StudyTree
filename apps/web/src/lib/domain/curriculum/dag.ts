@@ -77,18 +77,196 @@ export interface CurriculumStageGroup<
   readonly plannedCount: number;
 }
 
-function buildUniqueNodeMap<T extends CurriculumDagNode>(
+export interface CurriculumDagIndex<T extends CurriculumDagNode> {
+  readonly uniqueNodes: readonly T[];
+  readonly nodeById: ReadonlyMap<string, T>;
+  readonly directPrerequisitesById: ReadonlyMap<string, readonly T[]>;
+  readonly directDependentsById: ReadonlyMap<string, readonly T[]>;
+  getDirectPrerequisites(unitId: string): readonly T[];
+  getDirectDependents(unitId: string): readonly T[];
+  getUpstreamFoundations(unitId: string): readonly T[];
+}
+
+interface KahnSortResult {
+  readonly order: readonly string[];
+  readonly visited: ReadonlySet<string>;
+}
+
+const EMPTY_DAG_NODES: readonly never[] = Object.freeze([]);
+
+function runKahnTopologicalSort(
+  nodeIds: readonly string[],
+  inDegree: Map<string, number>,
+  dependentsById: ReadonlyMap<string, readonly string[]>,
+): KahnSortResult {
+  const queue: string[] = [];
+  for (const nodeId of nodeIds) {
+    if ((inDegree.get(nodeId) ?? 0) === 0) {
+      queue.push(nodeId);
+    }
+  }
+
+  const order: string[] = [];
+  const visited = new Set<string>();
+  let head = 0;
+
+  while (head < queue.length) {
+    const currentId = queue[head];
+    head += 1;
+    order.push(currentId);
+    visited.add(currentId);
+
+    for (const dependentId of dependentsById.get(currentId) ?? []) {
+      const nextDegree = (inDegree.get(dependentId) ?? 0) - 1;
+      inDegree.set(dependentId, nextDegree);
+      if (nextDegree === 0) {
+        queue.push(dependentId);
+      }
+    }
+  }
+
+  return { order, visited };
+}
+
+/**
+ * Pre-indexes a curriculum DAG into prototype-safe maps for O(1) direct prerequisite
+ * and dependent lookups and fast cycle-safe upstream traversal.
+ */
+export function createCurriculumDagIndex<T extends CurriculumDagNode>(
   nodes: readonly T[],
-): { readonly nodeMap: Map<string, T>; readonly uniqueNodes: readonly T[] } {
-  const nodeMap = new Map<string, T>();
+): CurriculumDagIndex<T> {
+  const nodeById = new Map<string, T>();
   const uniqueNodes: T[] = [];
+
   for (const node of nodes) {
-    if (!nodeMap.has(node.id)) {
-      nodeMap.set(node.id, node);
+    if (!nodeById.has(node.id)) {
+      nodeById.set(node.id, node);
       uniqueNodes.push(node);
     }
   }
-  return { nodeMap, uniqueNodes };
+
+  const prereqBuckets = new Map<string, T[]>();
+  const dependentBuckets = new Map<string, T[]>();
+
+  for (const node of uniqueNodes) {
+    prereqBuckets.set(node.id, []);
+    dependentBuckets.set(node.id, []);
+  }
+
+  for (const node of uniqueNodes) {
+    const seenPrereqs = new Set<string>();
+    const nodePrereqs = prereqBuckets.get(node.id);
+    for (const prereqId of node.prerequisiteIds) {
+      if (prereqId === node.id || seenPrereqs.has(prereqId)) {
+        continue;
+      }
+      const prereqNode = nodeById.get(prereqId);
+      if (!prereqNode) {
+        continue;
+      }
+      seenPrereqs.add(prereqId);
+      nodePrereqs?.push(prereqNode);
+      dependentBuckets.get(prereqId)?.push(node);
+    }
+  }
+
+  const directPrerequisitesById: ReadonlyMap<string, readonly T[]> = new Map(
+    Array.from(prereqBuckets.entries(), ([id, list]) => [id, Object.freeze(list)]),
+  );
+  const directDependentsById: ReadonlyMap<string, readonly T[]> = new Map(
+    Array.from(dependentBuckets.entries(), ([id, list]) => [id, Object.freeze(list)]),
+  );
+  const frozenUniqueNodes = Object.freeze(uniqueNodes);
+
+  function getDirectPrerequisitesForId(unitId: string): readonly T[] {
+    return directPrerequisitesById.get(unitId) ?? EMPTY_DAG_NODES;
+  }
+
+  function getDirectDependentsForId(unitId: string): readonly T[] {
+    return directDependentsById.get(unitId) ?? EMPTY_DAG_NODES;
+  }
+
+  function getUpstreamFoundationsForId(unitId: string): readonly T[] {
+    if (!nodeById.has(unitId)) {
+      return EMPTY_DAG_NODES;
+    }
+
+    const ancestors = new Set<string>();
+    const stack: string[] = [];
+    for (const prereq of getDirectPrerequisitesForId(unitId)) {
+      if (prereq.id !== unitId && !ancestors.has(prereq.id)) {
+        ancestors.add(prereq.id);
+        stack.push(prereq.id);
+      }
+    }
+
+    while (stack.length > 0) {
+      const currentId = stack.pop();
+      if (currentId === undefined) {
+        break;
+      }
+      for (const prereq of getDirectPrerequisitesForId(currentId)) {
+        if (prereq.id !== unitId && !ancestors.has(prereq.id)) {
+          ancestors.add(prereq.id);
+          stack.push(prereq.id);
+        }
+      }
+    }
+
+    if (ancestors.size === 0) {
+      return EMPTY_DAG_NODES;
+    }
+
+    const ancestorNodes = frozenUniqueNodes.filter((node) => ancestors.has(node.id));
+    const ancestorIds = ancestorNodes.map((node) => node.id);
+    const inDegree = new Map<string, number>();
+    const subgraphDependents = new Map<string, string[]>();
+
+    for (const nodeId of ancestorIds) {
+      inDegree.set(nodeId, 0);
+      subgraphDependents.set(nodeId, []);
+    }
+
+    for (const node of ancestorNodes) {
+      for (const prereq of getDirectPrerequisitesForId(node.id)) {
+        if (!ancestors.has(prereq.id)) {
+          continue;
+        }
+        inDegree.set(node.id, (inDegree.get(node.id) ?? 0) + 1);
+        subgraphDependents.get(prereq.id)?.push(node.id);
+      }
+    }
+
+    const { order, visited } = runKahnTopologicalSort(ancestorIds, inDegree, subgraphDependents);
+    const ordered: T[] = [];
+    for (const nodeId of order) {
+      const node = nodeById.get(nodeId);
+      if (node) {
+        ordered.push(node);
+      }
+    }
+
+    // Fallback for cyclic ancestor subgraphs so every reachable ancestor is returned deterministically.
+    if (ordered.length < ancestorNodes.length) {
+      for (const node of ancestorNodes) {
+        if (!visited.has(node.id)) {
+          ordered.push(node);
+        }
+      }
+    }
+
+    return ordered;
+  }
+
+  return {
+    uniqueNodes: frozenUniqueNodes,
+    nodeById,
+    directPrerequisitesById,
+    directDependentsById,
+    getDirectPrerequisites: getDirectPrerequisitesForId,
+    getDirectDependents: getDirectDependentsForId,
+    getUpstreamFoundations: getUpstreamFoundationsForId,
+  };
 }
 
 /**
@@ -163,31 +341,12 @@ export function validateCurriculumDag(
     }
   }
 
-  const queue: string[] = [];
-  for (const node of uniqueNodes) {
-    if ((inDegree.get(node.id) ?? 0) === 0) {
-      queue.push(node.id);
-    }
-  }
-
-  const topologicalOrder: string[] = [];
-  const visited = new Set<string>();
-  let head = 0;
-
-  while (head < queue.length) {
-    const currentId = queue[head];
-    head += 1;
-    topologicalOrder.push(currentId);
-    visited.add(currentId);
-
-    for (const dependentId of dependents.get(currentId) ?? []) {
-      const nextDegree = (inDegree.get(dependentId) ?? 0) - 1;
-      inDegree.set(dependentId, nextDegree);
-      if (nextDegree === 0) {
-        queue.push(dependentId);
-      }
-    }
-  }
+  const uniqueNodeIds = uniqueNodes.map((node) => node.id);
+  const { order: topologicalOrder, visited } = runKahnTopologicalSort(
+    uniqueNodeIds,
+    inDegree,
+    dependents,
+  );
 
   if (topologicalOrder.length < uniqueNodes.length) {
     // Isolate multi-node cycle members by peeling sources and sinks on non-self edges.
@@ -342,25 +501,7 @@ export function getDirectPrerequisites<T extends CurriculumDagNode>(
   nodes: readonly T[],
   unitId: string,
 ): readonly T[] {
-  const { nodeMap } = buildUniqueNodeMap(nodes);
-  const target = nodeMap.get(unitId);
-  if (!target) {
-    return [];
-  }
-
-  const seen = new Set<string>();
-  const result: T[] = [];
-  for (const prereqId of target.prerequisiteIds) {
-    if (prereqId === unitId || seen.has(prereqId)) {
-      continue;
-    }
-    const prereqNode = nodeMap.get(prereqId);
-    if (prereqNode) {
-      seen.add(prereqId);
-      result.push(prereqNode);
-    }
-  }
-  return result;
+  return createCurriculumDagIndex(nodes).getDirectPrerequisites(unitId);
 }
 
 /**
@@ -370,21 +511,7 @@ export function getDirectDependents<T extends CurriculumDagNode>(
   nodes: readonly T[],
   unitId: string,
 ): readonly T[] {
-  const { nodeMap, uniqueNodes } = buildUniqueNodeMap(nodes);
-  if (!nodeMap.has(unitId)) {
-    return [];
-  }
-
-  const result: T[] = [];
-  for (const node of uniqueNodes) {
-    if (node.id === unitId) {
-      continue;
-    }
-    if (node.prerequisiteIds.includes(unitId)) {
-      result.push(node);
-    }
-  }
-  return result;
+  return createCurriculumDagIndex(nodes).getDirectDependents(unitId);
 }
 
 /**
@@ -396,101 +523,7 @@ export function getUpstreamFoundations<T extends CurriculumDagNode>(
   nodes: readonly T[],
   unitId: string,
 ): readonly T[] {
-  const { nodeMap, uniqueNodes } = buildUniqueNodeMap(nodes);
-  const startNode = nodeMap.get(unitId);
-  if (!startNode) {
-    return [];
-  }
-
-  const ancestors = new Set<string>();
-  const stack: string[] = [];
-  for (const prereqId of startNode.prerequisiteIds) {
-    if (prereqId !== unitId && nodeMap.has(prereqId) && !ancestors.has(prereqId)) {
-      ancestors.add(prereqId);
-      stack.push(prereqId);
-    }
-  }
-
-  while (stack.length > 0) {
-    const currentId = stack.pop();
-    if (currentId === undefined) {
-      break;
-    }
-    const currentNode = nodeMap.get(currentId);
-    if (!currentNode) {
-      continue;
-    }
-    for (const prereqId of currentNode.prerequisiteIds) {
-      if (prereqId !== unitId && nodeMap.has(prereqId) && !ancestors.has(prereqId)) {
-        ancestors.add(prereqId);
-        stack.push(prereqId);
-      }
-    }
-  }
-
-  if (ancestors.size === 0) {
-    return [];
-  }
-
-  const ancestorNodes = uniqueNodes.filter((node) => ancestors.has(node.id));
-  const inDegree = new Map<string, number>();
-  const dependents = new Map<string, string[]>();
-
-  for (const node of ancestorNodes) {
-    inDegree.set(node.id, 0);
-    dependents.set(node.id, []);
-  }
-
-  for (const node of ancestorNodes) {
-    const seenPrereqs = new Set<string>();
-    for (const prereqId of node.prerequisiteIds) {
-      if (prereqId === node.id || !ancestors.has(prereqId) || seenPrereqs.has(prereqId)) {
-        continue;
-      }
-      seenPrereqs.add(prereqId);
-      inDegree.set(node.id, (inDegree.get(node.id) ?? 0) + 1);
-      dependents.get(prereqId)?.push(node.id);
-    }
-  }
-
-  const queue: string[] = [];
-  for (const node of ancestorNodes) {
-    if ((inDegree.get(node.id) ?? 0) === 0) {
-      queue.push(node.id);
-    }
-  }
-
-  const ordered: T[] = [];
-  const emitted = new Set<string>();
-  let head = 0;
-
-  while (head < queue.length) {
-    const currentId = queue[head];
-    head += 1;
-    const currentNode = nodeMap.get(currentId);
-    if (currentNode) {
-      ordered.push(currentNode);
-      emitted.add(currentId);
-    }
-    for (const dependentId of dependents.get(currentId) ?? []) {
-      const nextDegree = (inDegree.get(dependentId) ?? 0) - 1;
-      inDegree.set(dependentId, nextDegree);
-      if (nextDegree === 0) {
-        queue.push(dependentId);
-      }
-    }
-  }
-
-  // Fallback for cyclic ancestor subgraphs so every reachable ancestor is returned deterministically.
-  if (ordered.length < ancestorNodes.length) {
-    for (const node of ancestorNodes) {
-      if (!emitted.has(node.id)) {
-        ordered.push(node);
-      }
-    }
-  }
-
-  return ordered;
+  return createCurriculumDagIndex(nodes).getUpstreamFoundations(unitId);
 }
 
 /**

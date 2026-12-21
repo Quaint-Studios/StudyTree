@@ -15,13 +15,12 @@
   let { activeTab, accountsCount, auditCount, feedbackCount, onSelectAdminTab }: Props = $props();
 </script>
 
-<div class="admin-tabs" role="tablist" aria-label="Admin sections">
+<nav class="admin-tabs" aria-label="Admin sections">
   {#if onSelectAdminTab}
     <button
       type="button"
       class="admin-tab"
-      role="tab"
-      aria-selected={activeTab === 'accounts'}
+      aria-current={activeTab === 'accounts' ? 'page' : undefined}
       onclick={() => onSelectAdminTab('accounts')}
     >
       <UsersRound size={15} strokeWidth={1.8} aria-hidden="true" />
@@ -34,8 +33,7 @@
     <button
       type="button"
       class="admin-tab"
-      role="tab"
-      aria-selected={activeTab === 'audit'}
+      aria-current={activeTab === 'audit' ? 'page' : undefined}
       onclick={() => onSelectAdminTab('audit')}
     >
       <Clock size={15} strokeWidth={1.8} aria-hidden="true" />
@@ -48,8 +46,7 @@
     <a
       href={resolve('/admin')}
       class="admin-tab"
-      role="tab"
-      aria-selected={activeTab === 'accounts'}
+      aria-current={activeTab === 'accounts' ? 'page' : undefined}
     >
       <UsersRound size={15} strokeWidth={1.8} aria-hidden="true" />
       <span>Accounts</span>
@@ -62,8 +59,7 @@
     <a
       href={`${resolve('/admin')}?tab=audit`}
       class="admin-tab"
-      role="tab"
-      aria-selected={activeTab === 'audit'}
+      aria-current={activeTab === 'audit' ? 'page' : undefined}
     >
       <!-- eslint-enable svelte/no-navigation-without-resolve -->
       <Clock size={15} strokeWidth={1.8} aria-hidden="true" />
@@ -77,8 +73,7 @@
   <a
     href={resolve('/admin/feedback')}
     class="admin-tab"
-    role="tab"
-    aria-selected={activeTab === 'feedback'}
+    aria-current={activeTab === 'feedback' ? 'page' : undefined}
   >
     <MessageSquare size={15} strokeWidth={1.8} aria-hidden="true" />
     <span>Feedback</span>
@@ -86,7 +81,7 @@
       <span class="tab-count tab-count--accent">{feedbackCount.toLocaleString()}</span>
     {/if}
   </a>
-</div>
+</nav>
 
 <style>
   .admin-tabs {
@@ -122,7 +117,12 @@
     color: var(--color-text);
   }
 
-  .admin-tab[aria-selected='true'] {
+  .admin-tab:focus-visible {
+    outline: 2px solid var(--color-brand);
+    outline-offset: 2px;
+  }
+
+  .admin-tab[aria-current='page'] {
     background-color: var(--color-btn-outline-bg);
     color: var(--color-text);
     font-weight: 600;

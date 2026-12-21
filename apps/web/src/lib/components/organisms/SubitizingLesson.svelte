@@ -28,6 +28,7 @@
   type ProgressSyncStatus = 'idle' | 'saving' | 'saved' | 'error';
 
   type Props = {
+    lessonId?: string;
     isGuest?: boolean;
     activeChildName?: string | null;
     initialSeed?: number;
@@ -45,6 +46,7 @@
   }
 
   let {
+    lessonId,
     isGuest = true,
     activeChildName = null,
     initialSeed,
@@ -60,6 +62,10 @@
   let lessonState = $state<SubitizingState>(
     untrack(() => initSubitizing({ spec, seed: initialSeed }).state),
   );
+  const effectiveLessonId = $derived.by(() => {
+    const trimmed = lessonId?.trim();
+    return trimmed && trimmed.length > 0 ? trimmed : lessonState.spec.id;
+  });
   let burstTriggerKey = $state(0);
   let completionStarPoolIndex = $state(0);
   let completionVfxKey = $state(0);
@@ -342,7 +348,7 @@
         lastSyncedSessionNumber = lessonState.sessionNumber;
         const practiceMode: LessonPracticeMode = lessonState.steadyMode ? 'steady' : 'flash';
         const payload: RecordLessonCompletionInput = {
-          lessonId: lessonState.spec.id,
+          lessonId: effectiveLessonId,
           completionTier: lessonState.completionTier ?? 'tricky',
           practiceMode,
         };
@@ -606,7 +612,7 @@
 
         {#if isGuest && lessonState.completionTier !== null}
           <GuestSaveStrip
-            lessonId={lessonState.spec.id}
+            lessonId={effectiveLessonId}
             completionTier={lessonState.completionTier}
             practiceMode={lessonState.steadyMode ? 'steady' : 'flash'}
             sessionNumber={lessonState.sessionNumber}

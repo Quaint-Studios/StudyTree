@@ -24,6 +24,10 @@
     }
     return isOpen ? [] : [id];
   }
+
+  export function getFaqItemsSignature(items: readonly { readonly id: string }[]): string {
+    return items.map((item) => item.id).join('\0');
+  }
 </script>
 
 <script lang="ts">
@@ -48,9 +52,22 @@
     class: className = '',
   }: Props = $props();
 
+  const uid = $props.id();
   const initialOpenIds = $derived(resolveInitialOpenFaqIds(mode, defaultOpenId, defaultOpenIds));
+  const itemsSignature = $derived(getFaqItemsSignature(items));
 
   let userOpenIds = $state<readonly string[] | undefined>(undefined);
+  let lastItemsSignature: string | undefined;
+
+  // Reset user open-state when navigating to a different FAQ item set without clobbering toggles on the same list.
+  $effect(() => {
+    const signature = itemsSignature;
+    if (lastItemsSignature !== undefined && lastItemsSignature !== signature) {
+      userOpenIds = undefined;
+    }
+    lastItemsSignature = signature;
+  });
+
   const openIds = $derived(userOpenIds === undefined ? initialOpenIds : userOpenIds);
 
   function toggle(id: string) {
@@ -64,8 +81,8 @@
 >
   {#each items as item (item.id)}
     {@const isOpen = openIds.includes(item.id)}
-    {@const buttonId = `faq-btn-${item.id}`}
-    {@const panelId = `faq-panel-${item.id}`}
+    {@const buttonId = `${uid}-btn-${item.id}`}
+    {@const panelId = `${uid}-panel-${item.id}`}
     <div class="faq-row">
       <h3 class="faq-heading">
         <button

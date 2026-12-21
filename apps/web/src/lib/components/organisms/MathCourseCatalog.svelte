@@ -2,6 +2,7 @@
   import { resolve } from '$app/paths';
   import { Check, ChevronDown, GitBranch, Play, RotateCcw, Search, X } from '@lucide/svelte';
   import { analytics } from '#lib/client/analytics.ts';
+  import { isValidAnalyticsLessonSlug } from '#lib/domain/analytics/events.ts';
   import { getSafeReviewUrl, type CurriculumLesson } from '#lib/domain/curriculum/catalog.ts';
   import {
     filterMathCourses,
@@ -17,6 +18,11 @@
     type MathStageDefinition,
     type MathStageNumber,
   } from '#lib/domain/curriculum/math-courses.ts';
+  import {
+    getCourseProgressRollup,
+    getReadyMathLessonIdsForCourse,
+    type CourseProgressRollup,
+  } from '#lib/domain/curriculum/ready-lessons.ts';
   import type { LessonProgressSummary } from '#lib/domain/progress/index.ts';
   import Badge from '#lib/components/atoms/Badge.svelte';
   import Button from '#lib/components/atoms/Button.svelte';
@@ -24,6 +30,8 @@
   import WorkspaceSection from '#lib/components/molecules/WorkspaceSection.svelte';
 
   type Props = {
+    courses?: readonly CurriculumCourseSummary[];
+    progressByLessonId?: Readonly<Record<string, LessonProgressSummary>>;
     featuredLesson?: CurriculumLesson | undefined;
     featuredLessonProgress?: LessonProgressSummary | null;
   };
@@ -50,24 +58,40 @@
     'PEMDAS',
   ];
 
-  const READY_COURSE_COUNT = MATH_COURSES.filter((course) => course.status === 'ready').length;
-
-  const STAGE_COUNTS: Readonly<Record<MathStageNumber, number>> = {
-    1: MATH_COURSES.filter((course) => course.stageNumber === 1).length,
-    2: MATH_COURSES.filter((course) => course.stageNumber === 2).length,
-    3: MATH_COURSES.filter((course) => course.stageNumber === 3).length,
-    4: MATH_COURSES.filter((course) => course.stageNumber === 4).length,
-    5: MATH_COURSES.filter((course) => course.stageNumber === 5).length,
-    6: MATH_COURSES.filter((course) => course.stageNumber === 6).length,
-  };
-
-  let { featuredLesson = undefined, featuredLessonProgress = null }: Props = $props();
+  let {
+    courses = MATH_COURSES,
+    progressByLessonId,
+    featuredLesson = undefined,
+    featuredLessonProgress = null,
+  }: Props = $props();
 
   let query = $state('');
   let stageFilter = $state<MathStageNumber | 'all'>('all');
   let openConnectionsId = $state<string | null>(null);
 
-  const filteredMatches = $derived(filterMathCourses(MATH_COURSES, query, stageFilter));
+  const readyCourseCount = $derived(courses.filter((course) => course.status === 'ready').length);
+  const stageCounts = $derived<Readonly<Record<MathStageNumber, number>>>({
+    1: courses.filter((course) => course.stageNumber === 1).length,
+    2: courses.filter((course) => course.stageNumber === 2).length,
+    3: courses.filter((course) => course.stageNumber === 3).length,
+    4: courses.filter((course) => course.stageNumber === 4).length,
+    5: courses.filter((course) => course.stageNumber === 5).length,
+    6: courses.filter((course) => course.stageNumber === 6).length,
+  });
+
+  const effectiveProgressByLessonId = $derived.by<Readonly<Record<string, LessonProgressSummary>>>(
+    () => {
+      if (progressByLessonId) {
+        return progressByLessonId;
+      }
+      if (featuredLesson && featuredLessonProgress) {
+        return { [featuredLesson.id]: featuredLessonProgress };
+      }
+      return {};
+    },
+  );
+
+  const filteredMatches = $derived(filterMathCourses(courses, query, stageFilter));
   const hasActiveFilter = $derived(query.trim().length > 0 || stageFilter !== 'all');
 
   const visibleStageSections = $derived.by<readonly StageSectionView[]>(() => {
@@ -122,14 +146,39 @@
     return sections;
   });
 
-  function getCourseProgress(course: CurriculumCourseSummary): LessonProgressSummary | null {
+  function getCourseRollup(course: CurriculumCourseSummary): CourseProgressRollup {
     if (course.status !== 'ready') {
+      return {
+        totalReadyCount: 0,
+        completedCount: 0,
+        masteredCount: 0,
+        status: 'none',
+      };
+    }
+    const readyLessonIds = course.readyLessonIds ?? getReadyMathLessonIdsForCourse(course.slug);
+    return getCourseProgressRollup(readyLessonIds, effectiveProgressByLessonId);
+  }
+
+  function getProgressBadgeLabel(rollup: CourseProgressRollup): string | null {
+    if (rollup.completedCount === 0) {
       return null;
     }
-    if (featuredLesson && course.slug === featuredLesson.slug) {
-      return featuredLessonProgress;
+    if (rollup.totalReadyCount > 1) {
+      if (rollup.status === 'mastered') {
+        return 'Completed';
+      }
+      return `${rollup.completedCount} of ${rollup.totalReadyCount} completed`;
     }
-    return null;
+    return rollup.status === 'mastered' ? 'Completed' : 'Practiced';
+  }
+
+  function trackCourseLaunch(course: CurriculumCourseSummary) {
+    if (isValidAnalyticsLessonSlug(course.slug)) {
+      analytics.track('Lesson Launched', {
+        lesson: course.slug,
+        source: 'learn_track',
+      });
+    }
   }
 
   function getCoursePracticeHref(course: CurriculumCourseSummary): string | null {
@@ -204,10 +253,11 @@
   {@const courseHref = getMathCourseHref(course.slug)}
   {@const practiceHref = getCoursePracticeHref(course)}
   {@const safeReviewUrl = getSafeReviewUrl(course)}
-  {@const progress = getCourseProgress(course)}
-  {@const isMastered = progress?.status === 'mastered'}
-  {@const progressBadgeLabel = progress ? (isMastered ? 'Completed' : 'Practiced') : null}
-  {@const actionLabel = progress ? 'Practice Again' : 'Start Lesson'}
+  {@const rollup = getCourseRollup(course)}
+  {@const hasProgress = rollup.completedCount > 0}
+  {@const isMastered = rollup.status === 'mastered'}
+  {@const progressBadgeLabel = getProgressBadgeLabel(rollup)}
+  {@const actionLabel = hasProgress ? 'Practice Again' : 'Start Lesson'}
   {@const prereqs = getDirectMathCoursePrerequisites(course.id)}
   {@const dependents = getDirectMathCourseDependents(course.id)}
   {@const isPathOpen = openConnectionsId === course.id}
@@ -298,16 +348,9 @@
               variant="primary"
               size="sm"
               href={resolve(practiceHref as '/')}
-              onclick={() => {
-                if (course.slug === 'subitizing') {
-                  analytics.track('Lesson Launched', {
-                    lesson: 'subitizing',
-                    source: 'learn_track',
-                  });
-                }
-              }}
+              onclick={() => trackCourseLaunch(course)}
             >
-              {#if progress}
+              {#if hasProgress}
                 <RotateCcw size={14} strokeWidth={1.75} aria-hidden="true" />
               {:else}
                 <Play size={14} strokeWidth={1.75} aria-hidden="true" />
@@ -331,19 +374,49 @@
 
 {#snippet gridCourseCard(match: MathCourseSearchMatch)}
   {@const course = match.course}
+  {@const isReady = course.status === 'ready'}
   {@const courseHref = getMathCourseHref(course.slug)}
+  {@const practiceHref = getCoursePracticeHref(course)}
+  {@const safeReviewUrl = getSafeReviewUrl(course)}
+  {@const rollup = getCourseRollup(course)}
+  {@const hasProgress = rollup.completedCount > 0}
+  {@const isMastered = rollup.status === 'mastered'}
+  {@const progressBadgeLabel = getProgressBadgeLabel(rollup)}
+  {@const actionLabel = hasProgress ? 'Practice Again' : 'Start Lesson'}
   {@const prereqs = getDirectMathCoursePrerequisites(course.id)}
   {@const dependents = getDirectMathCourseDependents(course.id)}
   {@const isPathOpen = openConnectionsId === course.id}
-  <article id="course-{course.slug}" class="area-card" class:is-focused={isPathOpen}>
+  <article
+    id="course-{course.slug}"
+    class="area-card"
+    class:area-card--ready={isReady}
+    class:area-card--done={isMastered}
+    class:is-focused={isPathOpen}
+  >
     <div class="area-card__top">
-      <span class="area-card__num" aria-hidden="true">{course.num}</span>
+      <span class="area-card__num" aria-hidden="true">
+        {#if isMastered}
+          <Check size={13} strokeWidth={2.4} />
+        {:else}
+          {course.num}
+        {/if}
+      </span>
       <div class="area-card__badges">
         <span class="course-units">
           {course.unitCount}
           {course.unitCount === 1 ? 'unit' : 'units'}
         </span>
-        <Badge tone="neutral" size="sm" label="Planned" />
+        {#if progressBadgeLabel}
+          <Badge tone="brand-soft" size="sm" label={progressBadgeLabel} />
+        {:else if !isReady}
+          <Badge tone="neutral" size="sm" label="Planned" />
+        {/if}
+        {#if safeReviewUrl}
+          <ReviewStatusPill
+            href={safeReviewUrl}
+            onclick={() => analytics.track('Outbound Link Click', { target: 'curriculum_review' })}
+          />
+        {/if}
       </div>
     </div>
 
@@ -357,6 +430,25 @@
         <strong>Often called in school:</strong>
         {course.schoolEquivalents}
       </p>
+    {/if}
+
+    {#if isReady && practiceHref}
+      <div class="area-card__actions">
+        <Button variant="outline" size="sm" href={resolve(courseHref as '/')}>View Course</Button>
+        <Button
+          variant="primary"
+          size="sm"
+          href={resolve(practiceHref as '/')}
+          onclick={() => trackCourseLaunch(course)}
+        >
+          {#if hasProgress}
+            <RotateCcw size={14} strokeWidth={1.75} aria-hidden="true" />
+          {:else}
+            <Play size={14} strokeWidth={1.75} aria-hidden="true" />
+          {/if}
+          <span>{actionLabel}</span>
+        </Button>
+      </div>
     {/if}
 
     <div class="area-card__foot">
@@ -398,10 +490,10 @@
 <WorkspaceSection
   headingId="math-catalog-heading"
   title="All Mathematics courses"
-  meta="{MATH_COURSES.length} courses across 6 stages"
+  meta="{courses.length} courses across 6 stages"
   trailingMeta={hasActiveFilter
-    ? `Showing ${filteredMatches.length} of ${MATH_COURSES.length}`
-    : `${READY_COURSE_COUNT} live | ${MATH_COURSES.length - READY_COURSE_COUNT} planned`}
+    ? `Showing ${filteredMatches.length} of ${courses.length}`
+    : `${readyCourseCount} live | ${courses.length - readyCourseCount} planned`}
 >
   <div class="catalog-controls">
     <div class="search-field">
@@ -455,7 +547,7 @@
           stageFilter = 'all';
         }}
       >
-        All 6 stages ({MATH_COURSES.length})
+        All 6 stages ({courses.length})
       </button>
       {#each MATH_ALL_STAGE_DEFINITIONS as stage (stage.stageNumber)}
         <button
@@ -467,7 +559,7 @@
             stageFilter = stage.stageNumber;
           }}
         >
-          Stage {stage.stageNumber} ({STAGE_COUNTS[stage.stageNumber]})
+          Stage {stage.stageNumber} ({stageCounts[stage.stageNumber]})
         </button>
       {/each}
     </div>
@@ -912,6 +1004,7 @@
   }
 
   .course-title-row {
+    min-height: 24px;
     display: flex;
     align-items: center;
     gap: 8px;
@@ -1028,12 +1121,22 @@
       border-color 140ms ease;
   }
 
+  .area-card--ready {
+    background-color: var(--color-surface);
+    border-color: var(--color-brand-subtle-border);
+  }
+
+  .area-card--done {
+    border-color: var(--color-brand-focus-border);
+  }
+
   .area-card.is-focused {
     background-color: var(--color-brand-subtle);
     border-color: var(--color-brand-subtle-border);
   }
 
   .area-card__top {
+    min-height: 24px;
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -1041,6 +1144,8 @@
   }
 
   .area-card__num {
+    display: inline-flex;
+    align-items: center;
     font-family: var(--font-display);
     font-size: 12px;
     font-weight: 700;
@@ -1048,9 +1153,15 @@
     font-variant-numeric: tabular-nums;
   }
 
+  .area-card--ready .area-card__num {
+    color: var(--color-brand-subtle-fg);
+  }
+
   .area-card__badges {
     display: inline-flex;
     align-items: center;
+    justify-content: flex-end;
+    flex-wrap: wrap;
     gap: 8px;
   }
 
@@ -1058,6 +1169,14 @@
     font-size: 13px;
     line-height: 1.48;
     color: var(--color-text-secondary);
+  }
+
+  .area-card__actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    padding-top: 2px;
   }
 
   .area-card__foot {

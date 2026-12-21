@@ -32,7 +32,7 @@ export interface AnalyticsEventPropsMap {
     readonly target: 'start_learning' | 'browse_subjects' | 'open_full_lesson';
   };
   readonly 'Lesson Launched': {
-    readonly lesson: 'subitizing';
+    readonly lesson: string;
     readonly source: 'landing' | 'learn_banner' | 'learn_track';
   };
   readonly 'Learn Layout Changed': {
@@ -62,7 +62,30 @@ export interface AnalyticsEventPropsMap {
 export type AnalyticsEventProps<K extends AnalyticsEventName = AnalyticsEventName> =
   AnalyticsEventPropsMap[K];
 
-type EventPropSchema = ReadonlyMap<string, ReadonlySet<string>>;
+type EventPropValidator = ReadonlySet<string> | ((value: string) => boolean);
+type EventPropSchema = ReadonlyMap<string, EventPropValidator>;
+
+const FORBIDDEN_PROP_KEYS: ReadonlySet<string> = new Set(['__proto__', 'constructor', 'prototype']);
+const MAX_ANALYTICS_LESSON_SLUG_LENGTH = 64;
+const ANALYTICS_LESSON_SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+
+/**
+ * Returns true when a lesson slug matches lowercase kebab-case curriculum rules,
+ * stays within 64 characters, and avoids prototype-polluting keys or PII patterns.
+ */
+export function isValidAnalyticsLessonSlug(value: unknown): value is string {
+  if (
+    typeof value !== 'string' ||
+    value.length === 0 ||
+    value.length > MAX_ANALYTICS_LESSON_SLUG_LENGTH
+  ) {
+    return false;
+  }
+  if (FORBIDDEN_PROP_KEYS.has(value)) {
+    return false;
+  }
+  return ANALYTICS_LESSON_SLUG_PATTERN.test(value);
+}
 
 const EVENT_PROP_SCHEMAS: ReadonlyMap<AnalyticsEventName, EventPropSchema> = new Map<
   AnalyticsEventName,
@@ -76,8 +99,8 @@ const EVENT_PROP_SCHEMAS: ReadonlyMap<AnalyticsEventName, EventPropSchema> = new
   ],
   [
     'Lesson Launched',
-    new Map([
-      ['lesson', new Set(['subitizing'])],
+    new Map<string, EventPropValidator>([
+      ['lesson', isValidAnalyticsLessonSlug],
       ['source', new Set(['landing', 'learn_banner', 'learn_track'])],
     ]),
   ],
@@ -116,8 +139,6 @@ const EVENT_PROP_SCHEMAS: ReadonlyMap<AnalyticsEventName, EventPropSchema> = new
   ],
   ['Easter Egg Triggered', new Map([['variant', new Set(['senior', 'reset'])]])],
 ]);
-
-const FORBIDDEN_PROP_KEYS: ReadonlySet<string> = new Set(['__proto__', 'constructor', 'prototype']);
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) {
@@ -179,12 +200,16 @@ export function validateAnalyticsEvent(
     if (typeof key !== 'string' || FORBIDDEN_PROP_KEYS.has(key)) {
       return null;
     }
-    const allowedValues = schema.get(key);
-    if (!allowedValues) {
+    const validator = schema.get(key);
+    if (!validator) {
       return null;
     }
     const rawValue = props[key];
-    if (typeof rawValue !== 'string' || !allowedValues.has(rawValue)) {
+    if (typeof rawValue !== 'string') {
+      return null;
+    }
+    const isValid = typeof validator === 'function' ? validator(rawValue) : validator.has(rawValue);
+    if (!isValid) {
       return null;
     }
     validated[key] = rawValue;

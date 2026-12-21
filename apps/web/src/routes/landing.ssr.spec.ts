@@ -111,7 +111,9 @@ describe('landing page SSR contracts', () => {
     expect(body).toContain('Frequently asked questions');
     expect(body).toContain('Is StudyTree really free?');
     expect(body).toContain('aria-expanded="true"');
-    expect(body).toContain('aria-controls="faq-panel-faq-free"');
+    const controlsMatch = body.match(/aria-controls="([^"]+-panel-faq-free)"/);
+    expect(controlsMatch).not.toBeNull();
+    expect(body).toContain(`id="${controlsMatch![1]}"`);
 
     const normalizedBody = body.replace(/\s+/g, ' ');
     expect(normalizedBody).not.toContain('certified sources');

@@ -31,6 +31,7 @@ describe('curriculum catalog', () => {
     expect(active[0].id).toBe('math');
     expect(active[0].title).toBe('Mathematics');
     expect(active[0].statusLabel).toBe('In Progress');
+    expect(active[0].href).toBe('/learn/math');
     expect(upcoming.map((subject) => subject.title)).toEqual([
       'Science',
       'Reading & Literacy',
@@ -165,6 +166,13 @@ describe('curriculum catalog', () => {
     expect(getPrerequisiteBridgeNote(counting, 'toString')).toBeNull();
     expect(getPrerequisiteBridgeNote(STAGE_1_MATH_LESSONS[0], 'math-s1-01-subitizing')).toBeNull();
 
+    expect(SUBITIZING_OVERVIEW_CONTENT.seoTitle).toBe(
+      'What Is Subitizing? Flash & Five-Frames Lesson | StudyTree',
+    );
+    expect(SUBITIZING_OVERVIEW_CONTENT.seoTitle.length).toBeLessThanOrEqual(65);
+    expect(SUBITIZING_OVERVIEW_CONTENT.seoDescription).toBe(
+      'Learn what subitizing is and practice instant dot recognition across 8 calm interactive rounds with five-frames and parent tips for ages 2 to 6.',
+    );
     expect(SUBITIZING_OVERVIEW_CONTENT.facts).toHaveLength(3);
     expect(SUBITIZING_OVERVIEW_CONTENT.roundGroups).toHaveLength(3);
     expect(SUBITIZING_OVERVIEW_CONTENT.parentGuideParagraphs).toHaveLength(2);

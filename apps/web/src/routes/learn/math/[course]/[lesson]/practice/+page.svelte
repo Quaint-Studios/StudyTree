@@ -1,7 +1,7 @@
 <script lang="ts">
   import SeoHead from '#lib/components/atoms/SeoHead.svelte';
   import PracticeShell from '#lib/components/organisms/PracticeShell.svelte';
-  import { OG_IMAGES } from '#lib/domain/seo/metadata.ts';
+  import { resolveOgImageByKey } from '#lib/domain/seo/metadata.ts';
   import type { PageData } from './$types';
 
   type Props = {
@@ -13,15 +13,19 @@
   const activeChildName = $derived(
     data.activeLearner?.mode === 'child' ? (data.activeLearner.child?.nickname ?? null) : null,
   );
+  const ogImage = $derived(
+    resolveOgImageByKey(
+      data.lesson.ogImageKey ?? (data.courseSlug === 'subitizing' ? 'subitizing' : 'general'),
+    ),
+  );
 </script>
 
 <SeoHead
   title={`Practice ${data.lesson.title} | StudyTree`}
   description={data.lesson.description}
   path={data.practiceHref}
-  canonicalPath={data.lessonHref}
   robots="noindex, follow"
-  image={data.courseSlug === 'subitizing' ? OG_IMAGES.subitizing : OG_IMAGES.general}
+  image={ogImage}
 />
 
 <PracticeShell

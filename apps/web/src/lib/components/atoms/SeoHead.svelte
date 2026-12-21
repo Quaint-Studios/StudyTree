@@ -25,8 +25,14 @@
     jsonLd = null,
   }: Props = $props();
 
+  const isNoindex = $derived(
+    typeof robots === 'string' && robots.trim().toLowerCase().startsWith('noindex'),
+  );
+
   const effectiveCanonicalPath = $derived(
-    typeof canonicalPath === 'string' && canonicalPath.trim().length > 0 ? canonicalPath : path,
+    !isNoindex && typeof canonicalPath === 'string' && canonicalPath.trim().length > 0
+      ? canonicalPath
+      : path,
   );
 
   const meta = $derived(

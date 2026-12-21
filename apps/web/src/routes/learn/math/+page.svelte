@@ -4,6 +4,7 @@
   import { readGuestProgress } from '#lib/client/guest-progress.ts';
   import { getFeaturedLesson } from '#lib/domain/curriculum/catalog.ts';
   import { getMathCourseHref, MATH_COURSES } from '#lib/domain/curriculum/math-courses.ts';
+  import { isMathCourseIndexable } from '#lib/domain/curriculum/math-manifests.ts';
   import { toGuestProgressSummaryMap } from '#lib/domain/progress/guest.ts';
   import type { LessonProgressSummary } from '#lib/domain/progress/index.ts';
   import { OG_IMAGES } from '#lib/domain/seo/metadata.ts';
@@ -29,6 +30,8 @@
       title: course.title,
       description: course.description,
       courseHref: getMathCourseHref(course.slug),
+      isIndexable: isMathCourseIndexable(course.slug),
+      status: course.status,
     })),
   );
   const featuredLesson = getFeaturedLesson('math');

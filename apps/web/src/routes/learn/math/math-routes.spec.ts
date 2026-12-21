@@ -6,6 +6,7 @@ import type { Role } from '#lib/domain/auth/index.ts';
 import { SUBITIZING_OVERVIEW_CONTENT } from '#lib/domain/curriculum/catalog.ts';
 import { MATH_COURSES } from '#lib/domain/curriculum/math-courses.ts';
 import {
+  isMathCourseIndexable,
   loadMathCourseManifest,
   loadMathLessonDetail,
 } from '#lib/domain/curriculum/math-manifests.ts';
@@ -30,6 +31,7 @@ import {
   QUAINT_STUDIOS_URL,
   STUDY_TREE_ORG_ID,
 } from '#lib/domain/seo/structured-data.ts';
+import SeoHead from '#lib/components/atoms/SeoHead.svelte';
 import SubitizingLesson from '#lib/components/organisms/SubitizingLesson.svelte';
 import MathSubjectPage from './+page.svelte';
 import { _createMathCourseLoad } from './[course]/+page.server.ts';
@@ -188,13 +190,14 @@ describe('4-level Mathematics dynamic route server 404 boundaries', () => {
 });
 
 describe('4-level Mathematics SSR contracts and bundle boundaries', () => {
-  it('keeps /learn/math lightweight without importing per-course manifests and renders all 77 courses across 6 stages', () => {
-    expect(MATH_HUB_SOURCE).not.toContain('math-manifests.ts');
+  it('keeps /learn/math lightweight without eagerly importing per-course manifests and renders all 77 courses across 6 stages with indexable-only ItemList URLs', () => {
     expect(MATH_HUB_SOURCE).not.toContain('manifests/subitizing.ts');
+    expect(MATH_HUB_SOURCE).not.toContain('syllabi/stage-');
+    expect(MATH_HUB_SOURCE).not.toContain('loadMathCourseManifest');
     expect(MATH_CATALOG_SOURCE).not.toContain('math-manifests.ts');
     expect(MATH_CATALOG_SOURCE).not.toContain('manifests/subitizing.ts');
 
-    const { body } = render(MathSubjectPage, {
+    const { body, head } = render(MathSubjectPage, {
       props: {
         data: {
           ...guestPageData,
@@ -202,6 +205,40 @@ describe('4-level Mathematics SSR contracts and bundle boundaries', () => {
         },
       },
     });
+
+    const jsonLdMatches = [
+      ...head.matchAll(/<script\b[^>]*\btype="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/g),
+    ];
+    expect(jsonLdMatches).toHaveLength(1);
+    const jsonLd = JSON.parse(jsonLdMatches[0][1]) as {
+      '@context': string;
+      '@graph': Record<string, unknown>[];
+    };
+    const collection = jsonLd['@graph'].find((node) => node['@type'] === 'CollectionPage');
+    const itemList = collection?.['mainEntity'] as
+      | {
+          itemListElement?: Array<{ name?: string; url?: string }>;
+        }
+      | undefined;
+    const listItems = itemList?.itemListElement ?? [];
+    expect(listItems).toHaveLength(MATH_COURSES.length);
+
+    const subitizingItem = listItems.find((item) => item.name === 'Subitizing');
+    const algebraItem = listItems.find((item) => item.name === 'Algebra I');
+    const repTheoryItem = listItems.find((item) => item.name === 'Representation Theory');
+    expect(subitizingItem?.url).toBe('https://studytree.org/learn/math/subitizing');
+    expect(algebraItem?.url).toBeUndefined();
+    expect(repTheoryItem?.url).toBeUndefined();
+
+    const expectedIndexableCount = MATH_COURSES.filter((course) =>
+      isMathCourseIndexable(course.slug),
+    ).length;
+    const itemsWithUrl = listItems.filter((item) => typeof item.url === 'string');
+    expect(itemsWithUrl).toHaveLength(expectedIndexableCount);
+    for (const item of itemsWithUrl) {
+      const slug = item.url?.split('/learn/math/')[1] ?? '';
+      expect(isMathCourseIndexable(slug)).toBe(true);
+    }
 
     expect(body).toContain('All 6 stages (77)');
     expect(body).toContain('1 live | 76 planned');
@@ -254,7 +291,28 @@ describe('4-level Mathematics SSR contracts and bundle boundaries', () => {
     };
     const courseNode = jsonLd['@graph'].find((node) => node['@type'] === 'Course');
     const breadcrumb = jsonLd['@graph'].find((node) => node['@type'] === 'BreadcrumbList');
+    expect(courseNode?.['@id']).toBe('https://studytree.org/learn/math/subitizing#course');
     expect(courseNode?.['name']).toBe('Subitizing');
+    expect(courseNode?.['typicalAgeRange']).toBe('2-6');
+    expect(courseNode?.['offers']).toEqual({
+      '@type': 'Offer',
+      price: 0,
+      priceCurrency: 'USD',
+      category: 'Free',
+    });
+    expect(courseNode?.['hasCourseInstance']).toEqual([
+      {
+        '@type': 'CourseInstance',
+        courseMode: 'online',
+        courseWorkload: 'PT15M',
+      },
+    ]);
+    const hasPart = (courseNode?.['hasPart'] as Array<{ name?: string; url?: string }>) ?? [];
+    const partsWithUrl = hasPart.filter((part) => typeof part.url === 'string');
+    expect(partsWithUrl).toHaveLength(1);
+    expect(partsWithUrl[0]?.url).toBe(
+      'https://studytree.org/learn/math/subitizing/flash-and-five-frames',
+    );
     expect((breadcrumb?.['itemListElement'] as unknown[] | undefined)?.length).toBe(4);
 
     expect(body).toContain('Units &amp; lessons');
@@ -297,6 +355,92 @@ describe('4-level Mathematics SSR contracts and bundle boundaries', () => {
       expect(planned.head).toMatch(/<meta\s+name="robots"\s+content="noindex, follow"\s*\/?>/);
       expect(planned.head).not.toContain('application/ld+json');
     }
+  });
+
+  it('renders authored Stage 1 Open Syllabus course pages with LearningResource syllabus JSON-LD, FAQPage, calm syllabus cards, and minimal CTA', async () => {
+    const manifest = await loadMathCourseManifest('counting-cardinality');
+    expect(manifest).not.toBeNull();
+    if (!manifest) return;
+
+    expect(manifest.isSynthesized).toBe(false);
+    expect(manifest.hasRichSyllabus).toBe(true);
+    expect(manifest.readyLessonCount).toBe(0);
+
+    const { body, head } = render(MathCoursePage, {
+      props: {
+        data: {
+          ...guestPageData,
+          manifest,
+          lessonProgressById: {},
+        },
+      },
+    });
+
+    expect(head).toMatch(
+      /<link\s+rel="canonical"\s+href="https:\/\/studytree\.org\/learn\/math\/counting-cardinality"\s*\/?>/,
+    );
+    expect(head).toMatch(/<meta\s+name="robots"\s+content="index, follow"\s*\/?>/);
+
+    const jsonLdMatches = [
+      ...head.matchAll(/<script\b[^>]*\btype="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/g),
+    ];
+    expect(jsonLdMatches).toHaveLength(1);
+    const rawJsonLd = jsonLdMatches[0][1];
+    expect(rawJsonLd).not.toContain('CourseInstance');
+
+    const jsonLd = JSON.parse(rawJsonLd) as {
+      '@context': string;
+      '@graph': Record<string, unknown>[];
+    };
+    const types = jsonLd['@graph'].map((node) => node['@type']);
+    expect(types).toContain('LearningResource');
+    expect(types).toContain('FAQPage');
+    expect(types).not.toContain('Course');
+
+    const syllabusNode = jsonLd['@graph'].find((node) => node['@type'] === 'LearningResource');
+    expect(syllabusNode?.['@id']).toBe(
+      'https://studytree.org/learn/math/counting-cardinality#syllabus',
+    );
+    expect(syllabusNode?.['learningResourceType']).toBe('syllabus');
+    expect(syllabusNode?.['interactivityType']).toBe('expositive');
+    expect(syllabusNode?.['competencyRequired']).toEqual(['Subitizing']);
+
+    const faqNode = jsonLd['@graph'].find((node) => node['@type'] === 'FAQPage');
+    expect((faqNode?.['mainEntity'] as unknown[] | undefined)?.length).toBe(
+      manifest.faqs?.length ?? 0,
+    );
+
+    expect(body).toContain('Planned');
+    expect(body).toContain(
+      'Open syllabus preview. Interactive exercises for this course are in development.',
+    );
+    expect(body).toContain('What you will be able to do');
+    expect(body).toContain('Common misconceptions to watch for');
+    expect(body).toContain('Where this course fits');
+    expect(body).toContain('Common questions');
+    expect(body).toContain('Back to Mathematics');
+    expect(body).not.toContain('Coming soon.');
+    expect(body).not.toContain('Start Lesson');
+    expect(body).not.toContain('Practice Again');
+
+    for (const unit of manifest.units) {
+      expect(body).toContain(unit.title);
+    }
+    for (const milestone of manifest.milestones ?? []) {
+      expect(body).toContain(milestone);
+    }
+    for (const misconception of manifest.misconceptions ?? []) {
+      expect(body).toContain(misconception.title);
+    }
+    for (const faq of manifest.faqs ?? []) {
+      expect(body).toContain(faq.question);
+    }
+
+    const actionsBlock = /<div class="guide-hero__actions\b[^"]*">([\s\S]*?)<\/div>/.exec(body);
+    expect(actionsBlock).not.toBeNull();
+    const heroLinks = [...(actionsBlock?.[1].matchAll(/<a\b[^>]*href="([^"]+)"/g) ?? [])];
+    expect(heroLinks).toHaveLength(1);
+    expect(heroLinks[0]?.[1]).toBe('/learn/math');
   });
 
   it('renders /learn/math/subitizing/flash-and-five-frames Lesson Overview with Pocket Guide, 4 FAQs, and 5-level Breadcrumb JSON-LD', async () => {
@@ -345,6 +489,14 @@ describe('4-level Mathematics SSR contracts and bundle boundaries', () => {
       url: QUAINT_STUDIOS_URL,
     });
     expect(org?.['sameAs']).toEqual([...ORGANIZATION_SAME_AS]);
+    expect(learningResource?.['@id']).toBe(
+      'https://studytree.org/learn/math/subitizing/flash-and-five-frames#learning-resource',
+    );
+    expect(learningResource?.['isPartOf']).toEqual({
+      '@id': 'https://studytree.org/learn/math/subitizing#course',
+    });
+    expect(learningResource?.['timeRequired']).toBe('PT5M');
+    expect(learningResource?.['typicalAgeRange']).toBe('2-6');
     expect(learningResource?.['name']).toBe('Flash & Five-Frames (1 to 8)');
     expect(learningResource?.['isAccessibleForFree']).toBe(true);
     expect(learningResource?.['license']).toBe(CC_BY_SA_4_URL);
@@ -388,7 +540,7 @@ describe('4-level Mathematics SSR contracts and bundle boundaries', () => {
     expect(completed.body).not.toContain('Start Lesson');
   });
 
-  it('renders /learn/math/subitizing/flash-and-five-frames/practice with noindex, canonical lesson URL, zero JSON-LD, and distraction-free child mode', async () => {
+  it('renders /learn/math/subitizing/flash-and-five-frames/practice with noindex, self-canonical URL, zero JSON-LD, and distraction-free child mode', async () => {
     const loaded = await loadMathLessonDetail('subitizing', 'flash-and-five-frames');
     expect(loaded).not.toBeNull();
     if (!loaded) return;
@@ -407,12 +559,28 @@ describe('4-level Mathematics SSR contracts and bundle boundaries', () => {
     });
 
     expect(head).toMatch(
+      /<link\s+rel="canonical"\s+href="https:\/\/studytree\.org\/learn\/math\/subitizing\/flash-and-five-frames\/practice"\s*\/?>/,
+    );
+    expect(head).not.toMatch(
       /<link\s+rel="canonical"\s+href="https:\/\/studytree\.org\/learn\/math\/subitizing\/flash-and-five-frames"\s*\/?>/,
     );
     expect(head).toMatch(/<meta\s+name="robots"\s+content="noindex, follow"\s*\/?>/);
     expect(head).toContain(`property="og:image" content="${OG_IMAGES.subitizing.url}"`);
     expect(head).not.toContain('application/ld+json');
     expect(head).not.toContain('plausible.quaintstudios.com');
+
+    const guardedNoindexHead = render(SeoHead, {
+      props: {
+        title: 'Practice Test | StudyTree',
+        description: 'Noindex canonical guard test.',
+        path: '/learn/math/subitizing/flash-and-five-frames/practice',
+        canonicalPath: '/learn/math/subitizing/flash-and-five-frames',
+        robots: 'noindex, follow',
+      },
+    }).head;
+    expect(guardedNoindexHead).toMatch(
+      /<link\s+rel="canonical"\s+href="https:\/\/studytree\.org\/learn\/math\/subitizing\/flash-and-five-frames\/practice"\s*\/?>/,
+    );
 
     expect(body).toContain('href="/learn"');
     expect(body).toContain('aria-label="Back to Learn"');

@@ -88,6 +88,19 @@ export const OG_IMAGES = {
   },
 } as const satisfies Record<'general' | 'subitizing' | 'press', ResolvedOgImage>;
 
+export type OgImageKey = keyof typeof OG_IMAGES;
+
+/**
+ * Resolves an OpenGraph image key against OG_IMAGES with prototype-safe lookup.
+ * Falls back to OG_IMAGES.general when omitted or unrecognized at runtime.
+ */
+export function resolveOgImageByKey(key?: OgImageKey): ResolvedOgImage {
+  if (typeof key === 'string' && Object.hasOwn(OG_IMAGES, key)) {
+    return OG_IMAGES[key];
+  }
+  return OG_IMAGES.general;
+}
+
 const ALLOWED_IMAGE_HOSTS = new Set<string>(['assets.studytree.org', 'studytree.org']);
 const ALLOWED_ALTERNATE_HOSTS = new Set<string>(['studytree.org']);
 const ALLOWED_ROBOTS = new Set<RobotsDirective>([

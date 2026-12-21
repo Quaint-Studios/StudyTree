@@ -54,6 +54,9 @@ const SUBITIZING_UNITS: readonly CurriculumUnit[] = [
         engine: 'subitizing',
         overviewHref: getMathLessonHref(COURSE_SLUG, FEATURED_LESSON_SLUG),
         practiceHref: getMathLessonPracticeHref(COURSE_SLUG, FEATURED_LESSON_SLUG),
+        updatedAt: '2026-12-20',
+        ogImageKey: 'subitizing',
+        timeRequired: 'PT5M',
         reviewStatus: mapReviewStatus(SUBITIZING_DEFAULT_SPEC.reviewStatus),
         reviewUrl: SUBITIZING_DEFAULT_SPEC.reviewUrl,
         educationalLevel: 'Pre-K to Grade 1',
@@ -195,9 +198,14 @@ for (const unit of SUBITIZING_UNITS) {
 export const SUBITIZING_MANIFEST: CurriculumCourseManifest = {
   course: subitizingCourse,
   isSynthesized: false,
-  seoTitle: 'Subitizing (Stage 1 Math) | StudyTree',
+  hasRichSyllabus: false,
+  updatedAt: '2026-12-20',
+  ogImageKey: 'subitizing',
+  typicalAgeRange: '2-6',
+  courseWorkload: 'PT15M',
+  seoTitle: 'Subitizing: Free Interactive Early Math Course | StudyTree',
   seoDescription:
-    'Recognize small quantities of 1 to 8 at a glance using quick visual flashes, five-frames, and ten-frames. Explore the 4-unit Stage 1 Subitizing course.',
+    'Build instant quantity recognition for ages 2 to 6 with free interactive dot patterns, five-frames, and ten-frames. No account required.',
   excerpt:
     'Before children count one by one, they can often tell at a glance when there are two, three, or four objects in front of them. This course builds instant visual quantity recognition and connects it to structured five-frames and ten-frames.',
   educationalLevel: 'Pre-K to Grade 1',

@@ -12,14 +12,18 @@
   import type { CurriculumLessonDetail } from '#lib/domain/curriculum/math-manifests.ts';
   import { toGuestProgressSummaryMap } from '#lib/domain/progress/guest.ts';
   import type { LessonProgressSummary } from '#lib/domain/progress/index.ts';
-  import { OG_IMAGES } from '#lib/domain/seo/metadata.ts';
-  import { buildMathCourseJsonLd } from '#lib/domain/seo/structured-data.ts';
+  import { resolveOgImageByKey } from '#lib/domain/seo/metadata.ts';
+  import {
+    buildMathCourseJsonLd,
+    buildMathSyllabusJsonLd,
+  } from '#lib/domain/seo/structured-data.ts';
   import Badge from '#lib/components/atoms/Badge.svelte';
   import Breadcrumb from '#lib/components/atoms/Breadcrumb.svelte';
   import Button from '#lib/components/atoms/Button.svelte';
   import ReviewStatusPill from '#lib/components/atoms/ReviewStatusPill.svelte';
   import SeoHead from '#lib/components/atoms/SeoHead.svelte';
   import CurriculumFitCard from '#lib/components/molecules/CurriculumFitCard.svelte';
+  import FaqCard from '#lib/components/molecules/FaqCard.svelte';
   import GuideHeroCard, {
     type GuideHeroFact,
   } from '#lib/components/molecules/GuideHeroCard.svelte';
@@ -88,23 +92,51 @@
     return facts;
   });
 
-  const isIndexableCourse = $derived(!manifest.isSynthesized && manifest.readyLessonCount > 0);
+  const isLiveCourse = $derived(!manifest.isSynthesized && manifest.readyLessonCount > 0);
+  const isRichSyllabus = $derived(!isLiveCourse && manifest.hasRichSyllabus);
+  const isIndexableCourse = $derived(isLiveCourse || isRichSyllabus);
 
-  const courseJsonLd = $derived(
-    isIndexableCourse
-      ? buildMathCourseJsonLd({
-          slug: course.slug,
-          title: course.title,
-          description: manifest.seoDescription,
-          educationalLevel: manifest.educationalLevel,
-          lessons: allLessons.map((lesson) => ({
-            title: lesson.title,
-            description: lesson.description,
-            overviewHref: lesson.overviewHref,
-          })),
-        })
-      : undefined,
+  const syllabusFaqItems = $derived(
+    (manifest.faqs ?? []).map((faq, index) => ({
+      id: `${course.slug}-faq-${index + 1}`,
+      question: faq.question,
+      answer: faq.answer,
+    })),
   );
+
+  const courseJsonLd = $derived.by(() => {
+    if (isLiveCourse) {
+      return buildMathCourseJsonLd({
+        slug: course.slug,
+        title: course.title,
+        description: manifest.seoDescription,
+        educationalLevel: manifest.educationalLevel,
+        typicalAgeRange: manifest.typicalAgeRange,
+        courseWorkload: manifest.courseWorkload,
+        ogImageKey: manifest.ogImageKey,
+        lessons: allLessons.map((lesson) => ({
+          title: lesson.title,
+          description: lesson.description,
+          status: lesson.status,
+          overviewHref: lesson.overviewHref,
+        })),
+      });
+    }
+    if (isRichSyllabus) {
+      return buildMathSyllabusJsonLd({
+        slug: course.slug,
+        title: course.title,
+        description: manifest.seoDescription,
+        educationalLevel: manifest.educationalLevel,
+        typicalAgeRange: manifest.typicalAgeRange,
+        ogImageKey: manifest.ogImageKey,
+        unitTitles: manifest.units.map((unit) => unit.title),
+        prerequisiteTitles: directPrerequisites.map((prereq) => prereq.title),
+        faqs: manifest.faqs,
+      });
+    }
+    return undefined;
+  });
 </script>
 
 <SeoHead
@@ -112,7 +144,7 @@
   description={manifest.seoDescription}
   path={manifest.courseHref}
   robots={isIndexableCourse ? 'index, follow' : 'noindex, follow'}
-  image={course.slug === 'subitizing' ? OG_IMAGES.subitizing : OG_IMAGES.general}
+  image={resolveOgImageByKey(manifest.ogImageKey)}
   jsonLd={courseJsonLd}
 />
 
@@ -150,7 +182,12 @@
     {/snippet}
 
     {#snippet actions()}
-      {#if firstReadyLesson && firstReadyLesson.practiceHref}
+      {#if isRichSyllabus}
+        <p class="syllabus-notice">
+          Open syllabus preview. Interactive exercises for this course are in development.
+        </p>
+      {/if}
+      {#if !isRichSyllabus && firstReadyLesson && firstReadyLesson.practiceHref}
         <Button
           variant="primary"
           size="lg"
@@ -199,11 +236,13 @@
               <span class="unit-block__tag">{unit.label}</span>
               <h3 class="unit-block__title">{unit.title}</h3>
             </div>
-            {#if unit.lessons.length === 0}
+            {#if unit.lessons.length === 0 && !isRichSyllabus}
               <Badge tone="neutral" size="sm" label="Planned" />
             {/if}
           </div>
-          <p class="unit-block__desc">{unit.description}</p>
+          {#if !isRichSyllabus || unit.description !== 'Coming soon.'}
+            <p class="unit-block__desc">{unit.description}</p>
+          {/if}
 
           {#if unit.lessons.length > 0}
             <ol class="lesson-sublist">
@@ -286,6 +325,40 @@
     </ol>
   </section>
 
+  {#if isRichSyllabus && manifest.milestones && manifest.milestones.length > 0}
+    <section class="syllabus-card" aria-labelledby="milestones-heading">
+      <div class="syllabus-card__head">
+        <h2 class="syllabus-card__title" id="milestones-heading">What you will be able to do</h2>
+      </div>
+      <ul class="milestone-list">
+        {#each manifest.milestones as milestone (milestone)}
+          <li class="milestone-item">
+            <span class="milestone-item__dot" aria-hidden="true"></span>
+            <span class="milestone-item__text">{milestone}</span>
+          </li>
+        {/each}
+      </ul>
+    </section>
+  {/if}
+
+  {#if isRichSyllabus && manifest.misconceptions && manifest.misconceptions.length > 0}
+    <section class="syllabus-card" aria-labelledby="misconceptions-heading">
+      <div class="syllabus-card__head">
+        <h2 class="syllabus-card__title" id="misconceptions-heading">
+          Common misconceptions to watch for
+        </h2>
+      </div>
+      <ul class="misconception-list">
+        {#each manifest.misconceptions as item (item.title)}
+          <li class="misconception-item">
+            <h3 class="misconception-item__title">{item.title}</h3>
+            <p class="misconception-item__body">{item.explanation}</p>
+          </li>
+        {/each}
+      </ul>
+    </section>
+  {/if}
+
   <CurriculumFitCard
     heading="Where this course fits"
     courseTitle={course.title}
@@ -295,6 +368,22 @@
     bridgeNotes={manifest.prerequisiteBridgeNotes}
     footerText={`Part of ${stage.title} in Mathematics`}
   />
+
+  {#if isRichSyllabus && syllabusFaqItems.length > 0}
+    <section class="syllabus-card" aria-labelledby="syllabus-faq-heading">
+      <div class="syllabus-card__head">
+        <h2 class="syllabus-card__title" id="syllabus-faq-heading">Common questions</h2>
+      </div>
+      {#key course.slug}
+        <FaqCard
+          items={syllabusFaqItems}
+          mode="multiple"
+          variant="embedded"
+          defaultOpenId={syllabusFaqItems[0]?.id ?? null}
+        />
+      {/key}
+    </section>
+  {/if}
 </article>
 
 <style>
@@ -466,6 +555,96 @@
     flex-shrink: 0;
   }
 
+  .syllabus-notice {
+    flex: 1 0 100%;
+    font-size: 13.5px;
+    line-height: 1.5;
+    color: var(--color-text-muted);
+    margin: 0 0 2px;
+  }
+
+  .syllabus-card {
+    background-color: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+    overflow: hidden;
+  }
+
+  .syllabus-card__head {
+    padding: 18px 24px;
+    border-bottom: 1px solid var(--color-border-subtle);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+
+  .syllabus-card__title {
+    font-family: var(--font-display);
+    font-size: 19px;
+    font-weight: 700;
+    letter-spacing: -0.015em;
+    color: var(--color-text);
+  }
+
+  .milestone-list,
+  .misconception-list {
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .milestone-item {
+    padding: 14px 24px;
+    border-top: 1px solid var(--color-border-subtle);
+    display: flex;
+    align-items: baseline;
+    gap: 12px;
+    font-size: 14.5px;
+    line-height: 1.55;
+    color: var(--color-text-secondary);
+  }
+
+  .milestone-item:first-child,
+  .misconception-item:first-child {
+    border-top: none;
+  }
+
+  .milestone-item__dot {
+    width: 7px;
+    height: 7px;
+    border-radius: var(--radius-full);
+    background-color: var(--color-brand-dot);
+    flex-shrink: 0;
+    transform: translateY(-2px);
+  }
+
+  .milestone-item__text {
+    min-width: 0;
+  }
+
+  .misconception-item {
+    padding: 16px 24px;
+    border-top: 1px solid var(--color-border-subtle);
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .misconception-item__title {
+    font-family: var(--font-display);
+    font-size: 15.5px;
+    font-weight: 600;
+    color: var(--color-text);
+  }
+
+  .misconception-item__body {
+    font-size: 14px;
+    line-height: 1.58;
+    color: var(--color-text-secondary);
+  }
+
   @media (max-width: 640px) {
     .guide-page {
       padding: 0 0 24px;
@@ -473,7 +652,10 @@
     }
 
     .units-card__head,
-    .unit-block {
+    .unit-block,
+    .syllabus-card__head,
+    .milestone-item,
+    .misconception-item {
       padding-left: 18px;
       padding-right: 18px;
     }

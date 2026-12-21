@@ -2,6 +2,7 @@ import { render } from 'svelte/server';
 import { describe, expect, it } from 'vitest';
 import type { ChildProfileSummary } from '#lib/domain/family/index.ts';
 import Navbar from '#lib/components/organisms/Navbar.svelte';
+import NavDrawer from '#lib/components/organisms/NavDrawer.svelte';
 
 describe('Navbar organism (Node SSR)', () => {
   it('renders main navigation, brand home link, and direct Sign In link to /login without starter demo links', () => {
@@ -71,5 +72,15 @@ describe('Navbar organism (Node SSR)', () => {
     expect(childNav.body).not.toContain('href="/family"');
     expect(childNav.body).not.toContain('aria-label="Open account menu"');
     expect(childNav.body).not.toContain('Subjects');
+  });
+
+  it('renders NavDrawer with Mathematics pointing to /learn/math and upcoming subjects pointing to /#subjects', () => {
+    const { body } = render(NavDrawer, {
+      props: { isOpen: true },
+    });
+
+    expect(body).toMatch(/<a\b[^>]*href="\/learn\/math"[^>]*>[\s\S]*?Mathematics[\s\S]*?<\/a>/);
+    expect(body).toContain('href="/#subjects"');
+    expect(body).not.toContain('href="/learn"');
   });
 });

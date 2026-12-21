@@ -8,6 +8,7 @@ import {
   SUBITIZING_OVERVIEW_CONTENT,
 } from '#lib/domain/curriculum/catalog.ts';
 import { MATH_COURSES } from '#lib/domain/curriculum/math-courses.ts';
+import { isMathCourseIndexable } from '#lib/domain/curriculum/math-manifests.ts';
 import { SUBITIZING_MANIFEST } from '#lib/domain/curriculum/manifests/subitizing.ts';
 import {
   DEFAULT_FAMILY_SETTINGS,
@@ -1388,7 +1389,7 @@ describe('site-wide SSR SEO, privacy, manifest, and structured data contracts', 
       imageUrl: OG_IMAGES.subitizing.url,
     });
     assertUniqueHeadMetadata(routeRenders.subitizingPractice, {
-      canonical: 'https://studytree.org/learn/math/subitizing/flash-and-five-frames',
+      canonical: 'https://studytree.org/learn/math/subitizing/flash-and-five-frames/practice',
       robots: 'noindex, follow',
       imageUrl: OG_IMAGES.subitizing.url,
     });
@@ -1455,29 +1456,75 @@ describe('site-wide SSR SEO, privacy, manifest, and structured data contracts', 
     assertEducationalOrganizationNode(learnGraph);
     const collectionNode = learnGraph.find((node) => node['@type'] === 'CollectionPage');
     const itemList = collectionNode?.['mainEntity'] as
-      { '@type': string; numberOfItems: number; itemListElement: unknown[] } | undefined;
+      | {
+          '@type': string;
+          numberOfItems: number;
+          itemListElement: Array<{ name?: string; url?: string }>;
+        }
+      | undefined;
     expect(itemList?.['@type']).toBe('ItemList');
     expect(itemList?.numberOfItems).toBe(SUBJECTS.length);
     expect(itemList?.itemListElement).toHaveLength(SUBJECTS.length);
+    const mathSubjectItem = itemList?.itemListElement.find((item) => item.name === 'Mathematics');
+    expect(mathSubjectItem?.url).toBe('https://studytree.org/learn/math');
+    for (const item of itemList?.itemListElement ?? []) {
+      if (item.name !== 'Mathematics') {
+        expect(item.url).toBeUndefined();
+      }
+    }
 
     const mathGraph = parseSingleJsonLdGraph(routeRenders.math)['@graph'];
     assertEducationalOrganizationNode(mathGraph);
     const mathCollection = mathGraph.find((node) => node['@type'] === 'CollectionPage');
     const mathItemList = mathCollection?.['mainEntity'] as
-      { '@type': string; numberOfItems: number; itemListElement: unknown[] } | undefined;
+      | {
+          '@type': string;
+          numberOfItems: number;
+          itemListElement: Array<{ name?: string; url?: string }>;
+        }
+      | undefined;
     expect(mathItemList?.['@type']).toBe('ItemList');
     expect(mathItemList?.numberOfItems).toBe(MATH_COURSES.length);
     expect(mathItemList?.itemListElement).toHaveLength(MATH_COURSES.length);
+    const mathItemsWithUrl = (mathItemList?.itemListElement ?? []).filter(
+      (item) => typeof item.url === 'string',
+    );
+    expect(mathItemsWithUrl).toHaveLength(
+      MATH_COURSES.filter((course) => isMathCourseIndexable(course.slug)).length,
+    );
+    expect(mathItemList?.itemListElement.find((item) => item.name === 'Subitizing')?.url).toBe(
+      'https://studytree.org/learn/math/subitizing',
+    );
+    expect(
+      mathItemList?.itemListElement.find((item) => item.name === 'Algebra I')?.url,
+    ).toBeUndefined();
+    expect(
+      mathItemList?.itemListElement.find((item) => item.name === 'Representation Theory')?.url,
+    ).toBeUndefined();
     const mathBreadcrumb = mathGraph.find((node) => node['@type'] === 'BreadcrumbList');
     expect((mathBreadcrumb?.['itemListElement'] as unknown[] | undefined)?.length).toBe(3);
 
     const subitizingCourseGraph = parseSingleJsonLdGraph(routeRenders.subitizingCourse)['@graph'];
     assertEducationalOrganizationNode(subitizingCourseGraph);
     const courseNode = subitizingCourseGraph.find((node) => node['@type'] === 'Course');
+    expect(courseNode?.['@id']).toBe('https://studytree.org/learn/math/subitizing#course');
     expect(courseNode?.['name']).toBe('Subitizing');
     expect(courseNode?.['isAccessibleForFree']).toBe(true);
     expect(courseNode?.['license']).toBe(CC_BY_SA_4_URL);
     expect(courseNode?.['provider']).toEqual({ '@id': STUDY_TREE_ORG_ID });
+    expect(courseNode?.['offers']).toEqual({
+      '@type': 'Offer',
+      price: 0,
+      priceCurrency: 'USD',
+      category: 'Free',
+    });
+    expect(courseNode?.['hasCourseInstance']).toEqual([
+      {
+        '@type': 'CourseInstance',
+        courseMode: 'online',
+        courseWorkload: 'PT15M',
+      },
+    ]);
     const courseBreadcrumb = subitizingCourseGraph.find(
       (node) => node['@type'] === 'BreadcrumbList',
     );
@@ -1488,6 +1535,12 @@ describe('site-wide SSR SEO, privacy, manifest, and structured data contracts', 
     const learningResource = subitizingLessonGraph.find(
       (node) => node['@type'] === 'LearningResource',
     );
+    expect(learningResource?.['@id']).toBe(
+      'https://studytree.org/learn/math/subitizing/flash-and-five-frames#learning-resource',
+    );
+    expect(learningResource?.['isPartOf']).toEqual({
+      '@id': 'https://studytree.org/learn/math/subitizing#course',
+    });
     expect(learningResource?.['name']).toBe('Flash & Five-Frames (1 to 8)');
     expect(learningResource?.['isAccessibleForFree']).toBe(true);
     expect(learningResource?.['license']).toBe(CC_BY_SA_4_URL);

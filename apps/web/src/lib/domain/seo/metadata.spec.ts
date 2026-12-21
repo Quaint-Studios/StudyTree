@@ -4,7 +4,9 @@ import {
   OG_IMAGES,
   SITE_NAME,
   SITE_ORIGIN,
+  resolveOgImageByKey,
   resolveSeoMeta,
+  type OgImageKey,
   type OgType,
   type RobotsDirective,
   type TwitterCard,
@@ -220,5 +222,16 @@ describe('SEO metadata domain resolver', () => {
     expect(meta.title).toBe(SITE_NAME);
     expect(meta.ogTitle).toBe(SITE_NAME);
     expect(meta.robots).toBe('noindex, nofollow');
+  });
+
+  it('resolves OG images by typed key safely and falls back to general for unknown or prototype keys', () => {
+    expect(resolveOgImageByKey('general')).toEqual(OG_IMAGES.general);
+    expect(resolveOgImageByKey('subitizing')).toEqual(OG_IMAGES.subitizing);
+    expect(resolveOgImageByKey('press')).toEqual(OG_IMAGES.press);
+    expect(resolveOgImageByKey(undefined)).toEqual(OG_IMAGES.general);
+    expect(resolveOgImageByKey('unknown' as OgImageKey)).toEqual(OG_IMAGES.general);
+    expect(resolveOgImageByKey('__proto__' as OgImageKey)).toEqual(OG_IMAGES.general);
+    expect(resolveOgImageByKey('constructor' as OgImageKey)).toEqual(OG_IMAGES.general);
+    expect(resolveOgImageByKey('toString' as OgImageKey)).toEqual(OG_IMAGES.general);
   });
 });

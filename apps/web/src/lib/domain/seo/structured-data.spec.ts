@@ -5,6 +5,7 @@ import {
   SUBJECTS,
   SUBITIZING_OVERVIEW_CONTENT,
 } from '#lib/domain/curriculum/catalog.ts';
+import { OG_IMAGES } from '#lib/domain/seo/metadata.ts';
 import {
   CC_BY_SA_4_URL,
   ORGANIZATION_EMAIL,
@@ -22,6 +23,7 @@ import {
   buildMathCourseJsonLd,
   buildMathLessonJsonLd,
   buildMathSubjectJsonLd,
+  buildMathSyllabusJsonLd,
   buildOrganizationNode,
   buildPressJsonLd,
   buildWebSiteNode,
@@ -116,7 +118,7 @@ describe('SEO structured data (JSON-LD) builders', () => {
     ]);
   });
 
-  it('builds /learn JSON-LD graph with CollectionPage ItemList and BreadcrumbList', () => {
+  it('builds /learn JSON-LD graph with CollectionPage ItemList pointing Mathematics to /learn/math', () => {
     const learn = buildLearnJsonLd(SUBJECTS);
     expect(learn['@context']).toBe('https://schema.org');
     expect(learn['@graph'].map((node) => node['@type'])).toEqual([
@@ -135,7 +137,7 @@ describe('SEO structured data (JSON-LD) builders', () => {
         position: 1,
         name: SUBJECTS[0]?.title,
         description: SUBJECTS[0]?.description,
-        url: 'https://studytree.org/learn',
+        url: 'https://studytree.org/learn/math',
       });
       expect(collection.mainEntity.itemListElement[1]?.url).toBeUndefined();
     }
@@ -147,7 +149,7 @@ describe('SEO structured data (JSON-LD) builders', () => {
     }
   });
 
-  it('builds /learn/math JSON-LD graph with CollectionPage ItemList and BreadcrumbList', () => {
+  it('builds /learn/math JSON-LD graph emitting url only for indexable or ready entries', () => {
     const math = buildMathSubjectJsonLd(MATH_CURRICULUM_LESSONS);
     expect(math['@context']).toBe('https://schema.org');
     expect(math['@graph'].map((node) => node['@type'])).toEqual([
@@ -168,9 +170,55 @@ describe('SEO structured data (JSON-LD) builders', () => {
         description: MATH_CURRICULUM_LESSONS[0]?.description,
         url: 'https://studytree.org/learn/math/subitizing',
       });
-      expect(collection.mainEntity.itemListElement[1]?.url).toBe(
+      expect(collection.mainEntity.itemListElement[1]?.url).toBeUndefined();
+    }
+
+    const mixedGraph = buildMathSubjectJsonLd([
+      {
+        title: 'Subitizing',
+        description: 'Live course',
+        courseHref: '/learn/math/subitizing',
+        isIndexable: true,
+        status: 'ready',
+      },
+      {
+        title: 'Counting & Cardinality',
+        description: 'Authored Open Syllabus',
+        courseHref: '/learn/math/counting-cardinality',
+        isIndexable: true,
+        status: 'upcoming',
+      },
+      {
+        title: 'Algebra I',
+        description: 'Unauthored course',
+        courseHref: '/learn/math/algebra-i',
+        isIndexable: false,
+        status: 'upcoming',
+      },
+      {
+        title: 'Unspecified status guard',
+        description: 'Must not leak unauthored url when flags omitted',
+        courseHref: '/learn/math/measure-theory',
+      },
+      {
+        title: 'Practice URL guard',
+        description: 'Must never emit practice url',
+        courseHref: '/learn/math/subitizing/flash-and-five-frames/practice',
+        isIndexable: true,
+      },
+    ]);
+
+    const mixedCollection = mixedGraph['@graph'][1];
+    if (mixedCollection['@type'] === 'CollectionPage') {
+      expect(mixedCollection.mainEntity.itemListElement[0]?.url).toBe(
+        'https://studytree.org/learn/math/subitizing',
+      );
+      expect(mixedCollection.mainEntity.itemListElement[1]?.url).toBe(
         'https://studytree.org/learn/math/counting-cardinality',
       );
+      expect(mixedCollection.mainEntity.itemListElement[2]?.url).toBeUndefined();
+      expect(mixedCollection.mainEntity.itemListElement[3]?.url).toBeUndefined();
+      expect(mixedCollection.mainEntity.itemListElement[4]?.url).toBeUndefined();
     }
 
     const breadcrumb = math['@graph'][2];
@@ -228,26 +276,32 @@ describe('SEO structured data (JSON-LD) builders', () => {
     }
   });
 
-  it('builds Course Hub JSON-LD graph with Course, hasPart, and 4-level BreadcrumbList', () => {
+  it('builds Course Hub JSON-LD graph with free Offer, CourseInstance, audience, image, and guarded hasPart', () => {
     const courseGraph = buildMathCourseJsonLd({
       slug: 'subitizing',
       title: 'Subitizing',
       description: 'Recognize small quantities of 1 to 8 at a glance.',
       educationalLevel: 'Pre-K to Grade 1',
+      typicalAgeRange: '2-6',
+      courseWorkload: 'PT15M',
+      ogImageKey: 'subitizing',
       lessons: [
         {
           title: 'Flash & Five-Frames (1 to 8)',
           description: 'Eight untimed interactive rounds.',
+          status: 'ready',
           overviewHref: '/learn/math/subitizing/flash-and-five-frames',
         },
         {
           title: 'Scattered vs. dice patterns (1 to 4)',
           description: 'Planned lesson.',
-          overviewHref: null,
+          status: 'upcoming',
+          overviewHref: '/learn/math/subitizing/scattered-vs-dice-patterns',
         },
         {
           title: 'Practice guard check',
           description: 'Must never emit practice URL.',
+          status: 'ready',
           overviewHref: '/learn/math/subitizing/flash-and-five-frames/practice',
         },
       ],
@@ -266,12 +320,31 @@ describe('SEO structured data (JSON-LD) builders', () => {
       expect(courseNode['@id']).toBe('https://studytree.org/learn/math/subitizing#course');
       expect(courseNode.name).toBe('Subitizing');
       expect(courseNode.url).toBe('https://studytree.org/learn/math/subitizing');
+      expect(courseNode.image).toBe(OG_IMAGES.subitizing.url);
       expect(courseNode.educationalLevel).toBe('Pre-K to Grade 1');
+      expect(courseNode.typicalAgeRange).toBe('2-6');
+      expect(courseNode.educationalAudience).toEqual({
+        '@type': 'EducationalAudience',
+        educationalRole: 'student',
+      });
       expect(courseNode.about).toBe('Mathematics');
       expect(courseNode.isAccessibleForFree).toBe(true);
       expect(courseNode.license).toBe(CC_BY_SA_4_URL);
       expect(courseNode.inLanguage).toBe('en');
       expect(courseNode.provider).toEqual({ '@id': STUDY_TREE_ORG_ID });
+      expect(courseNode.offers).toEqual({
+        '@type': 'Offer',
+        price: 0,
+        priceCurrency: 'USD',
+        category: 'Free',
+      });
+      expect(courseNode.hasCourseInstance).toEqual([
+        {
+          '@type': 'CourseInstance',
+          courseMode: 'online',
+          courseWorkload: 'PT15M',
+        },
+      ]);
       expect(courseNode.hasPart).toEqual([
         {
           '@type': 'LearningResource',
@@ -309,7 +382,71 @@ describe('SEO structured data (JSON-LD) builders', () => {
     }
   });
 
-  it('builds Lesson Overview JSON-LD graph with LearningResource, 5-level BreadcrumbList, and optional FAQPage', () => {
+  it('builds Open Syllabus JSON-LD graph with LearningResource (syllabus) and FAQPage without Course or CourseInstance', () => {
+    const syllabusGraph = buildMathSyllabusJsonLd({
+      slug: 'counting-cardinality',
+      title: 'Counting & Cardinality',
+      description: 'Open syllabus covering one-to-one counting, numerals, and number bonds.',
+      educationalLevel: 'Early Childhood (Ages 2 to 6)',
+      typicalAgeRange: '2-6',
+      unitTitles: ['Stable count sequence', 'One-to-one correspondence', 'Cardinality to 20'],
+      prerequisiteTitles: ['Subitizing'],
+      faqs: [
+        {
+          question: 'What is cardinality in early math?',
+          answer: 'Cardinality means the last number spoken tells how many objects are in the set.',
+        },
+      ],
+    });
+
+    expect(syllabusGraph['@context']).toBe('https://schema.org');
+    expect(syllabusGraph['@graph'].map((node) => node['@type'])).toEqual([
+      'EducationalOrganization',
+      'LearningResource',
+      'BreadcrumbList',
+      'FAQPage',
+    ]);
+    expect(JSON.stringify(syllabusGraph)).not.toContain('CourseInstance');
+    expect(syllabusGraph['@graph'].map((node) => node['@type'])).not.toContain('Course');
+
+    const syllabusNode = syllabusGraph['@graph'][1];
+    if (syllabusNode['@type'] === 'LearningResource') {
+      expect(syllabusNode['@id']).toBe(
+        'https://studytree.org/learn/math/counting-cardinality#syllabus',
+      );
+      expect(syllabusNode.url).toBe('https://studytree.org/learn/math/counting-cardinality');
+      expect(syllabusNode.learningResourceType).toBe('syllabus');
+      expect(syllabusNode.interactivityType).toBe('expositive');
+      expect(syllabusNode.typicalAgeRange).toBe('2-6');
+      expect(syllabusNode.educationalAudience).toEqual({
+        '@type': 'EducationalAudience',
+        educationalRole: 'student',
+      });
+      expect(syllabusNode.teaches).toEqual([
+        'Stable count sequence',
+        'One-to-one correspondence',
+        'Cardinality to 20',
+      ]);
+      expect(syllabusNode.competencyRequired).toEqual(['Subitizing']);
+      expect(syllabusNode.image).toBe(OG_IMAGES.general.url);
+      expect(syllabusNode.isAccessibleForFree).toBe(true);
+      expect(syllabusNode.license).toBe(CC_BY_SA_4_URL);
+      expect(syllabusNode.inLanguage).toBe('en');
+      expect(syllabusNode.provider).toEqual({ '@id': STUDY_TREE_ORG_ID });
+    }
+
+    const breadcrumb = syllabusGraph['@graph'][2];
+    if (breadcrumb['@type'] === 'BreadcrumbList') {
+      expect(breadcrumb.itemListElement.map((item) => item.name)).toEqual([
+        'Home',
+        'Learn',
+        'Mathematics',
+        'Counting & Cardinality',
+      ]);
+    }
+  });
+
+  it('builds Lesson Overview JSON-LD graph with @id, isPartOf, timeRequired, audience, image, and optional FAQPage', () => {
     const lessonGraph = buildMathLessonJsonLd({
       courseSlug: 'subitizing',
       courseTitle: 'Subitizing',
@@ -317,7 +454,11 @@ describe('SEO structured data (JSON-LD) builders', () => {
       title: 'Flash & Five-Frames (1 to 8)',
       description: SUBITIZING_OVERVIEW_CONTENT.seoDescription,
       educationalLevel: 'Pre-K to Grade 1',
+      typicalAgeRange: '2-6',
+      timeRequired: 'PT5M',
+      ogImageKey: 'subitizing',
       teaches: ['Perceptual subitizing (1 to 4)', 'Five-frames and ten-frames'],
+      prerequisiteTitles: ['Visual comparison'],
       faqs: SUBITIZING_OVERVIEW_CONTENT.faqs,
     });
 
@@ -331,10 +472,24 @@ describe('SEO structured data (JSON-LD) builders', () => {
 
     const resource = lessonGraph['@graph'][1];
     if (resource['@type'] === 'LearningResource') {
+      expect(resource['@id']).toBe(
+        'https://studytree.org/learn/math/subitizing/flash-and-five-frames#learning-resource',
+      );
+      expect(resource.isPartOf).toEqual({
+        '@id': 'https://studytree.org/learn/math/subitizing#course',
+      });
       expect(resource.name).toBe('Flash & Five-Frames (1 to 8)');
       expect(resource.url).toBe(
         'https://studytree.org/learn/math/subitizing/flash-and-five-frames',
       );
+      expect(resource.image).toBe(OG_IMAGES.subitizing.url);
+      expect(resource.timeRequired).toBe('PT5M');
+      expect(resource.typicalAgeRange).toBe('2-6');
+      expect(resource.educationalAudience).toEqual({
+        '@type': 'EducationalAudience',
+        educationalRole: 'student',
+      });
+      expect(resource.competencyRequired).toEqual(['Visual comparison']);
       expect(resource.teaches).toEqual([
         'Perceptual subitizing (1 to 4)',
         'Five-frames and ten-frames',

@@ -1,7 +1,7 @@
 /**
  * Lazy per-course manifest loader for StudyTree Mathematics.
- * Bespoke course manifests (with full unit breakdowns, lesson details, and FAQs)
- * are dynamically imported on demand so /learn/math stays lightweight.
+ * Bespoke course manifests and authored Open Syllabus definitions are
+ * dynamically imported on demand so /learn/math stays lightweight.
  */
 
 import type { LessonOverviewContent } from '#lib/domain/curriculum/catalog.ts';
@@ -13,6 +13,16 @@ import {
   type MathCourseReviewStatus,
   type MathStageNumber,
 } from '#lib/domain/curriculum/math-courses.ts';
+import {
+  hasMathCourseSyllabus,
+  loadMathCourseSyllabus,
+} from '#lib/domain/curriculum/syllabi/index.ts';
+import type {
+  CourseMisconception,
+  CourseSyllabusFaq,
+  MathCourseSyllabus,
+} from '#lib/domain/curriculum/syllabi/types.ts';
+import type { OgImageKey } from '#lib/domain/seo/metadata.ts';
 
 export type CurriculumPracticeEngine = 'subitizing' | null;
 
@@ -30,6 +40,9 @@ export interface CurriculumLessonDetail {
   readonly engine: CurriculumPracticeEngine;
   readonly overviewHref: string | null;
   readonly practiceHref: string | null;
+  readonly updatedAt?: string;
+  readonly ogImageKey?: OgImageKey;
+  readonly timeRequired?: string;
   readonly reviewStatus?: MathCourseReviewStatus;
   readonly reviewUrl?: string;
   readonly educationalLevel?: string;
@@ -50,6 +63,11 @@ export interface CurriculumUnit {
 export interface CurriculumCourseManifest {
   readonly course: CurriculumCourseSummary;
   readonly isSynthesized: boolean;
+  readonly hasRichSyllabus: boolean;
+  readonly updatedAt?: string;
+  readonly ogImageKey: OgImageKey;
+  readonly typicalAgeRange: string;
+  readonly courseWorkload?: string;
   readonly seoTitle: string;
   readonly seoDescription: string;
   readonly excerpt: string;
@@ -60,12 +78,28 @@ export interface CurriculumCourseManifest {
   readonly totalLessonCount: number;
   readonly units: readonly CurriculumUnit[];
   readonly prerequisiteBridgeNotes?: Readonly<Record<string, string>>;
+  readonly milestones?: readonly string[];
+  readonly misconceptions?: readonly CourseMisconception[];
+  readonly faqs?: readonly CourseSyllabusFaq[];
 }
 
 export interface LoadedMathLessonDetail {
   readonly manifest: CurriculumCourseManifest;
   readonly unit: CurriculumUnit;
   readonly lesson: CurriculumLessonDetail;
+}
+
+export interface LiveMathLessonSeoEntry {
+  readonly lessonSlug: string;
+  readonly path: string;
+  readonly updatedAt: string;
+}
+
+export interface LiveMathCourseSeoEntry {
+  readonly courseSlug: string;
+  readonly path: string;
+  readonly updatedAt: string;
+  readonly readyLessons: readonly LiveMathLessonSeoEntry[];
 }
 
 type BespokeCourseManifestModule = {
@@ -78,6 +112,25 @@ const BESPOKE_MANIFEST_LOADERS: ReadonlyMap<string, CourseManifestLoader> = new 
   ['subitizing', () => import('./manifests/subitizing.ts')],
 ]);
 
+/**
+ * Lightweight synchronous SEO registry of live Mathematics courses and ready lessons.
+ * Keeps /sitemap.xml fast on Cloudflare Workers without importing full course manifests.
+ */
+export const LIVE_MATH_SEO_ENTRIES: readonly LiveMathCourseSeoEntry[] = [
+  {
+    courseSlug: 'subitizing',
+    path: '/learn/math/subitizing',
+    updatedAt: '2026-12-20',
+    readyLessons: [
+      {
+        lessonSlug: 'flash-and-five-frames',
+        path: '/learn/math/subitizing/flash-and-five-frames',
+        updatedAt: '2026-12-20',
+      },
+    ],
+  },
+];
+
 const STAGE_EDUCATIONAL_LEVEL: Readonly<Record<MathStageNumber, string>> = {
   1: 'Early Childhood (Ages 2 to 6)',
   2: 'Elementary School (Ages 6 to 11)',
@@ -86,6 +139,51 @@ const STAGE_EDUCATIONAL_LEVEL: Readonly<Record<MathStageNumber, string>> = {
   5: 'Undergraduate',
   6: 'Graduate',
 };
+
+export const STAGE_TYPICAL_AGE_RANGE: Readonly<Record<MathStageNumber, string>> = {
+  1: '2-6',
+  2: '6-11',
+  3: '11-14',
+  4: '14-18',
+  5: '18-22',
+  6: '22-',
+};
+
+function buildSyllabusCourseManifest(
+  course: CurriculumCourseSummary,
+  syllabus: MathCourseSyllabus,
+): CurriculumCourseManifest {
+  const units: CurriculumUnit[] = syllabus.units.map((unit) => ({
+    id: `${course.id}-u${unit.unitNumber}`,
+    unitNumber: unit.unitNumber,
+    label: `Unit ${unit.unitNumber}`,
+    title: unit.title,
+    description: unit.description,
+    status: 'upcoming',
+    lessons: [],
+  }));
+
+  return {
+    course,
+    isSynthesized: false,
+    hasRichSyllabus: true,
+    updatedAt: syllabus.updatedAt,
+    ogImageKey: syllabus.ogImageKey ?? 'general',
+    typicalAgeRange: syllabus.typicalAgeRange,
+    seoTitle: syllabus.seoTitle,
+    seoDescription: syllabus.seoDescription,
+    excerpt: syllabus.excerpt,
+    educationalLevel: STAGE_EDUCATIONAL_LEVEL[course.stageNumber],
+    courseHref: getMathCourseHref(course.slug),
+    featuredLessonSlug: course.featuredLessonSlug ?? null,
+    readyLessonCount: 0,
+    totalLessonCount: 0,
+    units,
+    milestones: syllabus.milestones,
+    misconceptions: syllabus.misconceptions,
+    faqs: syllabus.faqs,
+  };
+}
 
 function synthesizeUpcomingCourseManifest(
   course: CurriculumCourseSummary,
@@ -106,6 +204,9 @@ function synthesizeUpcomingCourseManifest(
   return {
     course,
     isSynthesized: true,
+    hasRichSyllabus: false,
+    ogImageKey: 'general',
+    typicalAgeRange: STAGE_TYPICAL_AGE_RANGE[course.stageNumber],
     seoTitle: `${course.title} (Stage ${course.stageNumber} Math) | StudyTree`,
     seoDescription: course.description,
     excerpt: course.description,
@@ -119,6 +220,13 @@ function synthesizeUpcomingCourseManifest(
 }
 
 /**
+ * Returns the registered bespoke Mathematics course slugs in registry order.
+ */
+export function listBespokeMathCourseSlugs(): readonly string[] {
+  return Array.from(BESPOKE_MANIFEST_LOADERS.keys());
+}
+
+/**
  * Returns true when a course slug has a bespoke manifest module registered for lazy loading.
  */
 export function hasBespokeMathCourseManifest(courseSlug: string): boolean {
@@ -129,7 +237,17 @@ export function hasBespokeMathCourseManifest(courseSlug: string): boolean {
 }
 
 /**
+ * Returns true when a Mathematics course page is backed by either a live bespoke
+ * manifest or an authored Open Syllabus and should be advertised for indexing.
+ */
+export function isMathCourseIndexable(courseSlug: string): boolean {
+  return hasBespokeMathCourseManifest(courseSlug) || hasMathCourseSyllabus(courseSlug);
+}
+
+/**
  * Loads the full Course -> Unit -> Lesson manifest for a Mathematics course slug.
+ * Checks live bespoke manifests first, then authored Open Syllabi, and falls back
+ * to a synthesized upcoming preview for unauthored courses.
  * Returns null for invalid, reserved, or unknown course slugs.
  */
 export async function loadMathCourseManifest(
@@ -148,6 +266,11 @@ export async function loadMathCourseManifest(
   if (loader) {
     const manifestModule = await loader();
     return manifestModule.default;
+  }
+
+  const syllabus = await loadMathCourseSyllabus(course.slug, course.stageNumber);
+  if (syllabus) {
+    return buildSyllabusCourseManifest(course, syllabus);
   }
 
   return synthesizeUpcomingCourseManifest(course);

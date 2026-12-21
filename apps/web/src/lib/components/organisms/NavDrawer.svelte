@@ -47,7 +47,7 @@
   const showFamilySection = $derived(canAccessFamily && !isChildMode && !isChildLocked);
 
   const homeHref = resolve('/');
-  const learnHref = resolve('/learn');
+  const mathHref = resolve('/learn/math');
   const subjectsHref = `${homeHref}#subjects`;
   const howItWorksHref = `${homeHref}#how-it-works`;
   const faqHref = `${homeHref}#faq`;
@@ -135,7 +135,7 @@
       <div class="drawer__sec-title">Curriculum</div>
       <div class="drawer__list">
         {#each DRAWER_CURRICULUM_ITEMS as item (item.id)}
-          {@const itemHref = item.status === 'active' ? learnHref : subjectsHref}
+          {@const itemHref = item.status === 'active' ? mathHref : subjectsHref}
           <!-- eslint-disable svelte/no-navigation-without-resolve -->
           <a
             href={itemHref}

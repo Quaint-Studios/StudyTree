@@ -1,4 +1,10 @@
-import { ASSETS_ORIGIN, SITE_NAME, SITE_ORIGIN } from '#lib/domain/seo/metadata.ts';
+import {
+  ASSETS_ORIGIN,
+  SITE_NAME,
+  SITE_ORIGIN,
+  resolveOgImageByKey,
+  type OgImageKey,
+} from '#lib/domain/seo/metadata.ts';
 import { normalizeRoutePath } from '#lib/domain/seo/sitemap.ts';
 
 export const STUDY_TREE_ORG_ID = `${SITE_ORIGIN}/#organization`;
@@ -34,6 +40,24 @@ export interface ParentOrganizationNode {
   readonly '@type': 'Organization';
   readonly name: string;
   readonly url: string;
+}
+
+export interface OfferNode {
+  readonly '@type': 'Offer';
+  readonly price: number;
+  readonly priceCurrency: 'USD';
+  readonly category: 'Free';
+}
+
+export interface CourseInstanceNode {
+  readonly '@type': 'CourseInstance';
+  readonly courseMode: 'online';
+  readonly courseWorkload?: string;
+}
+
+export interface EducationalAudienceNode {
+  readonly '@type': 'EducationalAudience';
+  readonly educationalRole: 'student';
 }
 
 export interface EducationalOrganizationNode {
@@ -106,11 +130,14 @@ export interface LessonSchemaInput {
   readonly courseHref?: string | null;
   readonly overviewHref?: string | null;
   readonly href?: string | null;
+  readonly isIndexable?: boolean;
+  readonly status?: 'ready' | 'upcoming';
 }
 
 export interface MathCourseLessonPartInput {
   readonly title: string;
   readonly description: string;
+  readonly status?: 'ready' | 'upcoming';
   readonly overviewHref?: string | null;
 }
 
@@ -119,7 +146,22 @@ export interface MathCourseSchemaInput {
   readonly title: string;
   readonly description: string;
   readonly educationalLevel: string;
+  readonly typicalAgeRange?: string;
+  readonly courseWorkload?: string;
+  readonly ogImageKey?: OgImageKey;
   readonly lessons?: readonly MathCourseLessonPartInput[];
+}
+
+export interface MathSyllabusSchemaInput {
+  readonly slug: string;
+  readonly title: string;
+  readonly description: string;
+  readonly educationalLevel: string;
+  readonly typicalAgeRange: string;
+  readonly ogImageKey?: OgImageKey;
+  readonly unitTitles: readonly string[];
+  readonly prerequisiteTitles?: readonly string[];
+  readonly faqs?: readonly FaqItemInput[];
 }
 
 export interface MathLessonSchemaInput {
@@ -129,7 +171,11 @@ export interface MathLessonSchemaInput {
   readonly title: string;
   readonly description: string;
   readonly educationalLevel: string;
+  readonly typicalAgeRange?: string;
+  readonly timeRequired?: string;
+  readonly ogImageKey?: OgImageKey;
   readonly teaches?: readonly string[];
+  readonly prerequisiteTitles?: readonly string[];
   readonly faqs?: readonly FaqItemInput[];
 }
 
@@ -172,23 +218,35 @@ export interface CourseNode {
   readonly name: string;
   readonly description: string;
   readonly url: string;
+  readonly image: string;
   readonly educationalLevel: string;
+  readonly typicalAgeRange?: string;
+  readonly educationalAudience: EducationalAudienceNode;
   readonly about: string;
   readonly isAccessibleForFree: boolean;
   readonly license: string;
   readonly inLanguage: string;
   readonly provider: IdReference;
+  readonly offers: OfferNode;
+  readonly hasCourseInstance: readonly CourseInstanceNode[];
   readonly hasPart?: readonly LearningResourcePartNode[];
 }
 
 export interface LearningResourceNode {
   readonly '@type': 'LearningResource';
+  readonly '@id': string;
   readonly name: string;
   readonly description: string;
   readonly url: string;
+  readonly image: string;
+  readonly isPartOf?: IdReference;
   readonly educationalLevel: string;
+  readonly typicalAgeRange?: string;
+  readonly timeRequired?: string;
+  readonly educationalAudience: EducationalAudienceNode;
   readonly about: string;
   readonly teaches: readonly string[];
+  readonly competencyRequired?: readonly string[];
   readonly interactivityType: 'active' | 'expositive' | 'mixed';
   readonly learningResourceType: string;
   readonly isAccessibleForFree: boolean;
@@ -222,9 +280,26 @@ export interface JsonLdGraph<TNode extends StructuredDataNode = StructuredDataNo
   readonly '@graph': readonly TNode[];
 }
 
+const STUDENT_AUDIENCE: EducationalAudienceNode = {
+  '@type': 'EducationalAudience',
+  educationalRole: 'student',
+};
+
+const FREE_OFFER: OfferNode = {
+  '@type': 'Offer',
+  price: 0,
+  priceCurrency: 'USD',
+  category: 'Free',
+};
+
 function buildCanonicalUrl(path: string): string {
   const normalized = normalizeRoutePath(path);
   return normalized === '/' ? `${SITE_ORIGIN}/` : `${SITE_ORIGIN}${normalized}`;
+}
+
+function isPracticePath(normalizedPath: string): boolean {
+  const lower = normalizedPath.toLowerCase();
+  return lower.endsWith('/practice') || lower.includes('/practice/');
 }
 
 export function buildOrganizationNode(options?: {
@@ -374,17 +449,24 @@ export function buildMathSubjectJsonLd(
       name: lesson.title,
       description: lesson.description,
     };
+    const shouldEmitUrl =
+      lesson.isIndexable === true ||
+      (lesson.isIndexable === undefined && lesson.status === 'ready');
     const canonicalLessonPath =
       lesson.courseHref !== undefined
         ? lesson.courseHref
         : lesson.overviewHref !== undefined
           ? lesson.overviewHref
           : (lesson.href ?? null);
-    if (canonicalLessonPath) {
-      return {
-        ...entry,
-        url: buildCanonicalUrl(canonicalLessonPath),
-      };
+
+    if (shouldEmitUrl && typeof canonicalLessonPath === 'string' && canonicalLessonPath.trim()) {
+      const normalized = normalizeRoutePath(canonicalLessonPath);
+      if (!isPracticePath(normalized)) {
+        return {
+          ...entry,
+          url: buildCanonicalUrl(normalized),
+        };
+      }
     }
     return entry;
   });
@@ -420,6 +502,9 @@ export function buildMathSubjectJsonLd(
   };
 }
 
+/**
+ * Builds Schema.org Course JSON-LD for live Mathematics courses with interactive lessons.
+ */
 export function buildMathCourseJsonLd(
   input: MathCourseSchemaInput,
 ): JsonLdGraph<EducationalOrganizationNode | CourseNode | BreadcrumbListNode> {
@@ -433,15 +518,12 @@ export function buildMathCourseJsonLd(
       name: lesson.title,
       description: lesson.description,
     };
+    const isReadyLesson = lesson.status === undefined || lesson.status === 'ready';
     const normalizedOverview =
       typeof lesson.overviewHref === 'string' && lesson.overviewHref.trim().length > 0
         ? normalizeRoutePath(lesson.overviewHref)
         : null;
-    if (
-      normalizedOverview &&
-      !normalizedOverview.toLowerCase().endsWith('/practice') &&
-      !normalizedOverview.toLowerCase().includes('/practice/')
-    ) {
+    if (isReadyLesson && normalizedOverview && !isPracticePath(normalizedOverview)) {
       hasPart.push({
         ...partBase,
         url: buildCanonicalUrl(normalizedOverview),
@@ -451,18 +533,29 @@ export function buildMathCourseJsonLd(
     }
   }
 
+  const courseInstance: CourseInstanceNode = {
+    '@type': 'CourseInstance',
+    courseMode: 'online',
+    ...(input.courseWorkload ? { courseWorkload: input.courseWorkload } : {}),
+  };
+
   const courseNode: CourseNode = {
     '@type': 'Course',
     '@id': `${courseUrl}#course`,
     name: input.title,
     description: input.description,
     url: courseUrl,
+    image: resolveOgImageByKey(input.ogImageKey).url,
     educationalLevel: input.educationalLevel,
+    ...(input.typicalAgeRange ? { typicalAgeRange: input.typicalAgeRange } : {}),
+    educationalAudience: STUDENT_AUDIENCE,
     about: 'Mathematics',
     isAccessibleForFree: true,
     license: CC_BY_SA_4_URL,
     inLanguage: 'en',
     provider: { '@id': STUDY_TREE_ORG_ID },
+    offers: FREE_OFFER,
+    hasCourseInstance: [courseInstance],
     ...(hasPart.length > 0 ? { hasPart } : {}),
   };
 
@@ -481,23 +574,91 @@ export function buildMathCourseJsonLd(
   };
 }
 
+/**
+ * Builds truthful Schema.org LearningResource JSON-LD for authored Open Syllabus pages
+ * that have no live interactive lessons yet. Never emits Course or CourseInstance.
+ */
+export function buildMathSyllabusJsonLd(
+  input: MathSyllabusSchemaInput,
+): JsonLdGraph<
+  EducationalOrganizationNode | LearningResourceNode | BreadcrumbListNode | FaqPageNode
+> {
+  const coursePath = `/learn/math/${input.slug}`;
+  const courseUrl = buildCanonicalUrl(coursePath);
+
+  const syllabusNode: LearningResourceNode = {
+    '@type': 'LearningResource',
+    '@id': `${courseUrl}#syllabus`,
+    name: input.title,
+    description: input.description,
+    url: courseUrl,
+    image: resolveOgImageByKey(input.ogImageKey).url,
+    learningResourceType: 'syllabus',
+    interactivityType: 'expositive',
+    educationalLevel: input.educationalLevel,
+    typicalAgeRange: input.typicalAgeRange,
+    educationalAudience: STUDENT_AUDIENCE,
+    about: 'Mathematics',
+    teaches: input.unitTitles.length > 0 ? [...input.unitTitles] : [input.title],
+    ...(input.prerequisiteTitles && input.prerequisiteTitles.length > 0
+      ? { competencyRequired: [...input.prerequisiteTitles] }
+      : {}),
+    isAccessibleForFree: true,
+    license: CC_BY_SA_4_URL,
+    inLanguage: 'en',
+    provider: { '@id': STUDY_TREE_ORG_ID },
+  };
+
+  const graph: Array<
+    EducationalOrganizationNode | LearningResourceNode | BreadcrumbListNode | FaqPageNode
+  > = [
+    buildOrganizationNode(),
+    syllabusNode,
+    buildBreadcrumbNode([
+      { name: 'Home', path: '/' },
+      { name: 'Learn', path: '/learn' },
+      { name: 'Mathematics', path: '/learn/math' },
+      { name: input.title, path: coursePath },
+    ]),
+  ];
+
+  if (input.faqs && input.faqs.length > 0) {
+    graph.push(buildFaqPageNode(input.faqs));
+  }
+
+  return {
+    '@context': 'https://schema.org',
+    '@graph': graph,
+  };
+}
+
 export function buildMathLessonJsonLd(
   input: MathLessonSchemaInput,
 ): JsonLdGraph<
   EducationalOrganizationNode | LearningResourceNode | BreadcrumbListNode | FaqPageNode
 > {
   const coursePath = `/learn/math/${input.courseSlug}`;
+  const courseUrl = buildCanonicalUrl(coursePath);
   const lessonPath = `${coursePath}/${input.lessonSlug}`;
   const lessonUrl = buildCanonicalUrl(lessonPath);
 
   const learningResource: LearningResourceNode = {
     '@type': 'LearningResource',
+    '@id': `${lessonUrl}#learning-resource`,
     name: input.title,
     description: input.description,
     url: lessonUrl,
+    image: resolveOgImageByKey(input.ogImageKey).url,
+    isPartOf: { '@id': `${courseUrl}#course` },
     educationalLevel: input.educationalLevel,
+    ...(input.typicalAgeRange ? { typicalAgeRange: input.typicalAgeRange } : {}),
+    ...(input.timeRequired ? { timeRequired: input.timeRequired } : {}),
+    educationalAudience: STUDENT_AUDIENCE,
     about: 'Mathematics',
     teaches: input.teaches && input.teaches.length > 0 ? [...input.teaches] : [input.title],
+    ...(input.prerequisiteTitles && input.prerequisiteTitles.length > 0
+      ? { competencyRequired: [...input.prerequisiteTitles] }
+      : {}),
     interactivityType: 'active',
     learningResourceType: 'interactive exercise',
     isAccessibleForFree: true,

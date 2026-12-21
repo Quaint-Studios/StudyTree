@@ -1,3 +1,18 @@
+import {
+  getMathCourseBySlug,
+  getMathCourseHref,
+  getMathLessonHref,
+} from '#lib/domain/curriculum/math-courses.ts';
+import {
+  LIVE_MATH_SEO_ENTRIES,
+  hasBespokeMathCourseManifest,
+  isMathCourseIndexable,
+} from '#lib/domain/curriculum/math-manifests.ts';
+import {
+  INDEXABLE_MATH_SYLLABUS_META,
+  hasMathCourseSyllabus,
+} from '#lib/domain/curriculum/syllabi/index.ts';
+
 export interface SitemapRoute {
   readonly path: string;
   readonly lastmod?: string;
@@ -6,25 +21,157 @@ export interface SitemapRoute {
 }
 
 /**
- * Canonical public content routes advertised to search engines via /sitemap.xml.
- * Private routes (/admin, /account, /logout) and auth forms (/login, /signup) are
- * intentionally excluded (fail-closed opt-in allowlist).
+ * Core static public routes advertised to search engines via /sitemap.xml.
+ * Private routes (/admin, /account, /family, /feedback, /logout), auth forms
+ * (/login, /signup), and unlisted research routes (/try) are excluded by construction.
  */
-export const PUBLIC_SITEMAP_ROUTES: readonly SitemapRoute[] = [
-  { path: '/', lastmod: '2026-12-18', changefreq: 'weekly', priority: '1.0' },
-  { path: '/learn', lastmod: '2026-12-18', changefreq: 'weekly', priority: '0.9' },
-  { path: '/learn/math', lastmod: '2026-12-18', changefreq: 'weekly', priority: '0.85' },
-  { path: '/learn/math/subitizing', lastmod: '2026-12-18', changefreq: 'weekly', priority: '0.8' },
-  {
-    path: '/learn/math/subitizing/flash-and-five-frames',
-    lastmod: '2026-12-18',
-    changefreq: 'weekly',
-    priority: '0.8',
-  },
+export const CORE_PUBLIC_SITEMAP_ROUTES: readonly SitemapRoute[] = [
+  { path: '/', lastmod: '2026-12-20', changefreq: 'weekly', priority: '1.0' },
+  { path: '/learn', lastmod: '2026-12-20', changefreq: 'weekly', priority: '0.9' },
+  { path: '/learn/math', lastmod: '2026-12-20', changefreq: 'weekly', priority: '0.85' },
   { path: '/press', lastmod: '2026-12-16', changefreq: 'monthly', priority: '0.7' },
-  { path: '/privacy', lastmod: '2026-12-18', changefreq: 'monthly', priority: '0.5' },
-  { path: '/terms', lastmod: '2026-12-18', changefreq: 'monthly', priority: '0.5' },
+  { path: '/privacy', lastmod: '2026-12-20', changefreq: 'monthly', priority: '0.5' },
+  { path: '/terms', lastmod: '2026-12-20', changefreq: 'monthly', priority: '0.5' },
 ];
+
+const FORBIDDEN_SITEMAP_PREFIXES: readonly string[] = [
+  '/try',
+  '/login',
+  '/signup',
+  '/logout',
+  '/verify-email',
+  '/forgot-password',
+  '/reset-password',
+  '/account',
+  '/admin',
+  '/family',
+  '/feedback',
+  '/api',
+  '/learn/progress',
+];
+
+function matchesPathPrefix(normalizedLowerPath: string, prefix: string): boolean {
+  return normalizedLowerPath === prefix || normalizedLowerPath.startsWith(`${prefix}/`);
+}
+
+function isForbiddenSitemapPath(normalizedPath: string): boolean {
+  const lower = normalizedPath.toLowerCase();
+
+  for (const prefix of FORBIDDEN_SITEMAP_PREFIXES) {
+    if (matchesPathPrefix(lower, prefix)) {
+      return true;
+    }
+  }
+
+  if (lower.endsWith('/practice') || lower.includes('/practice/')) {
+    return true;
+  }
+
+  if (lower.startsWith('/learn/math/')) {
+    const segments = lower.slice('/learn/math/'.length).split('/').filter(Boolean);
+    const courseSlug = segments[0];
+    if (!courseSlug || !isMathCourseIndexable(courseSlug)) {
+      return true;
+    }
+    if (segments.length > 2) {
+      return true;
+    }
+    if (segments.length === 2 && !hasBespokeMathCourseManifest(courseSlug)) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+/**
+ * Derives indexable Mathematics course, ready lesson, and authored Open Syllabus
+ * routes synchronously from the lightweight curriculum SEO registries.
+ */
+export function buildCurriculumSitemapRoutes(): readonly SitemapRoute[] {
+  const routes: SitemapRoute[] = [];
+  const liveCourseSlugs = new Set<string>();
+
+  for (const entry of LIVE_MATH_SEO_ENTRIES) {
+    if (!getMathCourseBySlug(entry.courseSlug) || !hasBespokeMathCourseManifest(entry.courseSlug)) {
+      continue;
+    }
+
+    liveCourseSlugs.add(entry.courseSlug);
+    const coursePath = normalizeRoutePath(getMathCourseHref(entry.courseSlug));
+    if (!isForbiddenSitemapPath(coursePath)) {
+      routes.push({
+        path: coursePath,
+        lastmod: entry.updatedAt,
+        changefreq: 'weekly',
+        priority: '0.8',
+      });
+    }
+
+    for (const lesson of entry.readyLessons) {
+      const lessonPath = normalizeRoutePath(getMathLessonHref(entry.courseSlug, lesson.lessonSlug));
+      if (!isForbiddenSitemapPath(lessonPath)) {
+        routes.push({
+          path: lessonPath,
+          lastmod: lesson.updatedAt,
+          changefreq: 'weekly',
+          priority: '0.8',
+        });
+      }
+    }
+  }
+
+  for (const meta of INDEXABLE_MATH_SYLLABUS_META) {
+    if (liveCourseSlugs.has(meta.courseSlug)) {
+      continue;
+    }
+    if (!getMathCourseBySlug(meta.courseSlug) || !hasMathCourseSyllabus(meta.courseSlug)) {
+      continue;
+    }
+
+    const syllabusPath = normalizeRoutePath(getMathCourseHref(meta.courseSlug));
+    if (!isForbiddenSitemapPath(syllabusPath)) {
+      routes.push({
+        path: syllabusPath,
+        lastmod: meta.updatedAt,
+        changefreq: 'monthly',
+        priority: '0.6',
+      });
+    }
+  }
+
+  return routes;
+}
+
+/**
+ * Assembles the canonical deduplicated list of indexable public routes for /sitemap.xml
+ * with fail-closed filtering against private, auth, practice, and unauthored routes.
+ */
+export function getPublicSitemapRoutes(): readonly SitemapRoute[] {
+  const combined = [...CORE_PUBLIC_SITEMAP_ROUTES, ...buildCurriculumSitemapRoutes()];
+  const seen = new Set<string>();
+  const filtered: SitemapRoute[] = [];
+
+  for (const route of combined) {
+    const normalizedPath = normalizeRoutePath(route.path);
+    if (seen.has(normalizedPath) || isForbiddenSitemapPath(normalizedPath)) {
+      continue;
+    }
+    seen.add(normalizedPath);
+    filtered.push({
+      ...route,
+      path: normalizedPath,
+    });
+  }
+
+  return filtered;
+}
+
+/**
+ * Canonical public content routes advertised to search engines via /sitemap.xml.
+ * Derived from CORE_PUBLIC_SITEMAP_ROUTES and manifest-backed curriculum registries.
+ */
+export const PUBLIC_SITEMAP_ROUTES: readonly SitemapRoute[] = getPublicSitemapRoutes();
 
 /**
  * Public unauthenticated auth routes included by the screenshot CLI alongside
@@ -98,7 +245,7 @@ export function normalizeRoutePath(rawPath: string): string {
 
 export function buildSitemapXml(
   rawOrigin: string | undefined,
-  routes: readonly SitemapRoute[] = PUBLIC_SITEMAP_ROUTES,
+  routes: readonly SitemapRoute[] = getPublicSitemapRoutes(),
 ): string {
   const origin = normalizeOrigin(rawOrigin);
   const seen = new Set<string>();
@@ -106,7 +253,7 @@ export function buildSitemapXml(
 
   for (const route of routes) {
     const normalizedPath = normalizeRoutePath(route.path);
-    if (seen.has(normalizedPath)) continue;
+    if (seen.has(normalizedPath) || isForbiddenSitemapPath(normalizedPath)) continue;
     seen.add(normalizedPath);
 
     const loc = normalizedPath === '/' ? `${origin}/` : `${origin}${normalizedPath}`;

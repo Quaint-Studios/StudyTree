@@ -12,7 +12,7 @@
   } from '#lib/domain/curriculum/math-courses.ts';
   import { toGuestProgressSummaryMap } from '#lib/domain/progress/guest.ts';
   import type { LessonProgressSummary } from '#lib/domain/progress/index.ts';
-  import { OG_IMAGES } from '#lib/domain/seo/metadata.ts';
+  import { resolveOgImageByKey } from '#lib/domain/seo/metadata.ts';
   import { buildMathLessonJsonLd } from '#lib/domain/seo/structured-data.ts';
   import Badge from '#lib/components/atoms/Badge.svelte';
   import Breadcrumb from '#lib/components/atoms/Breadcrumb.svelte';
@@ -70,6 +70,7 @@
   const actionLabel = $derived(hasProgress ? 'Practice Again' : 'Start Lesson');
 
   const isIndexableLesson = $derived(lesson.status === 'ready');
+  const effectiveOgImageKey = $derived(lesson.ogImageKey ?? manifest.ogImageKey);
 
   const lessonJsonLd = $derived(
     isIndexableLesson
@@ -80,7 +81,11 @@
           title: lesson.title,
           description: overviewContent?.seoDescription ?? lesson.description,
           educationalLevel: lesson.educationalLevel ?? manifest.educationalLevel,
+          typicalAgeRange: manifest.typicalAgeRange,
+          timeRequired: lesson.timeRequired,
+          ogImageKey: effectiveOgImageKey,
           teaches: lesson.teaches,
+          prerequisiteTitles: directPrerequisites.map((prereq) => prereq.title),
           faqs: overviewContent?.faqs,
         })
       : undefined,
@@ -92,7 +97,7 @@
   description={overviewContent?.seoDescription ?? lesson.description}
   path={lessonHref}
   robots={isIndexableLesson ? 'index, follow' : 'noindex, follow'}
-  image={course.slug === 'subitizing' ? OG_IMAGES.subitizing : OG_IMAGES.general}
+  image={resolveOgImageByKey(effectiveOgImageKey)}
   jsonLd={lessonJsonLd}
 />
 

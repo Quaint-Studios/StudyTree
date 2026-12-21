@@ -20,7 +20,7 @@ export interface CurriculumSubject {
   readonly statusLabel: 'In Progress' | 'Soon';
   readonly stages: string;
   readonly previewCourses: readonly string[];
-  readonly href: '/learn' | null;
+  readonly href: '/learn' | '/learn/math' | null;
   readonly trackTitle?: string;
 }
 
@@ -134,7 +134,7 @@ export const SUBJECTS: readonly CurriculumSubject[] = [
     statusLabel: 'In Progress',
     stages: 'Pre-K to Advanced Level (77 planned courses; Stage 1 live)',
     previewCourses: ['Number Sense', 'Algebra I & II', 'Calculus', 'Linear Algebra', 'Topology'],
-    href: '/learn',
+    href: '/learn/math',
     trackTitle: 'Foundations of Mathematics',
   },
   {
@@ -205,7 +205,7 @@ export const DRAWER_CURRICULUM_ITEMS: readonly DrawerCurriculumItem[] = [
     icon: 'pi',
     status: 'active',
     statusLabel: 'In Progress',
-    href: '/learn',
+    href: '/learn/math',
   },
   {
     id: 'science',
@@ -631,9 +631,9 @@ export const STAGE_1_MATH_LESSONS: readonly CurriculumLesson[] = MATH_CURRICULUM
 );
 
 export const SUBITIZING_OVERVIEW_CONTENT: LessonOverviewContent = {
-  seoTitle: 'Flash & Five-Frames - Subitizing Lesson | StudyTree',
+  seoTitle: 'What Is Subitizing? Flash & Five-Frames Lesson | StudyTree',
   seoDescription:
-    'Recognize small quantities of 1 to 8 at a glance using quick visual flashes, five-frames, and ten-frames. Eight untimed interactive rounds for early number sense.',
+    'Learn what subitizing is and practice instant dot recognition across 8 calm interactive rounds with five-frames and parent tips for ages 2 to 6.',
   excerpt:
     'Before children count one by one, they can often tell at a glance when there are two, three, or four objects in front of them. That direct recognition is called subitizing, and it anchors early number sense in something learners already perceive.',
   facts: [

@@ -655,4 +655,97 @@ describe('4-level Mathematics SSR contracts and bundle boundaries', () => {
     expect(frameRender.body).toContain('Five-frame display');
     expect(frameRender.body).toContain('href="/learn/math/subitizing/flash-and-five-frames"');
   });
+
+  it('renders top and bottom SequencePager navigation on course hubs and multi-lesson overviews without live status labels', async () => {
+    const countingManifest = await loadMathCourseManifest('counting-cardinality');
+    expect(countingManifest).not.toBeNull();
+    if (!countingManifest) return;
+
+    const courseRender = render(MathCoursePage, {
+      props: {
+        data: {
+          ...guestPageData,
+          manifest: countingManifest,
+          lessonProgressById: {},
+        },
+      },
+    });
+    expect(courseRender.body).toContain('aria-label="Course navigation (top)"');
+    expect(courseRender.body).toContain('aria-label="Course navigation"');
+    expect(courseRender.body).toContain('Previous course');
+    expect(courseRender.body).toContain('01. Subitizing');
+    expect(courseRender.body).toContain('Next course');
+    expect(courseRender.body).toContain('03. Pattern Recognition');
+    expect(courseRender.body).not.toContain('Stage 1 &middot; Live');
+
+    const boundaryManifest = await loadMathCourseManifest('comparative-measurement');
+    expect(boundaryManifest).not.toBeNull();
+    if (!boundaryManifest) return;
+
+    const boundaryRender = render(MathCoursePage, {
+      props: {
+        data: {
+          ...guestPageData,
+          manifest: boundaryManifest,
+          lessonProgressById: {},
+        },
+      },
+    });
+    expect(boundaryRender.body).toContain('Enters Stage 2');
+    expect(boundaryRender.body).toContain('07. Number Sense &amp; Place Value');
+
+    const loaded = await loadMathLessonDetail('subitizing', 'flash-and-five-frames');
+    expect(loaded).not.toBeNull();
+    if (!loaded) return;
+
+    const singleLessonRender = render(MathLessonPage, {
+      props: {
+        data: {
+          ...guestPageData,
+          manifest: loaded.manifest,
+          unit: loaded.unit,
+          lesson: loaded.lesson,
+          lessonProgress: null,
+        },
+      },
+    });
+    expect(singleLessonRender.body).not.toContain('aria-label="Lesson navigation (top)"');
+
+    const secondLesson = {
+      ...loaded.lesson,
+      id: 'math-s1-01-subitizing-l2',
+      progressLessonId: 'math-s1-01-subitizing-l2',
+      slug: 'dice-and-split-patterns',
+      lessonNumber: 2,
+      title: 'Dice & Split Dot Patterns',
+      overviewHref: '/learn/math/subitizing/dice-and-split-patterns',
+    };
+    const multiLessonManifest = {
+      ...loaded.manifest,
+      readyLessonCount: 2,
+      units: [
+        {
+          ...loaded.unit,
+          lessons: [loaded.lesson, secondLesson],
+        },
+      ],
+    };
+
+    const multiLessonRender = render(MathLessonPage, {
+      props: {
+        data: {
+          ...guestPageData,
+          manifest: multiLessonManifest,
+          unit: multiLessonManifest.units[0]!,
+          lesson: loaded.lesson,
+          lessonProgress: null,
+        },
+      },
+    });
+    expect(multiLessonRender.body).toContain('aria-label="Lesson navigation (top)"');
+    expect(multiLessonRender.body).toContain('aria-label="Lesson navigation"');
+    expect(multiLessonRender.body).toContain('Next lesson');
+    expect(multiLessonRender.body).toContain('Dice &amp; Split Dot Patterns');
+    expect(multiLessonRender.body).not.toContain('Unit 1 &middot; Live');
+  });
 });

@@ -1,0 +1,165 @@
+import { describe, expect, it } from 'vitest';
+import { MATH_COURSES } from '#lib/domain/curriculum/math-courses.ts';
+import {
+  loadMathCourseManifest,
+  type CurriculumCourseManifest,
+} from '#lib/domain/curriculum/math-manifests.ts';
+import { getAdjacentMathCourses, getAdjacentMathLessons } from '#lib/domain/curriculum/sequence.ts';
+
+describe('getAdjacentMathCourses', () => {
+  it('returns next-only navigation for the first course and omits live status labels', () => {
+    const nav = getAdjacentMathCourses('subitizing');
+    expect(nav).not.toBeNull();
+    expect(nav?.prev).toBeNull();
+    expect(nav?.next).toEqual({
+      href: '/learn/math/counting-cardinality',
+      title: '02. Counting & Cardinality',
+      meta: 'Stage 1',
+      statusLabel: 'Open syllabus',
+      badge: null,
+    });
+  });
+
+  it('omits statusLabel when an adjacent course is ready', () => {
+    const nav = getAdjacentMathCourses('counting-cardinality');
+    expect(nav).not.toBeNull();
+    expect(nav?.prev).toEqual({
+      href: '/learn/math/subitizing',
+      title: '01. Subitizing',
+      meta: 'Stage 1',
+      statusLabel: null,
+      badge: null,
+    });
+    expect(nav?.next?.href).toBe('/learn/math/pattern-recognition');
+    expect(nav?.next?.statusLabel).toBe('Open syllabus');
+  });
+
+  it('marks stage boundaries cleanly in both directions', () => {
+    const endOfStage1 = getAdjacentMathCourses('comparative-measurement');
+    expect(endOfStage1?.next?.href).toBe('/learn/math/number-sense-place-value');
+    expect(endOfStage1?.next?.badge).toBe('Enters Stage 2');
+
+    const startOfStage2 = getAdjacentMathCourses('number-sense-place-value');
+    expect(startOfStage2?.prev?.href).toBe('/learn/math/comparative-measurement');
+    expect(startOfStage2?.prev?.badge).toBe('Back to Stage 1');
+  });
+
+  it('returns prev-only navigation for the final catalog course and null for unknown or prototype slugs', () => {
+    const lastCourse = MATH_COURSES[MATH_COURSES.length - 1];
+    expect(lastCourse).toBeDefined();
+    if (!lastCourse) return;
+
+    const lastNav = getAdjacentMathCourses(lastCourse.slug);
+    expect(lastNav?.prev).not.toBeNull();
+    expect(lastNav?.next).toBeNull();
+
+    for (const badSlug of ['', 'unknown-course', '__proto__', 'constructor', 'toString']) {
+      expect(getAdjacentMathCourses(badSlug)).toBeNull();
+    }
+  });
+});
+
+describe('getAdjacentMathLessons', () => {
+  it('returns null when a course currently has only one navigable lesson overview', async () => {
+    const subitizing = await loadMathCourseManifest('subitizing');
+    expect(subitizing).not.toBeNull();
+    if (!subitizing) return;
+
+    expect(getAdjacentMathLessons(subitizing, 'flash-and-five-frames')).toBeNull();
+  });
+
+  it('links adjacent navigable lessons across units and omits live status labels', async () => {
+    const base = await loadMathCourseManifest('subitizing');
+    expect(base).not.toBeNull();
+    if (!base) return;
+
+    const sampleLesson = base.units[0]?.lessons[0];
+    expect(sampleLesson).toBeDefined();
+    if (!sampleLesson) return;
+
+    const multiLessonManifest: CurriculumCourseManifest = {
+      ...base,
+      readyLessonCount: 2,
+      totalLessonCount: 3,
+      units: [
+        {
+          id: 'u1',
+          unitNumber: 1,
+          label: 'Unit 1',
+          title: 'Foundations',
+          description: 'Unit 1 overview.',
+          status: 'ready',
+          lessons: [
+            {
+              ...sampleLesson,
+              slug: 'lesson-one',
+              title: 'Flash & Five-Frames',
+              status: 'ready',
+              overviewHref: '/learn/math/subitizing/lesson-one',
+            },
+            {
+              ...sampleLesson,
+              id: 'l2',
+              progressLessonId: 'l2',
+              slug: 'lesson-two',
+              lessonNumber: 2,
+              title: 'Dice & Split Dot Patterns',
+              status: 'ready',
+              overviewHref: '/learn/math/subitizing/lesson-two',
+            },
+          ],
+        },
+        {
+          id: 'u2',
+          unitNumber: 2,
+          label: 'Unit 2',
+          title: 'Ten-Frames',
+          description: 'Unit 2 overview.',
+          status: 'upcoming',
+          lessons: [
+            {
+              ...sampleLesson,
+              id: 'l3',
+              progressLessonId: 'l3',
+              slug: 'lesson-three',
+              unitNumber: 2,
+              lessonNumber: 1,
+              title: 'Structured Ten-Frames',
+              status: 'upcoming',
+              overviewHref: '/learn/math/subitizing/lesson-three',
+              practiceHref: null,
+            },
+          ],
+        },
+      ],
+    };
+
+    const first = getAdjacentMathLessons(multiLessonManifest, 'lesson-one');
+    expect(first?.prev).toBeNull();
+    expect(first?.next).toEqual({
+      href: '/learn/math/subitizing/lesson-two',
+      title: 'Dice & Split Dot Patterns',
+      meta: 'Unit 1',
+      statusLabel: null,
+      badge: null,
+    });
+
+    const middle = getAdjacentMathLessons(multiLessonManifest, 'lesson-two');
+    expect(middle?.prev).toEqual({
+      href: '/learn/math/subitizing/lesson-one',
+      title: 'Flash & Five-Frames',
+      meta: 'Unit 1',
+      statusLabel: null,
+      badge: null,
+    });
+    expect(middle?.next).toEqual({
+      href: '/learn/math/subitizing/lesson-three',
+      title: 'Structured Ten-Frames',
+      meta: 'Unit 2',
+      statusLabel: 'Planned',
+      badge: 'Unit 2',
+    });
+
+    expect(getAdjacentMathLessons(multiLessonManifest, 'missing-lesson')).toBeNull();
+  });
+});

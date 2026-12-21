@@ -10,6 +10,7 @@
     getMathLessonHref,
     getMathStageDefinition,
   } from '#lib/domain/curriculum/math-courses.ts';
+  import { getAdjacentMathLessons } from '#lib/domain/curriculum/sequence.ts';
   import { toGuestProgressSummaryMap } from '#lib/domain/progress/guest.ts';
   import type { LessonProgressSummary } from '#lib/domain/progress/index.ts';
   import { resolveOgImageByKey } from '#lib/domain/seo/metadata.ts';
@@ -22,6 +23,7 @@
   import CurriculumFitCard from '#lib/components/molecules/CurriculumFitCard.svelte';
   import FaqCard from '#lib/components/molecules/FaqCard.svelte';
   import GuideHeroCard from '#lib/components/molecules/GuideHeroCard.svelte';
+  import SequencePager from '#lib/components/molecules/SequencePager.svelte';
   import type { PageData } from './$types';
 
   type Props = {
@@ -42,6 +44,7 @@
   const safeReviewUrl = $derived(getSafeReviewUrl(lesson));
   const directPrerequisites = $derived(getDirectMathCoursePrerequisites(course.id));
   const directDependents = $derived(getDirectMathCourseDependents(course.id));
+  const adjacentLessons = $derived(getAdjacentMathLessons(manifest, lesson.slug));
 
   let guestProgressById = $state<Record<string, LessonProgressSummary> | null>(null);
 
@@ -154,6 +157,17 @@
     {/snippet}
   </GuideHeroCard>
 
+  {#if adjacentLessons}
+    <SequencePager
+      prev={adjacentLessons.prev}
+      next={adjacentLessons.next}
+      prevLabel="Previous lesson"
+      nextLabel="Next lesson"
+      ariaLabel="Lesson navigation (top)"
+      compact
+    />
+  {/if}
+
   {#if overviewContent && overviewContent.roundGroups.length > 0}
     <section class="guide-card" aria-labelledby="expect-heading">
       <div class="guide-card__head">
@@ -235,6 +249,16 @@
         <span>{actionLabel}</span>
       </Button>
     </section>
+  {/if}
+
+  {#if adjacentLessons}
+    <SequencePager
+      prev={adjacentLessons.prev}
+      next={adjacentLessons.next}
+      prevLabel="Previous lesson"
+      nextLabel="Next lesson"
+      ariaLabel="Lesson navigation"
+    />
   {/if}
 </article>
 

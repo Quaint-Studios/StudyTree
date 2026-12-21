@@ -10,6 +10,7 @@
     getMathStageDefinition,
   } from '#lib/domain/curriculum/math-courses.ts';
   import type { CurriculumLessonDetail } from '#lib/domain/curriculum/math-manifests.ts';
+  import { getAdjacentMathCourses } from '#lib/domain/curriculum/sequence.ts';
   import { toGuestProgressSummaryMap } from '#lib/domain/progress/guest.ts';
   import type { LessonProgressSummary } from '#lib/domain/progress/index.ts';
   import { resolveOgImageByKey } from '#lib/domain/seo/metadata.ts';
@@ -27,6 +28,7 @@
   import GuideHeroCard, {
     type GuideHeroFact,
   } from '#lib/components/molecules/GuideHeroCard.svelte';
+  import SequencePager from '#lib/components/molecules/SequencePager.svelte';
   import type { PageData } from './$types';
 
   type Props = {
@@ -41,6 +43,7 @@
   const safeReviewUrl = $derived(getSafeReviewUrl(course));
   const directPrerequisites = $derived(getDirectMathCoursePrerequisites(course.id));
   const directDependents = $derived(getDirectMathCourseDependents(course.id));
+  const adjacentCourses = $derived(getAdjacentMathCourses(course.slug));
   let guestProgressById = $state<Record<string, LessonProgressSummary> | null>(null);
 
   $effect(() => {
@@ -216,6 +219,17 @@
     {/snippet}
   </GuideHeroCard>
 
+  {#if adjacentCourses}
+    <SequencePager
+      prev={adjacentCourses.prev}
+      next={adjacentCourses.next}
+      prevLabel="Previous course"
+      nextLabel="Next course"
+      ariaLabel="Course navigation (top)"
+      compact
+    />
+  {/if}
+
   <section class="units-card" aria-labelledby="units-heading">
     <div class="units-card__head">
       <h2 class="units-card__title" id="units-heading">Units &amp; lessons</h2>
@@ -383,6 +397,16 @@
         />
       {/key}
     </section>
+  {/if}
+
+  {#if adjacentCourses}
+    <SequencePager
+      prev={adjacentCourses.prev}
+      next={adjacentCourses.next}
+      prevLabel="Previous course"
+      nextLabel="Next course"
+      ariaLabel="Course navigation"
+    />
   {/if}
 </article>
 

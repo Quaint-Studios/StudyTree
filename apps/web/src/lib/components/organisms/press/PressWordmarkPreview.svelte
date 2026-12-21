@@ -30,7 +30,7 @@
     display: inline-flex;
     align-items: center;
     gap: 8px;
-    font-family: var(--font-sans);
+    font-family: var(--font-display);
     font-size: 26px;
     letter-spacing: -0.025em;
     line-height: 1;

@@ -183,7 +183,7 @@
 {/snippet}
 
 {#snippet miniLandingFallback(themeClass: string)}
-  <div class="mini-scene {themeClass}">
+  <div class="mini-scene {themeClass}" data-fallback-kind={kind}>
     <div class="mini-scene__nav">
       <span class="mini-scene__brand">
         <PressTreeMarkSvg size={14} />
@@ -219,7 +219,7 @@
 {/snippet}
 
 {#snippet miniLessonFallback(themeClass: string, showFeedback: boolean)}
-  <div class="mini-lesson {themeClass}">
+  <div class="mini-lesson {themeClass}" data-fallback-kind={kind}>
     <div class="mini-lesson__bar">
       <span class="mini-lesson__title">Subitizing</span>
       <span class="mini-lesson__progress" aria-hidden="true">
@@ -247,6 +247,82 @@
   </div>
 {/snippet}
 
+{#snippet miniCatalogFallback(themeClass: string, showFilteredSearch: boolean)}
+  <div class="mini-scene {themeClass}" data-fallback-kind={kind}>
+    <div class="mini-scene__nav">
+      <span class="mini-scene__brand">
+        <PressTreeMarkSvg size={13} />
+        <span>Mathematics</span>
+      </span>
+      <span class="mini-scene__links">77 courses &middot; 6 stages</span>
+    </div>
+    <div class="mini-search">
+      <span class="mini-search__text">
+        {showFilteredSearch ? 'Calculus 1' : 'Search courses or school names...'}
+      </span>
+      <span class="mini-chip mini-chip--active">
+        {showFilteredSearch ? 'Stage 4' : 'Stage 1 (7)'}
+      </span>
+    </div>
+    <div class="mini-chip-row">
+      <span class="mini-chip">All 6 stages</span>
+      <span class="mini-chip" class:mini-chip--active={!showFilteredSearch}>Stage 1</span>
+      <span class="mini-chip">Stage 2</span>
+      <span class="mini-chip" class:mini-chip--active={showFilteredSearch}>Stage 4</span>
+    </div>
+    <div class="mini-list">
+      <div class="mini-row mini-row--live">
+        <span class="mini-row__title">
+          {showFilteredSearch ? '21. Limits & Derivatives' : '01. Subitizing'}
+        </span>
+        <span class="mini-chip mini-chip--brand">
+          {showFilteredSearch ? 'Matches "Calculus 1"' : 'Start Lesson'}
+        </span>
+      </div>
+      <div class="mini-row">
+        <span class="mini-row__title">
+          {showFilteredSearch ? 'Before this: Precalculus' : '02. Counting & Cardinality'}
+        </span>
+        <span class="mini-chip">{showFilteredSearch ? 'Prerequisites' : 'Planned'}</span>
+      </div>
+    </div>
+  </div>
+{/snippet}
+
+{#snippet miniGuestProgressFallback(themeClass: string, showAccountPrompt: boolean)}
+  <div class="mini-scene {themeClass}" data-fallback-kind={kind}>
+    <div class="mini-scene__nav">
+      <span class="mini-scene__brand">
+        <PressTreeMarkSvg size={13} />
+        <span>Learner Home</span>
+      </span>
+      <span class="mini-chip mini-chip--brand">1 lesson &middot; 3 sessions</span>
+    </div>
+    <div class="mini-panel">
+      <div class="mini-panel__title">Progress saved on this device</div>
+      <div class="mini-panel__sub">Stored only in this browser with zero tracking cookies.</div>
+      <div class="mini-panel__foot">
+        <span class="mini-switch">
+          <span class="mini-switch__pill" aria-hidden="true"></span>
+          <span>Always save on this device</span>
+        </span>
+        <span class="mini-chip-row">
+          <span class="mini-chip">Export JSON</span>
+          <span class="mini-chip">Clear</span>
+        </span>
+      </div>
+    </div>
+    <div class="mini-row">
+      <span class="mini-row__title">
+        {showAccountPrompt ? 'Move progress to a free account' : 'Subitizing (Stage 1)'}
+      </span>
+      <span class="mini-chip mini-chip--brand">
+        {showAccountPrompt ? 'Create Account' : 'Completed'}
+      </span>
+    </div>
+  </div>
+{/snippet}
+
 {#if kind === 'landing'}
   {@render miniLandingFallback(resolvedThemeClass)}
 {:else if kind === 'hover-waves'}
@@ -259,8 +335,76 @@
   {@render miniLessonFallback('asset-light', true)}
 {:else if kind === 'subitizing-lesson-flow'}
   {@render miniLessonFallback('asset-dark', true)}
+{:else if kind === 'math-catalog'}
+  {@render miniCatalogFallback(resolvedThemeClass, false)}
+{:else if kind === 'math-catalog-filter'}
+  {@render miniCatalogFallback('asset-light', true)}
+{:else if kind === 'subitizing-hub'}
+  <div class="mini-scene {resolvedThemeClass}" data-fallback-kind={kind}>
+    <div class="mini-scene__nav">
+      <span class="mini-scene__links">Learn / Mathematics / Subitizing</span>
+      <span class="mini-chip mini-chip--brand">Start Lesson</span>
+    </div>
+    <div class="mini-panel">
+      <div class="mini-panel__title">Subitizing Course Hub</div>
+      <div class="mini-panel__sub">
+        Stage 1 &middot; Learning milestones, common misconceptions &amp; course FAQs.
+      </div>
+    </div>
+    <div class="mini-two-col">
+      <div class="mini-row">
+        <span class="mini-row__title">Milestones</span>
+        <span class="mini-chip">Spot 1 to 5</span>
+      </div>
+      <div class="mini-row">
+        <span class="mini-row__title">Where this fits</span>
+        <span class="mini-chip">Leads to Counting</span>
+      </div>
+    </div>
+  </div>
+{:else if kind === 'subitizing-overview'}
+  <div class="mini-scene {resolvedThemeClass}" data-fallback-kind={kind}>
+    <div class="mini-scene__nav">
+      <span class="mini-scene__links">Subitizing / Flash &amp; Five-Frames</span>
+      <span class="mini-chip mini-chip--brand">8 untimed rounds</span>
+    </div>
+    <div class="mini-overview-tray">
+      <PressFiveFrameSvg prefix="{prefix}-overview" showBars={true} />
+    </div>
+    <div class="mini-row">
+      <span class="mini-row__title">Parent &amp; instructor guide</span>
+      <span class="mini-chip">Stage 1</span>
+    </div>
+  </div>
+{:else if kind === 'guest-progress'}
+  {@render miniGuestProgressFallback(resolvedThemeClass, false)}
+{:else if kind === 'guest-progress-flow'}
+  {@render miniGuestProgressFallback('asset-light', true)}
+{:else if kind === 'family-child-switcher'}
+  <div class="mini-scene {resolvedThemeClass}" data-fallback-kind={kind}>
+    <div class="mini-row mini-row--live">
+      <span class="mini-row__title">Learning as Sprout</span>
+      <span class="mini-chip">Switch profile</span>
+    </div>
+    <div class="mini-panel">
+      <div class="mini-scene__nav">
+        <span class="mini-panel__title">Switch learner profile</span>
+        <span class="mini-chip">Child switcher</span>
+      </div>
+      <div class="mini-list">
+        <div class="mini-row mini-row--live">
+          <span class="mini-row__title">Sprout (botanical preset)</span>
+          <span class="mini-chip mini-chip--brand">Current</span>
+        </div>
+        <div class="mini-row">
+          <span class="mini-row__title">Clover (botanical preset)</span>
+          <span class="mini-chip">Switch</span>
+        </div>
+      </div>
+    </div>
+  </div>
 {:else if kind === 'layout-switch'}
-  <div class="mini-layout asset-light">
+  <div class="mini-layout asset-light" data-fallback-kind={kind}>
     <div class="mini-layout__head">
       <span class="mini-scene__brand">
         <PressTreeMarkSvg size={14} />
@@ -283,8 +427,8 @@
       </div>
     </div>
   </div>
-{:else}
-  <div class="mini-egg asset-light">
+{:else if kind === 'senior-easter-egg'}
+  <div class="mini-egg asset-light" data-fallback-kind={kind}>
     <div class="mini-egg__label">Age group</div>
     <div class="mini-egg__grid">
       <span class="mini-egg__opt">Under 13</span>
@@ -606,5 +750,154 @@
     font-size: 10px;
     color: var(--color-text-muted);
     text-align: center;
+  }
+
+  .mini-search,
+  .mini-panel,
+  .mini-row {
+    border: 1px solid var(--color-border);
+    border-radius: 7px;
+    background-color: var(--color-surface);
+  }
+
+  .mini-search {
+    padding: 5px 8px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+  }
+
+  .mini-search__text {
+    font-size: 9.5px;
+    color: var(--color-text-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .mini-chip-row {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex-wrap: wrap;
+  }
+
+  .mini-chip {
+    padding: 2px 6px;
+    border-radius: var(--radius-full);
+    border: 1px solid var(--color-border);
+    background-color: var(--color-surface-subtle);
+    color: var(--color-text-secondary);
+    font-size: 8.5px;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+
+  .mini-chip--active,
+  .mini-chip--brand {
+    background-color: var(--color-brand-subtle);
+    border-color: var(--color-brand-subtle-border);
+    color: var(--color-brand-subtle-fg);
+  }
+
+  .mini-list {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    flex: 1 1 auto;
+  }
+
+  .mini-row {
+    padding: 6px 8px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+  }
+
+  .mini-row--live {
+    border-color: var(--color-brand-subtle-border);
+    background-color: var(--color-brand-subtle);
+  }
+
+  .mini-row__title {
+    font-size: 9.5px;
+    font-weight: 700;
+    color: var(--color-text);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .mini-panel {
+    padding: 7px 9px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    flex: 1 1 auto;
+    justify-content: center;
+  }
+
+  .mini-panel__title {
+    font-family: var(--font-display);
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--color-text);
+  }
+
+  .mini-panel__sub {
+    font-size: 9px;
+    line-height: 1.35;
+    color: var(--color-text-secondary);
+  }
+
+  .mini-panel__foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    flex-wrap: wrap;
+    padding-top: 3px;
+  }
+
+  .mini-switch {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 9px;
+    font-weight: 600;
+    color: var(--color-text);
+  }
+
+  .mini-switch__pill {
+    width: 18px;
+    height: 10px;
+    border-radius: var(--radius-full);
+    background-color: #7ecf58;
+    position: relative;
+  }
+
+  .mini-switch__pill::after {
+    content: '';
+    position: absolute;
+    top: 1.5px;
+    right: 1.5px;
+    width: 7px;
+    height: 7px;
+    border-radius: var(--radius-full);
+    background-color: #0d2806;
+  }
+
+  .mini-two-col {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+  }
+
+  .mini-overview-tray {
+    width: 76%;
+    max-width: 220px;
+    margin: auto;
   }
 </style>

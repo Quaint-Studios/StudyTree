@@ -1,13 +1,23 @@
 export type PressTabId = 'kit' | 'media' | 'social';
 export type PressAssetTheme = 'light' | 'dark';
 export type PressBrandMarkKind = 'tree-mark' | 'wordmark';
-export type PressScreenshotPreviewKind = 'landing' | 'subitizing' | 'subitizing-feedback';
+export type PressScreenshotPreviewKind =
+  | 'landing'
+  | 'subitizing'
+  | 'subitizing-feedback'
+  | 'math-catalog'
+  | 'subitizing-hub'
+  | 'subitizing-overview'
+  | 'guest-progress'
+  | 'family-child-switcher';
 export type PressVideoPreviewKind =
   | 'hover-waves'
   | 'inline-preview'
   | 'layout-switch'
   | 'subitizing-lesson-flow'
-  | 'senior-easter-egg';
+  | 'senior-easter-egg'
+  | 'math-catalog-filter'
+  | 'guest-progress-flow';
 export type PressOgCardId = 'og-general' | 'github-social' | 'og-subitizing' | 'og-press';
 export type PressChannelBannerId =
   'banner-x' | 'banner-linkedin' | 'banner-youtube' | 'banner-discord';
@@ -18,9 +28,21 @@ export type PressAltTextKey =
   | 'subitizingFeedback'
   | 'learnHub'
   | 'githubSocial'
+  | 'brandMarkTransparent'
+  | 'wordmarkPair'
+  | 'socialAvatars'
+  | 'appIcons'
+  | 'mathCatalogLight'
+  | 'mathCatalogDark'
+  | 'subitizingCourseHub'
+  | 'subitizingLessonOverview'
+  | 'guestProgressBar'
+  | 'familyChildSwitcher'
   | 'loopHoverWaves'
   | 'loopSubitizingFlow'
-  | 'loopSeniorEasterEgg';
+  | 'loopSeniorEasterEgg'
+  | 'loopMathCatalogFilter'
+  | 'loopGuestProgressFlow';
 
 export interface PressTabDefinition {
   readonly id: PressTabId;
@@ -294,7 +316,7 @@ export const PRESS_FACTS: readonly PressFact[] = [
 ] as const;
 
 export const PRESS_ENTITY_STATEMENT =
-  'StudyTree is currently operated by Quaint Studios LLC, which holds the StudyTree(TM) trademark. While StudyTree is not a registered non-profit today, its long-term governance goal is to form a dedicated non-profit stewardship branch to protect the open-source platform and CC BY-SA 4.0 curriculum.';
+  'StudyTree is currently operated by Quaint Studios LLC, which holds the StudyTree\u2122 trademark. While StudyTree is not a registered non-profit today, its long-term governance goal is to form a dedicated non-profit stewardship branch to protect the open-source platform and CC BY-SA 4.0 curriculum.';
 
 export const PRESS_FUNDING_STATEMENT =
   'StudyTree does not run ads, sell learner data, or lock lessons behind subscriptions. As the curriculum grows, long-term funding is planned around transparent community backing on Open Collective, public library sponsorships, and institutional school partnerships so individual learners always have free access.';
@@ -399,19 +421,43 @@ export const PRESS_ALT_TEXTS: Readonly<Record<PressAltTextKey, string>> = {
     'StudyTree Learner Home (/learn) showing a guest banner, the active Foundations of Mathematics track starting with Lesson 1 Subitizing, and upcoming subjects listed below.',
   githubSocial:
     'StudyTree repository preview card on a warm paper backdrop. The left side displays the StudyTree leaf sprout logo, open-source headline, and AGPLv3 plus CC BY-SA 4.0 pills. The right side stacks Light and Dark five-frame mathematics displays.',
+  brandMarkTransparent:
+    'StudyTree borderless transparent botanical leaf sprout mark in SVG and 2x PNG formats for light and dark surfaces.',
+  wordmarkPair:
+    'StudyTree borderless transparent horizontal Outfit wordmark lockups in SVG and 2x PNG formats for light and dark surfaces.',
+  socialAvatars:
+    'StudyTree square social profile avatars on Warm Paper light and Warm Charcoal dark backgrounds centered inside an 80 percent circular crop.',
+  appIcons:
+    'StudyTree favicon and full-bleed 512px, 192px, and 180px app icons featuring a dark forest sprout (#0d2806) on a botanical green badge (#7ecf58).',
+  mathCatalogLight:
+    'StudyTree Mathematics catalog (/learn/math) in Light mode showing all 77 courses across 6 developmental stages with stage filter chips, a live course search bar, and prerequisite links.',
+  mathCatalogDark:
+    'StudyTree Mathematics catalog (/learn/math) in Dark mode on a warm charcoal canvas with active stage filtering, live search matching, and course status badges.',
+  subitizingCourseHub:
+    'StudyTree Subitizing Course Hub (/learn/math/subitizing) displaying the Stage 1 curriculum guide, learning milestones, common misconceptions to watch for, course FAQs, and lesson launch controls.',
+  subitizingLessonOverview:
+    'StudyTree Flash and Five-Frames Lesson Overview (/learn/math/subitizing/flash-and-five-frames) detailing the 8 untimed rounds, parent and instructor guidance, and prerequisite fit in Stage 1 Mathematics.',
+  guestProgressBar:
+    'StudyTree Learner Home (/learn) showing the opt-in local guest progress bar with browser-only saved sessions, zero tracking cookies, Export JSON and Clear controls, and an option for eligible learners to move progress into a free account.',
+  familyChildSwitcher:
+    'StudyTree Learner Home (/learn) demonstrating the parent-managed child-mode switcher state using synthetic preset botanical learner profiles with zero personal data or analytics.',
   loopHoverWaves:
     "Silent 8-second screen capture of StudyTree's three landing preview cards responding to pointer hover: five-frame counters ripple across the Mathematics card, a light beam and radial ring expand on the Science prism card, and onset-rime tiles pulse on the Reading card.",
   loopSubitizingFlow:
     'Silent 10-second screen capture of a StudyTree Subitizing math round: dots flash briefly inside a framed tray, hide behind a translucent veil, and confirm "Yes, 5! 3 and 2 make 5." with a brief green burst when 5 is tapped, ending on a calm completion screen with no numeric percentage score.',
   loopSeniorEasterEgg:
     'Silent 7-second screen capture of StudyTree\'s signup age-group selector. Rapidly clicking the "18 or older" option emits subtle ring pulses on clicks 5 and 7, then pops with a burst animation on click 10 as the label switches to "Senior".',
+  loopMathCatalogFilter:
+    'Silent 8.5-second screen capture of the StudyTree Mathematics catalog (/learn/math): filtering across developmental stages, typing a search query to narrow the 77-course roadmap, expanding prerequisite links, and returning to the full track.',
+  loopGuestProgressFlow:
+    'Silent 8-second screen capture of StudyTree opt-in local guest progress on Learner Home (/learn): enabling browser-only device saving, viewing the saved-progress summary bar with Export JSON and Clear controls, and opening the account-claim prompt.',
 } as const;
 
 export const PRESS_BRAND_MARKS: readonly PressBrandMarkAsset[] = [
   {
     id: 'studytree-mark-light',
-    title: 'Tree Mark (Light Canvas)',
-    subtitle: 'viewBox 0 0 36 36 | #7ecf58 on #faf9f6',
+    title: 'Tree Mark (Light Surfaces)',
+    subtitle: 'Transparent SVG & 2x PNG | Borderless #7ecf58 sprout (36x36 viewBox)',
     kind: 'tree-mark',
     theme: 'light',
     svgFilename: 'studytree-mark-light.svg',
@@ -421,8 +467,8 @@ export const PRESS_BRAND_MARKS: readonly PressBrandMarkAsset[] = [
   },
   {
     id: 'studytree-mark-dark',
-    title: 'Tree Mark (Dark Canvas)',
-    subtitle: 'viewBox 0 0 36 36 | #7ecf58 on #121210',
+    title: 'Tree Mark (Dark Surfaces)',
+    subtitle: 'Transparent SVG & 2x PNG | Borderless #7ecf58 sprout (36x36 viewBox)',
     kind: 'tree-mark',
     theme: 'dark',
     svgFilename: 'studytree-mark-dark.svg',
@@ -432,8 +478,8 @@ export const PRESS_BRAND_MARKS: readonly PressBrandMarkAsset[] = [
   },
   {
     id: 'studytree-wordmark-light',
-    title: 'Wordmark Lockup (Light)',
-    subtitle: 'Dark ink #1f1e1b + #7ecf58 on #faf9f6',
+    title: 'Wordmark Lockup (Light Surfaces)',
+    subtitle: 'Transparent SVG & 2x PNG | Outfit dark ink #1f1e1b + #7ecf58',
     kind: 'wordmark',
     theme: 'light',
     svgFilename: 'studytree-wordmark-light.svg',
@@ -443,8 +489,8 @@ export const PRESS_BRAND_MARKS: readonly PressBrandMarkAsset[] = [
   },
   {
     id: 'studytree-wordmark-dark',
-    title: 'Wordmark Lockup (Dark)',
-    subtitle: 'Light ink #f5f4f0 + #7ecf58 on #121210',
+    title: 'Wordmark Lockup (Dark Surfaces)',
+    subtitle: 'Transparent SVG & 2x PNG | Outfit light ink #f5f4f0 + #7ecf58',
     kind: 'wordmark',
     theme: 'dark',
     svgFilename: 'studytree-wordmark-dark.svg',
@@ -494,6 +540,66 @@ export const PRESS_SCREENSHOTS: readonly PressScreenshotAsset[] = [
     previewKind: 'subitizing-feedback',
     theme: 'dark',
     altText: PRESS_ALT_TEXTS.subitizingFeedback,
+  },
+  {
+    id: 'math-catalog-desktop-light',
+    title: 'Mathematics 77-Course Catalog (Light)',
+    meta: '2880x1800 2x PNG | 6 Stages, Stage Filter & Search',
+    filename: 'math-catalog-desktop-light.png',
+    url: getSafeAssetUrl('press/stills/math-catalog-desktop-light.png'),
+    previewKind: 'math-catalog',
+    theme: 'light',
+    altText: PRESS_ALT_TEXTS.mathCatalogLight,
+  },
+  {
+    id: 'math-catalog-desktop-dark',
+    title: 'Mathematics 77-Course Catalog (Dark)',
+    meta: '2880x1800 2x PNG | Warm Charcoal + Search Filter',
+    filename: 'math-catalog-desktop-dark.png',
+    url: getSafeAssetUrl('press/stills/math-catalog-desktop-dark.png'),
+    previewKind: 'math-catalog',
+    theme: 'dark',
+    altText: PRESS_ALT_TEXTS.mathCatalogDark,
+  },
+  {
+    id: 'subitizing-hub-desktop-light',
+    title: 'Subitizing Course Hub (Light)',
+    meta: '2880x1800 2x PNG | Milestones, Misconceptions & FAQs',
+    filename: 'subitizing-hub-desktop-light.png',
+    url: getSafeAssetUrl('press/stills/subitizing-hub-desktop-light.png'),
+    previewKind: 'subitizing-hub',
+    theme: 'light',
+    altText: PRESS_ALT_TEXTS.subitizingCourseHub,
+  },
+  {
+    id: 'subitizing-overview-desktop-light',
+    title: 'Flash & Five-Frames Lesson Overview (Light)',
+    meta: '2880x1800 2x PNG | 8-Round Guide & Parent Notes',
+    filename: 'subitizing-overview-desktop-light.png',
+    url: getSafeAssetUrl('press/stills/subitizing-overview-desktop-light.png'),
+    previewKind: 'subitizing-overview',
+    theme: 'light',
+    altText: PRESS_ALT_TEXTS.subitizingLessonOverview,
+  },
+  {
+    id: 'guest-progress-desktop-light',
+    title: 'Opt-In Guest Progress & Export Bar (Light)',
+    meta: '2880x1800 2x PNG | Browser-Only Saving & JSON Export',
+    filename: 'guest-progress-desktop-light.png',
+    url: getSafeAssetUrl('press/stills/guest-progress-desktop-light.png'),
+    previewKind: 'guest-progress',
+    theme: 'light',
+    altText: PRESS_ALT_TEXTS.guestProgressBar,
+  },
+  {
+    id: 'family-child-switcher-desktop-light',
+    title: 'Family & Child-Mode Switcher (Light)',
+    meta: '2880x1800 2x PNG | Synthetic Botanical Child Profiles',
+    filename: 'family-child-switcher-desktop-light.png',
+    url: getSafeAssetUrl('press/stills/family-child-switcher-desktop-light.png'),
+    previewKind: 'family-child-switcher',
+    theme: 'light',
+    altText: PRESS_ALT_TEXTS.familyChildSwitcher,
   },
 ] as const;
 
@@ -554,6 +660,28 @@ export const PRESS_VIDEO_LOOPS: readonly PressVideoLoopAsset[] = [
     posterUrl: getSafeAssetUrl('press/reels/senior-easter-egg-poster.webp'),
     previewKind: 'senior-easter-egg',
     altText: PRESS_ALT_TEXTS.loopSeniorEasterEgg,
+  },
+  {
+    id: 'math-catalog-filter',
+    title: 'math-catalog-filter.mp4 (8.5s Silent Loop)',
+    meta: '1440x900 30fps H.264 | 77-Course Stage Filter & Search',
+    durationLabel: '8.5s',
+    filename: 'math-catalog-filter.mp4',
+    url: getSafeAssetUrl('press/reels/math-catalog-filter.mp4'),
+    posterUrl: getSafeAssetUrl('press/reels/math-catalog-filter-poster.webp'),
+    previewKind: 'math-catalog-filter',
+    altText: PRESS_ALT_TEXTS.loopMathCatalogFilter,
+  },
+  {
+    id: 'guest-progress-flow',
+    title: 'guest-progress-flow.mp4 (8.0s Silent Loop)',
+    meta: '1440x900 30fps H.264 | Opt-In Local Save, Export & Claim',
+    durationLabel: '8.0s',
+    filename: 'guest-progress-flow.mp4',
+    url: getSafeAssetUrl('press/reels/guest-progress-flow.mp4'),
+    posterUrl: getSafeAssetUrl('press/reels/guest-progress-flow-poster.webp'),
+    previewKind: 'guest-progress-flow',
+    altText: PRESS_ALT_TEXTS.loopGuestProgressFlow,
   },
 ] as const;
 

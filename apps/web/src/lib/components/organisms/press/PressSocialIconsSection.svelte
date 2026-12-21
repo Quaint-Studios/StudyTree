@@ -6,7 +6,10 @@
   import PressTreeMarkSvg from '#lib/components/organisms/press/PressTreeMarkSvg.svelte';
   import PressWordmarkPreview from '#lib/components/organisms/press/PressWordmarkPreview.svelte';
   import type { AnalyticsEventPropsMap } from '#lib/domain/analytics/index.ts';
-  import { PRESS_SOCIAL_ICON_DOWNLOADS } from '#lib/domain/press/press-kit-data.ts';
+  import {
+    PRESS_ALT_TEXTS,
+    PRESS_SOCIAL_ICON_DOWNLOADS,
+  } from '#lib/domain/press/press-kit-data.ts';
 
   type Props = {
     showAvatarRing: boolean;
@@ -21,13 +24,6 @@
   };
 
   let { showAvatarRing, copiedKey, onCopy, onTrackDownload }: Props = $props();
-
-  const WORDMARK_PAIR_ALT_TEXT =
-    'StudyTree horizontal wordmark lockups in Light and Dark themes showing the botanical green sprout mark paired with StudyTree lettering.';
-  const AVATARS_ALT_TEXT =
-    'StudyTree square social profile avatars on Warm Paper light and Warm Charcoal dark backgrounds centered for 80 percent circular crops.';
-  const APP_ICONS_ALT_TEXT =
-    'StudyTree squircle app and PWA icons in 512px, 192px, and 180px sizes featuring the botanical green sprout mark.';
 </script>
 
 <PressSection id="sec-icons" title="Wordmarks, avatars & app icons">
@@ -53,7 +49,7 @@
           onclick={() =>
             onCopy(
               'alt-wordmark-pair',
-              WORDMARK_PAIR_ALT_TEXT,
+              PRESS_ALT_TEXTS.wordmarkPair,
               'Copied alt text for wordmark lockup pair.',
               'alt_text',
             )}
@@ -110,7 +106,7 @@
           onclick={() =>
             onCopy(
               'alt-avatars',
-              AVATARS_ALT_TEXT,
+              PRESS_ALT_TEXTS.socialAvatars,
               'Copied alt text for social avatars.',
               'alt_text',
             )}
@@ -151,19 +147,19 @@
         <div class="app-icon-row">
           <div class="app-icon-box">
             <div class="app-squircle app-squircle--lg">
-              <PressTreeMarkSvg size={44} color="#7ecf58" />
+              <PressTreeMarkSvg size={54} color="#0d2806" />
             </div>
             <span class="pill pill--mono">512px</span>
           </div>
           <div class="app-icon-box">
-            <div class="app-squircle app-squircle--md app-squircle--dark">
-              <PressTreeMarkSvg size={32} color="#7ecf58" />
+            <div class="app-squircle app-squircle--md">
+              <PressTreeMarkSvg size={40} color="#0d2806" />
             </div>
             <span class="pill pill--mono">192px</span>
           </div>
           <div class="app-icon-box">
             <div class="app-squircle app-squircle--sm">
-              <PressTreeMarkSvg size={26} color="#7ecf58" />
+              <PressTreeMarkSvg size={33} color="#0d2806" />
             </div>
             <span class="pill pill--mono">180px</span>
           </div>
@@ -177,7 +173,7 @@
           onclick={() =>
             onCopy(
               'alt-app-icons',
-              APP_ICONS_ALT_TEXT,
+              PRESS_ALT_TEXTS.appIcons,
               'Copied alt text for app icons.',
               'alt_text',
             )}
@@ -298,17 +294,11 @@
   }
 
   .app-squircle {
-    background-color: #faf9f6;
-    border: 1px solid #d6d1c7;
+    background-color: #7ecf58;
     display: flex;
     align-items: center;
     justify-content: center;
     box-shadow: var(--shadow-sm);
-  }
-
-  .app-squircle--dark {
-    background-color: #121210;
-    border-color: #34322b;
   }
 
   .app-squircle--lg {

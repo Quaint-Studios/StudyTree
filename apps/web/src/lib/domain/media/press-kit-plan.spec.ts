@@ -1,4 +1,9 @@
 import { describe, expect, it } from 'vitest';
+import {
+  SUBITIZING_COURSE_HREF,
+  SUBITIZING_OVERVIEW_HREF,
+  SUBITIZING_PRACTICE_HREF,
+} from '#lib/domain/curriculum/catalog.ts';
 import { PRESS_ASSETS_ORIGIN, PRESS_BUNDLE_URL } from '#lib/domain/press/press-kit-data.ts';
 import {
   PRESS_AUTH_ROUTES,
@@ -144,6 +149,134 @@ describe('press-kit-plan smart matrix and build planning', () => {
     const allPages = buildPressKitPlan({ mode: 'all-pages', matrix: 'smart' });
     const allPagesStillKeys = allPages.stillJobs.map((job) => job.r2Key);
     expect(new Set(allPagesStillKeys).size).toBe(allPagesStillKeys.length);
+  });
+
+  it('targets canonical subitizing routes, covers new feature captures, and strictly excludes /try and retired practice paths', () => {
+    const retiredPracticePath = '/learn/math/subitizing/practice';
+
+    expect(PRESS_PUBLIC_ROUTES).toContain('/learn/math');
+    expect(PRESS_PUBLIC_ROUTES).toContain(SUBITIZING_COURSE_HREF);
+    expect(PRESS_PUBLIC_ROUTES).toContain(SUBITIZING_OVERVIEW_HREF);
+    expect(PRESS_PUBLIC_ROUTES).toContain(SUBITIZING_PRACTICE_HREF);
+    expect(PRESS_PUBLIC_ROUTES).not.toContain('/try');
+    expect(PRESS_PUBLIC_ROUTES).not.toContain(retiredPracticePath);
+    expect(PRESS_AUTH_ROUTES).not.toContain('/try');
+
+    const plans = [
+      buildPressKitPlan({ mode: 'curated', matrix: 'smart', includeAuth: false }),
+      buildPressKitPlan({ mode: 'curated', matrix: 'full', includeAuth: false }),
+      buildPressKitPlan({ mode: 'all-pages', matrix: 'smart', includeAuth: false }),
+      buildPressKitPlan({ mode: 'all-pages', matrix: 'full', includeAuth: true }),
+    ];
+
+    for (const plan of plans) {
+      const stillIds = plan.stillJobs.map((job) => job.id);
+      const motionIds = plan.motionJobs.map((job) => job.id);
+      const adIds = plan.adReelJobs.map((job) => job.id);
+      const allJobIds = [...stillIds, ...motionIds, ...adIds];
+      expect(new Set(allJobIds).size).toBe(allJobIds.length);
+
+      const allKeys = [
+        plan.bundleR2Key,
+        plan.manifestR2Key,
+        ...plan.stillJobs.map((job) => job.r2Key),
+        ...plan.motionJobs.flatMap((job) => [job.r2Key, job.posterR2Key]),
+        ...plan.adReelJobs.flatMap((job) => [job.r2Key, job.posterR2Key]),
+        ...plan.marketingPacks.flatMap((pack) => [...pack.r2Keys]),
+      ];
+      expect(new Set(allKeys).size).toBe(allKeys.length);
+
+      for (const route of plan.routes) {
+        expect(route.startsWith('/')).toBe(true);
+        expect(route).not.toBe('/try');
+        expect(route.startsWith('/try/')).toBe(false);
+        expect(route).not.toBe(retiredPracticePath);
+      }
+
+      for (const job of plan.stillJobs) {
+        expect(job.route.startsWith('/')).toBe(true);
+        expect(job.route).not.toBe('/try');
+        expect(job.route.startsWith('/try/')).toBe(false);
+        expect(job.route).not.toBe(retiredPracticePath);
+        const preset = PRESS_VIEWPORTS[job.viewport];
+        expect(preset.width).toBeGreaterThan(0);
+        expect(preset.height).toBeGreaterThan(0);
+      }
+
+      for (const job of plan.motionJobs) {
+        expect(job.route.startsWith('/')).toBe(true);
+        expect(job.route).not.toBe('/try');
+        expect(job.route.startsWith('/try/')).toBe(false);
+        expect(job.route).not.toBe(retiredPracticePath);
+        expect(job.durationSeconds).toBeGreaterThan(0);
+      }
+
+      for (const pack of plan.marketingPacks) {
+        expect(pack.width).toBeGreaterThan(0);
+        expect(pack.height).toBeGreaterThan(0);
+      }
+    }
+
+    const curated = plans[0];
+    const stillById = new Map(curated.stillJobs.map((job) => [job.id, job]));
+    const motionById = new Map(curated.motionJobs.map((job) => [job.id, job]));
+
+    expect(stillById.get('still-subitizing-desktop-light')?.route).toBe(SUBITIZING_PRACTICE_HREF);
+    expect(stillById.get('still-subitizing-feedback-dark')?.route).toBe(SUBITIZING_PRACTICE_HREF);
+    expect(motionById.get('lesson-flow-video')?.route).toBe(SUBITIZING_PRACTICE_HREF);
+
+    expect(stillById.get('still-math-catalog-desktop-light')).toMatchObject({
+      route: '/learn/math',
+      statePreset: 'math-catalog-filtered',
+      r2Key: 'press/stills/math-catalog-desktop-light.png',
+      requiresAuth: false,
+    });
+    expect(stillById.get('still-math-catalog-desktop-dark')).toMatchObject({
+      route: '/learn/math',
+      statePreset: 'math-catalog-filtered',
+      r2Key: 'press/stills/math-catalog-desktop-dark.png',
+      requiresAuth: false,
+    });
+    expect(stillById.get('still-subitizing-hub-desktop-light')).toMatchObject({
+      route: SUBITIZING_COURSE_HREF,
+      r2Key: 'press/stills/subitizing-hub-desktop-light.png',
+      requiresAuth: false,
+    });
+    expect(stillById.get('still-subitizing-overview-desktop-light')).toMatchObject({
+      route: SUBITIZING_OVERVIEW_HREF,
+      r2Key: 'press/stills/subitizing-overview-desktop-light.png',
+      requiresAuth: false,
+    });
+    expect(stillById.get('still-guest-progress-desktop-light')).toMatchObject({
+      route: '/learn',
+      statePreset: 'guest-progress-bar',
+      r2Key: 'press/stills/guest-progress-desktop-light.png',
+      requiresAuth: false,
+    });
+    expect(stillById.get('still-family-child-switcher-desktop-light')).toMatchObject({
+      route: '/learn',
+      statePreset: 'family-child-switcher',
+      r2Key: 'press/stills/family-child-switcher-desktop-light.png',
+      requiresAuth: false,
+    });
+
+    expect(motionById.get('math-catalog-filter-video')).toMatchObject({
+      route: '/learn/math',
+      r2Key: 'press/reels/math-catalog-filter.mp4',
+      posterR2Key: 'press/reels/math-catalog-filter-poster.webp',
+    });
+    expect(motionById.get('guest-progress-flow-video')).toMatchObject({
+      route: '/learn',
+      r2Key: 'press/reels/guest-progress-flow.mp4',
+      posterR2Key: 'press/reels/guest-progress-flow-poster.webp',
+    });
+
+    const appIconsPack = curated.marketingPacks.find((pack) => pack.id === 'app-icons');
+    expect(appIconsPack?.altText).toContain('#7ecf58');
+    expect(appIconsPack?.altText).toContain('#0d2806');
+    expect(appIconsPack?.altText).toContain('512px');
+    expect(appIconsPack?.altText).toContain('192px');
+    expect(appIconsPack?.altText).toContain('180px');
   });
 
   it('sweeps auth routes only when includeAuth is enabled', () => {

@@ -152,8 +152,8 @@ describe('press kit data invariants', () => {
     expect(PRESS_FACTS).toHaveLength(10);
     expect(PRESS_BRAND_MARKS).toHaveLength(4);
     expect(PRESS_COLOR_PALETTE).toHaveLength(8);
-    expect(PRESS_SCREENSHOTS).toHaveLength(4);
-    expect(PRESS_VIDEO_LOOPS).toHaveLength(5);
+    expect(PRESS_SCREENSHOTS).toHaveLength(10);
+    expect(PRESS_VIDEO_LOOPS).toHaveLength(7);
     expect(PRESS_OG_CARDS).toHaveLength(4);
     expect(PRESS_CHANNEL_BANNERS).toHaveLength(4);
   });
@@ -183,7 +183,7 @@ describe('press kit data invariants', () => {
     }
   });
 
-  it('contains zero internal upload placeholder copy in any exported public text', () => {
+  it('contains zero internal upload placeholder copy, harmonized trademarks, unified icon metadata, and strict route exclusions', () => {
     const serialized = JSON.stringify({
       PRESS_VERSION_TAG,
       PRESS_BOILERPLATE_SHORT,
@@ -202,12 +202,39 @@ describe('press kit data invariants', () => {
       PRESS_VIDEO_LOOPS,
       PRESS_OG_CARDS,
       PRESS_CHANNEL_BANNERS,
+      PRESS_SOCIAL_ICON_DOWNLOADS,
     });
 
+    const entityFact = PRESS_FACTS.find((fact) => fact.id === 'entity');
     expect(PRESS_BOILERPLATE_LONG).toContain('StudyTree\u2122');
+    expect(entityFact?.value).toContain('StudyTree\u2122');
+    expect(PRESS_ENTITY_STATEMENT).toContain('StudyTree\u2122');
+    expect(serialized).not.toContain('(TM)');
     expect(PRESS_BOILERPLATE_LONG).toContain('CC0 1.0');
     expect(serialized).not.toContain('Awaiting R2 Upload');
     expect(serialized).not.toMatch(/\bor tracking\b/i);
     expect(serialized).not.toMatch(/guardian confirmation for learners under 13/i);
+    expect(serialized).not.toContain('/learn/math/subitizing/practice');
+    expect(serialized).not.toMatch(/\/try(?:["'/?#\s]|$)/i);
+
+    for (const mark of PRESS_BRAND_MARKS) {
+      expect(mark.subtitle).toContain('Transparent SVG & 2x PNG');
+      if (mark.kind === 'wordmark') {
+        expect(mark.subtitle).toContain('Outfit');
+      }
+    }
+
+    expect(PRESS_ALT_TEXTS.brandMarkTransparent).toContain('borderless transparent');
+    expect(PRESS_ALT_TEXTS.wordmarkPair).toContain('Outfit');
+    expect(PRESS_ALT_TEXTS.appIcons).toContain('#7ecf58');
+    expect(PRESS_ALT_TEXTS.appIcons).toContain('#0d2806');
+    expect(PRESS_ALT_TEXTS.appIcons).toContain('512px');
+    expect(PRESS_ALT_TEXTS.appIcons).toContain('192px');
+    expect(PRESS_ALT_TEXTS.appIcons).toContain('180px');
+
+    const screenshotUrls = PRESS_SCREENSHOTS.map((shot) => shot.url);
+    expect(new Set(screenshotUrls).size).toBe(screenshotUrls.length);
+    const loopUrls = PRESS_VIDEO_LOOPS.flatMap((loop) => [loop.url, loop.posterUrl]);
+    expect(new Set(loopUrls).size).toBe(loopUrls.length);
   });
 });

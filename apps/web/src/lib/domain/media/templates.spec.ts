@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import type { PressAdReelId, PressTheme } from '#lib/domain/media/press-kit-plan.ts';
 import type { PressChannelBannerId } from '#lib/domain/press/press-kit-data.ts';
@@ -5,12 +6,15 @@ import {
   escapeHtml,
   renderAdReelHtml,
   renderAdStaticHtml,
+  renderAppIconHtml,
+  renderBrandMarkHtml,
   renderBrandMarkSvg,
   renderBrowserFrameHtml,
   renderChannelBannerHtml,
   renderDeviceFrameHtml,
   renderFaviconSvg,
   renderOgCardHtml,
+  renderSocialAvatarHtml,
   renderWordmarkHtml,
   renderWordmarkSvg,
   type AdStaticVariant,
@@ -30,37 +34,133 @@ function extractBodyTextOutsideSvg(html: string): string {
 }
 
 describe('press-kit HTML and SVG template policies', () => {
-  it('renders canonical 36x36 viewBox brand mark, favicon, and wordmark SVGs in Light and Dark themes', () => {
+  it('renders borderless transparent brand mark and Outfit wordmark SVGs with zero baked rects', () => {
     const lightMark = renderBrandMarkSvg('light');
     const darkMark = renderBrandMarkSvg('dark');
-    const favicon = renderFaviconSvg();
     const lightWordmark = renderWordmarkSvg('light');
     const darkWordmark = renderWordmarkSvg('dark');
 
-    for (const svg of [lightMark, darkMark, favicon]) {
+    for (const svg of [lightMark, darkMark]) {
+      expect(svg.startsWith('<svg ')).toBe(true);
+      expect(svg.trimEnd().endsWith('</svg>')).toBe(true);
+      expect(svg).toContain('xmlns="http://www.w3.org/2000/svg"');
       expect(svg).toContain('viewBox="0 0 36 36"');
+      expect(svg).toContain('width="512" height="512"');
+      expect(svg).toContain('fill="none"');
       expect(svg).toContain(SPROUT_PATH_FRAGMENT);
-      expect(svg).toContain('#7ecf58');
+      expect(svg).toContain('stroke="#7ecf58"');
+      expect(svg).toContain('fill="#7ecf58"');
+      expect(svg).not.toContain('<rect');
+      expect(svg).not.toContain('#faf9f6');
+      expect(svg).not.toContain('#121210');
+      expect(svg).not.toContain('#e6e3dc');
+      expect(svg).not.toContain('#2e2c26');
     }
 
-    expect(lightMark).toContain('#faf9f6');
-    expect(darkMark).toContain('#121210');
-
     for (const svg of [lightWordmark, darkWordmark]) {
+      expect(svg.startsWith('<svg ')).toBe(true);
+      expect(svg.trimEnd().endsWith('</svg>')).toBe(true);
+      expect(svg).toContain('xmlns="http://www.w3.org/2000/svg"');
       expect(svg).toContain('viewBox="0 0 600 150"');
+      expect(svg).toContain('width="1200" height="300"');
+      expect(svg).toContain('fill="none"');
+      expect(svg).toContain('transform="translate(88 39) scale(2)"');
+      expect(svg).toContain('font-family="Outfit, Plus Jakarta Sans, system-ui, sans-serif"');
       expect(svg).toContain(SPROUT_PATH_FRAGMENT);
       expect(svg).toContain('Study');
       expect(svg).toContain('Tree');
+      expect(svg).toContain('TM');
+      expect(svg).not.toContain('<rect');
+      expect(svg).not.toContain('#faf9f6');
+      expect(svg).not.toContain('#121210');
     }
 
-    // Wordmark HTML rasterization lifts TM by pixel cap-height offset matching the vector SVG
+    expect(lightWordmark).toContain('fill="#1f1e1b"');
+    expect(lightWordmark).toContain('fill="#757168"');
+    expect(darkWordmark).toContain('fill="#f5f4f0"');
+    expect(darkWordmark).toContain('fill="#918d84"');
+  });
+
+  it('renders transparent HTML canvases for brand mark and wordmark PNG rasterization', () => {
     for (const theme of ['light', 'dark'] as const) {
+      const markHtml = renderBrandMarkHtml(theme);
+      expect(markHtml).toContain('<!doctype html>');
+      expect(markHtml.trimEnd().endsWith('</html>')).toBe(true);
+      expect(markHtml).toContain('width: 512px;');
+      expect(markHtml).toContain('height: 512px;');
+      expect(markHtml).toContain('background: transparent;');
+      expect(markHtml).toContain('background:transparent;');
+      expect(markHtml).toContain(SPROUT_PATH_FRAGMENT);
+      expect(markHtml).not.toContain('background: #faf9f6;');
+      expect(markHtml).not.toContain('background: #121210;');
+      expect(markHtml).not.toContain('<rect');
+
       const wordmarkHtml = renderWordmarkHtml(theme);
+      expect(wordmarkHtml).toContain('<!doctype html>');
+      expect(wordmarkHtml.trimEnd().endsWith('</html>')).toBe(true);
       expect(wordmarkHtml).toContain('width: 1200px;');
       expect(wordmarkHtml).toContain('height: 300px;');
+      expect(wordmarkHtml).toContain('background: transparent;');
+      expect(wordmarkHtml).toContain('background:transparent;');
+      expect(wordmarkHtml).toContain("font-family:'Outfit',system-ui,sans-serif;");
       expect(wordmarkHtml).toContain('font-size:33px;');
       expect(wordmarkHtml).toContain('top:-43px;');
       expect(wordmarkHtml).toContain('margin-left:6px;');
+      expect(wordmarkHtml).not.toContain('background: #faf9f6;');
+      expect(wordmarkHtml).not.toContain('background: #121210;');
+    }
+
+    const customSizeMarkHtml = renderBrandMarkHtml('light', 256);
+    expect(customSizeMarkHtml).toContain('width: 256px;');
+    expect(customSizeMarkHtml).toContain('height: 256px;');
+    expect(customSizeMarkHtml).toContain('width="256" height="256"');
+  });
+
+  it('keeps renderFaviconSvg aligned with static/favicon.svg and renders full-bleed app icons', () => {
+    const staticFaviconSvg = readFileSync(
+      new URL('../../../../static/favicon.svg', import.meta.url),
+      'utf8',
+    ).replace(/\r\n/g, '\n');
+    const favicon = renderFaviconSvg();
+
+    expect(favicon).toBe(staticFaviconSvg);
+    expect(favicon).toContain('viewBox="0 0 36 36"');
+    expect(favicon).toContain('<rect x="0" y="0" width="36" height="36" rx="9" fill="#7ecf58" />');
+    expect(favicon).toContain('stroke="#0d2806"');
+    expect(favicon).toContain('fill="#0d2806"');
+    expect(favicon).not.toContain('#e6e3dc');
+    expect(favicon).not.toContain('#faf9f6');
+
+    for (const size of [180, 192, 512] as const) {
+      const iconHtml = renderAppIconHtml(size);
+      expect(iconHtml).toContain('<!doctype html>');
+      expect(iconHtml.trimEnd().endsWith('</html>')).toBe(true);
+      expect(iconHtml).toContain(`width: ${size}px;`);
+      expect(iconHtml).toContain(`height: ${size}px;`);
+      expect(iconHtml).toContain('background: #7ecf58;');
+      expect(iconHtml).toContain('background:#7ecf58;');
+      expect(iconHtml).toContain('<rect x="0" y="0" width="36" height="36" fill="#7ecf58" />');
+      expect(iconHtml).toContain('transform="translate(4.5 4.5) scale(0.75)"');
+      expect(iconHtml).toContain(SPROUT_PATH_FRAGMENT);
+      expect(iconHtml).toContain('stroke="#0d2806"');
+      expect(iconHtml).toContain('fill="#0d2806"');
+      expect(iconHtml).not.toContain('rx=');
+      expect(iconHtml).not.toContain('border:');
+      expect(iconHtml).not.toContain('background: #faf9f6;');
+      expect(iconHtml).not.toContain('background: #121210;');
+
+      // Explicit dark theme argument stays unified on the brand green canvas
+      const iconWithDarkArg = renderAppIconHtml(size, 'dark');
+      expect(iconWithDarkArg).toContain('background: #7ecf58;');
+      expect(iconWithDarkArg).toContain('stroke="#0d2806"');
+    }
+
+    for (const size of [400, 1024] as const) {
+      const avatarHtml = renderSocialAvatarHtml(size, 'light');
+      expect(avatarHtml).toContain(`width: ${size}px;`);
+      expect(avatarHtml).toContain(`height: ${size}px;`);
+      expect(avatarHtml).toContain(SPROUT_PATH_FRAGMENT);
+      expect(avatarHtml).not.toContain('border:');
     }
   });
 

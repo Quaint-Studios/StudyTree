@@ -3,7 +3,7 @@ import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/p
 import { dirname, isAbsolute, relative, resolve } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { fileURLToPath } from 'node:url';
-import { chromium, type Browser, type BrowserContext, type Page } from 'playwright';
+import { chromium, type Browser, type BrowserContext, type Locator, type Page } from 'playwright';
 import {
   DEFAULT_PRESS_CONCURRENCY,
   MAX_PRESS_CONCURRENCY,
@@ -64,8 +64,22 @@ import {
 import { createZipBuffer, type ZipEntry } from './lib/zip-writer.ts';
 
 const CACHE_VERSION = 2;
-const PIPELINE_SIGNATURE = 'studytree-press-kit-pipeline-v2';
+const PIPELINE_SIGNATURE = 'studytree-press-kit-pipeline-v3';
 const CACHE_FILENAME = '.press-kit-cache.json';
+const GUEST_PROGRESS_STORAGE_KEY = 'st_guest_progress';
+const SYNTHETIC_GUEST_PROGRESS_PAYLOAD = JSON.stringify({
+  version: 1,
+  autoSave: true,
+  entries: [
+    {
+      lessonId: 'math-s1-01-subitizing',
+      bestTier: 'strong',
+      lastTier: 'strong',
+      lastMode: 'flash',
+      sessionsCompleted: 3,
+    },
+  ],
+});
 
 interface CacheEntry {
   readonly inputHash: string;
@@ -195,7 +209,7 @@ function printHelp(): void {
     '  --concurrency <1..12>      Parallel BrowserContext workers (default: 4)',
     '  --browser <name>           auto, msedge, chrome, or chromium (default: auto)',
     '  --config <json>            Path to a validated JSON configuration file',
-    '  --include-auth             Include /account and /admin using local env credentials',
+    '  --include-auth             Include /account, /family, and /admin using local env credentials',
     '  --allow-remote-auth        Allow --include-auth against a non-localhost origin',
     '  --cpu-only                 Skip GPU encoder probing and use libx264 directly',
     '  --force                    Ignore incremental hash cache and rebuild everything',
@@ -517,6 +531,7 @@ async function renderHtmlToPngBuffer(options: {
   readonly width: number;
   readonly height: number;
   readonly deviceScaleFactor?: number;
+  readonly omitBackground?: boolean;
 }): Promise<Buffer> {
   const context = await options.browser.newContext({
     viewport: { width: options.width, height: options.height },
@@ -527,10 +542,112 @@ async function renderHtmlToPngBuffer(options: {
     const page = await context.newPage();
     await page.setContent(options.html, { waitUntil: 'load', timeout: 20_000 });
     await waitForFontsAndPaint(page);
-    return await page.screenshot({ type: 'png' });
+    return await page.screenshot({
+      type: 'png',
+      omitBackground: options.omitBackground ?? false,
+    });
   } finally {
     await context.close();
   }
+}
+
+async function requireVisibleLocator(
+  locator: Locator,
+  description: string,
+  timeoutMs = 5_000,
+): Promise<Locator> {
+  try {
+    await locator.waitFor({ state: 'visible', timeout: timeoutMs });
+  } catch (error) {
+    const detail = error instanceof Error ? error.message.split('\n')[0] : String(error);
+    throw new Error(`Required press-kit control missing (${description}): ${detail}`, {
+      cause: error,
+    });
+  }
+  return locator;
+}
+
+async function seedDeterministicGuestProgress(page: Page): Promise<void> {
+  await page.addInitScript(
+    ({ key, value }) => {
+      window.localStorage.setItem(key, value);
+    },
+    { key: GUEST_PROGRESS_STORAGE_KEY, value: SYNTHETIC_GUEST_PROGRESS_PAYLOAD },
+  );
+}
+
+async function applySyntheticFamilySwitcherState(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const learnPage = document.querySelector<HTMLElement>('.learn-page');
+    if (!learnPage) {
+      throw new Error('Expected .learn-page container on /learn for family-child-switcher.');
+    }
+
+    const guestBanner = learnPage.querySelector<HTMLElement>('.learn-guest-banner');
+    if (guestBanner) {
+      guestBanner.remove();
+    }
+
+    const heading = learnPage.querySelector<HTMLElement>('h1');
+    if (heading) {
+      heading.textContent = 'Welcome back, Sprout';
+    }
+
+    const banner = document.createElement('section');
+    banner.setAttribute('aria-label', 'Child profile notice');
+    banner.setAttribute('data-press-fixture', 'family-child-switcher');
+    banner.style.cssText =
+      'background-color:var(--color-brand-subtle);border:1px solid var(--color-brand-subtle-border);border-radius:var(--radius-lg);padding:14px 16px;display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;';
+    banner.innerHTML = [
+      '<div style="display:flex;align-items:center;gap:12px;flex:1 1 260px;min-width:0;">',
+      '  <span aria-hidden="true" style="width:44px;height:44px;border-radius:13px;border:1.5px solid #bfe2ae;background:#eaf6e3;color:#275c11;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;">',
+      '    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 20h10"/><path d="M10 20c5.5-2.5.8-6.4 3-10"/><path d="M9.5 9.4c1.1.8 1.8 2.2 2.3 3.7-2 .4-3.5.4-4.8-.3-1.2-.6-2.3-1.9-3-4.2 2.8-.5 4.4 0 5.5.8z"/><path d="M14.1 6a7 7 0 0 0-1.1 4c1.9-.1 3.3-.6 4.3-1.4 1-1 1.6-2.3 1.7-4.6-2.7.1-4 1-4.9 2z"/></svg>',
+      '  </span>',
+      '  <div style="display:flex;flex-direction:column;gap:2px;min-width:0;">',
+      '    <div style="font-family:var(--font-display);font-size:16px;font-weight:700;line-height:1.25;color:var(--color-text);">Learning as Sprout</div>',
+      '    <p style="font-size:13px;line-height:1.45;color:var(--color-text-secondary);margin:0;">Your parent or guardian can see and manage your learning progress.</p>',
+      '  </div>',
+      '</div>',
+      '<span style="display:inline-flex;align-items:center;height:34px;padding:0 12px;border-radius:var(--radius-sm);border:1px solid var(--color-btn-outline-border);background:var(--color-btn-outline-bg);color:var(--color-text);font-size:13px;font-weight:600;">Switch profile</span>',
+    ].join('');
+    learnPage.prepend(banner);
+
+    const modalLayer = document.createElement('div');
+    modalLayer.setAttribute('role', 'dialog');
+    modalLayer.setAttribute('aria-modal', 'true');
+    modalLayer.setAttribute('aria-label', 'Switch learner profile');
+    modalLayer.setAttribute('data-press-fixture', 'family-child-switcher-modal');
+    modalLayer.style.cssText =
+      'position:fixed;inset:0;z-index:80;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(15,14,12,0.44);';
+    modalLayer.innerHTML = [
+      '<div style="width:100%;max-width:440px;background:var(--color-surface);border:1px solid var(--color-border);border-radius:var(--radius-lg);padding:22px;box-shadow:var(--shadow-lg);display:flex;flex-direction:column;gap:14px;text-align:left;">',
+      '  <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;">',
+      '    <h2 style="margin:0;font-family:var(--font-display);font-size:19px;font-weight:700;color:var(--color-text);">Switch learner profile</h2>',
+      '    <span style="padding:3px 9px;border-radius:999px;font-size:11.5px;font-weight:600;background:var(--color-info-subtle);border:1px solid var(--color-info-border);color:var(--color-info-fg);">Child switcher</span>',
+      '  </div>',
+      '  <p style="margin:0;font-size:13.5px;line-height:1.5;color:var(--color-text-secondary);">Tap a child profile to switch learners, or unlock to return to Parent mode.</p>',
+      '  <div style="display:flex;flex-direction:column;gap:8px;">',
+      '    <div style="min-height:48px;padding:8px 12px;border-radius:var(--radius-sm);border:1px solid var(--color-brand-focus-border, #65b046);background:var(--color-brand-subtle);display:flex;align-items:center;justify-content:space-between;gap:10px;">',
+      '      <span style="display:inline-flex;align-items:center;gap:10px;">',
+      '        <span aria-hidden="true" style="width:30px;height:30px;border-radius:9px;border:1.5px solid #bfe2ae;background:#eaf6e3;color:#275c11;display:inline-flex;align-items:center;justify-content:center;"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 20h10"/><path d="M10 20c5.5-2.5.8-6.4 3-10"/><path d="M9.5 9.4c1.1.8 1.8 2.2 2.3 3.7-2 .4-3.5.4-4.8-.3-1.2-.6-2.3-1.9-3-4.2 2.8-.5 4.4 0 5.5.8z"/><path d="M14.1 6a7 7 0 0 0-1.1 4c1.9-.1 3.3-.6 4.3-1.4 1-1 1.6-2.3 1.7-4.6-2.7.1-4 1-4.9 2z"/></svg></span>',
+      '        <span style="font-size:14px;font-weight:600;color:var(--color-text);">Sprout</span>',
+      '      </span>',
+      '      <span style="padding:2px 8px;border-radius:999px;font-size:11.5px;font-weight:600;background:var(--color-surface);border:1px solid var(--color-brand-subtle-border);color:var(--color-brand-subtle-fg);">Current</span>',
+      '    </div>',
+      '    <div style="min-height:48px;padding:8px 12px;border-radius:var(--radius-sm);border:1px solid var(--color-btn-outline-border);background:var(--color-btn-outline-bg);display:flex;align-items:center;justify-content:space-between;gap:10px;">',
+      '      <span style="display:inline-flex;align-items:center;gap:10px;">',
+      '        <span aria-hidden="true" style="width:30px;height:30px;border-radius:9px;border:1.5px solid #b5dcf5;background:#e7f4fc;color:#114d78;display:inline-flex;align-items:center;justify-content:center;"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z"/><path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12"/></svg></span>',
+      '        <span style="font-size:14px;font-weight:600;color:var(--color-text);">Clover</span>',
+      '      </span>',
+      '      <span style="font-size:12px;font-weight:600;color:var(--color-text-muted);">Switch</span>',
+      '    </div>',
+      '  </div>',
+      '  <div style="height:1px;background:var(--color-border-subtle);"></div>',
+      '  <div style="height:36px;padding:0 12px;border-radius:var(--radius-sm);border:1px solid var(--color-btn-outline-border);background:var(--color-btn-outline-bg);color:var(--color-text);font-size:13px;font-weight:600;display:flex;align-items:center;justify-content:center;">Switch to Parent / Settings (Requires parent check)</div>',
+      '</div>',
+    ].join('');
+    document.body.appendChild(modalLayer);
+  });
 }
 
 async function acquireAuthStorageState(
@@ -611,9 +728,14 @@ async function captureRawRoutePng(options: {
     ]);
 
     const page = await context.newPage();
+    const statePreset = options.statePreset ?? 'default';
+    if (statePreset === 'guest-progress-bar') {
+      await seedDeterministicGuestProgress(page);
+    }
+
     await page.emulateMedia({
       colorScheme: options.theme,
-      reducedMotion: options.statePreset === 'subitizing-feedback' ? 'no-preference' : 'reduce',
+      reducedMotion: statePreset === 'subitizing-feedback' ? 'no-preference' : 'reduce',
     });
 
     const targetUrl =
@@ -625,16 +747,83 @@ async function captureRawRoutePng(options: {
 
     await settleFontsAndTheme(page, options.theme);
 
-    if (options.statePreset === 'subitizing-feedback') {
-      const showDotsBtn = page.getByRole('button', { name: /show dots/i });
-      if (await showDotsBtn.isVisible().catch(() => false)) {
+    switch (statePreset) {
+      case 'default':
+        break;
+
+      case 'subitizing-feedback': {
+        const showDotsBtn = await requireVisibleLocator(
+          page.getByRole('button', { name: /show dots/i }),
+          'subitizing-feedback: Show Dots button',
+        );
         await showDotsBtn.click();
-        await page.waitForTimeout(1050);
-      }
-      const keyBtn = page.locator('.keypad-slot button:not(:disabled)').first();
-      if (await keyBtn.isVisible().catch(() => false)) {
+        const keyBtn = await requireVisibleLocator(
+          page.locator('.keypad-slot button:not(:disabled)').first(),
+          'subitizing-feedback: enabled keypad answer button',
+        );
         await keyBtn.click();
+        await requireVisibleLocator(
+          page.getByRole('button', { name: /^next$/i }).first(),
+          'subitizing-feedback: feedback Next button',
+        );
         await page.waitForTimeout(260);
+        break;
+      }
+
+      case 'math-catalog-filtered': {
+        const catalogHeading = await requireVisibleLocator(
+          page.locator('#math-catalog-heading'),
+          'math-catalog-filtered: catalog heading',
+        );
+        await catalogHeading.scrollIntoViewIfNeeded();
+        const stageOnePill = await requireVisibleLocator(
+          page.getByRole('button', { name: /^Stage 1\b/i }).first(),
+          'math-catalog-filtered: Stage 1 filter pill',
+        );
+        await stageOnePill.click();
+        await page.waitForTimeout(200);
+        const pathTrigger = await requireVisibleLocator(
+          page.locator('.path-trigger').first(),
+          'math-catalog-filtered: prerequisite connections toggle',
+        );
+        await pathTrigger.click();
+        await requireVisibleLocator(
+          page.locator('.path-drawer').first(),
+          'math-catalog-filtered: expanded prerequisite drawer',
+        );
+        await page.waitForTimeout(160);
+        break;
+      }
+
+      case 'guest-progress-bar': {
+        await requireVisibleLocator(
+          page.getByRole('region', { name: /local guest progress/i }),
+          'guest-progress-bar: local guest progress summary region',
+        );
+        await requireVisibleLocator(
+          page.getByRole('button', { name: /export json/i }),
+          'guest-progress-bar: Export JSON button',
+        );
+        await requireVisibleLocator(
+          page.getByRole('button', { name: /^clear$/i }),
+          'guest-progress-bar: Clear button',
+        );
+        break;
+      }
+
+      case 'family-child-switcher': {
+        await applySyntheticFamilySwitcherState(page);
+        await requireVisibleLocator(
+          page.locator('[data-press-fixture="family-child-switcher-modal"]'),
+          'family-child-switcher: synthetic child switcher dialog',
+        );
+        await page.waitForTimeout(120);
+        break;
+      }
+
+      default: {
+        const exhaustive: never = statePreset;
+        throw new Error(`Unsupported still state preset: ${String(exhaustive)}`);
       }
     }
 
@@ -666,20 +855,6 @@ async function executeStillJob(options: {
 
   const outputPath = resolveR2OutputPath(options.outDir, job.r2Key);
   const preset = PRESS_VIEWPORTS[job.viewport];
-  const inputHash = computeInputHash({
-    kind: 'still',
-    origin: options.origin,
-    route: job.route,
-    viewport: job.viewport,
-    representation: job.representation,
-    theme: job.theme,
-    statePreset: job.statePreset ?? 'default',
-  });
-
-  const category: PressKitManifestItemInput['category'] = job.r2Key.startsWith('press/stills/')
-    ? 'still'
-    : 'screenshot';
-
   const expectedDims =
     job.representation === 'browser-frame'
       ? job.viewport === 'tablet'
@@ -693,6 +868,42 @@ async function executeStillJob(options: {
             width: preset.width * preset.deviceScaleFactor,
             height: preset.height * preset.deviceScaleFactor,
           };
+
+  const frameTemplateSha256 =
+    job.representation === 'browser-frame'
+      ? sha256Buffer(
+          renderBrowserFrameHtml(
+            'cache-probe',
+            job.theme === 'dark' ? 'dark' : 'light',
+            job.route === '/' ? 'studytree.org' : `studytree.org${job.route}`,
+            expectedDims.width,
+            expectedDims.height,
+          ),
+        )
+      : job.representation === 'device-frame'
+        ? sha256Buffer(
+            renderDeviceFrameHtml(
+              'cache-probe',
+              job.theme === 'dark' ? 'dark' : 'light',
+              job.viewport === 'mobile-landscape' ? 'landscape' : 'portrait',
+            ),
+          )
+        : null;
+
+  const inputHash = computeInputHash({
+    kind: 'still',
+    origin: options.origin,
+    route: job.route,
+    viewport: job.viewport,
+    representation: job.representation,
+    theme: job.theme,
+    statePreset: job.statePreset ?? 'default',
+    ...(frameTemplateSha256 ? { frameTemplateSha256 } : {}),
+  });
+
+  const category: PressKitManifestItemInput['category'] = job.r2Key.startsWith('press/stills/')
+    ? 'still'
+    : 'screenshot';
 
   const cached = await checkCacheHit(
     options.cache,
@@ -829,104 +1040,256 @@ async function performLiveMotionChoreography(
   page: Page,
   job: PressMotionCaptureJob,
 ): Promise<void> {
-  if (job.id === 'hover-waves-video') {
-    const cards = page.locator('.course-card');
-    const count = await cards.count();
-    for (let idx = 0; idx < Math.min(3, count); idx += 1) {
-      const box = await cards.nth(idx).boundingBox();
-      if (box) {
+  switch (job.id) {
+    case 'hover-waves-video': {
+      const cards = page.locator('.course-card');
+      await requireVisibleLocator(cards.first(), 'hover-waves-video: first .course-card');
+      const count = await cards.count();
+      if (count < 3) {
+        throw new Error(
+          `hover-waves-video expected at least 3 .course-card items, found ${count}.`,
+        );
+      }
+      for (let idx = 0; idx < 3; idx += 1) {
+        const card = await requireVisibleLocator(
+          cards.nth(idx),
+          `hover-waves-video: .course-card[${idx}]`,
+        );
+        const box = await card.boundingBox();
+        if (!box) {
+          throw new Error(`hover-waves-video could not measure .course-card[${idx}] bounding box.`);
+        }
         await page.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.45, { steps: 14 });
         await page.waitForTimeout(2300);
       }
+      await page.mouse.move(40, 40, { steps: 10 });
+      await page.waitForTimeout(700);
+      return;
     }
-    await page.mouse.move(40, 40, { steps: 10 });
-    await page.waitForTimeout(700);
-    return;
-  }
 
-  if (job.id === 'inline-preview-video') {
-    await page.waitForTimeout(600);
-    const liveCard = page.locator('.course-card--live').first();
-    if (await liveCard.isVisible().catch(() => false)) {
+    case 'inline-preview-video': {
+      await page.waitForTimeout(600);
+      const liveCard = await requireVisibleLocator(
+        page.locator('.course-card--live').first(),
+        'inline-preview-video: live Math preview card',
+      );
       await liveCard.click();
       await page.waitForTimeout(900);
-    }
-    const showDotsBtn = page.getByRole('button', { name: /show dots/i });
-    if (await showDotsBtn.isVisible().catch(() => false)) {
+
+      const showDotsBtn = await requireVisibleLocator(
+        page.getByRole('button', { name: /show dots/i }),
+        'inline-preview-video: Show Dots button',
+      );
       await showDotsBtn.click();
       await page.waitForTimeout(1400);
-    }
-    const key5 = page.getByRole('button', { name: /^5$/ }).first();
-    if (await key5.isVisible().catch(() => false)) {
+
+      const key5 = await requireVisibleLocator(
+        page.getByRole('button', { name: /^choose 5$/i }).first(),
+        'inline-preview-video: Choose 5 answer key',
+      );
       await key5.click();
       await page.waitForTimeout(2200);
-    }
-    const fullLessonLink = page.getByRole('link', { name: /open full lesson/i }).first();
-    if (await fullLessonLink.isVisible().catch(() => false)) {
-      await fullLessonLink.hover();
-      await page.waitForTimeout(1600);
-    }
-    return;
-  }
 
-  if (job.id === 'layout-switch-video') {
-    await page.waitForTimeout(700);
-    const trigger = page.locator('button[aria-label="Quick preferences"]').first();
-    if (await trigger.isVisible().catch(() => false)) {
+      const viewCourseLink = await requireVisibleLocator(
+        page
+          .locator('.mini-actions')
+          .getByRole('link', { name: /view course/i })
+          .first(),
+        'inline-preview-video: View Course action link',
+      );
+      await viewCourseLink.hover();
+      await page.waitForTimeout(1600);
+      return;
+    }
+
+    case 'layout-switch-video': {
+      await page.waitForTimeout(700);
+      const trigger = await requireVisibleLocator(
+        page.locator('button[aria-label="Quick preferences"]').first(),
+        'layout-switch-video: Quick preferences button',
+      );
       await trigger.click();
       await page.waitForTimeout(900);
-    }
-    const compactBtn = page.getByRole('radio', { name: /compact/i }).first();
-    if (await compactBtn.isVisible().catch(() => false)) {
+
+      const compactBtn = await requireVisibleLocator(
+        page.getByRole('radio', { name: /compact/i }).first(),
+        'layout-switch-video: Compact layout radio',
+      );
       await compactBtn.click();
       await page.waitForTimeout(1300);
-    }
-    const browseBtn = page.getByRole('radio', { name: /browse/i }).first();
-    if (await browseBtn.isVisible().catch(() => false)) {
+
+      const browseBtn = await requireVisibleLocator(
+        page.getByRole('radio', { name: /browse/i }).first(),
+        'layout-switch-video: Browse layout radio',
+      );
       await browseBtn.click();
       await page.waitForTimeout(1300);
-    }
-    const darkBtn = page.getByRole('radio', { name: /dark/i }).first();
-    if (await darkBtn.isVisible().catch(() => false)) {
+
+      const darkBtn = await requireVisibleLocator(
+        page.getByRole('radio', { name: /dark/i }).first(),
+        'layout-switch-video: Dark theme radio',
+      );
       await darkBtn.click();
       await page.waitForTimeout(1500);
-    }
-    await page.keyboard.press('Escape');
-    await page.waitForTimeout(1400);
-    return;
-  }
 
-  if (job.id === 'lesson-flow-video') {
-    for (let round = 0; round < 2; round += 1) {
-      const showDotsBtn = page.getByRole('button', { name: /show dots/i });
-      if (await showDotsBtn.isVisible().catch(() => false)) {
+      await page.keyboard.press('Escape');
+      await page.waitForTimeout(1400);
+      return;
+    }
+
+    case 'lesson-flow-video': {
+      for (let round = 0; round < 2; round += 1) {
+        const showDotsBtn = await requireVisibleLocator(
+          page.getByRole('button', { name: /show dots/i }),
+          `lesson-flow-video round ${round + 1}: Show Dots button`,
+        );
         await showDotsBtn.click();
-        await page.waitForTimeout(1300);
-      }
-      const keyBtn = page.locator('.keypad-slot button:not(:disabled)').last();
-      if (await keyBtn.isVisible().catch(() => false)) {
+
+        const keyBtn = await requireVisibleLocator(
+          page.locator('.keypad-slot button:not(:disabled)').last(),
+          `lesson-flow-video round ${round + 1}: enabled keypad button`,
+        );
+        await page.waitForTimeout(350);
         await keyBtn.click();
-        await page.waitForTimeout(1600);
-      }
-      const nextBtn = page.getByRole('button', { name: /^next$/i }).first();
-      if (await nextBtn.isVisible().catch(() => false)) {
+        await page.waitForTimeout(1400);
+
+        const nextBtn = await requireVisibleLocator(
+          page.getByRole('button', { name: /^next$/i }).first(),
+          `lesson-flow-video round ${round + 1}: Next button`,
+        );
         await nextBtn.click();
         await page.waitForTimeout(900);
       }
+      await page.waitForTimeout(1000);
+      return;
     }
-    await page.waitForTimeout(1000);
-    return;
-  }
 
-  const adultRadio = page.getByRole('radio', { name: /18 or older/i }).first();
-  if (await adultRadio.isVisible().catch(() => false)) {
-    await adultRadio.scrollIntoViewIfNeeded();
-    await page.waitForTimeout(800);
-    for (let clickIdx = 0; clickIdx < 10; clickIdx += 1) {
-      await adultRadio.click();
-      await page.waitForTimeout(240);
+    case 'senior-easter-egg-video': {
+      const adultRadio = await requireVisibleLocator(
+        page.getByRole('radio', { name: /18 or older/i }).first(),
+        'senior-easter-egg-video: 18 or older age-group radio',
+      );
+      await adultRadio.scrollIntoViewIfNeeded();
+      await page.waitForTimeout(800);
+      for (let clickIdx = 0; clickIdx < 10; clickIdx += 1) {
+        await adultRadio.click();
+        await page.waitForTimeout(240);
+      }
+      await requireVisibleLocator(
+        page.getByRole('radio', { name: /senior/i }).first(),
+        'senior-easter-egg-video: unlocked Senior radio label',
+      );
+      await page.waitForTimeout(1800);
+      return;
     }
-    await page.waitForTimeout(1800);
+
+    case 'math-catalog-filter-video': {
+      const catalogHeading = await requireVisibleLocator(
+        page.locator('#math-catalog-heading'),
+        'math-catalog-filter-video: catalog heading',
+      );
+      await catalogHeading.scrollIntoViewIfNeeded();
+      await page.waitForTimeout(600);
+
+      const stageOneBtn = await requireVisibleLocator(
+        page.getByRole('button', { name: /^Stage 1\b/i }).first(),
+        'math-catalog-filter-video: Stage 1 filter pill',
+      );
+      await stageOneBtn.click();
+      await page.waitForTimeout(1100);
+
+      const stageFourBtn = await requireVisibleLocator(
+        page.getByRole('button', { name: /^Stage 4\b/i }).first(),
+        'math-catalog-filter-video: Stage 4 filter pill',
+      );
+      await stageFourBtn.click();
+      await page.waitForTimeout(1100);
+
+      const allStagesBtn = await requireVisibleLocator(
+        page.getByRole('button', { name: /^All 6 stages\b/i }).first(),
+        'math-catalog-filter-video: All 6 stages filter pill',
+      );
+      await allStagesBtn.click();
+      await page.waitForTimeout(600);
+
+      const searchInput = await requireVisibleLocator(
+        page.getByRole('searchbox', { name: /search mathematics courses/i }),
+        'math-catalog-filter-video: course search input',
+      );
+      await searchInput.click();
+      await searchInput.pressSequentially('Calculus 1', { delay: 65 });
+      await page.waitForTimeout(1100);
+
+      const pathTrigger = await requireVisibleLocator(
+        page.locator('.path-trigger').first(),
+        'math-catalog-filter-video: prerequisite connections button',
+      );
+      await pathTrigger.click();
+      await requireVisibleLocator(
+        page.locator('.path-drawer').first(),
+        'math-catalog-filter-video: expanded prerequisite drawer',
+      );
+      await page.waitForTimeout(1300);
+
+      const clearBtn = await requireVisibleLocator(
+        page.getByRole('button', { name: /clear course search/i }),
+        'math-catalog-filter-video: clear course search button',
+      );
+      await clearBtn.click();
+      await page.waitForTimeout(900);
+      return;
+    }
+
+    case 'guest-progress-flow-video': {
+      await requireVisibleLocator(
+        page.getByRole('region', { name: /local guest progress/i }),
+        'guest-progress-flow-video: local guest progress region',
+      );
+      await page.waitForTimeout(900);
+
+      const autoSaveSwitch = await requireVisibleLocator(
+        page.getByRole('switch', { name: /always save on this device/i }),
+        'guest-progress-flow-video: Always save on this device switch',
+      );
+      await autoSaveSwitch.click();
+      await page.waitForTimeout(900);
+      await autoSaveSwitch.click();
+      await page.waitForTimeout(1000);
+
+      const exportBtn = await requireVisibleLocator(
+        page.getByRole('button', { name: /export json/i }),
+        'guest-progress-flow-video: Export JSON button',
+      );
+      await exportBtn.hover();
+      await page.waitForTimeout(900);
+
+      const clearBtn = await requireVisibleLocator(
+        page.getByRole('button', { name: /^clear$/i }),
+        'guest-progress-flow-video: Clear button',
+      );
+      await clearBtn.click();
+      await page.waitForTimeout(1100);
+
+      const cancelBtn = await requireVisibleLocator(
+        page.getByRole('button', { name: /^cancel$/i }),
+        'guest-progress-flow-video: Cancel clear button',
+      );
+      await cancelBtn.click();
+      await page.waitForTimeout(900);
+
+      const createAccountLink = await requireVisibleLocator(
+        page.getByRole('link', { name: /create account/i }).first(),
+        'guest-progress-flow-video: Create Account link',
+      );
+      await createAccountLink.hover();
+      await page.waitForTimeout(1200);
+      return;
+    }
+
+    default: {
+      const exhaustive: never = job.id;
+      throw new Error(`Unsupported motion clip choreography: ${String(exhaustive)}`);
+    }
   }
 }
 
@@ -1058,6 +1421,9 @@ async function executeMotionClipJob(options: {
 
     const recordingStartMs = Date.now();
     const page = await context.newPage();
+    if (job.id === 'guest-progress-flow-video') {
+      await seedDeterministicGuestProgress(page);
+    }
     const targetUrl = job.route === '/' ? `${options.origin}/` : `${options.origin}${job.route}`;
     const response = await page.goto(targetUrl, { waitUntil: 'networkidle', timeout: 30_000 });
     if (response && response.status() >= 400) {
@@ -1136,6 +1502,7 @@ async function executeAdReelJob(options: {
 }): Promise<GeneratedArtifactRecord[]> {
   const { job } = options;
   const variantKeys = buildVideoVariantR2Keys(job.r2Key, job.videoFormats);
+  const adReelHtml = renderAdReelHtml(job.id, 'light');
   const inputHash = computeInputHash({
     kind: 'ad-reel',
     id: job.id,
@@ -1144,6 +1511,7 @@ async function executeAdReelJob(options: {
     durationSeconds: job.durationSeconds,
     formats: job.videoFormats,
     encoder: options.ffmpeg.videoEncoder,
+    templateSha256: sha256Buffer(adReelHtml),
   });
 
   const expectedOutputs: Array<{
@@ -1219,7 +1587,7 @@ async function executeAdReelJob(options: {
   try {
     const recordingStartMs = Date.now();
     const page = await context.newPage();
-    await page.setContent(renderAdReelHtml(job.id, 'light'), {
+    await page.setContent(adReelHtml, {
       waitUntil: 'load',
       timeout: 20_000,
     });
@@ -1354,11 +1722,14 @@ async function generateMarketingPack(options: {
     const cardId: PressOgCardId = pack.id;
     const pngKey = pack.r2Keys[0];
     const webpKey = pack.r2Keys[1];
+    const ogHtml = renderOgCardHtml(cardId, 'light');
     const pngHash = computeInputHash({
       kind: 'og-png',
       cardId,
       width: pack.width,
       height: pack.height,
+      omitBackground: false,
+      templateSha256: sha256Buffer(ogHtml),
     });
 
     const pngRecord = await writeOrUseCachedBytes({
@@ -1372,10 +1743,11 @@ async function generateMarketingPack(options: {
       produce: () =>
         renderHtmlToPngBuffer({
           browser: options.browser,
-          html: renderOgCardHtml(cardId, 'light'),
+          html: ogHtml,
           width: pack.width,
           height: pack.height,
           deviceScaleFactor: 1,
+          omitBackground: false,
         }),
     });
     results.push(pngRecord);
@@ -1433,6 +1805,8 @@ async function generateMarketingPack(options: {
     for (const theme of ['light', 'dark'] as const) {
       const svgKey = `press/brand/studytree-mark-${theme}.svg`;
       const pngKey = `press/brand/studytree-mark-${theme}@2x.png`;
+      const markSvg = renderBrandMarkSvg(theme);
+      const markHtml = renderBrandMarkHtml(theme, 512);
       results.push(
         await writeOrUseCachedBytes({
           r2Key: svgKey,
@@ -1441,8 +1815,12 @@ async function generateMarketingPack(options: {
           width: 512,
           height: 512,
           altText: pack.altText,
-          inputHash: computeInputHash({ kind: 'brand-mark-svg', theme }),
-          produce: async () => renderBrandMarkSvg(theme),
+          inputHash: computeInputHash({
+            kind: 'brand-mark-svg',
+            theme,
+            templateSha256: sha256Buffer(markSvg),
+          }),
+          produce: async () => markSvg,
         }),
       );
       results.push(
@@ -1453,14 +1831,20 @@ async function generateMarketingPack(options: {
           width: 1024,
           height: 1024,
           altText: pack.altText,
-          inputHash: computeInputHash({ kind: 'brand-mark-png', theme }),
+          inputHash: computeInputHash({
+            kind: 'brand-mark-png',
+            theme,
+            omitBackground: true,
+            templateSha256: sha256Buffer(markHtml),
+          }),
           produce: () =>
             renderHtmlToPngBuffer({
               browser: options.browser,
-              html: renderBrandMarkHtml(theme, 512),
+              html: markHtml,
               width: 512,
               height: 512,
               deviceScaleFactor: 2,
+              omitBackground: true,
             }),
         }),
       );
@@ -1475,6 +1859,8 @@ async function generateMarketingPack(options: {
     for (const theme of ['light', 'dark'] as const) {
       const svgKey = `press/brand/studytree-wordmark-${theme}.svg`;
       const pngKey = `press/brand/studytree-wordmark-${theme}@2x.png`;
+      const wordmarkSvg = renderWordmarkSvg(theme);
+      const wordmarkHtml = renderWordmarkHtml(theme);
 
       const svgRecord = await writeOrUseCachedBytes({
         r2Key: svgKey,
@@ -1483,8 +1869,12 @@ async function generateMarketingPack(options: {
         width: 1200,
         height: 300,
         altText: pack.altText,
-        inputHash: computeInputHash({ kind: 'wordmark-svg', theme }),
-        produce: async () => renderWordmarkSvg(theme),
+        inputHash: computeInputHash({
+          kind: 'wordmark-svg',
+          theme,
+          templateSha256: sha256Buffer(wordmarkSvg),
+        }),
+        produce: async () => wordmarkSvg,
       });
       const pngRecord = await writeOrUseCachedBytes({
         r2Key: pngKey,
@@ -1493,14 +1883,20 @@ async function generateMarketingPack(options: {
         width: 2400,
         height: 600,
         altText: pack.altText,
-        inputHash: computeInputHash({ kind: 'wordmark-png', theme }),
+        inputHash: computeInputHash({
+          kind: 'wordmark-png',
+          theme,
+          omitBackground: true,
+          templateSha256: sha256Buffer(wordmarkHtml),
+        }),
         produce: () =>
           renderHtmlToPngBuffer({
             browser: options.browser,
-            html: renderWordmarkHtml(theme),
+            html: wordmarkHtml,
             width: 1200,
             height: 300,
             deviceScaleFactor: 2,
+            omitBackground: true,
           }),
       });
       results.push(svgRecord, pngRecord);
@@ -1550,6 +1946,7 @@ async function generateMarketingPack(options: {
   if (pack.id === 'social-avatars') {
     for (const size of [1024, 400] as const) {
       const key = `press/brand/studytree-avatar-${size}.png`;
+      const avatarHtml = renderSocialAvatarHtml(size, 'light');
       results.push(
         await writeOrUseCachedBytes({
           r2Key: key,
@@ -1558,14 +1955,20 @@ async function generateMarketingPack(options: {
           width: size,
           height: size,
           altText: pack.altText,
-          inputHash: computeInputHash({ kind: 'social-avatar', size }),
+          inputHash: computeInputHash({
+            kind: 'social-avatar',
+            size,
+            omitBackground: false,
+            templateSha256: sha256Buffer(avatarHtml),
+          }),
           produce: () =>
             renderHtmlToPngBuffer({
               browser: options.browser,
-              html: renderSocialAvatarHtml(size, 'light'),
+              html: avatarHtml,
               width: size,
               height: size,
               deviceScaleFactor: 1,
+              omitBackground: false,
             }),
         }),
       );
@@ -1583,7 +1986,10 @@ async function generateMarketingPack(options: {
       width: 64,
       height: 64,
       altText: pack.altText,
-      inputHash: computeInputHash({ kind: 'favicon-svg' }),
+      inputHash: computeInputHash({
+        kind: 'favicon-svg',
+        templateSha256: sha256Buffer(faviconSvg),
+      }),
       produce: async () => faviconSvg,
     });
     results.push(faviconRec);
@@ -1592,31 +1998,28 @@ async function generateMarketingPack(options: {
       readonly r2Key: string;
       readonly zipName: string;
       readonly size: 512 | 192 | 180;
-      readonly theme: PressTheme;
     }> = [
       {
         r2Key: 'press/brand/studytree-icon-512.png',
         zipName: 'icon-512.png',
         size: 512,
-        theme: 'light',
       },
       {
         r2Key: 'press/brand/studytree-icon-192.png',
         zipName: 'icon-192.png',
         size: 192,
-        theme: 'dark',
       },
       {
         r2Key: 'press/brand/studytree-icon-180.png',
         zipName: 'apple-touch-icon-180.png',
         size: 180,
-        theme: 'light',
       },
     ];
 
     const iconRecords = await Promise.all(
-      iconSpecs.map((spec) =>
-        writeOrUseCachedBytes({
+      iconSpecs.map((spec) => {
+        const iconHtml = renderAppIconHtml(spec.size);
+        return writeOrUseCachedBytes({
           r2Key: spec.r2Key,
           category: 'brand',
           format: 'png',
@@ -1626,18 +2029,20 @@ async function generateMarketingPack(options: {
           inputHash: computeInputHash({
             kind: 'app-icon-png',
             size: spec.size,
-            theme: spec.theme,
+            omitBackground: false,
+            templateSha256: sha256Buffer(iconHtml),
           }),
           produce: () =>
             renderHtmlToPngBuffer({
               browser: options.browser,
-              html: renderAppIconHtml(spec.size, spec.theme),
+              html: iconHtml,
               width: spec.size,
               height: spec.size,
               deviceScaleFactor: 1,
+              omitBackground: false,
             }),
-        }),
-      ),
+        });
+      }),
     );
     results.push(...iconRecords);
 
@@ -1678,6 +2083,7 @@ async function generateMarketingPack(options: {
     const bannerId: PressChannelBannerId = pack.id;
     for (const theme of ['light', 'dark'] as const) {
       const key = `social/${bannerId}-${theme}.png`;
+      const bannerHtml = renderChannelBannerHtml(bannerId, theme);
       results.push(
         await writeOrUseCachedBytes({
           r2Key: key,
@@ -1692,14 +2098,17 @@ async function generateMarketingPack(options: {
             theme,
             width: pack.width,
             height: pack.height,
+            omitBackground: false,
+            templateSha256: sha256Buffer(bannerHtml),
           }),
           produce: () =>
             renderHtmlToPngBuffer({
               browser: options.browser,
-              html: renderChannelBannerHtml(bannerId, theme),
+              html: bannerHtml,
               width: pack.width,
               height: pack.height,
               deviceScaleFactor: 1,
+              omitBackground: false,
             }),
         }),
       );
@@ -1762,6 +2171,7 @@ async function generateMarketingPack(options: {
             ];
 
   for (const adSpec of adSpecs) {
+    const adHtml = renderAdStaticHtml(adSpec.variant, 'light');
     results.push(
       await writeOrUseCachedBytes({
         r2Key: adSpec.r2Key,
@@ -1775,14 +2185,17 @@ async function generateMarketingPack(options: {
           variant: adSpec.variant,
           width: adSpec.width,
           height: adSpec.height,
+          omitBackground: false,
+          templateSha256: sha256Buffer(adHtml),
         }),
         produce: () =>
           renderHtmlToPngBuffer({
             browser: options.browser,
-            html: renderAdStaticHtml(adSpec.variant, 'light'),
+            html: adHtml,
             width: adSpec.width,
             height: adSpec.height,
             deviceScaleFactor: 1,
+            omitBackground: false,
           }),
       }),
     );

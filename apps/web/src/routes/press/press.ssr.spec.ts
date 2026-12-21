@@ -1,6 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { render } from 'svelte/server';
 import { describe, expect, it } from 'vitest';
+import PressMediaShowcase from '#lib/components/organisms/press/PressMediaShowcase.svelte';
+import PressSocialIconsSection from '#lib/components/organisms/press/PressSocialIconsSection.svelte';
 import { OPEN_SOURCE_REPO_URL } from '#lib/domain/curriculum/catalog.ts';
 import {
   ORGANIZATION_EMAIL,
@@ -22,12 +24,33 @@ import {
   PRESS_FACTS,
   PRESS_FUNDING_STATEMENT,
   PRESS_OG_IMAGE_URL,
+  PRESS_SCREENSHOTS,
+  PRESS_SOCIAL_ICON_DOWNLOADS,
   PRESS_TABS,
   PRESS_VERSION_TAG,
+  PRESS_VIDEO_LOOPS,
 } from '#lib/domain/press/press-kit-data.ts';
 import PressPage from './+page.svelte';
 
 const PRESS_PAGE_SOURCE = readFileSync(new URL('./+page.svelte', import.meta.url), 'utf8');
+const PRESS_BRAND_ASSETS_SOURCE = readFileSync(
+  new URL('../../lib/components/organisms/press/PressBrandAssets.svelte', import.meta.url),
+  'utf8',
+);
+const PRESS_SOCIAL_ICONS_SOURCE = readFileSync(
+  new URL('../../lib/components/organisms/press/PressSocialIconsSection.svelte', import.meta.url),
+  'utf8',
+);
+const PRESS_MEDIA_SHOWCASE_SOURCE = readFileSync(
+  new URL('../../lib/components/organisms/press/PressMediaShowcase.svelte', import.meta.url),
+  'utf8',
+);
+const PRESS_MEDIA_FALLBACK_SOURCE = readFileSync(
+  new URL('../../lib/components/organisms/press/PressMediaFallback.svelte', import.meta.url),
+  'utf8',
+);
+
+const NOOP = () => {};
 
 describe('press page SSR contracts', () => {
   it('renders head metadata, hero CTAs, all 3 tab controls, and approved Press & Brand Kit content', () => {
@@ -107,15 +130,21 @@ describe('press page SSR contracts', () => {
       expect(body).toContain(fact.label);
       expect(body).toContain(fact.value.replaceAll('&', '&amp;'));
     }
+    expect(PRESS_ENTITY_STATEMENT).toContain('StudyTree\u2122');
     expect(body).toContain(PRESS_ENTITY_STATEMENT);
+    expect(body).not.toContain('(TM)');
     expect(body).toContain(PRESS_FUNDING_STATEMENT);
 
     // Brand marks, usage guidelines, and click-to-copy color palette
     for (const mark of PRESS_BRAND_MARKS) {
       expect(body).toContain(mark.title);
+      expect(body).toContain(mark.subtitle.replaceAll('&', '&amp;'));
       expect(body).toContain(`href="${mark.svgUrl}"`);
       expect(body).toContain(`href="${mark.pngUrl}"`);
     }
+    expect(PRESS_BRAND_ASSETS_SOURCE).toContain('background-color: #faf9f6;');
+    expect(PRESS_BRAND_ASSETS_SOURCE).toContain('background-color: #121210;');
+    expect(PRESS_BRAND_ASSETS_SOURCE).not.toContain('gradient(');
     for (const item of [...PRESS_BRAND_DOS, ...PRESS_BRAND_DONTS]) {
       expect(body).toContain(item);
     }
@@ -156,5 +185,131 @@ describe('press page SSR contracts', () => {
       expect(match[0]).toContain('rel="noopener"');
       expect(match[0]).not.toContain('noreferrer');
     }
+  });
+
+  it('renders unified app icons and canonical alt-text wiring in PressSocialIconsSection', () => {
+    const { body } = render(PressSocialIconsSection, {
+      props: {
+        showAvatarRing: true,
+        copiedKey: null,
+        onCopy: NOOP,
+        onTrackDownload: NOOP,
+      },
+    });
+
+    expect(body).toContain('512px');
+    expect(body).toContain('192px');
+    expect(body).toContain('180px');
+    expect(body).toContain(`href="${PRESS_SOCIAL_ICON_DOWNLOADS.faviconSvgUrl}"`);
+    expect(body).toContain(`href="${PRESS_SOCIAL_ICON_DOWNLOADS.appIconsPackUrl}"`);
+    expect(body).not.toContain('app-squircle--dark');
+    expect(body.match(/stroke="#0d2806"/g)?.length).toBe(3);
+    expect(body.match(/fill="#0d2806"/g)?.length).toBe(3);
+
+    expect(PRESS_SOCIAL_ICONS_SOURCE).toContain('background-color: #7ecf58;');
+    expect(PRESS_SOCIAL_ICONS_SOURCE).not.toContain('app-squircle--dark');
+    expect(PRESS_SOCIAL_ICONS_SOURCE).toContain('PRESS_ALT_TEXTS.wordmarkPair');
+    expect(PRESS_SOCIAL_ICONS_SOURCE).toContain('PRESS_ALT_TEXTS.socialAvatars');
+    expect(PRESS_SOCIAL_ICONS_SOURCE).toContain('PRESS_ALT_TEXTS.appIcons');
+  });
+
+  it('renders all 10 screenshots and 7 video loops in PressMediaShowcase with dedicated fallbacks', () => {
+    expect(PRESS_SCREENSHOTS).toHaveLength(10);
+    expect(PRESS_VIDEO_LOOPS).toHaveLength(7);
+
+    const liveRender = render(PressMediaShowcase, {
+      props: {
+        safeId: 'press-test',
+        prefersReducedMotion: false,
+        copiedKey: null,
+        failedScreenshots: {},
+        failedVideos: {},
+        onScreenshotError: NOOP,
+        onVideoError: NOOP,
+        onCopy: NOOP,
+        onTrackDownload: NOOP,
+      },
+    });
+
+    for (const shot of PRESS_SCREENSHOTS) {
+      expect(liveRender.body).toContain(shot.title.replaceAll('&', '&amp;'));
+      expect(liveRender.body).toContain(`src="${shot.url}"`);
+      expect(liveRender.body).toContain(`href="${shot.url}"`);
+    }
+    for (const loop of PRESS_VIDEO_LOOPS) {
+      expect(liveRender.body).toContain(loop.title.replaceAll('&', '&amp;'));
+      expect(liveRender.body).toContain(`src="${loop.url}"`);
+      expect(liveRender.body).toContain(`poster="${loop.posterUrl}"`);
+    }
+
+    const allFailedScreenshots = Object.fromEntries(
+      PRESS_SCREENSHOTS.map((shot) => [shot.id, true]),
+    );
+    const allFailedVideos = Object.fromEntries(PRESS_VIDEO_LOOPS.map((loop) => [loop.id, true]));
+    const fallbackRender = render(PressMediaShowcase, {
+      props: {
+        safeId: 'press-fallback',
+        prefersReducedMotion: false,
+        copiedKey: null,
+        failedScreenshots: allFailedScreenshots,
+        failedVideos: allFailedVideos,
+        onScreenshotError: NOOP,
+        onVideoError: NOOP,
+        onCopy: NOOP,
+        onTrackDownload: NOOP,
+      },
+    });
+
+    for (const shot of PRESS_SCREENSHOTS) {
+      expect(fallbackRender.body).toContain(`data-fallback-kind="${shot.previewKind}"`);
+    }
+    for (const loop of PRESS_VIDEO_LOOPS) {
+      expect(fallbackRender.body).toContain(`data-fallback-kind="${loop.previewKind}"`);
+    }
+    expect(fallbackRender.body).toContain('Subitizing Course Hub');
+    expect(fallbackRender.body).toContain('Parent &amp; instructor guide');
+    expect(fallbackRender.body).toContain('Progress saved on this device');
+    expect(fallbackRender.body).toContain('Switch learner profile');
+    expect(fallbackRender.body).toContain('77 courses');
+    expect(fallbackRender.body.match(/Click 5 ring \| Click 7 ring/g)?.length).toBe(1);
+  });
+
+  it('excludes unlisted research and retired practice routes across all rendered press views and sources', () => {
+    const pageHtml = render(PressPage).body;
+    const mediaHtml = render(PressMediaShowcase, {
+      props: {
+        safeId: 'route-check',
+        prefersReducedMotion: false,
+        copiedKey: null,
+        failedScreenshots: {},
+        failedVideos: {},
+        onScreenshotError: NOOP,
+        onVideoError: NOOP,
+        onCopy: NOOP,
+        onTrackDownload: NOOP,
+      },
+    }).body;
+    const socialHtml = render(PressSocialIconsSection, {
+      props: {
+        showAvatarRing: true,
+        copiedKey: null,
+        onCopy: NOOP,
+        onTrackDownload: NOOP,
+      },
+    }).body;
+
+    const combined = [
+      pageHtml,
+      mediaHtml,
+      socialHtml,
+      PRESS_PAGE_SOURCE,
+      PRESS_BRAND_ASSETS_SOURCE,
+      PRESS_SOCIAL_ICONS_SOURCE,
+      PRESS_MEDIA_SHOWCASE_SOURCE,
+      PRESS_MEDIA_FALLBACK_SOURCE,
+    ].join('\n');
+
+    expect(combined).not.toContain('/learn/math/subitizing/practice');
+    expect(combined).not.toMatch(/\/try(?:["'/?#\s]|$)/i);
   });
 });

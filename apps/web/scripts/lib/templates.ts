@@ -167,10 +167,10 @@ export function escapeHtml(raw: string): string {
     .replace(/'/g, '&#39;');
 }
 
-function inlineTreeMarkSvg(sizePx: number): string {
+function inlineTreeMarkSvg(sizePx: number, color = '#7ecf58'): string {
   return `<svg width="${sizePx}" height="${sizePx}" viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-    <path d="M18 32V18M18 18C18 11.5 13 6 6 6C6 13 11 18 18 18ZM18 18C18 12.5 22.5 7.5 29.5 7.5C29.5 14.5 25 18 18 18Z" stroke="#7ecf58" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
-    <circle cx="18" cy="7" r="2.5" fill="#7ecf58" />
+    <path d="M18 32V18M18 18C18 11.5 13 6 6 6C6 13 11 18 18 18ZM18 18C18 12.5 22.5 7.5 29.5 7.5C29.5 14.5 25 18 18 18Z" stroke="${color}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
+    <circle cx="18" cy="7" r="2.5" fill="${color}" />
   </svg>`;
 }
 
@@ -321,11 +321,13 @@ function wrapHtmlDocument(options: {
   readonly width: number;
   readonly height: number;
   readonly theme: PressTheme;
+  readonly background?: string;
   readonly bodyStyle?: string;
   readonly extraCss?: string;
   readonly body: string;
 }): string {
   const palette = getPalette(options.theme);
+  const canvasBackground = options.background ?? palette.bg;
   return `<!doctype html>
 <html lang="en" data-theme="${options.theme}">
   <head>
@@ -336,7 +338,7 @@ function wrapHtmlDocument(options: {
         width: ${options.width}px;
         height: ${options.height}px;
         overflow: hidden;
-        background: ${palette.bg};
+        background: ${canvasBackground};
         color: ${palette.text};
         font-family: 'Plus Jakarta Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
         -webkit-font-smoothing: antialiased;
@@ -351,50 +353,53 @@ function wrapHtmlDocument(options: {
 }
 
 /**
- * Renders the standalone vector StudyTree sprout mark SVG on a light or dark
- * rounded editorial canvas using the canonical 36x36 viewBox.
+ * Renders the borderless transparent vector StudyTree sprout mark SVG using
+ * the canonical 36x36 viewBox.
  */
-export function renderBrandMarkSvg(theme: PressTheme): string {
-  const bg = theme === 'dark' ? '#121210' : '#faf9f6';
-  const border = theme === 'dark' ? '#2e2c26' : '#e6e3dc';
+export function renderBrandMarkSvg(theme: PressTheme = 'light'): string {
+  const palette = getPalette(theme);
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 36 36" width="512" height="512" fill="none">
-  <rect x="0.5" y="0.5" width="35" height="35" rx="8" fill="${bg}" stroke="${border}" stroke-width="1" />
-  <g transform="translate(4.5 4.5) scale(0.75)">
-    <path d="M18 32V18M18 18C18 11.5 13 6 6 6C6 13 11 18 18 18ZM18 18C18 12.5 22.5 7.5 29.5 7.5C29.5 14.5 25 18 18 18Z" stroke="#7ecf58" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
-    <circle cx="18" cy="7" r="2.5" fill="#7ecf58" />
-  </g>
+  <path d="M18 32V18M18 18C18 11.5 13 6 6 6C6 13 11 18 18 18ZM18 18C18 12.5 22.5 7.5 29.5 7.5C29.5 14.5 25 18 18 18Z" stroke="${palette.brand}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
+  <circle cx="18" cy="7" r="2.5" fill="${palette.brand}" />
 </svg>
 `;
 }
 
 /**
- * Renders the standalone horizontal StudyTree wordmark lockup SVG (4:1 aspect)
- * with dark ink on Light Warm Paper or light ink on Dark Warm Charcoal.
+ * Renders the borderless transparent horizontal StudyTree wordmark lockup SVG
+ * (4:1 aspect) in Outfit with dark ink for light surfaces or light ink for
+ * dark surfaces.
  */
 export function renderWordmarkSvg(theme: PressTheme): string {
   const palette = getPalette(theme);
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 150" width="1200" height="300" fill="none">
-  <rect x="1" y="1" width="598" height="148" rx="20" fill="${palette.bg}" stroke="${palette.border}" stroke-width="2" />
-  <g transform="translate(96 39) scale(2)">
-    <path d="M18 32V18M18 18C18 11.5 13 6 6 6C6 13 11 18 18 18ZM18 18C18 12.5 22.5 7.5 29.5 7.5C29.5 14.5 25 18 18 18Z" stroke="#7ecf58" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
-    <circle cx="18" cy="7" r="2.5" fill="#7ecf58" />
+  <g transform="translate(88 39) scale(2)">
+    <path d="M18 32V18M18 18C18 11.5 13 6 6 6C6 13 11 18 18 18ZM18 18C18 12.5 22.5 7.5 29.5 7.5C29.5 14.5 25 18 18 18Z" stroke="${palette.brand}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
+    <circle cx="18" cy="7" r="2.5" fill="${palette.brand}" />
   </g>
-  <text x="190" y="96" font-family="Outfit, Plus Jakarta Sans, system-ui, sans-serif" font-size="60" letter-spacing="-1.5">
-    <tspan font-weight="500" fill="${palette.text}">Study</tspan><tspan font-weight="700" fill="#7ecf58">Tree</tspan><tspan font-size="22" font-weight="600" dy="-28" dx="4" fill="${palette.textMuted}">TM</tspan>
+  <text x="182" y="96" font-family="Outfit, Plus Jakarta Sans, system-ui, sans-serif" font-size="60" letter-spacing="-1.5">
+    <tspan font-weight="500" fill="${palette.text}">Study</tspan><tspan font-weight="700" fill="${palette.brand}">Tree</tspan><tspan font-size="22" font-weight="600" dy="-28" dx="4" fill="${palette.textMuted}">TM</tspan>
   </text>
 </svg>
 `;
 }
 
 /**
- * Renders the crisp vector favicon SVG for StudyTree using the canonical 36x36 viewBox.
+ * Renders the canonical rounded brand-green favicon SVG for StudyTree using
+ * the 36x36 viewBox.
  */
 export function renderFaviconSvg(): string {
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 36 36" width="64" height="64" fill="none">
-  <rect x="1" y="1" width="34" height="34" rx="9" fill="#faf9f6" stroke="#e6e3dc" stroke-width="1.5" />
-  <g transform="translate(4.5 4.5) scale(0.75)">
-    <path d="M18 32V18M18 18C18 11.5 13 6 6 6C6 13 11 18 18 18ZM18 18C18 12.5 22.5 7.5 29.5 7.5C29.5 14.5 25 18 18 18Z" stroke="#7ecf58" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
-    <circle cx="18" cy="7" r="2.5" fill="#7ecf58" />
+  <rect x="0" y="0" width="36" height="36" rx="9" fill="#7ecf58" />
+  <g transform="translate(3.6 3.6) scale(0.8)">
+    <path
+      d="M18 32V18M18 18C18 11.5 13 6 6 6C6 13 11 18 18 18ZM18 18C18 12.5 22.5 7.5 29.5 7.5C29.5 14.5 25 18 18 18Z"
+      stroke="#0d2806"
+      stroke-width="3.3"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    />
+    <circle cx="18" cy="7" r="2.6" fill="#0d2806" />
   </g>
 </svg>
 `;
@@ -564,28 +569,38 @@ export function renderDeviceFrameHtml(
 }
 
 /**
- * Renders HTML for high-resolution brand mark PNG rasterization.
+ * Renders HTML for high-resolution transparent brand mark PNG rasterization.
  */
-export function renderBrandMarkHtml(theme: PressTheme, sizePx = 512): string {
+export function renderBrandMarkHtml(theme: PressTheme = 'light', sizePx = 512): string {
   const palette = getPalette(theme);
-  const iconPx = Math.round(sizePx * 0.64);
   const body = `
-    <div style="width:100%;height:100%;display:flex;align-items:center;justify-content:center;background:${palette.bg};">
-      ${inlineTreeMarkSvg(iconPx)}
+    <div style="width:100%;height:100%;display:flex;align-items:center;justify-content:center;background:transparent;">
+      ${inlineTreeMarkSvg(sizePx, palette.brand)}
     </div>`;
-  return wrapHtmlDocument({ width: sizePx, height: sizePx, theme, body });
+  return wrapHtmlDocument({
+    width: sizePx,
+    height: sizePx,
+    theme,
+    background: 'transparent',
+    body,
+  });
 }
 
 /**
- * Renders HTML for high-resolution horizontal wordmark PNG rasterization (1200x300).
+ * Renders HTML for high-resolution transparent horizontal wordmark PNG rasterization (1200x300).
  */
 export function renderWordmarkHtml(theme: PressTheme): string {
-  const palette = getPalette(theme);
   const body = `
-    <div style="width:100%;height:100%;display:flex;align-items:center;justify-content:center;background:${palette.bg};">
+    <div style="width:100%;height:100%;display:flex;align-items:center;justify-content:center;background:transparent;">
       ${renderBrandLockupHtml(theme, 108, 92, true)}
     </div>`;
-  return wrapHtmlDocument({ width: 1200, height: 300, theme, body });
+  return wrapHtmlDocument({
+    width: 1200,
+    height: 300,
+    theme,
+    background: 'transparent',
+    body,
+  });
 }
 
 /**
@@ -602,16 +617,28 @@ export function renderSocialAvatarHtml(sizePx: number, theme: PressTheme = 'ligh
 }
 
 /**
- * Renders square app and PWA icons (512px, 192px, 180px) with balanced clear space.
+ * Renders full-bleed square app and PWA icons (512px, 192px, 180px) with the
+ * brand green canvas and dark-forest sprout centered in a 75% safe zone so
+ * platform squircle and circular masks crop cleanly.
  */
 export function renderAppIconHtml(sizePx: number, theme: PressTheme = 'light'): string {
-  const palette = getPalette(theme);
-  const markPx = Math.round(sizePx * 0.62);
   const body = `
-    <div style="width:100%;height:100%;display:flex;align-items:center;justify-content:center;background:${palette.bg};">
-      ${inlineTreeMarkSvg(markPx)}
+    <div style="width:100%;height:100%;display:flex;align-items:center;justify-content:center;background:#7ecf58;">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 36 36" width="${sizePx}" height="${sizePx}" fill="none" aria-hidden="true">
+        <rect x="0" y="0" width="36" height="36" fill="#7ecf58" />
+        <g transform="translate(4.5 4.5) scale(0.75)">
+          <path d="M18 32V18M18 18C18 11.5 13 6 6 6C6 13 11 18 18 18ZM18 18C18 12.5 22.5 7.5 29.5 7.5C29.5 14.5 25 18 18 18Z" stroke="#0d2806" stroke-width="3.3" stroke-linecap="round" stroke-linejoin="round" />
+          <circle cx="18" cy="7" r="2.6" fill="#0d2806" />
+        </g>
+      </svg>
     </div>`;
-  return wrapHtmlDocument({ width: sizePx, height: sizePx, theme, body });
+  return wrapHtmlDocument({
+    width: sizePx,
+    height: sizePx,
+    theme,
+    background: '#7ecf58',
+    body,
+  });
 }
 
 /**

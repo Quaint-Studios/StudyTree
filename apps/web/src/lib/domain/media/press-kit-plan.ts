@@ -1,3 +1,4 @@
+import { getReadyMathLessonById } from '#lib/domain/curriculum/ready-lessons.ts';
 import {
   PRESS_ALT_TEXTS,
   PRESS_ASSETS_ORIGIN,
@@ -16,6 +17,15 @@ import {
   normalizeOrigin,
   normalizeRoutePath,
 } from '#lib/domain/seo/sitemap.ts';
+
+const SUBITIZING_READY_LESSON = getReadyMathLessonById('math-s1-01-subitizing');
+if (!SUBITIZING_READY_LESSON) {
+  throw new Error('Missing canonical Subitizing entry in READY_MATH_LESSONS.');
+}
+
+const SUBITIZING_COURSE_HREF = `/learn/math/${SUBITIZING_READY_LESSON.courseSlug}`;
+const SUBITIZING_OVERVIEW_HREF = SUBITIZING_READY_LESSON.overviewHref;
+const SUBITIZING_PRACTICE_HREF = SUBITIZING_READY_LESSON.practiceHref;
 
 export type PressViewportId = 'desktop' | 'mobile-portrait' | 'mobile-landscape' | 'tablet';
 export type PressTheme = 'light' | 'dark';
@@ -46,7 +56,15 @@ export type PressMotionStateId =
   | 'inline-preview-video'
   | 'layout-switch-video'
   | 'lesson-flow-video'
-  | 'senior-easter-egg-video';
+  | 'senior-easter-egg-video'
+  | 'math-catalog-filter-video'
+  | 'guest-progress-flow-video';
+export type PressStillStatePreset =
+  | 'default'
+  | 'subitizing-feedback'
+  | 'math-catalog-filtered'
+  | 'guest-progress-bar'
+  | 'family-child-switcher';
 export type PressAdReelId =
   'ad-reel-vertical-9x16' | 'ad-reel-square-1x1' | 'ad-reel-landscape-16x9';
 export type PressMatrixMode = 'smart' | 'full';
@@ -83,7 +101,7 @@ export interface PressStillCaptureJob {
   readonly theme: PressTheme | 'split';
   readonly r2Key: string;
   readonly requiresAuth: boolean;
-  readonly statePreset?: 'default' | 'subitizing-feedback';
+  readonly statePreset?: PressStillStatePreset;
   readonly altText: string;
 }
 
@@ -310,18 +328,23 @@ export const PRESS_MOTION_STATE_IDS: readonly PressMotionStateId[] = [
   'layout-switch-video',
   'lesson-flow-video',
   'senior-easter-egg-video',
+  'math-catalog-filter-video',
+  'guest-progress-flow-video',
 ] as const;
 
 export const PRESS_PUBLIC_ROUTES: readonly string[] = [
   '/',
   '/learn',
-  '/learn/math/subitizing',
+  '/learn/math',
+  SUBITIZING_COURSE_HREF,
+  SUBITIZING_OVERVIEW_HREF,
+  SUBITIZING_PRACTICE_HREF,
   '/signup',
   '/login',
   '/press',
 ] as const;
 
-export const PRESS_AUTH_ROUTES: readonly string[] = ['/account', '/admin'] as const;
+export const PRESS_AUTH_ROUTES: readonly string[] = ['/account', '/family', '/admin'] as const;
 
 export const PRESS_BUNDLE_R2_KEY = 'press/studytree-press-kit.zip';
 export const PRESS_MANIFEST_R2_KEY = 'press/manifest.json';
@@ -384,7 +407,7 @@ export const PRESS_MARKETING_PACKS: Readonly<Record<PressMarketingPackId, PressM
         'press/brand/studytree-mark-dark@2x.png',
       ],
       formats: ['svg', 'png'],
-      altText: 'StudyTree botanical leaf sprout brand mark on light and dark backgrounds.',
+      altText: PRESS_ALT_TEXTS.brandMarkTransparent,
     },
     'logo-wordmark-pair': {
       id: 'logo-wordmark-pair',
@@ -400,7 +423,7 @@ export const PRESS_MARKETING_PACKS: Readonly<Record<PressMarketingPackId, PressM
         'press/brand/studytree-wordmarks-png.zip',
       ],
       formats: ['svg', 'png', 'zip'],
-      altText: 'StudyTree horizontal wordmark lockup in light and dark editorial themes.',
+      altText: PRESS_ALT_TEXTS.wordmarkPair,
     },
     'social-avatars': {
       id: 'social-avatars',
@@ -409,7 +432,7 @@ export const PRESS_MARKETING_PACKS: Readonly<Record<PressMarketingPackId, PressM
       height: 1024,
       r2Keys: ['press/brand/studytree-avatar-1024.png', 'press/brand/studytree-avatar-400.png'],
       formats: ['png'],
-      altText: 'StudyTree square social profile avatars framed inside an 80 percent circular crop.',
+      altText: PRESS_ALT_TEXTS.socialAvatars,
     },
     'app-icons': {
       id: 'app-icons',
@@ -424,7 +447,7 @@ export const PRESS_MARKETING_PACKS: Readonly<Record<PressMarketingPackId, PressM
         'press/brand/studytree-app-icons.zip',
       ],
       formats: ['svg', 'png', 'zip'],
-      altText: 'StudyTree favicon and multi-size application icon suite.',
+      altText: PRESS_ALT_TEXTS.appIcons,
     },
     'banner-x': {
       id: 'banner-x',
@@ -545,7 +568,7 @@ const MOTION_STATE_SPECS: readonly Omit<PressMotionCaptureJob, 'videoFormats'>[]
   {
     id: 'lesson-flow-video',
     slug: 'subitizing-lesson-flow',
-    route: '/learn/math/subitizing',
+    route: SUBITIZING_PRACTICE_HREF,
     viewport: 'desktop',
     durationSeconds: 10.0,
     fps: 30,
@@ -563,6 +586,28 @@ const MOTION_STATE_SPECS: readonly Omit<PressMotionCaptureJob, 'videoFormats'>[]
     r2Key: 'press/reels/senior-easter-egg.mp4',
     posterR2Key: 'press/reels/senior-easter-egg-poster.webp',
     altText: PRESS_VIDEO_LOOPS[4].altText,
+  },
+  {
+    id: 'math-catalog-filter-video',
+    slug: 'math-catalog-filter',
+    route: '/learn/math',
+    viewport: 'desktop',
+    durationSeconds: 8.5,
+    fps: 30,
+    r2Key: 'press/reels/math-catalog-filter.mp4',
+    posterR2Key: 'press/reels/math-catalog-filter-poster.webp',
+    altText: PRESS_VIDEO_LOOPS[5].altText,
+  },
+  {
+    id: 'guest-progress-flow-video',
+    slug: 'guest-progress-flow',
+    route: '/learn',
+    viewport: 'desktop',
+    durationSeconds: 8.0,
+    fps: 30,
+    r2Key: 'press/reels/guest-progress-flow.mp4',
+    posterR2Key: 'press/reels/guest-progress-flow-poster.webp',
+    altText: PRESS_VIDEO_LOOPS[6].altText,
   },
 ] as const;
 
@@ -740,10 +785,22 @@ function getDefaultAltTextForRoute(route: string, theme: PressTheme | 'split'): 
   if (normalized === '/learn') {
     return PRESS_ALT_TEXTS.learnHub;
   }
-  if (normalized === '/learn/math/subitizing') {
+  if (normalized === '/learn/math') {
+    return theme === 'dark' ? PRESS_ALT_TEXTS.mathCatalogDark : PRESS_ALT_TEXTS.mathCatalogLight;
+  }
+  if (normalized === SUBITIZING_COURSE_HREF) {
+    return PRESS_ALT_TEXTS.subitizingCourseHub;
+  }
+  if (normalized === SUBITIZING_OVERVIEW_HREF) {
+    return PRESS_ALT_TEXTS.subitizingLessonOverview;
+  }
+  if (normalized === SUBITIZING_PRACTICE_HREF) {
     return theme === 'dark'
       ? PRESS_ALT_TEXTS.subitizingFeedback
       : PRESS_ALT_TEXTS.subitizingFiveFrame;
+  }
+  if (normalized === '/family') {
+    return PRESS_ALT_TEXTS.familyChildSwitcher;
   }
   if (normalized === '/press') {
     return 'StudyTree Press and Media Kit page displaying brand marks, color swatches, screenshots, and social assets.';
@@ -787,7 +844,7 @@ function buildCuratedStillJobs(
     },
     {
       id: 'still-subitizing-desktop-light',
-      route: '/learn/math/subitizing',
+      route: SUBITIZING_PRACTICE_HREF,
       viewport: 'desktop',
       representation: 'raw-viewport',
       theme: 'light',
@@ -798,7 +855,7 @@ function buildCuratedStillJobs(
     },
     {
       id: 'still-subitizing-feedback-dark',
-      route: '/learn/math/subitizing',
+      route: SUBITIZING_PRACTICE_HREF,
       viewport: 'desktop',
       representation: 'raw-viewport',
       theme: 'dark',
@@ -806,6 +863,72 @@ function buildCuratedStillJobs(
       requiresAuth: false,
       statePreset: 'subitizing-feedback',
       altText: PRESS_ALT_TEXTS.subitizingFeedback,
+    },
+    {
+      id: 'still-math-catalog-desktop-light',
+      route: '/learn/math',
+      viewport: 'desktop',
+      representation: 'raw-viewport',
+      theme: 'light',
+      r2Key: 'press/stills/math-catalog-desktop-light.png',
+      requiresAuth: false,
+      statePreset: 'math-catalog-filtered',
+      altText: PRESS_ALT_TEXTS.mathCatalogLight,
+    },
+    {
+      id: 'still-math-catalog-desktop-dark',
+      route: '/learn/math',
+      viewport: 'desktop',
+      representation: 'raw-viewport',
+      theme: 'dark',
+      r2Key: 'press/stills/math-catalog-desktop-dark.png',
+      requiresAuth: false,
+      statePreset: 'math-catalog-filtered',
+      altText: PRESS_ALT_TEXTS.mathCatalogDark,
+    },
+    {
+      id: 'still-subitizing-hub-desktop-light',
+      route: SUBITIZING_COURSE_HREF,
+      viewport: 'desktop',
+      representation: 'raw-viewport',
+      theme: 'light',
+      r2Key: 'press/stills/subitizing-hub-desktop-light.png',
+      requiresAuth: false,
+      statePreset: 'default',
+      altText: PRESS_ALT_TEXTS.subitizingCourseHub,
+    },
+    {
+      id: 'still-subitizing-overview-desktop-light',
+      route: SUBITIZING_OVERVIEW_HREF,
+      viewport: 'desktop',
+      representation: 'raw-viewport',
+      theme: 'light',
+      r2Key: 'press/stills/subitizing-overview-desktop-light.png',
+      requiresAuth: false,
+      statePreset: 'default',
+      altText: PRESS_ALT_TEXTS.subitizingLessonOverview,
+    },
+    {
+      id: 'still-guest-progress-desktop-light',
+      route: '/learn',
+      viewport: 'desktop',
+      representation: 'raw-viewport',
+      theme: 'light',
+      r2Key: 'press/stills/guest-progress-desktop-light.png',
+      requiresAuth: false,
+      statePreset: 'guest-progress-bar',
+      altText: PRESS_ALT_TEXTS.guestProgressBar,
+    },
+    {
+      id: 'still-family-child-switcher-desktop-light',
+      route: '/learn',
+      viewport: 'desktop',
+      representation: 'raw-viewport',
+      theme: 'light',
+      r2Key: 'press/stills/family-child-switcher-desktop-light.png',
+      requiresAuth: false,
+      statePreset: 'family-child-switcher',
+      altText: PRESS_ALT_TEXTS.familyChildSwitcher,
     },
   ];
 
@@ -817,8 +940,9 @@ function buildCuratedStillJobs(
   }> = [
     { route: '/', viewport: 'desktop', representation: 'split-theme', theme: 'split' },
     { route: '/learn', viewport: 'desktop', representation: 'browser-frame', theme: 'light' },
+    { route: '/learn/math', viewport: 'desktop', representation: 'browser-frame', theme: 'light' },
     {
-      route: '/learn/math/subitizing',
+      route: SUBITIZING_PRACTICE_HREF,
       viewport: 'mobile-portrait',
       representation: 'device-frame',
       theme: 'light',
@@ -1011,7 +1135,12 @@ export function buildPressKitPlan(options: BuildPressKitPlanOptions = {}): Press
       }
     }
   } else if (matrix === 'full') {
-    for (const route of ['/', '/learn/math/subitizing'] as const) {
+    for (const route of [
+      '/',
+      '/learn/math',
+      SUBITIZING_COURSE_HREF,
+      SUBITIZING_PRACTICE_HREF,
+    ] as const) {
       const slug = routeToSlug(route);
       for (const viewport of viewports) {
         for (const representation of staticRepresentations) {

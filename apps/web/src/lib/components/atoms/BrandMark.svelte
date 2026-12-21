@@ -82,7 +82,7 @@
   }
 
   .brand__wordmark {
-    font-family: var(--font-sans);
+    font-family: var(--font-display);
     letter-spacing: -0.025em;
     line-height: 1;
     display: inline-flex;

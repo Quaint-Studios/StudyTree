@@ -206,6 +206,9 @@ export function parseScreenshotArgs(
       if (parsedRoutes.length === 0) {
         return { ok: false, error: 'Provide at least one route in --routes.' };
       }
+      if (parsedRoutes.some(isExcludedCaptureRoute)) {
+        return { ok: false, error: 'Unlisted research routes cannot be captured.' };
+      }
       routes = [...new Set(parsedRoutes)];
       continue;
     }
@@ -285,10 +288,23 @@ export function parseScreenshotArgs(
   };
 }
 
+const EXCLUDED_CAPTURE_PREFIX = '/try';
+
+function isExcludedCaptureRoute(route: string): boolean {
+  const lower = normalizeRoutePath(route).toLowerCase();
+  return lower === EXCLUDED_CAPTURE_PREFIX || lower.startsWith(`${EXCLUDED_CAPTURE_PREFIX}/`);
+}
+
 export function mergeDiscoveredRoutes(sitemapPaths: readonly string[]): string[] {
   const fallbackContent = PUBLIC_SITEMAP_ROUTES.map((route) => route.path);
   const contentRoutes = sitemapPaths.length > 0 ? sitemapPaths : fallbackContent;
-  return [...new Set([...contentRoutes, ...PUBLIC_AUTH_SCREENSHOT_ROUTES].map(normalizeRoutePath))];
+  return [
+    ...new Set(
+      [...contentRoutes, ...PUBLIC_AUTH_SCREENSHOT_ROUTES]
+        .map(normalizeRoutePath)
+        .filter((route) => !isExcludedCaptureRoute(route)),
+    ),
+  ];
 }
 
 /**
@@ -312,6 +328,9 @@ export function buildCapturePlan(options: {
 
   for (const rawRoute of targetRoutes) {
     const route = normalizeRoutePath(rawRoute);
+    if (isExcludedCaptureRoute(route)) {
+      continue;
+    }
     const routeDevices: readonly DevicePresetName[] =
       options.devices !== null
         ? options.devices
@@ -557,7 +576,7 @@ function buildComposedCardHtml(
         font-weight: 700;
         letter-spacing: -0.02em;
       }
-      .brand-green { color: #5ea93c; }
+      .brand-green { color: #7ecf58; }
       .brand-tm { font-size: 14px; font-weight: 600; color: #5c6660; vertical-align: super; margin-left: 2px; }
       h1 {
         font-family: "Outfit", system-ui, sans-serif;
@@ -636,10 +655,9 @@ function buildComposedCardHtml(
     <div class="canvas">
       <div class="copy">
         <div class="brand">
-          <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#5ea93c" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M12 22v-9" />
-            <path d="M12 13C12 9 8.5 6 4 6c0 4.5 3 7 8 7Z" />
-            <path d="M12 13c0-4 3.5-7 8-7 0 4.5-3 7-8 7Z" />
+          <svg width="34" height="34" viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+            <path d="M18 32V18M18 18C18 11.5 13 6 6 6C6 13 11 18 18 18ZM18 18C18 12.5 22.5 7.5 29.5 7.5C29.5 14.5 25 18 18 18Z" stroke="#7ecf58" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
+            <circle cx="18" cy="7" r="2.5" fill="#7ecf58" />
           </svg>
           <span>Study<span class="brand-green">Tree</span><span class="brand-tm">&trade;</span></span>
         </div>

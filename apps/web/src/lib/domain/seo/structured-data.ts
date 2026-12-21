@@ -150,6 +150,7 @@ export interface MathCourseSchemaInput {
   readonly courseWorkload?: string;
   readonly ogImageKey?: OgImageKey;
   readonly lessons?: readonly MathCourseLessonPartInput[];
+  readonly faqs?: readonly FaqItemInput[];
 }
 
 export interface MathSyllabusSchemaInput {
@@ -507,7 +508,7 @@ export function buildMathSubjectJsonLd(
  */
 export function buildMathCourseJsonLd(
   input: MathCourseSchemaInput,
-): JsonLdGraph<EducationalOrganizationNode | CourseNode | BreadcrumbListNode> {
+): JsonLdGraph<EducationalOrganizationNode | CourseNode | BreadcrumbListNode | FaqPageNode> {
   const coursePath = `/learn/math/${input.slug}`;
   const courseUrl = buildCanonicalUrl(coursePath);
 
@@ -559,9 +560,8 @@ export function buildMathCourseJsonLd(
     ...(hasPart.length > 0 ? { hasPart } : {}),
   };
 
-  return {
-    '@context': 'https://schema.org',
-    '@graph': [
+  const graph: Array<EducationalOrganizationNode | CourseNode | BreadcrumbListNode | FaqPageNode> =
+    [
       buildOrganizationNode(),
       courseNode,
       buildBreadcrumbNode([
@@ -570,7 +570,15 @@ export function buildMathCourseJsonLd(
         { name: 'Mathematics', path: '/learn/math' },
         { name: input.title, path: coursePath },
       ]),
-    ],
+    ];
+
+  if (input.faqs && input.faqs.length > 0) {
+    graph.push(buildFaqPageNode(input.faqs));
+  }
+
+  return {
+    '@context': 'https://schema.org',
+    '@graph': graph,
   };
 }
 

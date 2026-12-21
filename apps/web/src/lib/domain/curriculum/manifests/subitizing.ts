@@ -222,6 +222,58 @@ export const SUBITIZING_MANIFEST: CurriculumCourseManifest = {
     'math-c07-number-sense-place-value':
       'Builds directly on ten-frame groups of 5 and 10 to form tens and ones.',
   },
+  milestones: [
+    'Recognizes small groups of 1 to 4 objects immediately at a glance, whether arranged in familiar dice patterns or scattered clusters.',
+    'Identifies quantities from 5 to 10 quickly inside five-frames and ten-frames by anchoring on a full row of 5 and spotting the remaining dots.',
+    'Matches visual quantities to familiar finger patterns on one or two hands and short rhythmic beats without counting each finger one by one.',
+    'Splits small totals like 4, 5, and 6 into spatial sub-groups (such as 2 and 2, or 3 and 2) to build intuitive readiness for addition.',
+  ],
+  misconceptions: [
+    {
+      title: 'Counting 2 or 3 objects one by one instead of seeing the whole group',
+      explanation:
+        'Even after recognizing small groups by sight, young children often point and count "1, 2, 3" out of habit when counters stay visible. Showing a small set briefly and asking them to take a fast mental picture encourages instant recognition before counting takes over.',
+    },
+    {
+      title: 'Recognizing 4 on a die but not in a line or scattered cluster',
+      explanation:
+        'A child who names a square of 4 dots right away may hesitate when the same 4 counters sit in a row or an uneven bunch. Moving the same 4 objects smoothly into a new layout while keeping them in view proves that rearranging changes the shape, not the quantity.',
+    },
+    {
+      title: 'Getting distracted by colors or shapes instead of focusing on how many',
+      explanation:
+        'Brightly mixed toys or two-color counters can pull attention toward matching colors rather than the total count. Naming the whole group together first, then noticing that 2 blue blocks and 1 yellow block still make 3 blocks altogether, keeps quantity at the center.',
+    },
+    {
+      title: 'Guessing on 6 to 8 items instead of spotting a group of 5 and extra ones',
+      explanation:
+        'Past 4 objects, the eye can no longer take in an unstructured scatter all at once, so learners either guess or lose track while counting. Placing counters into a ten-frame with a full top row of 5 lets children see 7 as 5 and 2 rather than seven loose dots.',
+    },
+  ],
+  faqs: [
+    {
+      question: 'What is the difference between perceptual subitizing and conceptual subitizing?',
+      answer:
+        'Perceptual subitizing is seeing a very small quantity of 1 to 4 objects all at once without breaking it into parts. Conceptual subitizing handles larger sets up to 10 by spotting familiar sub-groups and combining them mentally, such as seeing 6 as 3 and 3 or seeing 7 on a ten-frame as a full row of 5 and 2 more.',
+    },
+    {
+      question: 'Why does StudyTree teach Subitizing before Counting and Cardinality?',
+      answer:
+        'Infants and toddlers begin noticing small quantities of 1, 2, and 3 by sight before they can recite number names in order or coordinate pointing with counting. Starting with subitizing anchors early number words in quantities children already perceive, making one-to-one counting and cardinality more meaningful.',
+    },
+    {
+      question:
+        'How do five-frames and ten-frames in this course prepare children for mental addition?',
+      answer:
+        'Structured frames make part-whole relationships visible before children ever see a plus sign. When a learner regularly sees 5 filled with 3 counters of one color and 2 of another, or sees 8 as 5 with 3 more and 2 empty spaces to 10, facts like 3 + 2 = 5 and 8 + 2 = 10 grow out of a clear visual model.',
+    },
+    {
+      question:
+        'How does recognizing dot patterns in varied arrangements help prevent rote memorization?',
+      answer:
+        'If a child only sees 4 as a neat dice square, they may memorize that picture as a label without realizing any four objects share the same quantity. Mixing canonical patterns with lines, clusters, finger patterns, and frames helps children recognize "fourness" itself regardless of how items are placed.',
+    },
+  ],
 };
 
 export default SUBITIZING_MANIFEST;

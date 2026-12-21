@@ -12,6 +12,7 @@ import {
   isMathCourseIndexable,
   listBespokeMathCourseSlugs,
   loadMathCourseManifest,
+  type CurriculumCourseManifest,
 } from '#lib/domain/curriculum/math-manifests.ts';
 import {
   INDEXABLE_MATH_SYLLABUS_META,
@@ -85,6 +86,39 @@ function collectSyllabusStrings(syllabus: MathCourseSyllabus): string[] {
     ...syllabus.milestones,
     ...syllabus.misconceptions.flatMap((item) => [item.title, item.explanation]),
     ...syllabus.faqs.flatMap((faq) => [faq.question, faq.answer]),
+  ];
+}
+
+function collectLiveCourseStrings(manifest: CurriculumCourseManifest): string[] {
+  return [
+    manifest.seoTitle,
+    manifest.seoDescription,
+    manifest.excerpt,
+    ...manifest.units.flatMap((unit) => [
+      unit.title,
+      unit.description,
+      ...unit.lessons.flatMap((lesson) => [
+        lesson.title,
+        lesson.subtitle,
+        lesson.description,
+        ...(lesson.overviewContent
+          ? [
+              lesson.overviewContent.seoTitle,
+              lesson.overviewContent.seoDescription,
+              lesson.overviewContent.excerpt,
+              ...lesson.overviewContent.roundGroups.flatMap((group) => [
+                group.title,
+                group.description,
+              ]),
+              ...lesson.overviewContent.parentGuideParagraphs,
+              ...lesson.overviewContent.faqs.flatMap((faq) => [faq.question, faq.answer]),
+            ]
+          : []),
+      ]),
+    ]),
+    ...(manifest.milestones ?? []),
+    ...(manifest.misconceptions ?? []).flatMap((item) => [item.title, item.explanation]),
+    ...(manifest.faqs ?? []).flatMap((faq) => [faq.question, faq.answer]),
   ];
 }
 
@@ -301,6 +335,7 @@ describe('automated curriculum SEO evaluation suite', () => {
 
   it('validates SEO metadata budgets, ISO dates/durations, OG image keys, and syllabus hygiene across all authored content', async () => {
     const seenFaqQuestions = new Set<string>();
+    let totalFaqCount = 0;
 
     for (const courseSlug of listBespokeMathCourseSlugs()) {
       const manifest = await loadMathCourseManifest(courseSlug);
@@ -320,6 +355,44 @@ describe('automated curriculum SEO evaluation suite', () => {
       expect(isValidIsoCalendarDate(manifest.updatedAt), `${courseSlug} updatedAt`).toBe(true);
       expect(Object.hasOwn(OG_IMAGES, manifest.ogImageKey), `${courseSlug} ogImageKey`).toBe(true);
       expect(manifest.courseWorkload, `${courseSlug} courseWorkload`).toMatch(ISO_DURATION_PATTERN);
+
+      const milestones = manifest.milestones ?? [];
+      expect(milestones.length, `${courseSlug} milestones`).toBeGreaterThanOrEqual(2);
+      for (const milestone of milestones) {
+        expect(milestone.trim().length, `${courseSlug} milestone`).toBeGreaterThan(0);
+      }
+
+      const misconceptions = manifest.misconceptions ?? [];
+      expect(misconceptions.length, `${courseSlug} misconceptions`).toBeGreaterThanOrEqual(2);
+      for (const misconception of misconceptions) {
+        expect(
+          misconception.title.trim().length,
+          `${courseSlug} misconception title`,
+        ).toBeGreaterThan(0);
+        expect(
+          misconception.explanation.trim().length,
+          `${courseSlug} misconception explanation`,
+        ).toBeGreaterThan(0);
+      }
+
+      const courseFaqs = manifest.faqs ?? [];
+      expect(courseFaqs.length, `${courseSlug} faqs`).toBeGreaterThanOrEqual(3);
+      for (const faq of courseFaqs) {
+        expect(faq.question.trim().length, `${courseSlug} faq question`).toBeGreaterThan(0);
+        expect(faq.answer.trim().length, `${courseSlug} faq answer`).toBeGreaterThan(0);
+        const key = normalizeQuestion(faq.question);
+        expect(seenFaqQuestions.has(key), `duplicate FAQ question: ${faq.question}`).toBe(false);
+        seenFaqQuestions.add(key);
+        totalFaqCount += 1;
+      }
+
+      for (const text of collectLiveCourseStrings(manifest)) {
+        for (const leak of FORBIDDEN_SYLLABUS_LEAKS) {
+          expect(leak.pattern.test(text), `${courseSlug} leaked ${leak.label}: ${text}`).toBe(
+            false,
+          );
+        }
+      }
 
       for (const unit of manifest.units) {
         for (const lesson of unit.lessons) {
@@ -348,6 +421,7 @@ describe('automated curriculum SEO evaluation suite', () => {
               false,
             );
             seenFaqQuestions.add(key);
+            totalFaqCount += 1;
           }
         }
       }
@@ -355,18 +429,6 @@ describe('automated curriculum SEO evaluation suite', () => {
 
     const loadedSyllabi = await loadAllRegisteredSyllabi();
     expect(loadedSyllabi).toHaveLength(76);
-    let totalFaqCount = 0;
-    for (const courseSlug of listBespokeMathCourseSlugs()) {
-      const manifest = await loadMathCourseManifest(courseSlug);
-      if (!manifest) continue;
-      for (const unit of manifest.units) {
-        for (const lesson of unit.lessons) {
-          if (lesson.status === 'ready') {
-            totalFaqCount += lesson.overviewContent?.faqs.length ?? 0;
-          }
-        }
-      }
-    }
 
     for (const { stageNumber, syllabus } of loadedSyllabi) {
       const course = getMathCourseBySlug(syllabus.courseSlug);
@@ -409,6 +471,7 @@ describe('automated curriculum SEO evaluation suite', () => {
           status: lesson.status,
           overviewHref: lesson.overviewHref,
         })),
+        faqs: manifest.faqs,
       });
 
       const courseNode = courseGraph['@graph'].find((node) => node['@type'] === 'Course');
@@ -425,6 +488,19 @@ describe('automated curriculum SEO evaluation suite', () => {
           if (part.url) {
             expect(part.url.toLowerCase()).not.toContain('/practice');
           }
+        }
+      }
+
+      const courseFaqNode = courseGraph['@graph'].find((node) => node['@type'] === 'FAQPage');
+      expect(courseFaqNode, `${courseSlug} FAQPage node`).toBeDefined();
+      if (courseFaqNode && courseFaqNode['@type'] === 'FAQPage') {
+        expect(courseFaqNode.mainEntity).toHaveLength(manifest.faqs?.length ?? 0);
+        expect(courseFaqNode.mainEntity.length).toBeGreaterThanOrEqual(3);
+        for (const item of courseFaqNode.mainEntity) {
+          expect(item['@type']).toBe('Question');
+          expect(item.name.trim().length).toBeGreaterThan(0);
+          expect(item.acceptedAnswer['@type']).toBe('Answer');
+          expect(item.acceptedAnswer.text.trim().length).toBeGreaterThan(0);
         }
       }
 

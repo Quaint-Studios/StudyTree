@@ -1534,6 +1534,11 @@ describe('site-wide SSR SEO, privacy, manifest, and structured data contracts', 
       (node) => node['@type'] === 'BreadcrumbList',
     );
     expect((courseBreadcrumb?.['itemListElement'] as unknown[] | undefined)?.length).toBe(4);
+    const courseFaq = subitizingCourseGraph.find((node) => node['@type'] === 'FAQPage');
+    const courseFaqEntities =
+      (courseFaq?.['mainEntity'] as Array<{ name?: string }> | undefined) ?? [];
+    expect(courseFaqEntities).toHaveLength(SUBITIZING_MANIFEST.faqs?.length ?? 0);
+    expect(courseFaqEntities).toHaveLength(4);
 
     const subitizingLessonGraph = parseSingleJsonLdGraph(routeRenders.subitizingLesson)['@graph'];
     assertEducationalOrganizationNode(subitizingLessonGraph);
@@ -1555,9 +1560,13 @@ describe('site-wide SSR SEO, privacy, manifest, and structured data contracts', 
     );
     expect((lessonBreadcrumb?.['itemListElement'] as unknown[] | undefined)?.length).toBe(5);
     const subitizingFaq = subitizingLessonGraph.find((node) => node['@type'] === 'FAQPage');
-    expect((subitizingFaq?.['mainEntity'] as unknown[] | undefined)?.length).toBe(
-      SUBITIZING_OVERVIEW_CONTENT.faqs.length,
-    );
+    const lessonFaqEntities =
+      (subitizingFaq?.['mainEntity'] as Array<{ name?: string }> | undefined) ?? [];
+    expect(lessonFaqEntities).toHaveLength(SUBITIZING_OVERVIEW_CONTENT.faqs.length);
+    const courseFaqQuestionNames = new Set(courseFaqEntities.map((entry) => entry.name));
+    for (const entry of lessonFaqEntities) {
+      expect(courseFaqQuestionNames.has(entry.name)).toBe(false);
+    }
 
     expect(mathRender.body).toContain('Mathematics');
     expect(mathRender.body).toContain('Stage 1: Early Childhood');
@@ -1568,8 +1577,26 @@ describe('site-wide SSR SEO, privacy, manifest, and structured data contracts', 
       'href="/learn/math/subitizing/flash-and-five-frames/practice"',
     );
 
+    const escapeSvelteText = (value: string): string =>
+      value.replaceAll('&', '&amp;').replaceAll('<', '&lt;');
+
     expect(subitizingCourseRender.body).toContain('Units &amp; lessons');
+    expect(subitizingCourseRender.body).toContain('What you will be able to do');
+    expect(subitizingCourseRender.body).toContain('Common misconceptions to watch for');
     expect(subitizingCourseRender.body).toContain('Where this course fits');
+    expect(subitizingCourseRender.body).toContain('Common questions');
+    expect(subitizingCourseRender.body).toContain('Start Lesson');
+    expect(subitizingCourseRender.body).toContain('Back to Mathematics');
+    expect(subitizingCourseRender.body).not.toContain('Open syllabus preview');
+    for (const milestone of SUBITIZING_MANIFEST.milestones ?? []) {
+      expect(subitizingCourseRender.body).toContain(escapeSvelteText(milestone));
+    }
+    for (const misconception of SUBITIZING_MANIFEST.misconceptions ?? []) {
+      expect(subitizingCourseRender.body).toContain(escapeSvelteText(misconception.title));
+    }
+    for (const faq of SUBITIZING_MANIFEST.faqs ?? []) {
+      expect(subitizingCourseRender.body).toContain(escapeSvelteText(faq.question));
+    }
     expect(subitizingCourseRender.body).toContain(
       'href="/learn/math/subitizing/flash-and-five-frames"',
     );
@@ -1584,6 +1611,9 @@ describe('site-wide SSR SEO, privacy, manifest, and structured data contracts', 
     expect(subitizingLessonRender.body).toContain('Before this');
     expect(subitizingLessonRender.body).toContain('Builds toward');
     expect(subitizingLessonRender.body).toContain('Common questions about subitizing');
+    for (const faq of SUBITIZING_OVERVIEW_CONTENT.faqs) {
+      expect(subitizingLessonRender.body).toContain(escapeSvelteText(faq.question));
+    }
     expect(subitizingLessonRender.body).toContain(
       'href="/learn/math/subitizing/flash-and-five-frames/practice"',
     );

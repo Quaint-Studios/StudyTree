@@ -99,7 +99,7 @@
   const isRichSyllabus = $derived(!isLiveCourse && manifest.hasRichSyllabus);
   const isIndexableCourse = $derived(isLiveCourse || isRichSyllabus);
 
-  const syllabusFaqItems = $derived(
+  const courseFaqItems = $derived(
     (manifest.faqs ?? []).map((faq, index) => ({
       id: `${course.slug}-faq-${index + 1}`,
       question: faq.question,
@@ -123,6 +123,7 @@
           status: lesson.status,
           overviewHref: lesson.overviewHref,
         })),
+        faqs: manifest.faqs,
       });
     }
     if (isRichSyllabus) {
@@ -339,7 +340,7 @@
     </ol>
   </section>
 
-  {#if isRichSyllabus && manifest.milestones && manifest.milestones.length > 0}
+  {#if manifest.milestones && manifest.milestones.length > 0}
     <section class="syllabus-card" aria-labelledby="milestones-heading">
       <div class="syllabus-card__head">
         <h2 class="syllabus-card__title" id="milestones-heading">What you will be able to do</h2>
@@ -355,7 +356,7 @@
     </section>
   {/if}
 
-  {#if isRichSyllabus && manifest.misconceptions && manifest.misconceptions.length > 0}
+  {#if manifest.misconceptions && manifest.misconceptions.length > 0}
     <section class="syllabus-card" aria-labelledby="misconceptions-heading">
       <div class="syllabus-card__head">
         <h2 class="syllabus-card__title" id="misconceptions-heading">
@@ -383,17 +384,17 @@
     footerText={`Part of ${stage.title} in Mathematics`}
   />
 
-  {#if isRichSyllabus && syllabusFaqItems.length > 0}
+  {#if courseFaqItems.length > 0}
     <section class="syllabus-card" aria-labelledby="syllabus-faq-heading">
       <div class="syllabus-card__head">
         <h2 class="syllabus-card__title" id="syllabus-faq-heading">Common questions</h2>
       </div>
       {#key course.slug}
         <FaqCard
-          items={syllabusFaqItems}
+          items={courseFaqItems}
           mode="multiple"
           variant="embedded"
-          defaultOpenId={syllabusFaqItems[0]?.id ?? null}
+          defaultOpenId={courseFaqItems[0]?.id ?? null}
         />
       {/key}
     </section>

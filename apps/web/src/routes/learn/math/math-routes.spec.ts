@@ -346,7 +346,7 @@ describe('4-level Mathematics SSR contracts and bundle boundaries', () => {
     expect(MATH_COURSES).toHaveLength(77);
   });
 
-  it('renders /learn/math/subitizing Course Hub with 4 units, Course JSON-LD, and ready actions', async () => {
+  it('renders /learn/math/subitizing Course Hub with 4 units, guide sections, Course + FAQPage JSON-LD, and ready actions', async () => {
     const manifest = await loadMathCourseManifest('subitizing');
     expect(manifest).not.toBeNull();
     if (!manifest) return;
@@ -375,6 +375,7 @@ describe('4-level Mathematics SSR contracts and bundle boundaries', () => {
     };
     const courseNode = jsonLd['@graph'].find((node) => node['@type'] === 'Course');
     const breadcrumb = jsonLd['@graph'].find((node) => node['@type'] === 'BreadcrumbList');
+    const faqNode = jsonLd['@graph'].find((node) => node['@type'] === 'FAQPage');
     expect(courseNode?.['@id']).toBe('https://studytree.org/learn/math/subitizing#course');
     expect(courseNode?.['name']).toBe('Subitizing');
     expect(courseNode?.['typicalAgeRange']).toBe('2-6');
@@ -398,6 +399,13 @@ describe('4-level Mathematics SSR contracts and bundle boundaries', () => {
       'https://studytree.org/learn/math/subitizing/flash-and-five-frames',
     );
     expect((breadcrumb?.['itemListElement'] as unknown[] | undefined)?.length).toBe(4);
+    expect(manifest.faqs).toHaveLength(4);
+    expect((faqNode?.['mainEntity'] as unknown[] | undefined)?.length).toBe(
+      manifest.faqs?.length ?? 0,
+    );
+
+    const escapeSvelteText = (value: string): string =>
+      value.replaceAll('&', '&amp;').replaceAll('<', '&lt;');
 
     expect(body).toContain('Units &amp; lessons');
     expect(body).toContain('Unit 1');
@@ -405,10 +413,35 @@ describe('4-level Mathematics SSR contracts and bundle boundaries', () => {
     expect(body).toContain('Flash &amp; Five-Frames (1 to 8)');
     expect(body).toContain('href="/learn/math/subitizing/flash-and-five-frames"');
     expect(body).toContain('href="/learn/math/subitizing/flash-and-five-frames/practice"');
+    expect(body).toContain('What you will be able to do');
+    expect(body).toContain('Common misconceptions to watch for');
     expect(body).toContain('Where this course fits');
+    expect(body).toContain('Common questions');
     expect(body).toContain('02. Counting &amp; Cardinality');
     expect(body).toContain('href="/learn/math/counting-cardinality"');
     expect(body).toContain('Start Lesson');
+    expect(body).toContain('Back to Mathematics');
+    expect(body).toContain('aria-label="Course navigation (top)"');
+    expect(body).toContain('aria-label="Course navigation"');
+    expect(body).not.toContain('Open syllabus preview');
+
+    for (const milestone of manifest.milestones ?? []) {
+      expect(body).toContain(escapeSvelteText(milestone));
+    }
+    for (const misconception of manifest.misconceptions ?? []) {
+      expect(body).toContain(escapeSvelteText(misconception.title));
+    }
+    for (const faq of manifest.faqs ?? []) {
+      expect(body).toContain(escapeSvelteText(faq.question));
+    }
+
+    const actionsBlock = /<div class="guide-hero__actions\b[^"]*">([\s\S]*?)<\/div>/.exec(body);
+    expect(actionsBlock).not.toBeNull();
+    const heroLinks = [...(actionsBlock?.[1].matchAll(/<a\b[^>]*href="([^"]+)"/g) ?? [])];
+    expect(heroLinks.map((match) => match[1])).toEqual([
+      '/learn/math/subitizing/flash-and-five-frames/practice',
+      '/learn/math',
+    ]);
 
     const completed = render(MathCoursePage, {
       props: {
@@ -456,6 +489,9 @@ describe('4-level Mathematics SSR contracts and bundle boundaries', () => {
     });
     expect(syntheticStub.head).toMatch(/<meta\s+name="robots"\s+content="noindex, follow"\s*\/?>/);
     expect(syntheticStub.head).not.toContain('application/ld+json');
+    expect(syntheticStub.body).not.toContain('What you will be able to do');
+    expect(syntheticStub.body).not.toContain('Common misconceptions to watch for');
+    expect(syntheticStub.body).not.toContain('Common questions');
   });
 
   it('renders authored Open Syllabus course pages across Stages 1, 4, and 6 with LearningResource syllabus JSON-LD, FAQPage, calm syllabus cards, minimal CTA, and SequencePager', async () => {
@@ -631,8 +667,11 @@ describe('4-level Mathematics SSR contracts and bundle boundaries', () => {
     expect(body).toContain('For parents and instructors');
     expect(body).toContain('Where this fits in Mathematics');
     expect(body).toContain('Common questions about subitizing');
+    const courseFaqQuestions = new Set((loaded.manifest.faqs ?? []).map((faq) => faq.question));
+    expect(courseFaqQuestions.size).toBe(4);
     for (const faq of SUBITIZING_OVERVIEW_CONTENT.faqs) {
       expect(body).toContain(faq.question);
+      expect(courseFaqQuestions.has(faq.question)).toBe(false);
     }
 
     const completed = render(MathLessonPage, {

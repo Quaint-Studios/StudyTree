@@ -382,6 +382,74 @@ describe('SEO structured data (JSON-LD) builders', () => {
     }
   });
 
+  it('emits FAQPage in Course Hub JSON-LD when faqs are provided and omits it when absent or empty', () => {
+    const withFaqs = buildMathCourseJsonLd({
+      slug: 'subitizing',
+      title: 'Subitizing',
+      description: 'Recognize small quantities of 1 to 8 at a glance.',
+      educationalLevel: 'Pre-K to Grade 1',
+      typicalAgeRange: '2-6',
+      courseWorkload: 'PT15M',
+      ogImageKey: 'subitizing',
+      faqs: [
+        {
+          question: 'What is perceptual subitizing?',
+          answer: 'Recognizing 1 to 4 objects immediately without counting one by one.',
+        },
+        {
+          question: 'What is conceptual subitizing?',
+          answer: 'Combining small familiar visual groups to recognize sets up to 10.',
+        },
+      ],
+    });
+
+    expect(withFaqs['@context']).toBe('https://schema.org');
+    expect(withFaqs['@graph'].map((node) => node['@type'])).toEqual([
+      'EducationalOrganization',
+      'Course',
+      'BreadcrumbList',
+      'FAQPage',
+    ]);
+    const faqNode = withFaqs['@graph'][3];
+    expect(faqNode?.['@type']).toBe('FAQPage');
+    if (faqNode?.['@type'] === 'FAQPage') {
+      expect(faqNode.mainEntity).toHaveLength(2);
+      expect(faqNode.mainEntity[0]).toEqual({
+        '@type': 'Question',
+        name: 'What is perceptual subitizing?',
+        acceptedAnswer: {
+          '@type': 'Answer',
+          text: 'Recognizing 1 to 4 objects immediately without counting one by one.',
+        },
+      });
+    }
+
+    const withEmptyFaqs = buildMathCourseJsonLd({
+      slug: 'subitizing',
+      title: 'Subitizing',
+      description: 'Recognize small quantities of 1 to 8 at a glance.',
+      educationalLevel: 'Pre-K to Grade 1',
+      faqs: [],
+    });
+    expect(withEmptyFaqs['@graph'].map((node) => node['@type'])).toEqual([
+      'EducationalOrganization',
+      'Course',
+      'BreadcrumbList',
+    ]);
+
+    const withoutFaqs = buildMathCourseJsonLd({
+      slug: 'subitizing',
+      title: 'Subitizing',
+      description: 'Recognize small quantities of 1 to 8 at a glance.',
+      educationalLevel: 'Pre-K to Grade 1',
+    });
+    expect(withoutFaqs['@graph'].map((node) => node['@type'])).toEqual([
+      'EducationalOrganization',
+      'Course',
+      'BreadcrumbList',
+    ]);
+  });
+
   it('builds Open Syllabus JSON-LD graph with LearningResource (syllabus) and FAQPage without Course or CourseInstance', () => {
     const syllabusGraph = buildMathSyllabusJsonLd({
       slug: 'counting-cardinality',

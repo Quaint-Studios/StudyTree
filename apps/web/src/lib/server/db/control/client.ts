@@ -28,7 +28,22 @@ const defaultControlUrl =
       : 'https://vitest.invalid'
     : resolvedControlUrl;
 
-const controlClient = createClient({
+type CreateClientFn = typeof createClient;
+
+async function resolveControlCreateClient(url: string): Promise<CreateClientFn> {
+  if (url.startsWith('file:') || url === ':memory:') {
+    const libsqlNodeSpec = '@libsql/client/node';
+    const mod = (await import(/* @vite-ignore */ libsqlNodeSpec)) as {
+      readonly createClient: CreateClientFn;
+    };
+    return mod.createClient;
+  }
+  return createClient;
+}
+
+const createControlClient = await resolveControlCreateClient(defaultControlUrl);
+
+const controlClient = createControlClient({
   url: defaultControlUrl,
   authToken: DATABASE_AUTH_TOKEN || undefined,
   fetch: (input: RequestInfo | URL, init?: RequestInit) => globalThis.fetch(input, init),

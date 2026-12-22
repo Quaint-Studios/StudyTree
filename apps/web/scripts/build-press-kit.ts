@@ -27,6 +27,7 @@ import {
   type PressMarketingPackSpec,
   type PressMatrixMode,
   type PressMotionCaptureJob,
+  type PressPreviewDerivativeJob,
   type PressStillCaptureJob,
   type PressTheme,
 } from '#lib/domain/media/press-kit-plan.ts';
@@ -73,6 +74,7 @@ import { createZipBuffer, type ZipEntry } from './lib/zip-writer.ts';
 const CACHE_VERSION = 2;
 const PIPELINE_SIGNATURE = 'studytree-press-kit-pipeline-v4';
 const CACHE_FILENAME = '.press-kit-cache.json';
+const PREVIEW_WEBP_FALLBACK_QUALITIES: readonly number[] = [68, 60, 52, 44] as const;
 const GUEST_PROGRESS_STORAGE_KEY = 'st_guest_progress';
 const SYNTHETIC_GUEST_PROGRESS_PAYLOAD = JSON.stringify({
   version: 1,
@@ -1076,6 +1078,119 @@ async function executeStillJob(options: {
     format: 'png',
     width: job.representation === 'full-page' ? undefined : expectedDims.width,
     height: job.representation === 'full-page' ? undefined : expectedDims.height,
+    altText: job.altText,
+  });
+}
+
+/**
+ * Generates a downscaled lossy WebP preview derivative from an already-captured
+ * still PNG, stepping down quality only if the encoded file exceeds maxBytes.
+ */
+async function executePreviewDerivativeJob(options: {
+  readonly outDir: string;
+  readonly job: PressPreviewDerivativeJob;
+  readonly sourceRecord: GeneratedArtifactRecord | null;
+  readonly cache: BuildCacheFile;
+  readonly force: boolean;
+}): Promise<GeneratedArtifactRecord | null> {
+  const { job, sourceRecord } = options;
+  if (!sourceRecord) {
+    console.warn(
+      `Skipping ${job.r2Key}: source still "${job.sourceR2Key}" was not captured in this build.`,
+    );
+    return null;
+  }
+
+  const outputPath = resolveR2OutputPath(options.outDir, job.r2Key);
+  const inputHash = computeInputHash({
+    kind: 'preview-derivative-webp',
+    id: job.id,
+    sourceR2Key: job.sourceR2Key,
+    sourceSha256: sourceRecord.item.sha256,
+    width: job.width,
+    height: job.height,
+    quality: job.quality,
+    compressionLevel: job.compressionLevel,
+    maxBytes: job.maxBytes,
+  });
+
+  const cached = await checkCacheHit(
+    options.cache,
+    job.r2Key,
+    outputPath,
+    inputHash,
+    options.force,
+  );
+  if (cached) {
+    return buildCachedRecord({
+      entry: cached,
+      r2Key: job.r2Key,
+      outputPath,
+      category: 'still',
+      format: 'webp',
+      width: job.width,
+      height: job.height,
+      altText: job.altText,
+    });
+  }
+
+  await mkdir(dirname(outputPath), { recursive: true });
+  const scaleFilter = `scale=${job.width}:${job.height}:flags=lanczos`;
+  const qualitySteps = [
+    job.quality,
+    ...PREVIEW_WEBP_FALLBACK_QUALITIES.filter((q) => q < job.quality),
+  ];
+
+  let lastBytes = 0;
+  for (const quality of qualitySteps) {
+    const result = await runFfmpeg([
+      '-y',
+      '-hide_banner',
+      '-loglevel',
+      'error',
+      '-i',
+      sourceRecord.outputPath,
+      '-vf',
+      scaleFilter,
+      '-frames:v',
+      '1',
+      '-c:v',
+      'libwebp',
+      '-lossless',
+      '0',
+      '-quality',
+      String(quality),
+      '-compression_level',
+      String(job.compressionLevel),
+      outputPath,
+    ]);
+    if (result.code !== 0) {
+      throw new Error(
+        `Failed to encode preview WebP (${outputPath}, quality=${quality}): ${result.stderr.trim() || `code ${result.code}`}`,
+      );
+    }
+    const info = await stat(outputPath);
+    lastBytes = info.size;
+    if (info.size <= job.maxBytes) {
+      break;
+    }
+  }
+
+  if (lastBytes > job.maxBytes) {
+    console.warn(
+      `Preview WebP ${job.r2Key} is ${lastBytes} bytes (exceeds ${job.maxBytes}-byte target).`,
+    );
+  }
+
+  return await recordGeneratedFile({
+    cache: options.cache,
+    r2Key: job.r2Key,
+    outputPath,
+    inputHash,
+    category: 'still',
+    format: 'webp',
+    width: job.width,
+    height: job.height,
     altText: job.altText,
   });
 }
@@ -2687,6 +2802,24 @@ export async function runPressKitBuild(
     );
     const stillResults = await runPool(stillTasks, options.concurrency);
     addRecords(stillResults);
+
+    if (ffmpegCaps.available && options.plan.previewDerivatives.length > 0) {
+      const recordsByKey = new Map(allRecords.map((rec) => [rec.item.r2Key, rec]));
+      const derivativeTasks = options.plan.previewDerivatives.map(
+        (job) => () =>
+          executePreviewDerivativeJob({
+            outDir: options.outDir,
+            job,
+            sourceRecord: recordsByKey.get(job.sourceR2Key) ?? null,
+            cache,
+            force: options.force,
+          }),
+      );
+      const derivativeResults = await runPool(derivativeTasks, options.concurrency);
+      addRecords(derivativeResults);
+    } else if (options.plan.previewDerivatives.length > 0) {
+      console.warn('Skipping lightweight WebP preview derivatives because ffmpeg is unavailable.');
+    }
 
     const marketingTasks = options.plan.marketingPacks.map(
       (pack) => () =>

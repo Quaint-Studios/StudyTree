@@ -59,22 +59,40 @@ describe('app shell SSR contracts', () => {
     expect(body).not.toContain('Admin Panel');
   });
 
-  it('NavDrawer renders catalog subjects with In Progress badge and clean Theme footer', () => {
+  it('NavDrawer renders Learn Hub, Subjects with In Progress badge, guest account footer, and clean Theme footer', () => {
     const { body } = render(NavDrawer, {
       props: {
         isOpen: true,
+        isAuthenticated: false,
       },
     });
 
-    expect(body).toContain('Curriculum');
+    expect(body).toContain('Start Learning');
+    expect(body).toContain('Learn Hub');
+    expect(body).toContain('href="/learn"');
+    expect(body).toContain('Subjects');
     expect(body).toContain('Mathematics');
     expect(body).toContain('In Progress');
     expect(body).toContain('Soon');
+    expect(body).toContain('href="/signup"');
+    expect(body).toContain('Get Started');
+    expect(body).toContain('href="/login"');
+    expect(body).toContain('Sign In');
     expect(body).toContain('Theme preference');
     expect(body).toContain('System');
     expect(body).toContain('Light');
     expect(body).toContain('Dark');
     expect(body).not.toContain('>Focus<');
+    expect(body).not.toContain('href="/try"');
+
+    const signedIn = render(NavDrawer, {
+      props: {
+        isOpen: true,
+        isAuthenticated: true,
+      },
+    });
+    expect(signedIn.body).not.toContain('href="/signup"');
+    expect(signedIn.body).not.toContain('href="/login"');
   });
 
   it('Footer renders tagline, 2-column Platform and Project navigation with Press link, safe external link, and license notice', () => {

@@ -70,6 +70,8 @@ export type PressStillStatePreset =
   | 'family-child-switcher';
 export type PressAdReelId =
   'ad-reel-vertical-9x16' | 'ad-reel-square-1x1' | 'ad-reel-landscape-16x9';
+export type PressPreviewDerivativeId =
+  'preview-subitizing-720w' | 'preview-math-catalog-720w' | 'preview-family-720w';
 export type PressMatrixMode = 'smart' | 'full';
 export type PressBuildMode = 'curated' | 'all-pages';
 export type BrowserPreference = 'auto' | 'msedge' | 'chrome' | 'chromium';
@@ -109,6 +111,18 @@ export interface PressStillCaptureJob {
   readonly altText: string;
 }
 
+export interface PressPreviewDerivativeJob {
+  readonly id: PressPreviewDerivativeId;
+  readonly sourceR2Key: string;
+  readonly r2Key: string;
+  readonly width: number;
+  readonly height: number;
+  readonly quality: number;
+  readonly compressionLevel: number;
+  readonly maxBytes: number;
+  readonly altText: string;
+}
+
 export interface PressMotionCaptureJob {
   readonly id: PressMotionStateId;
   readonly slug: string;
@@ -141,6 +155,7 @@ export interface PressKitBuildPlan {
   readonly includeAuth: boolean;
   readonly routes: readonly string[];
   readonly stillJobs: readonly PressStillCaptureJob[];
+  readonly previewDerivatives: readonly PressPreviewDerivativeJob[];
   readonly motionJobs: readonly PressMotionCaptureJob[];
   readonly adReelJobs: readonly PressAdReelJob[];
   readonly marketingPacks: readonly PressMarketingPackSpec[];
@@ -355,6 +370,48 @@ export const PRESS_AUTH_ROUTES: readonly string[] = ['/account', '/family', '/ad
 
 export const PRESS_BUNDLE_R2_KEY = 'press/studytree-press-kit.zip';
 export const PRESS_MANIFEST_R2_KEY = 'press/manifest.json';
+
+/**
+ * Lightweight 720x450 lossy WebP preview derivatives downscaled from curated
+ * desktop light stills to keep mobile cellular payloads under 35 KB each.
+ */
+export const PRESS_LIGHTWEIGHT_PREVIEW_DERIVATIVES: readonly PressPreviewDerivativeJob[] = [
+  {
+    id: 'preview-subitizing-720w',
+    sourceR2Key: 'press/stills/subitizing-desktop-light.png',
+    r2Key: 'press/stills/preview-subitizing-720w.webp',
+    width: 720,
+    height: 450,
+    quality: 76,
+    compressionLevel: 6,
+    maxBytes: 35_000,
+    altText:
+      'StudyTree calm untimed subitizing practice screen with five-frame dot layout and number keypad.',
+  },
+  {
+    id: 'preview-math-catalog-720w',
+    sourceR2Key: 'press/stills/math-catalog-desktop-light.png',
+    r2Key: 'press/stills/preview-math-catalog-720w.webp',
+    width: 720,
+    height: 450,
+    quality: 76,
+    compressionLevel: 6,
+    maxBytes: 35_000,
+    altText:
+      'StudyTree 77-course Mathematics catalog spanning early number sense through university calculus.',
+  },
+  {
+    id: 'preview-family-720w',
+    sourceR2Key: 'press/stills/family-dashboard-desktop-light.png',
+    r2Key: 'press/stills/preview-family-720w.webp',
+    width: 720,
+    height: 450,
+    quality: 76,
+    compressionLevel: 6,
+    maxBytes: 35_000,
+    altText: 'StudyTree Family parent dashboard and child profiles.',
+  },
+] as const;
 
 export const DEFAULT_PRESS_CONCURRENCY = 4;
 export const MIN_PRESS_CONCURRENCY = 1;
@@ -1295,6 +1352,11 @@ export function buildPressKitPlan(options: BuildPressKitPlanOptions = {}): Press
     }
   }
 
+  const previewDerivatives: PressPreviewDerivativeJob[] =
+    PRESS_LIGHTWEIGHT_PREVIEW_DERIVATIVES.filter((derivative) =>
+      seenR2Keys.has(derivative.sourceR2Key),
+    );
+
   const includeMotion = representations.includes('motion-clip');
   const motionJobs: PressMotionCaptureJob[] = includeMotion
     ? MOTION_STATE_SPECS.map((spec) => ({
@@ -1318,6 +1380,7 @@ export function buildPressKitPlan(options: BuildPressKitPlanOptions = {}): Press
     includeAuth,
     routes,
     stillJobs,
+    previewDerivatives,
     motionJobs,
     adReelJobs,
     marketingPacks,
@@ -1938,6 +2001,9 @@ export function getPlannedPrimaryAssetKeys(plan: PressKitBuildPlan): readonly st
 
   for (const job of plan.stillJobs) {
     keys.add(job.r2Key);
+  }
+  for (const derivative of plan.previewDerivatives) {
+    keys.add(derivative.r2Key);
   }
   for (const job of plan.motionJobs) {
     keys.add(job.r2Key);

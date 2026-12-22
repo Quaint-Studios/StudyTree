@@ -123,6 +123,7 @@
       isOpen={isDrawerOpen}
       onClose={() => (isDrawerOpen = false)}
       returnFocusTo={menuButtonEl ?? null}
+      isAuthenticated={Boolean(data.user)}
       activeLearner={data.activeLearner}
       canAccessFamily={data.canAccessFamily}
       familySettings={data.familySettings}

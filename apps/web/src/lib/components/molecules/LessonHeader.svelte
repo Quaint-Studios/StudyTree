@@ -57,11 +57,14 @@
   const resolvedExitHref = $derived(resolve(safeExitPath as '/'));
   const resolvedOverviewHref = $derived(safeOverviewPath ? resolve(safeOverviewPath as '/') : null);
   const isLearnHomeExit = $derived(safeExitPath === '/learn' || safeExitPath === '/');
+  const isPlaytestExit = $derived(safeExitPath === '/try');
 
   const modeValue = $derived<DisplayMode>(steadyMode ? 'steady' : 'flash');
   const mobileModeLabel = $derived(steadyMode ? 'Steady view' : 'Quick flash');
-  const exitLabel = $derived(isLearnHomeExit ? 'Learn' : 'Overview');
-  const exitAriaLabel = $derived(isLearnHomeExit ? 'Back to Learn' : 'Lesson overview');
+  const exitLabel = $derived(isPlaytestExit ? 'Playtest' : isLearnHomeExit ? 'Learn' : 'Overview');
+  const exitAriaLabel = $derived(
+    isPlaytestExit ? 'Back to Playtest' : isLearnHomeExit ? 'Back to Learn' : 'Lesson overview',
+  );
   const showOverviewLink = $derived(
     resolvedOverviewHref !== null && safeOverviewPath !== safeExitPath,
   );

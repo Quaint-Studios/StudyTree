@@ -115,12 +115,20 @@ test.describe('built-worker security, CSRF, and /try layout boundaries', () => {
     }));
     expect(overflow.scrollWidth).toBeLessThanOrEqual(overflow.clientWidth);
 
-    await page.getByRole('button', { name: 'Fullscreen QR' }).click();
+    const visibleQrButton = page.getByRole('button', { name: 'Fullscreen QR' }).locator(':visible');
+    await expect(visibleQrButton).toHaveCount(1);
+    await visibleQrButton.click();
     const modal = page.getByRole('dialog', { name: 'Scan to open StudyTree' });
     await expect(modal).toBeVisible();
 
     await modal.getByRole('button', { name: 'Close', exact: true }).click();
     await expect(modal).toBeHidden();
+
+    await page.getByRole('button', { name: 'Send Notes to Kris' }).first().click();
+    const notesModal = page.getByRole('dialog', { name: 'Send notes to Kris' });
+    await expect(notesModal).toBeVisible();
+    await notesModal.getByRole('button', { name: 'Close send notes dialog' }).click();
+    await expect(notesModal).toBeHidden();
 
     const tryViolations = await page.evaluate(
       () => (window as unknown as { __cspViolations?: string[] }).__cspViolations ?? [],

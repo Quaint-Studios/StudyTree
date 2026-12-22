@@ -34,6 +34,8 @@ export function _resolvePracticeExitHref(
       return '/learn/math';
     case 'course':
       return targets.courseHref;
+    case 'try':
+      return '/try';
     default:
       return targets.lessonHref;
   }

@@ -189,6 +189,7 @@ describe('4-level Mathematics dynamic route server 404 boundaries', () => {
     expect(_resolvePracticeExitHref('learn', { lessonHref, courseHref })).toBe('/learn');
     expect(_resolvePracticeExitHref('math', { lessonHref, courseHref })).toBe('/learn/math');
     expect(_resolvePracticeExitHref('course', { lessonHref, courseHref })).toBe(courseHref);
+    expect(_resolvePracticeExitHref('try', { lessonHref, courseHref })).toBe('/try');
     expect(_resolvePracticeExitHref(null, { lessonHref, courseHref })).toBe(lessonHref);
     expect(_resolvePracticeExitHref(undefined, { lessonHref, courseHref })).toBe(lessonHref);
 
@@ -196,6 +197,11 @@ describe('4-level Mathematics dynamic route server 404 boundaries', () => {
       '',
       'LEARN',
       'learn ',
+      'TRY',
+      'try ',
+      '/try',
+      'try/evil',
+      'unknown',
       '//evil.example',
       'https://evil.example',
       '/admin',
@@ -238,7 +244,21 @@ describe('4-level Mathematics dynamic route server 404 boundaries', () => {
     });
     expect(fromCourse.exitHref).toBe(courseHref);
 
-    for (const badFrom of ['//evil.example', 'https://evil.example', '/admin']) {
+    const fromTry = await practiceLoad({
+      params: { course: 'subitizing', lesson: 'flash-and-five-frames' },
+      url: new URL(
+        'https://studytree.org/learn/math/subitizing/flash-and-five-frames/practice?from=try',
+      ),
+    });
+    expect(fromTry.exitHref).toBe('/try');
+
+    for (const badFrom of [
+      '//evil.example',
+      'https://evil.example',
+      '/admin',
+      'unknown-origin',
+      'TRY',
+    ]) {
       const hostileResult = await practiceLoad({
         params: { course: 'subitizing', lesson: 'flash-and-five-frames' },
         url: new URL(
@@ -736,6 +756,8 @@ describe('4-level Mathematics SSR contracts and bundle boundaries', () => {
     );
 
     expect(body).not.toContain('href="/learn"');
+    expect(body).not.toContain('href="/try"');
+    expect(body).not.toContain('Playtest');
     expect(body).toContain('href="/learn/math/subitizing/flash-and-five-frames"');
     expect(body).toContain('aria-label="Lesson overview"');
     expect(body).not.toContain('In Review');
@@ -777,6 +799,25 @@ describe('4-level Mathematics SSR contracts and bundle boundaries', () => {
     });
     expect(fromCourseRender.body).toContain('href="/learn/math/subitizing"');
     expect(fromCourseRender.body).toContain('href="/learn/math/subitizing/flash-and-five-frames"');
+
+    const fromTryRender = render(MathPracticePage, {
+      props: {
+        data: {
+          ...guestPageData,
+          courseSlug: 'subitizing',
+          courseTitle: 'Subitizing',
+          lesson: loaded.lesson,
+          lessonHref: '/learn/math/subitizing/flash-and-five-frames',
+          practiceHref: '/learn/math/subitizing/flash-and-five-frames/practice',
+          exitHref: '/try',
+        },
+      },
+    });
+    expect(fromTryRender.body).toContain('href="/try"');
+    expect(fromTryRender.body).toContain('aria-label="Back to Playtest"');
+    expect(fromTryRender.body).toContain('Playtest');
+    expect(fromTryRender.body).toContain('href="/learn/math/subitizing/flash-and-five-frames"');
+    expect(fromTryRender.body).toContain('aria-label="Lesson overview"');
 
     const miaChild: ChildProfileSummary = {
       id: 'chd_0123456789abcdef0123456789abcdef',

@@ -2,6 +2,7 @@
   import { afterNavigate } from '$app/navigation';
   import { resolve } from '$app/paths';
   import {
+    ArrowRight,
     BookOpen,
     Brush,
     Code,
@@ -16,12 +17,14 @@
   import { DRAWER_CURRICULUM_ITEMS, OPEN_SOURCE_REPO_URL } from '#lib/domain/curriculum/catalog.ts';
   import Badge from '#lib/components/atoms/Badge.svelte';
   import BrandMark from '#lib/components/atoms/BrandMark.svelte';
+  import Button from '#lib/components/atoms/Button.svelte';
   import ThemeSelector from '#lib/components/atoms/ThemeSelector.svelte';
 
   type Props = {
     isOpen?: boolean;
     onClose?: () => void;
     returnFocusTo?: HTMLElement | null;
+    isAuthenticated?: boolean;
     activeLearner?: ActiveLearnerContext;
     canAccessFamily?: boolean;
     familySettings?: FamilySettings;
@@ -32,6 +35,7 @@
     isOpen = false,
     onClose,
     returnFocusTo = null,
+    isAuthenticated = false,
     activeLearner,
     canAccessFamily = false,
     familySettings,
@@ -45,6 +49,7 @@
     isChildMode && (familySettings?.childExitLock ?? 'password') !== 'none',
   );
   const showFamilySection = $derived(canAccessFamily && !isChildMode && !isChildLocked);
+  const showGuestAccountFooter = $derived(!isAuthenticated && !isChildMode && !isChildLocked);
 
   const homeHref = resolve('/');
   const mathHref = resolve('/learn/math');
@@ -132,7 +137,25 @@
 
   <nav class="drawer__body" aria-label="Drawer navigation">
     <div class="drawer__section">
-      <div class="drawer__sec-title">Curriculum</div>
+      <div class="drawer__sec-title">Start Learning</div>
+      <div class="drawer__list">
+        <a
+          href={resolve('/learn')}
+          class="drawer__link drawer__link--highlight"
+          onclick={handleNavClick}
+        >
+          <span class="drawer__link-left">
+            <span>Learn Hub</span>
+          </span>
+          <span class="drawer__link-arrow" aria-hidden="true">
+            <ArrowRight size={15} strokeWidth={2} />
+          </span>
+        </a>
+      </div>
+    </div>
+
+    <div class="drawer__section">
+      <div class="drawer__sec-title">Subjects</div>
       <div class="drawer__list">
         {#each DRAWER_CURRICULUM_ITEMS as item (item.id)}
           {@const itemHref = item.status === 'active' ? mathHref : subjectsHref}
@@ -222,10 +245,40 @@
   </nav>
 
   <div class="drawer__foot">
-    <div class="drawer__foot-lbl">
-      <span>Theme</span>
+    {#if showGuestAccountFooter}
+      <div class="drawer__foot-group">
+        <div class="drawer__foot-lbl">
+          <span>Account</span>
+        </div>
+        <div class="drawer__auth-actions">
+          <Button
+            variant="primary"
+            size="sm"
+            fullWidth
+            href={resolve('/signup')}
+            onclick={handleNavClick}
+          >
+            Get Started
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            fullWidth
+            href={resolve('/login')}
+            onclick={handleNavClick}
+          >
+            Sign In
+          </Button>
+        </div>
+      </div>
+    {/if}
+
+    <div class="drawer__foot-group">
+      <div class="drawer__foot-lbl">
+        <span>Theme</span>
+      </div>
+      <ThemeSelector size="compact" />
     </div>
-    <ThemeSelector size="compact" />
   </div>
 </div>
 
@@ -368,6 +421,24 @@
     color: var(--color-text-secondary);
   }
 
+  .drawer__link--highlight {
+    background-color: var(--color-brand-subtle);
+    border: 1px solid var(--color-brand-subtle-border);
+    color: var(--color-brand-subtle-fg);
+    font-weight: 600;
+  }
+
+  .drawer__link--highlight:hover {
+    background-color: var(--color-btn-selected-hover);
+  }
+
+  .drawer__link-arrow {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+
   .drawer__link-left {
     display: flex;
     align-items: center;
@@ -393,8 +464,25 @@
     background-color: var(--color-bg);
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: 12px;
     flex-shrink: 0;
+  }
+
+  .drawer__foot-group {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .drawer__foot-group + .drawer__foot-group {
+    padding-top: 12px;
+    border-top: 1px solid var(--color-border-subtle);
+  }
+
+  .drawer__auth-actions {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
   }
 
   .drawer__foot-lbl {

@@ -74,13 +74,52 @@ describe('Navbar organism (Node SSR)', () => {
     expect(childNav.body).not.toContain('Subjects');
   });
 
-  it('renders NavDrawer with Mathematics pointing to /learn/math and upcoming subjects pointing to /#subjects', () => {
-    const { body } = render(NavDrawer, {
-      props: { isOpen: true },
+  it('renders NavDrawer with Learn Hub, Subjects, guest account footer, and hides account footer when authenticated or in child mode', () => {
+    const mia: ChildProfileSummary = {
+      id: 'chd_0123456789abcdef0123456789abcdef',
+      nickname: 'Mia',
+      avatarIcon: 'sprout',
+      avatarColor: 'sage',
+      ageBand: 'under_13',
+      createdAt: '2026-12-14T10:00:00.000Z',
+      updatedAt: '2026-12-14T10:00:00.000Z',
+    };
+
+    const guestDrawer = render(NavDrawer, {
+      props: { isOpen: true, isAuthenticated: false },
     });
 
-    expect(body).toMatch(/<a\b[^>]*href="\/learn\/math"[^>]*>[\s\S]*?Mathematics[\s\S]*?<\/a>/);
-    expect(body).toContain('href="/#subjects"');
-    expect(body).not.toContain('href="/learn"');
+    expect(guestDrawer.body).toContain('Start Learning');
+    expect(guestDrawer.body).toMatch(/<a\b[^>]*href="\/learn"[^>]*>[\s\S]*?Learn Hub[\s\S]*?<\/a>/);
+    expect(guestDrawer.body).toContain('Subjects');
+    expect(guestDrawer.body).toMatch(
+      /<a\b[^>]*href="\/learn\/math"[^>]*>[\s\S]*?Mathematics[\s\S]*?<\/a>/,
+    );
+    expect(guestDrawer.body).toContain('href="/#subjects"');
+    expect(guestDrawer.body).toContain('Account');
+    expect(guestDrawer.body).toContain('href="/signup"');
+    expect(guestDrawer.body).toContain('Get Started');
+    expect(guestDrawer.body).toContain('href="/login"');
+    expect(guestDrawer.body).toContain('Sign In');
+    expect(guestDrawer.body).not.toContain('href="/try"');
+
+    const authDrawer = render(NavDrawer, {
+      props: { isOpen: true, isAuthenticated: true },
+    });
+    expect(authDrawer.body).not.toContain('href="/signup"');
+    expect(authDrawer.body).not.toContain('href="/login"');
+
+    const childLockedDrawer = render(NavDrawer, {
+      props: {
+        isOpen: true,
+        isAuthenticated: false,
+        canAccessFamily: true,
+        activeLearner: { mode: 'child', profileId: mia.id, child: mia },
+        familySettings: { childExitLock: 'password', allowSiblingSwitch: false },
+      },
+    });
+    expect(childLockedDrawer.body).not.toContain('href="/signup"');
+    expect(childLockedDrawer.body).not.toContain('href="/login"');
+    expect(childLockedDrawer.body).not.toContain('href="/family"');
   });
 });

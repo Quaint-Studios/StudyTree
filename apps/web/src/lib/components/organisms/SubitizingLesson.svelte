@@ -37,12 +37,12 @@
     overviewHref?: string | null;
   };
 
-  function resolveSafeInternalHref(href: string, fallback: string): string {
+  function normalizeSafeInternalPath(href: string, fallback: string): string {
     const trimmed = href.trim();
     if (trimmed.startsWith('/') && !trimmed.startsWith('//') && !trimmed.includes('\\')) {
-      return resolve(trimmed as '/');
+      return trimmed;
     }
-    return resolve(fallback as '/');
+    return fallback;
   }
 
   let {
@@ -55,9 +55,13 @@
     overviewHref = SUBITIZING_OVERVIEW_HREF,
   }: Props = $props();
 
-  const normalizedExitPath = $derived(exitHref.trim());
-  const resolvedExitHref = $derived(resolveSafeInternalHref(normalizedExitPath, '/learn'));
-  const isLearnHomeExit = $derived(normalizedExitPath === '/learn' || normalizedExitPath === '/');
+  const safeExitPath = $derived(normalizeSafeInternalPath(exitHref, '/learn'));
+  const resolvedExitHref = $derived(resolve(safeExitPath as '/'));
+  const isLearnHomeExit = $derived(safeExitPath === '/learn' || safeExitPath === '/');
+  const isPlaytestExit = $derived(safeExitPath === '/try');
+  const completionExitLabel = $derived(
+    isPlaytestExit ? 'Back to Playtest' : isLearnHomeExit ? 'Back to Learn' : 'Lesson Overview',
+  );
 
   let lessonState = $state<SubitizingState>(
     untrack(() => initSubitizing({ spec, seed: initialSeed }).state),
@@ -605,7 +609,7 @@
             </Button>
           {:else}
             <Button variant="outline" size="md" fullWidth href={resolvedExitHref}>
-              {isLearnHomeExit ? 'Back to Learn' : 'Lesson Overview'}
+              {completionExitLabel}
             </Button>
           {/if}
         </div>

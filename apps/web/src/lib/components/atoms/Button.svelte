@@ -129,6 +129,13 @@
   }
 
   /* Matte Keycap Variants (pure flat faces with inset top sheen and full-corner bottom lip) */
+  .btn--primary,
+  .btn--outline,
+  .btn--selected,
+  .btn--danger-outline {
+    padding-bottom: 2px;
+  }
+
   .btn--primary {
     background-color: var(--color-brand);
     color: var(--color-brand-fg);

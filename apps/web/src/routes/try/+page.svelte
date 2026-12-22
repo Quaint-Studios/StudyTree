@@ -351,8 +351,8 @@
     <div class="contact-card__copy">
       <h2 id="contact-heading">Ready to share your notes?</h2>
       <p>
-        Tap Send Notes to Kris below (works with Gmail, Yahoo, or any email app), email me directly,
-        or tell the friend who invited you.
+        Tap Send Notes to Kris (works with Gmail, Yahoo, or any email app), email me directly, or
+        tell the friend who invited you.
       </p>
       <div class="email-chip">
         <span class="email-chip__address">{TRY_CONTACT_EMAIL}</span>
@@ -979,7 +979,7 @@
       text-align: center;
       height: auto;
       min-height: 44px;
-      padding: 10px 14px;
+      padding: 10px 14px 12px;
       line-height: 1.3;
     }
 

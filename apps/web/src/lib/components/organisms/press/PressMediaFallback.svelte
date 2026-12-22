@@ -289,7 +289,7 @@
   </div>
 {/snippet}
 
-{#snippet miniGuestProgressFallback(themeClass: string, showAccountPrompt: boolean)}
+{#snippet miniGuestProgressFallback(themeClass: string)}
   <div class="mini-scene {themeClass}" data-fallback-kind={kind}>
     <div class="mini-scene__nav">
       <span class="mini-scene__brand">
@@ -313,11 +313,45 @@
       </div>
     </div>
     <div class="mini-row">
-      <span class="mini-row__title">
-        {showAccountPrompt ? 'Move progress to a free account' : 'Subitizing (Stage 1)'}
+      <span class="mini-row__title">Subitizing (Stage 1)</span>
+      <span class="mini-chip mini-chip--brand">Completed</span>
+    </div>
+  </div>
+{/snippet}
+
+{#snippet miniGuestClaimFallback(themeClass: string, showConfirmStep: boolean)}
+  <div class="mini-scene {themeClass}" data-fallback-kind={kind}>
+    <div class="mini-scene__nav">
+      <span class="mini-scene__brand">
+        <PressTreeMarkSvg size={13} />
+        <span>Learner Home</span>
       </span>
-      <span class="mini-chip mini-chip--brand">
-        {showAccountPrompt ? 'Create Account' : 'Completed'}
+      <span class="mini-chip mini-chip--brand">1 browser session</span>
+    </div>
+    <div class="mini-panel">
+      <div class="mini-panel__title">
+        {showConfirmStep ? 'Confirm saving guest progress' : 'Guest progress found on this browser'}
+      </div>
+      <div class="mini-panel__sub">
+        {showConfirmStep
+          ? 'Save browser-only Subitizing progress into the selected learner profile.'
+          : 'Choose a learner profile to claim saved progress, or dismiss this banner.'}
+      </div>
+      <div class="mini-chip-row">
+        <span class="mini-chip">My account</span>
+        <span class="mini-chip mini-chip--active">Sprout</span>
+        <span class="mini-chip">Clover</span>
+      </div>
+    </div>
+    <div class="mini-row mini-row--live">
+      <span class="mini-row__title">
+        {showConfirmStep ? 'Target: Sprout (child profile)' : 'Save guest progress to Sprout'}
+      </span>
+      <span class="mini-chip-row">
+        <span class="mini-chip">{showConfirmStep ? 'Cancel' : 'Dismiss'}</span>
+        <span class="mini-chip mini-chip--brand">
+          {showConfirmStep ? 'Confirm Claim' : 'Claim progress'}
+        </span>
       </span>
     </div>
   </div>
@@ -377,9 +411,11 @@
     </div>
   </div>
 {:else if kind === 'guest-progress'}
-  {@render miniGuestProgressFallback(resolvedThemeClass, false)}
+  {@render miniGuestProgressFallback(resolvedThemeClass)}
+{:else if kind === 'guest-claim-banner'}
+  {@render miniGuestClaimFallback(resolvedThemeClass, false)}
 {:else if kind === 'guest-progress-flow'}
-  {@render miniGuestProgressFallback('asset-light', true)}
+  {@render miniGuestClaimFallback('asset-light', true)}
 {:else if kind === 'family-child-switcher'}
   <div class="mini-scene {resolvedThemeClass}" data-fallback-kind={kind}>
     <div class="mini-row mini-row--live">
@@ -400,6 +436,137 @@
           <span class="mini-row__title">Clover (botanical preset)</span>
           <span class="mini-chip">Switch</span>
         </div>
+      </div>
+    </div>
+  </div>
+{:else if kind === 'family-dashboard'}
+  <div class="mini-scene {resolvedThemeClass}" data-fallback-kind={kind}>
+    <div class="mini-scene__nav">
+      <span class="mini-scene__brand">
+        <PressTreeMarkSvg size={13} />
+        <span>Family &amp; Child Profiles</span>
+      </span>
+      <span class="mini-chip mini-chip--brand">Child-mode lock</span>
+    </div>
+    <div class="mini-two-col mini-grow">
+      <div class="mini-panel">
+        <div class="mini-panel__title">Sprout</div>
+        <div class="mini-panel__sub">1 of 1 completed</div>
+        <div class="mini-chip-row">
+          <span class="mini-chip mini-chip--brand">Practice as Sprout</span>
+        </div>
+      </div>
+      <div class="mini-panel">
+        <div class="mini-panel__title">Clover</div>
+        <div class="mini-panel__sub">0 of 1 completed</div>
+        <div class="mini-chip-row">
+          <span class="mini-chip">Practice as Clover</span>
+        </div>
+      </div>
+    </div>
+    <div class="mini-row">
+      <span class="mini-row__title">Parental consent active</span>
+      <span class="mini-chip">2 of 5 profiles</span>
+    </div>
+  </div>
+{:else if kind === 'account-privacy'}
+  <div class="mini-scene {resolvedThemeClass}" data-fallback-kind={kind}>
+    <div class="mini-scene__nav">
+      <span class="mini-scene__brand">
+        <PressTreeMarkSvg size={13} />
+        <span>Account Settings</span>
+      </span>
+      <span class="mini-chip mini-chip--brand">Age &amp; Privacy Protection</span>
+    </div>
+    <div class="mini-panel">
+      <div class="mini-scene__nav">
+        <span class="mini-panel__title">Learning layout</span>
+        <span class="mini-layout__segs">
+          <span class="mini-layout__seg mini-layout__seg--active">Default</span>
+          <span class="mini-layout__seg">Compact</span>
+          <span class="mini-layout__seg">Browse</span>
+        </span>
+      </div>
+      <div class="mini-panel__sub">
+        Adult account (18 and older) &middot; Isolated tenant data controls.
+      </div>
+    </div>
+    <div class="mini-row">
+      <span class="mini-row__title">Your data &amp; account</span>
+      <span class="mini-chip-row">
+        <span class="mini-chip mini-chip--brand">Download JSON</span>
+        <span class="mini-chip">Delete Account</span>
+      </span>
+    </div>
+  </div>
+{:else if kind === 'integral-calculus-syllabus'}
+  <div class="mini-scene {resolvedThemeClass}" data-fallback-kind={kind}>
+    <div class="mini-scene__nav">
+      <span class="mini-scene__links">Learn / Mathematics / Stage 4</span>
+      <span class="mini-chip mini-chip--brand">Course 26 &middot; 6 units</span>
+    </div>
+    <div class="mini-panel">
+      <div class="mini-panel__title">26. Single-Variable Integral Calculus &amp; Series</div>
+      <div class="mini-panel__sub">
+        Riemann sums, integration techniques, and power series &middot; Prereq: Differential
+        Calculus.
+      </div>
+    </div>
+    <div class="mini-two-col">
+      <div class="mini-row">
+        <span class="mini-row__title">Units 1-6</span>
+        <span class="mini-chip">Milestones</span>
+      </div>
+      <div class="mini-row">
+        <span class="mini-row__title">Common traps</span>
+        <span class="mini-chip">Misconceptions</span>
+      </div>
+    </div>
+  </div>
+{:else if kind === 'feedback-inbox'}
+  <div class="mini-scene {resolvedThemeClass}" data-fallback-kind={kind}>
+    <div class="mini-scene__nav">
+      <span class="mini-scene__brand">
+        <PressTreeMarkSvg size={13} />
+        <span>Feedback &amp; direct notes</span>
+      </span>
+      <span class="mini-chip mini-chip--brand">Open</span>
+    </div>
+    <div class="mini-panel">
+      <div class="mini-scene__nav">
+        <span class="mini-panel__title">Feedback thread</span>
+        <span class="mini-chip">Verified adult (18+)</span>
+      </div>
+      <div class="mini-panel__sub">
+        Topic: Lesson idea &middot; Opt-in email reply notifications off by default.
+      </div>
+    </div>
+    <div class="mini-search">
+      <span class="mini-search__text">Write a reply to this thread...</span>
+      <span class="mini-chip mini-chip--brand">Send reply</span>
+    </div>
+  </div>
+{:else if kind === 'family-child-mode'}
+  <div class="mini-scene {resolvedThemeClass}" data-fallback-kind={kind}>
+    <div class="mini-scene__nav">
+      <span class="mini-scene__brand">
+        <PressTreeMarkSvg size={13} />
+        <span>Child Mode Flow</span>
+      </span>
+      <span class="mini-chip mini-chip--brand">Parent unlock protected</span>
+    </div>
+    <div class="mini-list">
+      <div class="mini-row">
+        <span class="mini-row__title">Family dashboard</span>
+        <span class="mini-chip">Launch Child Mode</span>
+      </div>
+      <div class="mini-row mini-row--live">
+        <span class="mini-row__title">Learner Home &middot; Sprout</span>
+        <span class="mini-chip mini-chip--brand">Active child</span>
+      </div>
+      <div class="mini-row">
+        <span class="mini-row__title">Switch learner profile</span>
+        <span class="mini-chip">Clover / Parent</span>
       </div>
     </div>
   </div>
@@ -893,6 +1060,10 @@
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 6px;
+  }
+
+  .mini-grow {
+    flex: 1 1 auto;
   }
 
   .mini-overview-tray {

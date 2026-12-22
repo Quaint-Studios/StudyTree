@@ -152,10 +152,32 @@ describe('press kit data invariants', () => {
     expect(PRESS_FACTS).toHaveLength(10);
     expect(PRESS_BRAND_MARKS).toHaveLength(4);
     expect(PRESS_COLOR_PALETTE).toHaveLength(8);
-    expect(PRESS_SCREENSHOTS).toHaveLength(10);
-    expect(PRESS_VIDEO_LOOPS).toHaveLength(7);
+    expect(PRESS_SCREENSHOTS).toHaveLength(15);
+    expect(PRESS_VIDEO_LOOPS).toHaveLength(8);
     expect(PRESS_OG_CARDS).toHaveLength(4);
     expect(PRESS_CHANNEL_BANNERS).toHaveLength(4);
+
+    const screenshotPreviewKinds = new Set(PRESS_SCREENSHOTS.map((shot) => shot.previewKind));
+    expect(screenshotPreviewKinds.has('family-dashboard')).toBe(true);
+    expect(screenshotPreviewKinds.has('account-privacy')).toBe(true);
+    expect(screenshotPreviewKinds.has('integral-calculus-syllabus')).toBe(true);
+    expect(screenshotPreviewKinds.has('guest-claim-banner')).toBe(true);
+    expect(screenshotPreviewKinds.has('feedback-inbox')).toBe(true);
+
+    const videoPreviewKinds = new Set(PRESS_VIDEO_LOOPS.map((loop) => loop.previewKind));
+    expect(videoPreviewKinds.has('family-child-mode')).toBe(true);
+
+    for (const shot of PRESS_SCREENSHOTS) {
+      expect(shot.title.trim().length).toBeGreaterThan(0);
+      expect(shot.meta.trim().length).toBeGreaterThan(0);
+      expect(shot.url.endsWith(`/${shot.filename}`)).toBe(true);
+    }
+
+    for (const loop of PRESS_VIDEO_LOOPS) {
+      expect(loop.meta.trim().length).toBeGreaterThan(0);
+      expect(loop.url.endsWith(`/${loop.filename}`)).toBe(true);
+      expect(loop.title).toBe(`${loop.filename} (${loop.durationLabel} Silent Loop)`);
+    }
   });
 
   it('maintains approved boilerplate copy, entity/funding statements, contact details, and alt texts', () => {

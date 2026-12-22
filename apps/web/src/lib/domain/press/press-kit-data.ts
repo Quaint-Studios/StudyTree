@@ -9,7 +9,12 @@ export type PressScreenshotPreviewKind =
   | 'subitizing-hub'
   | 'subitizing-overview'
   | 'guest-progress'
-  | 'family-child-switcher';
+  | 'family-child-switcher'
+  | 'family-dashboard'
+  | 'account-privacy'
+  | 'integral-calculus-syllabus'
+  | 'guest-claim-banner'
+  | 'feedback-inbox';
 export type PressVideoPreviewKind =
   | 'hover-waves'
   | 'inline-preview'
@@ -17,7 +22,8 @@ export type PressVideoPreviewKind =
   | 'subitizing-lesson-flow'
   | 'senior-easter-egg'
   | 'math-catalog-filter'
-  | 'guest-progress-flow';
+  | 'guest-progress-flow'
+  | 'family-child-mode';
 export type PressOgCardId = 'og-general' | 'github-social' | 'og-subitizing' | 'og-press';
 export type PressChannelBannerId =
   'banner-x' | 'banner-linkedin' | 'banner-youtube' | 'banner-discord';
@@ -38,11 +44,17 @@ export type PressAltTextKey =
   | 'subitizingLessonOverview'
   | 'guestProgressBar'
   | 'familyChildSwitcher'
+  | 'familyDashboard'
+  | 'accountPrivacy'
+  | 'integralCalculusSyllabus'
+  | 'guestClaimBanner'
+  | 'feedbackInbox'
   | 'loopHoverWaves'
   | 'loopSubitizingFlow'
   | 'loopSeniorEasterEgg'
   | 'loopMathCatalogFilter'
-  | 'loopGuestProgressFlow';
+  | 'loopGuestProgressFlow'
+  | 'loopFamilyChildMode';
 
 export interface PressTabDefinition {
   readonly id: PressTabId;
@@ -440,17 +452,29 @@ export const PRESS_ALT_TEXTS: Readonly<Record<PressAltTextKey, string>> = {
   guestProgressBar:
     'StudyTree Learner Home (/learn) showing the opt-in local guest progress bar with browser-only saved sessions, zero tracking cookies, Export JSON and Clear controls, and an option for eligible learners to move progress into a free account.',
   familyChildSwitcher:
-    'StudyTree Learner Home (/learn) demonstrating the parent-managed child-mode switcher state using synthetic preset botanical learner profiles with zero personal data or analytics.',
+    'StudyTree Learner Home (/learn) in active child mode for Sprout, showing the signed-in child banner and open profile switcher modal listing Sprout, Clover, and the parent unlock option with zero ads or analytics.',
+  familyDashboard:
+    'StudyTree Family and Child Profiles dashboard (/family) showing active parental consent status, parent-managed botanical child profiles Sprout and Clover with instant switch controls, child-mode exit lock settings, and one-click profile deletion.',
+  accountPrivacy:
+    'StudyTree Account Settings (/account) displaying account profile details, Light and Dark theme selector, learning layout preferences, youth privacy protection status, and self-service data export and account erasure controls.',
+  integralCalculusSyllabus:
+    'StudyTree Single-Variable Integral Calculus and Series course page (/learn/math/integral-calculus) in Stage 4 Mathematics, presenting the 6-unit syllabus, prerequisite link to Differential Calculus, and equivalent high-school and university courses.',
+  guestClaimBanner:
+    'StudyTree Learner Home (/learn) signed into a parent account while browser-saved guest progress is detected, showing the claim banner with a learner profile selector for the parent or child profiles and explicit save or dismiss controls.',
+  feedbackInbox:
+    'StudyTree private Feedback and Notes inbox (/feedback) for verified adult accounts, showing the topic-tagged note composer, thread list, and optional opt-in email reply notification controls.',
   loopHoverWaves:
-    "Silent 8-second screen capture of StudyTree's three landing preview cards responding to pointer hover: five-frame counters ripple across the Mathematics card, a light beam and radial ring expand on the Science prism card, and onset-rime tiles pulse on the Reading card.",
+    "Silent 9-second screen capture of StudyTree's three landing preview cards responding to pointer hover: five-frame counters ripple across the Mathematics card, a light beam and radial ring expand on the Science prism card, and onset-rime tiles pulse on the Reading card.",
   loopSubitizingFlow:
     'Silent 10-second screen capture of a StudyTree Subitizing math round: dots flash briefly inside a framed tray, hide behind a translucent veil, and confirm "Yes, 5! 3 and 2 make 5." with a brief green burst when 5 is tapped, ending on a calm completion screen with no numeric percentage score.',
   loopSeniorEasterEgg:
     'Silent 7-second screen capture of StudyTree\'s signup age-group selector. Rapidly clicking the "18 or older" option emits subtle ring pulses on clicks 5 and 7, then pops with a burst animation on click 10 as the label switches to "Senior".',
   loopMathCatalogFilter:
-    'Silent 8.5-second screen capture of the StudyTree Mathematics catalog (/learn/math): filtering across developmental stages, typing a search query to narrow the 77-course roadmap, expanding prerequisite links, and returning to the full track.',
+    'Silent 9-second screen capture of the StudyTree Mathematics catalog (/learn/math): filtering across developmental stages, typing a search query to narrow the 77-course roadmap, expanding prerequisite links, and returning to the full track.',
   loopGuestProgressFlow:
-    'Silent 8-second screen capture of StudyTree opt-in local guest progress on Learner Home (/learn): enabling browser-only device saving, viewing the saved-progress summary bar with Export JSON and Clear controls, and opening the account-claim prompt.',
+    'Silent 9-second screen capture of StudyTree guest progress claiming on Learner Home (/learn): a signed-in parent reviews browser-saved guest progress, picks a child profile target, opens the confirmation modal, and confirms saving into the account.',
+  loopFamilyChildMode:
+    'Silent 10-second screen capture of StudyTree parent-managed child mode: starting on the Family dashboard (/family), launching child mode for Sprout on Learner Home (/learn), and opening the profile switcher modal with parent unlock protection.',
 } as const;
 
 export const PRESS_BRAND_MARKS: readonly PressBrandMarkAsset[] = [
@@ -594,21 +618,71 @@ export const PRESS_SCREENSHOTS: readonly PressScreenshotAsset[] = [
   {
     id: 'family-child-switcher-desktop-light',
     title: 'Family & Child-Mode Switcher (Light)',
-    meta: '2880x1800 2x PNG | Synthetic Botanical Child Profiles',
+    meta: '2880x1800 2x PNG | Child Mode & Parent Unlock Switcher',
     filename: 'family-child-switcher-desktop-light.png',
     url: getSafeAssetUrl('press/stills/family-child-switcher-desktop-light.png'),
     previewKind: 'family-child-switcher',
     theme: 'light',
     altText: PRESS_ALT_TEXTS.familyChildSwitcher,
   },
+  {
+    id: 'family-dashboard-desktop-light',
+    title: 'Family & Child Profiles Dashboard (Light)',
+    meta: '2880x1800 2x PNG | Consent Status, Profiles & Exit Lock',
+    filename: 'family-dashboard-desktop-light.png',
+    url: getSafeAssetUrl('press/stills/family-dashboard-desktop-light.png'),
+    previewKind: 'family-dashboard',
+    theme: 'light',
+    altText: PRESS_ALT_TEXTS.familyDashboard,
+  },
+  {
+    id: 'account-privacy-desktop-light',
+    title: 'Account Settings & Privacy Controls (Light)',
+    meta: '2880x1800 2x PNG | Preferences, Data Export & Erasure',
+    filename: 'account-privacy-desktop-light.png',
+    url: getSafeAssetUrl('press/stills/account-privacy-desktop-light.png'),
+    previewKind: 'account-privacy',
+    theme: 'light',
+    altText: PRESS_ALT_TEXTS.accountPrivacy,
+  },
+  {
+    id: 'integral-calculus-syllabus-desktop-light',
+    title: 'Integral Calculus & Series Course Syllabus (Light)',
+    meta: '2880x1800 2x PNG | Stage 4 Core Math & Prerequisites',
+    filename: 'integral-calculus-syllabus-desktop-light.png',
+    url: getSafeAssetUrl('press/stills/integral-calculus-syllabus-desktop-light.png'),
+    previewKind: 'integral-calculus-syllabus',
+    theme: 'light',
+    altText: PRESS_ALT_TEXTS.integralCalculusSyllabus,
+  },
+  {
+    id: 'guest-claim-banner-desktop-light',
+    title: 'Signed-In Guest Progress Claim Banner (Light)',
+    meta: '2880x1800 2x PNG | Target Learner Picker & Save Controls',
+    filename: 'guest-claim-banner-desktop-light.png',
+    url: getSafeAssetUrl('press/stills/guest-claim-banner-desktop-light.png'),
+    previewKind: 'guest-claim-banner',
+    theme: 'light',
+    altText: PRESS_ALT_TEXTS.guestClaimBanner,
+  },
+  {
+    id: 'feedback-inbox-desktop-light',
+    title: 'Private Feedback & Notes Inbox (Light)',
+    meta: '2880x1800 2x PNG | Verified Adult Threads & Opt-In Email',
+    filename: 'feedback-inbox-desktop-light.png',
+    url: getSafeAssetUrl('press/stills/feedback-inbox-desktop-light.png'),
+    previewKind: 'feedback-inbox',
+    theme: 'light',
+    altText: PRESS_ALT_TEXTS.feedbackInbox,
+  },
 ] as const;
 
 export const PRESS_VIDEO_LOOPS: readonly PressVideoLoopAsset[] = [
   {
     id: 'hover-waves',
-    title: 'hover-waves.mp4 (8.0s Silent Loop)',
+    title: 'hover-waves.mp4 (9s Silent Loop)',
     meta: '1440x900 60fps H.264 | 3-Card Hover Choreography',
-    durationLabel: '8.0s',
+    durationLabel: '9s',
     filename: 'hover-waves.mp4',
     url: getSafeAssetUrl('press/reels/hover-waves.mp4'),
     posterUrl: getSafeAssetUrl('press/reels/hover-waves-poster.webp'),
@@ -617,9 +691,9 @@ export const PRESS_VIDEO_LOOPS: readonly PressVideoLoopAsset[] = [
   },
   {
     id: 'inline-preview',
-    title: 'inline-preview.mp4 (9.0s Silent Loop)',
+    title: 'inline-preview.mp4 (9s Silent Loop)',
     meta: '1440x900 30fps H.264 | Landing Inline Subitizing Preview',
-    durationLabel: '9.0s',
+    durationLabel: '9s',
     filename: 'inline-preview.mp4',
     url: getSafeAssetUrl('press/reels/inline-preview.mp4'),
     posterUrl: getSafeAssetUrl('press/reels/inline-preview-poster.webp'),
@@ -629,21 +703,21 @@ export const PRESS_VIDEO_LOOPS: readonly PressVideoLoopAsset[] = [
   },
   {
     id: 'layout-switch',
-    title: 'layout-switch.mp4 (8.5s Silent Loop)',
+    title: 'layout-switch.mp4 (9s Silent Loop)',
     meta: '1440x900 30fps H.264 | Default, Compact & Browse + Dark Parity',
-    durationLabel: '8.5s',
+    durationLabel: '9s',
     filename: 'layout-switch.mp4',
     url: getSafeAssetUrl('press/reels/layout-switch.mp4'),
     posterUrl: getSafeAssetUrl('press/reels/layout-switch-poster.webp'),
     previewKind: 'layout-switch',
     altText:
-      'Silent 8.5-second screen capture of the StudyTree Learner Home (/learn) Quick preferences popover switching between Default, Compact, and Browse layouts, then toggling from Light mode to Dark mode.',
+      'Silent 9-second screen capture of the StudyTree Learner Home (/learn) Quick preferences popover switching between Default, Compact, and Browse layouts, then toggling from Light mode to Dark mode.',
   },
   {
     id: 'subitizing-lesson-flow',
-    title: 'subitizing-lesson-flow.mp4 (10.0s Silent Loop)',
+    title: 'subitizing-lesson-flow.mp4 (10s Silent Loop)',
     meta: '1440x900 & 390x844 | Flash -> Veil -> Burst -> Completion',
-    durationLabel: '10.0s',
+    durationLabel: '10s',
     filename: 'subitizing-lesson-flow.mp4',
     url: getSafeAssetUrl('press/reels/subitizing-lesson-flow.mp4'),
     posterUrl: getSafeAssetUrl('press/reels/subitizing-lesson-flow-poster.webp'),
@@ -652,9 +726,9 @@ export const PRESS_VIDEO_LOOPS: readonly PressVideoLoopAsset[] = [
   },
   {
     id: 'senior-easter-egg',
-    title: 'senior-easter-egg.mp4 (7.5s Silent Loop)',
+    title: 'senior-easter-egg.mp4 (7s Silent Loop)',
     meta: '1440x900 & 1080x1080 | Signup Age-Group Craft Detail',
-    durationLabel: '7.5s',
+    durationLabel: '7s',
     filename: 'senior-easter-egg.mp4',
     url: getSafeAssetUrl('press/reels/senior-easter-egg.mp4'),
     posterUrl: getSafeAssetUrl('press/reels/senior-easter-egg-poster.webp'),
@@ -663,9 +737,9 @@ export const PRESS_VIDEO_LOOPS: readonly PressVideoLoopAsset[] = [
   },
   {
     id: 'math-catalog-filter',
-    title: 'math-catalog-filter.mp4 (8.5s Silent Loop)',
+    title: 'math-catalog-filter.mp4 (9s Silent Loop)',
     meta: '1440x900 30fps H.264 | 77-Course Stage Filter & Search',
-    durationLabel: '8.5s',
+    durationLabel: '9s',
     filename: 'math-catalog-filter.mp4',
     url: getSafeAssetUrl('press/reels/math-catalog-filter.mp4'),
     posterUrl: getSafeAssetUrl('press/reels/math-catalog-filter-poster.webp'),
@@ -674,14 +748,25 @@ export const PRESS_VIDEO_LOOPS: readonly PressVideoLoopAsset[] = [
   },
   {
     id: 'guest-progress-flow',
-    title: 'guest-progress-flow.mp4 (8.0s Silent Loop)',
-    meta: '1440x900 30fps H.264 | Opt-In Local Save, Export & Claim',
-    durationLabel: '8.0s',
+    title: 'guest-progress-flow.mp4 (9s Silent Loop)',
+    meta: '1440x900 30fps H.264 | Signed-In Claim Modal & Child Picker',
+    durationLabel: '9s',
     filename: 'guest-progress-flow.mp4',
     url: getSafeAssetUrl('press/reels/guest-progress-flow.mp4'),
     posterUrl: getSafeAssetUrl('press/reels/guest-progress-flow-poster.webp'),
     previewKind: 'guest-progress-flow',
     altText: PRESS_ALT_TEXTS.loopGuestProgressFlow,
+  },
+  {
+    id: 'family-child-mode',
+    title: 'family-child-mode.mp4 (10s Silent Loop)',
+    meta: '1440x900 30fps H.264 | Family Dashboard -> Child Mode -> Switcher',
+    durationLabel: '10s',
+    filename: 'family-child-mode.mp4',
+    url: getSafeAssetUrl('press/reels/family-child-mode.mp4'),
+    posterUrl: getSafeAssetUrl('press/reels/family-child-mode-poster.webp'),
+    previewKind: 'family-child-mode',
+    altText: PRESS_ALT_TEXTS.loopFamilyChildMode,
   },
 ] as const;
 

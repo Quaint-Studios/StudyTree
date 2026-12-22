@@ -26,6 +26,7 @@ if (!SUBITIZING_READY_LESSON) {
 const SUBITIZING_COURSE_HREF = `/learn/math/${SUBITIZING_READY_LESSON.courseSlug}`;
 const SUBITIZING_OVERVIEW_HREF = SUBITIZING_READY_LESSON.overviewHref;
 const SUBITIZING_PRACTICE_HREF = SUBITIZING_READY_LESSON.practiceHref;
+const INTEGRAL_CALCULUS_COURSE_HREF = '/learn/math/integral-calculus';
 
 export type PressViewportId = 'desktop' | 'mobile-portrait' | 'mobile-landscape' | 'tablet';
 export type PressTheme = 'light' | 'dark';
@@ -58,12 +59,14 @@ export type PressMotionStateId =
   | 'lesson-flow-video'
   | 'senior-easter-egg-video'
   | 'math-catalog-filter-video'
-  | 'guest-progress-flow-video';
+  | 'guest-progress-flow-video'
+  | 'family-child-mode-video';
 export type PressStillStatePreset =
   | 'default'
   | 'subitizing-feedback'
   | 'math-catalog-filtered'
   | 'guest-progress-bar'
+  | 'guest-claim-banner'
   | 'family-child-switcher';
 export type PressAdReelId =
   'ad-reel-vertical-9x16' | 'ad-reel-square-1x1' | 'ad-reel-landscape-16x9';
@@ -101,6 +104,7 @@ export interface PressStillCaptureJob {
   readonly theme: PressTheme | 'split';
   readonly r2Key: string;
   readonly requiresAuth: boolean;
+  readonly requiresDemoAccount: boolean;
   readonly statePreset?: PressStillStatePreset;
   readonly altText: string;
 }
@@ -115,6 +119,7 @@ export interface PressMotionCaptureJob {
   readonly r2Key: string;
   readonly posterR2Key: string;
   readonly videoFormats: readonly PressVideoFormat[];
+  readonly requiresDemoAccount: boolean;
   readonly altText: string;
 }
 
@@ -330,6 +335,7 @@ export const PRESS_MOTION_STATE_IDS: readonly PressMotionStateId[] = [
   'senior-easter-egg-video',
   'math-catalog-filter-video',
   'guest-progress-flow-video',
+  'family-child-mode-video',
 ] as const;
 
 export const PRESS_PUBLIC_ROUTES: readonly string[] = [
@@ -339,6 +345,7 @@ export const PRESS_PUBLIC_ROUTES: readonly string[] = [
   SUBITIZING_COURSE_HREF,
   SUBITIZING_OVERVIEW_HREF,
   SUBITIZING_PRACTICE_HREF,
+  INTEGRAL_CALCULUS_COURSE_HREF,
   '/signup',
   '/login',
   '/press',
@@ -537,10 +544,11 @@ const MOTION_STATE_SPECS: readonly Omit<PressMotionCaptureJob, 'videoFormats'>[]
     slug: 'hover-waves',
     route: '/',
     viewport: 'desktop',
-    durationSeconds: 8.0,
+    durationSeconds: 9,
     fps: 60,
     r2Key: 'press/reels/hover-waves.mp4',
     posterR2Key: 'press/reels/hover-waves-poster.webp',
+    requiresDemoAccount: false,
     altText: PRESS_VIDEO_LOOPS[0].altText,
   },
   {
@@ -548,10 +556,11 @@ const MOTION_STATE_SPECS: readonly Omit<PressMotionCaptureJob, 'videoFormats'>[]
     slug: 'inline-preview',
     route: '/',
     viewport: 'desktop',
-    durationSeconds: 9.0,
+    durationSeconds: 9,
     fps: 30,
     r2Key: 'press/reels/inline-preview.mp4',
     posterR2Key: 'press/reels/inline-preview-poster.webp',
+    requiresDemoAccount: false,
     altText: PRESS_VIDEO_LOOPS[1].altText,
   },
   {
@@ -559,10 +568,11 @@ const MOTION_STATE_SPECS: readonly Omit<PressMotionCaptureJob, 'videoFormats'>[]
     slug: 'layout-switch',
     route: '/learn',
     viewport: 'desktop',
-    durationSeconds: 8.5,
+    durationSeconds: 9,
     fps: 30,
     r2Key: 'press/reels/layout-switch.mp4',
     posterR2Key: 'press/reels/layout-switch-poster.webp',
+    requiresDemoAccount: false,
     altText: PRESS_VIDEO_LOOPS[2].altText,
   },
   {
@@ -570,10 +580,11 @@ const MOTION_STATE_SPECS: readonly Omit<PressMotionCaptureJob, 'videoFormats'>[]
     slug: 'subitizing-lesson-flow',
     route: SUBITIZING_PRACTICE_HREF,
     viewport: 'desktop',
-    durationSeconds: 10.0,
+    durationSeconds: 10,
     fps: 30,
     r2Key: 'press/reels/subitizing-lesson-flow.mp4',
     posterR2Key: 'press/reels/subitizing-lesson-flow-poster.webp',
+    requiresDemoAccount: false,
     altText: PRESS_VIDEO_LOOPS[3].altText,
   },
   {
@@ -581,10 +592,11 @@ const MOTION_STATE_SPECS: readonly Omit<PressMotionCaptureJob, 'videoFormats'>[]
     slug: 'senior-easter-egg',
     route: '/signup',
     viewport: 'desktop',
-    durationSeconds: 7.5,
+    durationSeconds: 7,
     fps: 30,
     r2Key: 'press/reels/senior-easter-egg.mp4',
     posterR2Key: 'press/reels/senior-easter-egg-poster.webp',
+    requiresDemoAccount: false,
     altText: PRESS_VIDEO_LOOPS[4].altText,
   },
   {
@@ -592,10 +604,11 @@ const MOTION_STATE_SPECS: readonly Omit<PressMotionCaptureJob, 'videoFormats'>[]
     slug: 'math-catalog-filter',
     route: '/learn/math',
     viewport: 'desktop',
-    durationSeconds: 8.5,
+    durationSeconds: 9,
     fps: 30,
     r2Key: 'press/reels/math-catalog-filter.mp4',
     posterR2Key: 'press/reels/math-catalog-filter-poster.webp',
+    requiresDemoAccount: false,
     altText: PRESS_VIDEO_LOOPS[5].altText,
   },
   {
@@ -603,11 +616,24 @@ const MOTION_STATE_SPECS: readonly Omit<PressMotionCaptureJob, 'videoFormats'>[]
     slug: 'guest-progress-flow',
     route: '/learn',
     viewport: 'desktop',
-    durationSeconds: 8.0,
+    durationSeconds: 9,
     fps: 30,
     r2Key: 'press/reels/guest-progress-flow.mp4',
     posterR2Key: 'press/reels/guest-progress-flow-poster.webp',
+    requiresDemoAccount: true,
     altText: PRESS_VIDEO_LOOPS[6].altText,
+  },
+  {
+    id: 'family-child-mode-video',
+    slug: 'family-child-mode',
+    route: '/family',
+    viewport: 'desktop',
+    durationSeconds: 10,
+    fps: 30,
+    r2Key: 'press/reels/family-child-mode.mp4',
+    posterR2Key: 'press/reels/family-child-mode-poster.webp',
+    requiresDemoAccount: true,
+    altText: PRESS_VIDEO_LOOPS[7].altText,
   },
 ] as const;
 
@@ -799,8 +825,17 @@ function getDefaultAltTextForRoute(route: string, theme: PressTheme | 'split'): 
       ? PRESS_ALT_TEXTS.subitizingFeedback
       : PRESS_ALT_TEXTS.subitizingFiveFrame;
   }
+  if (normalized === INTEGRAL_CALCULUS_COURSE_HREF) {
+    return PRESS_ALT_TEXTS.integralCalculusSyllabus;
+  }
   if (normalized === '/family') {
-    return PRESS_ALT_TEXTS.familyChildSwitcher;
+    return PRESS_ALT_TEXTS.familyDashboard;
+  }
+  if (normalized === '/account') {
+    return PRESS_ALT_TEXTS.accountPrivacy;
+  }
+  if (normalized === '/feedback') {
+    return PRESS_ALT_TEXTS.feedbackInbox;
   }
   if (normalized === '/press') {
     return 'StudyTree Press and Media Kit page displaying brand marks, color swatches, screenshots, and social assets.';
@@ -828,6 +863,7 @@ function buildCuratedStillJobs(
       theme: 'light',
       r2Key: 'press/stills/landing-desktop-light.png',
       requiresAuth: false,
+      requiresDemoAccount: false,
       statePreset: 'default',
       altText: PRESS_ALT_TEXTS.landingLight,
     },
@@ -839,6 +875,7 @@ function buildCuratedStillJobs(
       theme: 'dark',
       r2Key: 'press/stills/landing-desktop-dark.png',
       requiresAuth: false,
+      requiresDemoAccount: false,
       statePreset: 'default',
       altText: PRESS_ALT_TEXTS.landingDark,
     },
@@ -850,6 +887,7 @@ function buildCuratedStillJobs(
       theme: 'light',
       r2Key: 'press/stills/subitizing-desktop-light.png',
       requiresAuth: false,
+      requiresDemoAccount: false,
       statePreset: 'default',
       altText: PRESS_ALT_TEXTS.subitizingFiveFrame,
     },
@@ -861,6 +899,7 @@ function buildCuratedStillJobs(
       theme: 'dark',
       r2Key: 'press/stills/subitizing-feedback-dark.png',
       requiresAuth: false,
+      requiresDemoAccount: false,
       statePreset: 'subitizing-feedback',
       altText: PRESS_ALT_TEXTS.subitizingFeedback,
     },
@@ -872,6 +911,7 @@ function buildCuratedStillJobs(
       theme: 'light',
       r2Key: 'press/stills/math-catalog-desktop-light.png',
       requiresAuth: false,
+      requiresDemoAccount: false,
       statePreset: 'math-catalog-filtered',
       altText: PRESS_ALT_TEXTS.mathCatalogLight,
     },
@@ -883,6 +923,7 @@ function buildCuratedStillJobs(
       theme: 'dark',
       r2Key: 'press/stills/math-catalog-desktop-dark.png',
       requiresAuth: false,
+      requiresDemoAccount: false,
       statePreset: 'math-catalog-filtered',
       altText: PRESS_ALT_TEXTS.mathCatalogDark,
     },
@@ -894,6 +935,7 @@ function buildCuratedStillJobs(
       theme: 'light',
       r2Key: 'press/stills/subitizing-hub-desktop-light.png',
       requiresAuth: false,
+      requiresDemoAccount: false,
       statePreset: 'default',
       altText: PRESS_ALT_TEXTS.subitizingCourseHub,
     },
@@ -905,6 +947,7 @@ function buildCuratedStillJobs(
       theme: 'light',
       r2Key: 'press/stills/subitizing-overview-desktop-light.png',
       requiresAuth: false,
+      requiresDemoAccount: false,
       statePreset: 'default',
       altText: PRESS_ALT_TEXTS.subitizingLessonOverview,
     },
@@ -916,6 +959,7 @@ function buildCuratedStillJobs(
       theme: 'light',
       r2Key: 'press/stills/guest-progress-desktop-light.png',
       requiresAuth: false,
+      requiresDemoAccount: false,
       statePreset: 'guest-progress-bar',
       altText: PRESS_ALT_TEXTS.guestProgressBar,
     },
@@ -927,8 +971,69 @@ function buildCuratedStillJobs(
       theme: 'light',
       r2Key: 'press/stills/family-child-switcher-desktop-light.png',
       requiresAuth: false,
+      requiresDemoAccount: true,
       statePreset: 'family-child-switcher',
       altText: PRESS_ALT_TEXTS.familyChildSwitcher,
+    },
+    {
+      id: 'still-family-dashboard-desktop-light',
+      route: '/family',
+      viewport: 'desktop',
+      representation: 'raw-viewport',
+      theme: 'light',
+      r2Key: 'press/stills/family-dashboard-desktop-light.png',
+      requiresAuth: false,
+      requiresDemoAccount: true,
+      statePreset: 'default',
+      altText: PRESS_ALT_TEXTS.familyDashboard,
+    },
+    {
+      id: 'still-account-privacy-desktop-light',
+      route: '/account',
+      viewport: 'desktop',
+      representation: 'raw-viewport',
+      theme: 'light',
+      r2Key: 'press/stills/account-privacy-desktop-light.png',
+      requiresAuth: false,
+      requiresDemoAccount: true,
+      statePreset: 'default',
+      altText: PRESS_ALT_TEXTS.accountPrivacy,
+    },
+    {
+      id: 'still-integral-calculus-syllabus-desktop-light',
+      route: INTEGRAL_CALCULUS_COURSE_HREF,
+      viewport: 'desktop',
+      representation: 'raw-viewport',
+      theme: 'light',
+      r2Key: 'press/stills/integral-calculus-syllabus-desktop-light.png',
+      requiresAuth: false,
+      requiresDemoAccount: false,
+      statePreset: 'default',
+      altText: PRESS_ALT_TEXTS.integralCalculusSyllabus,
+    },
+    {
+      id: 'still-guest-claim-banner-desktop-light',
+      route: '/learn',
+      viewport: 'desktop',
+      representation: 'raw-viewport',
+      theme: 'light',
+      r2Key: 'press/stills/guest-claim-banner-desktop-light.png',
+      requiresAuth: false,
+      requiresDemoAccount: true,
+      statePreset: 'guest-claim-banner',
+      altText: PRESS_ALT_TEXTS.guestClaimBanner,
+    },
+    {
+      id: 'still-feedback-inbox-desktop-light',
+      route: '/feedback',
+      viewport: 'desktop',
+      representation: 'raw-viewport',
+      theme: 'light',
+      r2Key: 'press/stills/feedback-inbox-desktop-light.png',
+      requiresAuth: false,
+      requiresDemoAccount: true,
+      statePreset: 'default',
+      altText: PRESS_ALT_TEXTS.feedbackInbox,
     },
   ];
 
@@ -967,6 +1072,7 @@ function buildCuratedStillJobs(
       theme: extra.theme,
       r2Key: `screenshots/${slug}-${extra.viewport}-${extra.representation}-${suffix}.png`,
       requiresAuth: false,
+      requiresDemoAccount: false,
       statePreset: 'default',
       altText: getDefaultAltTextForRoute(extra.route, extra.theme),
     });
@@ -1023,6 +1129,7 @@ function buildCuratedStillJobs(
         theme,
         r2Key: `screenshots/${spec.keyPrefix}-${theme}.png`,
         requiresAuth: false,
+        requiresDemoAccount: false,
         statePreset: 'default',
         altText: getDefaultAltTextForRoute(spec.route, theme),
       });
@@ -1107,6 +1214,7 @@ export function buildPressKitPlan(options: BuildPressKitPlanOptions = {}): Press
                 theme: 'split',
                 r2Key,
                 requiresAuth,
+                requiresDemoAccount: false,
                 statePreset: 'default',
                 altText: getDefaultAltTextForRoute(route, 'split'),
               });
@@ -1126,6 +1234,7 @@ export function buildPressKitPlan(options: BuildPressKitPlanOptions = {}): Press
                 theme,
                 r2Key,
                 requiresAuth,
+                requiresDemoAccount: false,
                 statePreset: 'default',
                 altText: getDefaultAltTextForRoute(route, theme),
               });
@@ -1156,6 +1265,7 @@ export function buildPressKitPlan(options: BuildPressKitPlanOptions = {}): Press
                 theme: 'split',
                 r2Key,
                 requiresAuth: false,
+                requiresDemoAccount: false,
                 statePreset: 'default',
                 altText: getDefaultAltTextForRoute(route, 'split'),
               });
@@ -1174,6 +1284,7 @@ export function buildPressKitPlan(options: BuildPressKitPlanOptions = {}): Press
                 theme,
                 r2Key,
                 requiresAuth: false,
+                requiresDemoAccount: false,
                 statePreset: 'default',
                 altText: getDefaultAltTextForRoute(route, theme),
               });

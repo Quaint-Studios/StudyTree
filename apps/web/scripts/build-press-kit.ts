@@ -41,10 +41,17 @@ import {
   convertImageToWebp,
   createSplitThemeComposite,
   detectFfmpegCapabilities,
+  runFfmpeg,
   runPool,
   transcodeVideo,
   type FfmpegCapabilities,
+  type FfmpegH264Encoder,
 } from './lib/ffmpeg-pool.ts';
+import {
+  provisionLocalPressDemoSession,
+  resolveLocalDemoEnvConfig,
+  type PressDemoSession,
+} from './lib/press-demo-fixture.ts';
 import {
   renderAdReelHtml,
   renderAdStaticHtml,
@@ -64,7 +71,7 @@ import {
 import { createZipBuffer, type ZipEntry } from './lib/zip-writer.ts';
 
 const CACHE_VERSION = 2;
-const PIPELINE_SIGNATURE = 'studytree-press-kit-pipeline-v3';
+const PIPELINE_SIGNATURE = 'studytree-press-kit-pipeline-v4';
 const CACHE_FILENAME = '.press-kit-cache.json';
 const GUEST_PROGRESS_STORAGE_KEY = 'st_guest_progress';
 const SYNTHETIC_GUEST_PROGRESS_PAYLOAD = JSON.stringify({
@@ -576,78 +583,62 @@ async function seedDeterministicGuestProgress(page: Page): Promise<void> {
   );
 }
 
-async function applySyntheticFamilySwitcherState(page: Page): Promise<void> {
-  await page.evaluate(() => {
-    const learnPage = document.querySelector<HTMLElement>('.learn-page');
-    if (!learnPage) {
-      throw new Error('Expected .learn-page container on /learn for family-child-switcher.');
+async function smoothScrollTo(page: Page, targetY: number, durationMs = 700): Promise<void> {
+  await page.evaluate(
+    async ({ destinationY, duration }) => {
+      const maxScrollY = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+      const clampedTarget = Math.max(0, Math.min(maxScrollY, Math.round(destinationY)));
+      const startY = window.scrollY;
+      const delta = clampedTarget - startY;
+
+      if (duration <= 0 || Math.abs(delta) < 1) {
+        window.scrollTo({ top: clampedTarget, behavior: 'instant' });
+        await new Promise<void>((res) => requestAnimationFrame(() => res()));
+        return;
+      }
+
+      const easeInOutCubic = (t: number): number =>
+        t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+
+      await new Promise<void>((resolveScroll) => {
+        const startedAt = performance.now();
+        const step = (now: number) => {
+          const progress = Math.min(1, (now - startedAt) / duration);
+          const eased = easeInOutCubic(progress);
+          window.scrollTo({ top: startY + delta * eased, behavior: 'instant' });
+          if (progress < 1) {
+            requestAnimationFrame(step);
+          } else {
+            window.scrollTo({ top: clampedTarget, behavior: 'instant' });
+            resolveScroll();
+          }
+        };
+        requestAnimationFrame(step);
+      });
+    },
+    { destinationY: targetY, duration: durationMs },
+  );
+}
+
+async function smoothScrollElementToTop(
+  page: Page,
+  locator: Locator,
+  offsetPx = 24,
+  durationMs = 700,
+): Promise<void> {
+  const targetY = await locator.evaluate((el, offset) => {
+    const rect = el.getBoundingClientRect();
+    const nav = document.querySelector<HTMLElement>('.st-nav');
+    let navHeight = 0;
+    if (nav) {
+      const navPos = window.getComputedStyle(nav).position;
+      if (navPos === 'sticky' || navPos === 'fixed') {
+        navHeight = nav.getBoundingClientRect().height;
+      }
     }
-
-    const guestBanner = learnPage.querySelector<HTMLElement>('.learn-guest-banner');
-    if (guestBanner) {
-      guestBanner.remove();
-    }
-
-    const heading = learnPage.querySelector<HTMLElement>('h1');
-    if (heading) {
-      heading.textContent = 'Welcome back, Sprout';
-    }
-
-    const banner = document.createElement('section');
-    banner.setAttribute('aria-label', 'Child profile notice');
-    banner.setAttribute('data-press-fixture', 'family-child-switcher');
-    banner.style.cssText =
-      'background-color:var(--color-brand-subtle);border:1px solid var(--color-brand-subtle-border);border-radius:var(--radius-lg);padding:14px 16px;display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;';
-    banner.innerHTML = [
-      '<div style="display:flex;align-items:center;gap:12px;flex:1 1 260px;min-width:0;">',
-      '  <span aria-hidden="true" style="width:44px;height:44px;border-radius:13px;border:1.5px solid #bfe2ae;background:#eaf6e3;color:#275c11;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;">',
-      '    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 20h10"/><path d="M10 20c5.5-2.5.8-6.4 3-10"/><path d="M9.5 9.4c1.1.8 1.8 2.2 2.3 3.7-2 .4-3.5.4-4.8-.3-1.2-.6-2.3-1.9-3-4.2 2.8-.5 4.4 0 5.5.8z"/><path d="M14.1 6a7 7 0 0 0-1.1 4c1.9-.1 3.3-.6 4.3-1.4 1-1 1.6-2.3 1.7-4.6-2.7.1-4 1-4.9 2z"/></svg>',
-      '  </span>',
-      '  <div style="display:flex;flex-direction:column;gap:2px;min-width:0;">',
-      '    <div style="font-family:var(--font-display);font-size:16px;font-weight:700;line-height:1.25;color:var(--color-text);">Learning as Sprout</div>',
-      '    <p style="font-size:13px;line-height:1.45;color:var(--color-text-secondary);margin:0;">Your parent or guardian can see and manage your learning progress.</p>',
-      '  </div>',
-      '</div>',
-      '<span style="display:inline-flex;align-items:center;height:34px;padding:0 12px;border-radius:var(--radius-sm);border:1px solid var(--color-btn-outline-border);background:var(--color-btn-outline-bg);color:var(--color-text);font-size:13px;font-weight:600;">Switch profile</span>',
-    ].join('');
-    learnPage.prepend(banner);
-
-    const modalLayer = document.createElement('div');
-    modalLayer.setAttribute('role', 'dialog');
-    modalLayer.setAttribute('aria-modal', 'true');
-    modalLayer.setAttribute('aria-label', 'Switch learner profile');
-    modalLayer.setAttribute('data-press-fixture', 'family-child-switcher-modal');
-    modalLayer.style.cssText =
-      'position:fixed;inset:0;z-index:80;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(15,14,12,0.44);';
-    modalLayer.innerHTML = [
-      '<div style="width:100%;max-width:440px;background:var(--color-surface);border:1px solid var(--color-border);border-radius:var(--radius-lg);padding:22px;box-shadow:var(--shadow-lg);display:flex;flex-direction:column;gap:14px;text-align:left;">',
-      '  <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;">',
-      '    <h2 style="margin:0;font-family:var(--font-display);font-size:19px;font-weight:700;color:var(--color-text);">Switch learner profile</h2>',
-      '    <span style="padding:3px 9px;border-radius:999px;font-size:11.5px;font-weight:600;background:var(--color-info-subtle);border:1px solid var(--color-info-border);color:var(--color-info-fg);">Child switcher</span>',
-      '  </div>',
-      '  <p style="margin:0;font-size:13.5px;line-height:1.5;color:var(--color-text-secondary);">Tap a child profile to switch learners, or unlock to return to Parent mode.</p>',
-      '  <div style="display:flex;flex-direction:column;gap:8px;">',
-      '    <div style="min-height:48px;padding:8px 12px;border-radius:var(--radius-sm);border:1px solid var(--color-brand-focus-border, #65b046);background:var(--color-brand-subtle);display:flex;align-items:center;justify-content:space-between;gap:10px;">',
-      '      <span style="display:inline-flex;align-items:center;gap:10px;">',
-      '        <span aria-hidden="true" style="width:30px;height:30px;border-radius:9px;border:1.5px solid #bfe2ae;background:#eaf6e3;color:#275c11;display:inline-flex;align-items:center;justify-content:center;"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 20h10"/><path d="M10 20c5.5-2.5.8-6.4 3-10"/><path d="M9.5 9.4c1.1.8 1.8 2.2 2.3 3.7-2 .4-3.5.4-4.8-.3-1.2-.6-2.3-1.9-3-4.2 2.8-.5 4.4 0 5.5.8z"/><path d="M14.1 6a7 7 0 0 0-1.1 4c1.9-.1 3.3-.6 4.3-1.4 1-1 1.6-2.3 1.7-4.6-2.7.1-4 1-4.9 2z"/></svg></span>',
-      '        <span style="font-size:14px;font-weight:600;color:var(--color-text);">Sprout</span>',
-      '      </span>',
-      '      <span style="padding:2px 8px;border-radius:999px;font-size:11.5px;font-weight:600;background:var(--color-surface);border:1px solid var(--color-brand-subtle-border);color:var(--color-brand-subtle-fg);">Current</span>',
-      '    </div>',
-      '    <div style="min-height:48px;padding:8px 12px;border-radius:var(--radius-sm);border:1px solid var(--color-btn-outline-border);background:var(--color-btn-outline-bg);display:flex;align-items:center;justify-content:space-between;gap:10px;">',
-      '      <span style="display:inline-flex;align-items:center;gap:10px;">',
-      '        <span aria-hidden="true" style="width:30px;height:30px;border-radius:9px;border:1.5px solid #b5dcf5;background:#e7f4fc;color:#114d78;display:inline-flex;align-items:center;justify-content:center;"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z"/><path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12"/></svg></span>',
-      '        <span style="font-size:14px;font-weight:600;color:var(--color-text);">Clover</span>',
-      '      </span>',
-      '      <span style="font-size:12px;font-weight:600;color:var(--color-text-muted);">Switch</span>',
-      '    </div>',
-      '  </div>',
-      '  <div style="height:1px;background:var(--color-border-subtle);"></div>',
-      '  <div style="height:36px;padding:0 12px;border-radius:var(--radius-sm);border:1px solid var(--color-btn-outline-border);background:var(--color-btn-outline-bg);color:var(--color-text);font-size:13px;font-weight:600;display:flex;align-items:center;justify-content:center;">Switch to Parent / Settings (Requires parent check)</div>',
-      '</div>',
-    ].join('');
-    document.body.appendChild(modalLayer);
-  });
+    return Math.max(0, rect.top + window.scrollY - navHeight - offset);
+  }, offsetPx);
+  await smoothScrollTo(page, targetY, durationMs);
 }
 
 async function acquireAuthStorageState(
@@ -729,7 +720,7 @@ async function captureRawRoutePng(options: {
 
     const page = await context.newPage();
     const statePreset = options.statePreset ?? 'default';
-    if (statePreset === 'guest-progress-bar') {
+    if (statePreset === 'guest-progress-bar' || statePreset === 'guest-claim-banner') {
       await seedDeterministicGuestProgress(page);
     }
 
@@ -738,8 +729,9 @@ async function captureRawRoutePng(options: {
       reducedMotion: statePreset === 'subitizing-feedback' ? 'no-preference' : 'reduce',
     });
 
+    const initialRoute = statePreset === 'family-child-switcher' ? '/family' : options.route;
     const targetUrl =
-      options.route === '/' ? `${options.origin}/` : `${options.origin}${options.route}`;
+      initialRoute === '/' ? `${options.origin}/` : `${options.origin}${initialRoute}`;
     const response = await page.goto(targetUrl, { waitUntil: 'networkidle', timeout: 30_000 });
     if (response && response.status() >= 400) {
       throw new Error(`HTTP ${response.status()} loading ${targetUrl}`);
@@ -775,7 +767,7 @@ async function captureRawRoutePng(options: {
           page.locator('#math-catalog-heading'),
           'math-catalog-filtered: catalog heading',
         );
-        await catalogHeading.scrollIntoViewIfNeeded();
+        await smoothScrollElementToTop(page, catalogHeading, 24, 0);
         const stageOnePill = await requireVisibleLocator(
           page.getByRole('button', { name: /^Stage 1\b/i }).first(),
           'math-catalog-filtered: Stage 1 filter pill',
@@ -811,13 +803,53 @@ async function captureRawRoutePng(options: {
         break;
       }
 
-      case 'family-child-switcher': {
-        await applySyntheticFamilySwitcherState(page);
+      case 'guest-claim-banner': {
         await requireVisibleLocator(
-          page.locator('[data-press-fixture="family-child-switcher-modal"]'),
-          'family-child-switcher: synthetic child switcher dialog',
+          page.getByRole('region', { name: /save local guest progress to account/i }),
+          'guest-claim-banner: signed-in guest progress claim banner',
         );
-        await page.waitForTimeout(120);
+        await requireVisibleLocator(
+          page.getByRole('button', { name: /choose profile to save guest progress/i }),
+          'guest-claim-banner: profile picker trigger',
+        );
+        await requireVisibleLocator(
+          page.getByRole('button', { name: /^save progress$/i }),
+          'guest-claim-banner: Save progress button',
+        );
+        await page.waitForTimeout(160);
+        break;
+      }
+
+      case 'family-child-switcher': {
+        const practiceSproutBtn = await requireVisibleLocator(
+          page.getByRole('button', { name: /practice as sprout/i }).first(),
+          'family-child-switcher: Practice as Sprout button on /family',
+          10_000,
+        );
+        await Promise.all([
+          page.waitForURL((url) => url.pathname === '/learn', { timeout: 15_000 }),
+          practiceSproutBtn.click(),
+        ]);
+        await settleFontsAndTheme(page, options.theme);
+        const childBanner = await requireVisibleLocator(
+          page.getByRole('region', { name: /child profile notice/i }),
+          'family-child-switcher: active Child Mode banner on /learn',
+          10_000,
+        );
+        const switchProfileBtn = await requireVisibleLocator(
+          childBanner.getByRole('button', { name: /switch profile/i }),
+          'family-child-switcher: Switch profile button',
+        );
+        await switchProfileBtn.click();
+        const switcherDialog = await requireVisibleLocator(
+          page.getByRole('dialog', { name: /switch learner profile/i }),
+          'family-child-switcher: real child profile switcher modal',
+        );
+        await requireVisibleLocator(
+          switcherDialog.getByRole('button', { name: /clover/i }),
+          'family-child-switcher: Clover sibling option in modal',
+        );
+        await page.waitForTimeout(160);
         break;
       }
 
@@ -843,11 +875,22 @@ async function executeStillJob(options: {
   readonly force: boolean;
   readonly ffmpegAvailable: boolean;
   readonly storageState: Awaited<ReturnType<BrowserContext['storageState']>> | null;
+  readonly demoStorageState: Awaited<ReturnType<BrowserContext['storageState']>> | null;
 }): Promise<GeneratedArtifactRecord | null> {
   const { job } = options;
-  if (job.requiresAuth && !options.storageState) {
+  if (job.requiresDemoAccount) {
+    if (!options.demoStorageState) {
+      return null;
+    }
+  } else if (job.requiresAuth && !options.storageState) {
     return null;
   }
+  const activeStorageState = job.requiresDemoAccount
+    ? options.demoStorageState
+    : job.requiresAuth
+      ? options.storageState
+      : null;
+
   if (job.representation === 'split-theme' && !options.ffmpegAvailable) {
     console.warn(`Skipping ${job.r2Key}: ffmpeg is required for split-theme composites.`);
     return null;
@@ -898,6 +941,7 @@ async function executeStillJob(options: {
     representation: job.representation,
     theme: job.theme,
     statePreset: job.statePreset ?? 'default',
+    requiresDemoAccount: job.requiresDemoAccount,
     ...(frameTemplateSha256 ? { frameTemplateSha256 } : {}),
   });
 
@@ -937,7 +981,7 @@ async function executeStillJob(options: {
         theme: 'light',
         fullPage: false,
         statePreset: job.statePreset,
-        storageState: job.requiresAuth ? options.storageState : null,
+        storageState: activeStorageState,
       }),
       captureRawRoutePng({
         browser: options.browser,
@@ -947,7 +991,7 @@ async function executeStillJob(options: {
         theme: 'dark',
         fullPage: false,
         statePreset: job.statePreset,
-        storageState: job.requiresAuth ? options.storageState : null,
+        storageState: activeStorageState,
       }),
     ]);
 
@@ -966,7 +1010,7 @@ async function executeStillJob(options: {
       theme: activeTheme,
       fullPage: false,
       statePreset: job.statePreset,
-      storageState: job.requiresAuth ? options.storageState : null,
+      storageState: activeStorageState,
     });
     const dataUri = `data:image/png;base64,${rawBuf.toString('base64')}`;
     const urlLabel = job.route === '/' ? 'studytree.org' : `studytree.org${job.route}`;
@@ -995,7 +1039,7 @@ async function executeStillJob(options: {
       theme: activeTheme,
       fullPage: false,
       statePreset: job.statePreset,
-      storageState: job.requiresAuth ? options.storageState : null,
+      storageState: activeStorageState,
     });
     const dataUri = `data:image/png;base64,${rawBuf.toString('base64')}`;
     const orientation = job.viewport === 'mobile-landscape' ? 'landscape' : 'portrait';
@@ -1018,7 +1062,7 @@ async function executeStillJob(options: {
       theme: activeTheme,
       fullPage: job.representation === 'full-page',
       statePreset: job.statePreset,
-      storageState: job.requiresAuth ? options.storageState : null,
+      storageState: activeStorageState,
     });
     await writeFile(outputPath, rawBuf);
   }
@@ -1188,29 +1232,30 @@ async function performLiveMotionChoreography(
         page.locator('#math-catalog-heading'),
         'math-catalog-filter-video: catalog heading',
       );
-      await catalogHeading.scrollIntoViewIfNeeded();
-      await page.waitForTimeout(600);
+      await page.waitForTimeout(250);
+      await smoothScrollElementToTop(page, catalogHeading, 24, 700);
+      await page.waitForTimeout(450);
 
       const stageOneBtn = await requireVisibleLocator(
         page.getByRole('button', { name: /^Stage 1\b/i }).first(),
         'math-catalog-filter-video: Stage 1 filter pill',
       );
       await stageOneBtn.click();
-      await page.waitForTimeout(1100);
+      await page.waitForTimeout(1000);
 
       const stageFourBtn = await requireVisibleLocator(
         page.getByRole('button', { name: /^Stage 4\b/i }).first(),
         'math-catalog-filter-video: Stage 4 filter pill',
       );
       await stageFourBtn.click();
-      await page.waitForTimeout(1100);
+      await page.waitForTimeout(1000);
 
       const allStagesBtn = await requireVisibleLocator(
         page.getByRole('button', { name: /^All 6 stages\b/i }).first(),
         'math-catalog-filter-video: All 6 stages filter pill',
       );
       await allStagesBtn.click();
-      await page.waitForTimeout(600);
+      await page.waitForTimeout(500);
 
       const searchInput = await requireVisibleLocator(
         page.getByRole('searchbox', { name: /search mathematics courses/i }),
@@ -1218,7 +1263,7 @@ async function performLiveMotionChoreography(
       );
       await searchInput.click();
       await searchInput.pressSequentially('Calculus 1', { delay: 65 });
-      await page.waitForTimeout(1100);
+      await page.waitForTimeout(900);
 
       const pathTrigger = await requireVisibleLocator(
         page.locator('.path-trigger').first(),
@@ -1229,60 +1274,139 @@ async function performLiveMotionChoreography(
         page.locator('.path-drawer').first(),
         'math-catalog-filter-video: expanded prerequisite drawer',
       );
-      await page.waitForTimeout(1300);
+      await page.waitForTimeout(1200);
 
       const clearBtn = await requireVisibleLocator(
         page.getByRole('button', { name: /clear course search/i }),
         'math-catalog-filter-video: clear course search button',
       );
       await clearBtn.click();
-      await page.waitForTimeout(900);
+      await page.waitForTimeout(850);
       return;
     }
 
     case 'guest-progress-flow-video': {
-      await requireVisibleLocator(
-        page.getByRole('region', { name: /local guest progress/i }),
-        'guest-progress-flow-video: local guest progress region',
+      const claimRegion = await requireVisibleLocator(
+        page.getByRole('region', { name: /save local guest progress to account/i }),
+        'guest-progress-flow-video: signed-in guest progress claim banner',
+        10_000,
       );
-      await page.waitForTimeout(900);
-
-      const autoSaveSwitch = await requireVisibleLocator(
-        page.getByRole('switch', { name: /always save on this device/i }),
-        'guest-progress-flow-video: Always save on this device switch',
-      );
-      await autoSaveSwitch.click();
-      await page.waitForTimeout(900);
-      await autoSaveSwitch.click();
+      const regionBox = await claimRegion.boundingBox();
+      if (regionBox && regionBox.y > 260) {
+        await smoothScrollElementToTop(page, claimRegion, 24, 500);
+      }
       await page.waitForTimeout(1000);
 
-      const exportBtn = await requireVisibleLocator(
-        page.getByRole('button', { name: /export json/i }),
-        'guest-progress-flow-video: Export JSON button',
+      const profilePickerBtn = await requireVisibleLocator(
+        page.getByRole('button', { name: /choose profile to save guest progress/i }),
+        'guest-progress-flow-video: profile picker trigger',
       );
-      await exportBtn.hover();
-      await page.waitForTimeout(900);
+      await profilePickerBtn.click();
+      await page.waitForTimeout(650);
 
-      const clearBtn = await requireVisibleLocator(
-        page.getByRole('button', { name: /^clear$/i }),
-        'guest-progress-flow-video: Clear button',
+      const sproutOption = await requireVisibleLocator(
+        page.getByRole('option', { name: /sprout/i }).first(),
+        'guest-progress-flow-video: Sprout child profile option',
       );
-      await clearBtn.click();
-      await page.waitForTimeout(1100);
+      await sproutOption.click();
+      await page.waitForTimeout(950);
+
+      const saveProgressBtn = await requireVisibleLocator(
+        page.getByRole('button', { name: /^save progress$/i }).first(),
+        'guest-progress-flow-video: Save progress button',
+      );
+      await saveProgressBtn.click();
+
+      const confirmDialog = await requireVisibleLocator(
+        page.getByRole('dialog', { name: /confirm saving guest progress/i }),
+        'guest-progress-flow-video: irreversible claim confirmation modal',
+      );
+      await page.waitForTimeout(2600);
 
       const cancelBtn = await requireVisibleLocator(
-        page.getByRole('button', { name: /^cancel$/i }),
-        'guest-progress-flow-video: Cancel clear button',
+        confirmDialog.getByRole('button', { name: /^cancel$/i }).first(),
+        'guest-progress-flow-video: Cancel claim button',
       );
       await cancelBtn.click();
-      await page.waitForTimeout(900);
+      await confirmDialog.waitFor({ state: 'hidden', timeout: 5_000 });
+      await page.waitForTimeout(1100);
+      return;
+    }
 
-      const createAccountLink = await requireVisibleLocator(
-        page.getByRole('link', { name: /create account/i }).first(),
-        'guest-progress-flow-video: Create Account link',
+    case 'family-child-mode-video': {
+      const practiceSproutBtn = await requireVisibleLocator(
+        page.getByRole('button', { name: /practice as sprout/i }).first(),
+        'family-child-mode-video: Practice as Sprout button',
+        10_000,
       );
-      await createAccountLink.hover();
+      await requireVisibleLocator(
+        page.getByRole('button', { name: /practice as clover/i }).first(),
+        'family-child-mode-video: Practice as Clover button',
+      );
+      await page.waitForTimeout(1100);
+
+      await Promise.all([
+        page.waitForURL((url) => url.pathname === '/learn', { timeout: 15_000 }),
+        practiceSproutBtn.click(),
+      ]);
+      const sproutBanner = await requireVisibleLocator(
+        page.getByRole('region', { name: /child profile notice/i }),
+        'family-child-mode-video: Sprout child mode banner on /learn',
+        10_000,
+      );
+      await requireVisibleLocator(
+        sproutBanner.getByText(/learning as sprout/i),
+        'family-child-mode-video: Learning as Sprout label',
+      );
       await page.waitForTimeout(1200);
+
+      const switchBtnFirst = await requireVisibleLocator(
+        sproutBanner.getByRole('button', { name: /switch profile/i }),
+        'family-child-mode-video: Switch profile button (Sprout)',
+      );
+      await switchBtnFirst.click();
+
+      const firstDialog = await requireVisibleLocator(
+        page.getByRole('dialog', { name: /switch learner profile/i }),
+        'family-child-mode-video: Switch learner profile dialog (Sprout)',
+      );
+      await page.waitForTimeout(1000);
+
+      const cloverOption = await requireVisibleLocator(
+        firstDialog.getByRole('button', { name: /clover/i }).first(),
+        'family-child-mode-video: Clover sibling switch button',
+      );
+      await cloverOption.click();
+      await firstDialog.waitFor({ state: 'hidden', timeout: 10_000 });
+
+      const cloverBanner = await requireVisibleLocator(
+        page.getByRole('region', { name: /child profile notice/i }),
+        'family-child-mode-video: Clover child mode banner on /learn',
+        10_000,
+      );
+      await requireVisibleLocator(
+        cloverBanner.getByText(/learning as clover/i),
+        'family-child-mode-video: Learning as Clover label',
+        10_000,
+      );
+      await page.waitForTimeout(1200);
+
+      const switchBtnSecond = await requireVisibleLocator(
+        cloverBanner.getByRole('button', { name: /switch profile/i }),
+        'family-child-mode-video: Switch profile button (Clover)',
+      );
+      await switchBtnSecond.click();
+
+      const secondDialog = await requireVisibleLocator(
+        page.getByRole('dialog', { name: /switch learner profile/i }),
+        'family-child-mode-video: Switch learner profile dialog (Clover)',
+      );
+      const parentSwitchBtn = await requireVisibleLocator(
+        secondDialog.getByRole('button', { name: /switch to parent \/ settings/i }),
+        'family-child-mode-video: Switch to Parent / Settings button',
+      );
+      await parentSwitchBtn.hover();
+      await page.waitForTimeout(1700);
       return;
     }
 
@@ -1291,6 +1415,230 @@ async function performLiveMotionChoreography(
       throw new Error(`Unsupported motion clip choreography: ${String(exhaustive)}`);
     }
   }
+}
+
+function buildExactH264EncoderArgs(encoder: FfmpegH264Encoder): readonly string[] {
+  if (encoder === 'h264_nvenc') {
+    return ['-c:v', 'h264_nvenc', '-preset', 'p4', '-cq', '19', '-pix_fmt', 'yuv420p'];
+  }
+  if (encoder === 'h264_qsv') {
+    return ['-c:v', 'h264_qsv', '-global_quality', '20', '-pix_fmt', 'yuv420p'];
+  }
+  if (encoder === 'h264_amf') {
+    return [
+      '-c:v',
+      'h264_amf',
+      '-quality',
+      'balanced',
+      '-rc',
+      'cqp',
+      '-qp_i',
+      '19',
+      '-qp_p',
+      '19',
+      '-pix_fmt',
+      'yuv420p',
+    ];
+  }
+  return ['-c:v', 'libx264', '-preset', 'fast', '-crf', '18', '-pix_fmt', 'yuv420p'];
+}
+
+function buildExactScaleFilter(width: number, height: number): string {
+  const evenW = Math.max(2, Math.floor(width / 2) * 2);
+  const evenH = Math.max(2, Math.floor(height / 2) * 2);
+  return `scale=${evenW}:${evenH}:flags=lanczos`;
+}
+
+/**
+ * Encodes a recorded motion clip to the exact target durationSeconds across
+ * MP4 (GPU with CPU fallback), WebM, animated WebP, and 2-pass palette GIF by
+ * performing start-trim inside the filtergraph followed by tpad clone padding
+ * and exact duration trimming, then extracts a WebP poster frame.
+ */
+async function transcodeExactDurationMotionClip(options: {
+  readonly inputWebm: string;
+  readonly outputs: {
+    readonly mp4?: string;
+    readonly webm?: string;
+    readonly webpAnim?: string;
+    readonly gif?: string;
+    readonly posterWebp: string;
+  };
+  readonly encoder: FfmpegH264Encoder;
+  readonly fps: number;
+  readonly width: number;
+  readonly height: number;
+  readonly trimStartSeconds: number;
+  readonly durationSeconds: number;
+  readonly posterSeekSeconds: number;
+}): Promise<void> {
+  const safeStart =
+    Number.isFinite(options.trimStartSeconds) && options.trimStartSeconds > 0
+      ? options.trimStartSeconds
+      : 0;
+  const startPrefix = safeStart > 0 ? `trim=start=${safeStart.toFixed(3)},` : '';
+  const durationFixed = options.durationSeconds.toFixed(3);
+  const padBufferSeconds = Math.ceil(options.durationSeconds) + 2;
+  const scaleFilter = buildExactScaleFilter(options.width, options.height);
+
+  const buildExactFilter = (targetFps: number): string =>
+    `${startPrefix}setpts=PTS-STARTPTS,fps=${targetFps},${scaleFilter},tpad=stop_mode=clone:stop_duration=${padBufferSeconds},trim=duration=${durationFixed},setpts=PTS-STARTPTS`;
+
+  const jobs: Array<() => Promise<void>> = [];
+
+  if (options.outputs.mp4) {
+    const mp4Path = options.outputs.mp4;
+    jobs.push(async () => {
+      const encodersToTry: readonly FfmpegH264Encoder[] =
+        options.encoder === 'libx264' ? ['libx264'] : [options.encoder, 'libx264'];
+      let lastError = 'Unknown ffmpeg H.264 transcoding error.';
+      for (const activeEncoder of encodersToTry) {
+        const result = await runFfmpeg([
+          '-y',
+          '-hide_banner',
+          '-loglevel',
+          'error',
+          '-i',
+          options.inputWebm,
+          '-vf',
+          buildExactFilter(options.fps),
+          '-t',
+          durationFixed,
+          ...buildExactH264EncoderArgs(activeEncoder),
+          '-movflags',
+          '+faststart',
+          '-an',
+          mp4Path,
+        ]);
+        if (result.code === 0) {
+          return;
+        }
+        lastError = result.stderr.trim() || `ffmpeg exited with code ${result.code}`;
+      }
+      throw new Error(`Failed to encode MP4 (${mp4Path}): ${lastError}`);
+    });
+  }
+
+  if (options.outputs.webm) {
+    const webmPath = options.outputs.webm;
+    jobs.push(async () => {
+      const result = await runFfmpeg([
+        '-y',
+        '-hide_banner',
+        '-loglevel',
+        'error',
+        '-i',
+        options.inputWebm,
+        '-vf',
+        buildExactFilter(options.fps),
+        '-t',
+        durationFixed,
+        '-c:v',
+        'libvpx-vp9',
+        '-crf',
+        '28',
+        '-b:v',
+        '0',
+        '-row-mt',
+        '1',
+        '-deadline',
+        'good',
+        '-cpu-used',
+        '4',
+        '-pix_fmt',
+        'yuv420p',
+        '-an',
+        webmPath,
+      ]);
+      if (result.code !== 0) {
+        throw new Error(
+          `Failed to encode WebM (${webmPath}): ${result.stderr.trim() || `code ${result.code}`}`,
+        );
+      }
+    });
+  }
+
+  if (options.outputs.webpAnim) {
+    const webpAnimPath = options.outputs.webpAnim;
+    jobs.push(async () => {
+      const result = await runFfmpeg([
+        '-y',
+        '-hide_banner',
+        '-loglevel',
+        'error',
+        '-i',
+        options.inputWebm,
+        '-vf',
+        buildExactFilter(15),
+        '-t',
+        durationFixed,
+        '-c:v',
+        'libwebp',
+        '-lossless',
+        '0',
+        '-q:v',
+        '80',
+        '-compression_level',
+        '4',
+        '-preset',
+        'picture',
+        '-loop',
+        '0',
+        '-an',
+        webpAnimPath,
+      ]);
+      if (result.code !== 0) {
+        throw new Error(
+          `Failed to encode animated WebP (${webpAnimPath}): ${result.stderr.trim() || `code ${result.code}`}`,
+        );
+      }
+    });
+  }
+
+  if (options.outputs.gif) {
+    const gifPath = options.outputs.gif;
+    const targetGifWidth = Math.min(options.width, 960);
+    const gifFilterGraph = `${startPrefix}setpts=PTS-STARTPTS,fps=15,scale='min(${targetGifWidth},iw)':-1:flags=lanczos,tpad=stop_mode=clone:stop_duration=${padBufferSeconds},trim=duration=${durationFixed},setpts=PTS-STARTPTS,split[s0][s1];[s0]palettegen=stats_mode=diff[p];[s1][p]paletteuse=dither=sierra2_4a`;
+    jobs.push(async () => {
+      const result = await runFfmpeg([
+        '-y',
+        '-hide_banner',
+        '-loglevel',
+        'error',
+        '-i',
+        options.inputWebm,
+        '-filter_complex',
+        gifFilterGraph,
+        '-t',
+        durationFixed,
+        '-loop',
+        '0',
+        '-an',
+        gifPath,
+      ]);
+      if (result.code !== 0) {
+        throw new Error(
+          `Failed to encode GIF (${gifPath}): ${result.stderr.trim() || `code ${result.code}`}`,
+        );
+      }
+    });
+  }
+
+  jobs.push(() =>
+    transcodeVideo(
+      options.inputWebm,
+      { posterWebp: options.outputs.posterWebp },
+      {
+        encoder: options.encoder,
+        width: options.width,
+        height: options.height,
+        trimStartSeconds: safeStart,
+        posterSeekSeconds: options.posterSeekSeconds,
+      },
+    ),
+  );
+
+  await runPool(jobs, Math.min(3, jobs.length || 1));
 }
 
 function buildVideoVariantR2Keys(
@@ -1321,8 +1669,13 @@ async function executeMotionClipJob(options: {
   readonly cache: BuildCacheFile;
   readonly force: boolean;
   readonly ffmpeg: FfmpegCapabilities;
+  readonly demoStorageState: Awaited<ReturnType<BrowserContext['storageState']>> | null;
 }): Promise<GeneratedArtifactRecord[]> {
   const { job } = options;
+  if (job.requiresDemoAccount && !options.demoStorageState) {
+    return [];
+  }
+
   const preset = PRESS_VIEWPORTS[job.viewport];
   const variantKeys = buildVideoVariantR2Keys(job.r2Key, job.videoFormats);
   const inputHash = computeInputHash({
@@ -1331,8 +1684,10 @@ async function executeMotionClipJob(options: {
     id: job.id,
     route: job.route,
     viewport: job.viewport,
+    durationSeconds: job.durationSeconds,
     fps: job.fps,
     formats: job.videoFormats,
+    requiresDemoAccount: job.requiresDemoAccount,
     encoder: options.ffmpeg.videoEncoder,
   });
 
@@ -1400,6 +1755,9 @@ async function executeMotionClipJob(options: {
     deviceScaleFactor: 1,
     colorScheme: 'light',
     reducedMotion: 'no-preference',
+    ...(job.requiresDemoAccount && options.demoStorageState
+      ? { storageState: options.demoStorageState }
+      : {}),
     recordVideo: {
       dir: options.tmpVideoDir,
       size: { width: preset.width, height: preset.height },
@@ -1430,8 +1788,15 @@ async function executeMotionClipJob(options: {
       throw new Error(`HTTP ${response.status()} loading ${targetUrl}`);
     }
     await settleFontsAndTheme(page, 'light');
-    trimStartSeconds = Math.max(0, (Date.now() - recordingStartMs) / 1000);
+    const choreoStartMs = Date.now();
+    trimStartSeconds = Math.max(0, (choreoStartMs - recordingStartMs) / 1000);
     await performLiveMotionChoreography(page, job);
+
+    const elapsedChoreoMs = Date.now() - choreoStartMs;
+    const minLiveTailMs = Math.round(job.durationSeconds * 1000) + 250;
+    if (elapsedChoreoMs < minLiveTailMs) {
+      await page.waitForTimeout(minLiveTailMs - elapsedChoreoMs);
+    }
 
     const videoHandle = page.video();
     await context.close();
@@ -1451,9 +1816,9 @@ async function executeMotionClipJob(options: {
     await mkdir(dirname(out.path), { recursive: true });
   }
 
-  await transcodeVideo(
-    rawVideoPath,
-    {
+  await transcodeExactDurationMotionClip({
+    inputWebm: rawVideoPath,
+    outputs: {
       mp4: variantKeys.mp4 ? resolveR2OutputPath(options.outDir, variantKeys.mp4) : undefined,
       webm: variantKeys.webm ? resolveR2OutputPath(options.outDir, variantKeys.webm) : undefined,
       webpAnim: variantKeys.webpAnim
@@ -1462,15 +1827,14 @@ async function executeMotionClipJob(options: {
       gif: variantKeys.gif ? resolveR2OutputPath(options.outDir, variantKeys.gif) : undefined,
       posterWebp: posterPath,
     },
-    {
-      encoder: options.ffmpeg.videoEncoder,
-      fps: job.fps,
-      width: preset.width,
-      height: preset.height,
-      trimStartSeconds,
-      posterSeekSeconds: Math.min(2.0, job.durationSeconds * 0.35),
-    },
-  );
+    encoder: options.ffmpeg.videoEncoder,
+    fps: job.fps,
+    width: preset.width,
+    height: preset.height,
+    trimStartSeconds,
+    durationSeconds: job.durationSeconds,
+    posterSeekSeconds: Math.min(2.0, job.durationSeconds * 0.35),
+  });
 
   const records: GeneratedArtifactRecord[] = [];
   for (const out of expectedOutputs) {
@@ -2272,10 +2636,39 @@ export async function runPressKitBuild(
     }
   };
 
+  let demoSession: PressDemoSession | null = null;
+
   try {
     const authStorageState = options.includeAuth
       ? await acquireAuthStorageState(browser, options.url)
       : null;
+
+    const hasDemoAccountJobs =
+      options.plan.stillJobs.some((job) => job.requiresDemoAccount) ||
+      options.plan.motionJobs.some((job) => job.requiresDemoAccount);
+
+    if (hasDemoAccountJobs) {
+      if (isLocalOrigin(options.url)) {
+        const localDemoEnv = await resolveLocalDemoEnvConfig(workspaceRoot);
+        demoSession = await provisionLocalPressDemoSession({
+          browser,
+          origin: options.url,
+          databaseUrl: localDemoEnv.databaseUrl,
+          baseDir: workspaceRoot,
+          tenantDbDriver: localDemoEnv.tenantDbDriver,
+          emailDriver: localDemoEnv.emailDriver,
+        });
+        console.log(
+          `Demo session: provisioned disposable local parent session (${demoSession.userId})`,
+        );
+      } else {
+        console.warn(
+          'Skipping demo-account press captures on non-local origin; run against http://localhost:4173 to regenerate signed-in captures.',
+        );
+      }
+    }
+
+    const demoStorageState = demoSession?.storageState ?? null;
 
     const stillTasks = options.plan.stillJobs.map(
       (job) => () =>
@@ -2289,6 +2682,7 @@ export async function runPressKitBuild(
           force: options.force,
           ffmpegAvailable: ffmpegCaps.available,
           storageState: authStorageState,
+          demoStorageState,
         }),
     );
     const stillResults = await runPool(stillTasks, options.concurrency);
@@ -2323,6 +2717,7 @@ export async function runPressKitBuild(
             cache,
             force: options.force,
             ffmpeg: ffmpegCaps,
+            demoStorageState,
           }),
       );
       const motionBatches = await runPool(motionTasks, videoConcurrency);
@@ -2510,6 +2905,12 @@ export async function runPressKitBuild(
       archive: archiveResult,
     };
   } finally {
+    if (demoSession) {
+      await demoSession.cleanup().catch((error) => {
+        const message = error instanceof Error ? error.message : String(error);
+        console.error(`Failed cleaning up disposable demo session: ${message}`);
+      });
+    }
     await browser.close();
     await rm(tmpDir, { recursive: true, force: true }).catch(() => undefined);
   }

@@ -213,9 +213,9 @@ describe('press page SSR contracts', () => {
     expect(PRESS_SOCIAL_ICONS_SOURCE).toContain('PRESS_ALT_TEXTS.appIcons');
   });
 
-  it('renders all 10 screenshots and 7 video loops in PressMediaShowcase with dedicated fallbacks', () => {
-    expect(PRESS_SCREENSHOTS).toHaveLength(10);
-    expect(PRESS_VIDEO_LOOPS).toHaveLength(7);
+  it('renders all 15 screenshots and 8 video loops in PressMediaShowcase with dedicated fallbacks', () => {
+    expect(PRESS_SCREENSHOTS).toHaveLength(15);
+    expect(PRESS_VIDEO_LOOPS).toHaveLength(8);
 
     const liveRender = render(PressMediaShowcase, {
       props: {
@@ -238,9 +238,18 @@ describe('press page SSR contracts', () => {
     }
     for (const loop of PRESS_VIDEO_LOOPS) {
       expect(liveRender.body).toContain(loop.title.replaceAll('&', '&amp;'));
+      expect(loop.title).toContain(`(${loop.durationLabel} Silent Loop)`);
       expect(liveRender.body).toContain(`src="${loop.url}"`);
       expect(liveRender.body).toContain(`poster="${loop.posterUrl}"`);
     }
+
+    const expectedDurationBadges = PRESS_VIDEO_LOOPS.map(
+      (loop) => `${loop.durationLabel} | Silent MP4`,
+    );
+    const liveDurationBadges = [
+      ...liveRender.body.matchAll(/<span[^>]*media-card__badge[^>]*>\s*([^<]+?)\s*<\/span>/g),
+    ].map((match) => match[1].trim());
+    expect(liveDurationBadges).toEqual(expectedDurationBadges);
 
     const allFailedScreenshots = Object.fromEntries(
       PRESS_SCREENSHOTS.map((shot) => [shot.id, true]),
@@ -260,17 +269,40 @@ describe('press page SSR contracts', () => {
       },
     });
 
-    for (const shot of PRESS_SCREENSHOTS) {
-      expect(fallbackRender.body).toContain(`data-fallback-kind="${shot.previewKind}"`);
-    }
-    for (const loop of PRESS_VIDEO_LOOPS) {
-      expect(fallbackRender.body).toContain(`data-fallback-kind="${loop.previewKind}"`);
-    }
+    const fallbackKinds = [...fallbackRender.body.matchAll(/data-fallback-kind="([^"]+)"/g)].map(
+      (match) => match[1],
+    );
+    expect(fallbackKinds).toEqual([
+      ...PRESS_SCREENSHOTS.map((shot) => shot.previewKind),
+      ...PRESS_VIDEO_LOOPS.map((loop) => loop.previewKind),
+    ]);
+
+    const fallbackDurationBadges = [
+      ...fallbackRender.body.matchAll(/<span[^>]*media-card__badge[^>]*>\s*([^<]+?)\s*<\/span>/g),
+    ].map((match) => match[1].trim());
+    expect(fallbackDurationBadges).toEqual(expectedDurationBadges);
+
     expect(fallbackRender.body).toContain('Subitizing Course Hub');
     expect(fallbackRender.body).toContain('Parent &amp; instructor guide');
     expect(fallbackRender.body).toContain('Progress saved on this device');
     expect(fallbackRender.body).toContain('Switch learner profile');
     expect(fallbackRender.body).toContain('77 courses');
+    expect(fallbackRender.body).toContain('Family &amp; Child Profiles');
+    expect(fallbackRender.body).toContain('1 of 1 completed');
+    expect(fallbackRender.body).toContain('0 of 1 completed');
+    expect(fallbackRender.body).toContain('Child-mode lock');
+    expect(fallbackRender.body).toContain('Account Settings');
+    expect(fallbackRender.body).toContain('Age &amp; Privacy Protection');
+    expect(fallbackRender.body).toContain('Download JSON');
+    expect(fallbackRender.body).toContain('Delete Account');
+    expect(fallbackRender.body).toContain('26. Single-Variable Integral Calculus &amp; Series');
+    expect(fallbackRender.body).toContain('Misconceptions');
+    expect(fallbackRender.body).toContain('Guest progress found on this browser');
+    expect(fallbackRender.body).toContain('Claim progress');
+    expect(fallbackRender.body).toContain('Feedback &amp; direct notes');
+    expect(fallbackRender.body).toContain('Send reply');
+    expect(fallbackRender.body).toContain('Child Mode Flow');
+    expect(fallbackRender.body).toContain('Launch Child Mode');
     expect(fallbackRender.body.match(/Click 5 ring \| Click 7 ring/g)?.length).toBe(1);
   });
 
@@ -289,6 +321,19 @@ describe('press page SSR contracts', () => {
         onTrackDownload: NOOP,
       },
     }).body;
+    const fallbackMediaHtml = render(PressMediaShowcase, {
+      props: {
+        safeId: 'route-check-fallback',
+        prefersReducedMotion: false,
+        copiedKey: null,
+        failedScreenshots: Object.fromEntries(PRESS_SCREENSHOTS.map((shot) => [shot.id, true])),
+        failedVideos: Object.fromEntries(PRESS_VIDEO_LOOPS.map((loop) => [loop.id, true])),
+        onScreenshotError: NOOP,
+        onVideoError: NOOP,
+        onCopy: NOOP,
+        onTrackDownload: NOOP,
+      },
+    }).body;
     const socialHtml = render(PressSocialIconsSection, {
       props: {
         showAvatarRing: true,
@@ -301,6 +346,7 @@ describe('press page SSR contracts', () => {
     const combined = [
       pageHtml,
       mediaHtml,
+      fallbackMediaHtml,
       socialHtml,
       PRESS_PAGE_SOURCE,
       PRESS_BRAND_ASSETS_SOURCE,

@@ -4,7 +4,12 @@ import {
   SUBITIZING_OVERVIEW_HREF,
   SUBITIZING_PRACTICE_HREF,
 } from '#lib/domain/curriculum/catalog.ts';
-import { PRESS_ASSETS_ORIGIN, PRESS_BUNDLE_URL } from '#lib/domain/press/press-kit-data.ts';
+import {
+  PRESS_ASSETS_ORIGIN,
+  PRESS_BUNDLE_URL,
+  PRESS_SCREENSHOTS,
+  PRESS_VIDEO_LOOPS,
+} from '#lib/domain/press/press-kit-data.ts';
 import {
   PRESS_AUTH_ROUTES,
   PRESS_MARKETING_PACK_IDS,
@@ -158,6 +163,7 @@ describe('press-kit-plan smart matrix and build planning', () => {
     expect(PRESS_PUBLIC_ROUTES).toContain(SUBITIZING_COURSE_HREF);
     expect(PRESS_PUBLIC_ROUTES).toContain(SUBITIZING_OVERVIEW_HREF);
     expect(PRESS_PUBLIC_ROUTES).toContain(SUBITIZING_PRACTICE_HREF);
+    expect(PRESS_PUBLIC_ROUTES).toContain('/learn/math/integral-calculus');
     expect(PRESS_PUBLIC_ROUTES).not.toContain('/try');
     expect(PRESS_PUBLIC_ROUTES).not.toContain(retiredPracticePath);
     expect(PRESS_AUTH_ROUTES).not.toContain('/try');
@@ -221,6 +227,14 @@ describe('press-kit-plan smart matrix and build planning', () => {
     const stillById = new Map(curated.stillJobs.map((job) => [job.id, job]));
     const motionById = new Map(curated.motionJobs.map((job) => [job.id, job]));
 
+    const curatedShowcaseStills = curated.stillJobs.filter((job) =>
+      job.r2Key.startsWith('press/stills/'),
+    );
+    expect(curatedShowcaseStills).toHaveLength(15);
+    expect(PRESS_SCREENSHOTS).toHaveLength(15);
+    expect(curated.motionJobs).toHaveLength(8);
+    expect(PRESS_VIDEO_LOOPS).toHaveLength(8);
+
     expect(stillById.get('still-subitizing-desktop-light')?.route).toBe(SUBITIZING_PRACTICE_HREF);
     expect(stillById.get('still-subitizing-feedback-dark')?.route).toBe(SUBITIZING_PRACTICE_HREF);
     expect(motionById.get('lesson-flow-video')?.route).toBe(SUBITIZING_PRACTICE_HREF);
@@ -230,45 +244,94 @@ describe('press-kit-plan smart matrix and build planning', () => {
       statePreset: 'math-catalog-filtered',
       r2Key: 'press/stills/math-catalog-desktop-light.png',
       requiresAuth: false,
+      requiresDemoAccount: false,
     });
     expect(stillById.get('still-math-catalog-desktop-dark')).toMatchObject({
       route: '/learn/math',
       statePreset: 'math-catalog-filtered',
       r2Key: 'press/stills/math-catalog-desktop-dark.png',
       requiresAuth: false,
+      requiresDemoAccount: false,
     });
     expect(stillById.get('still-subitizing-hub-desktop-light')).toMatchObject({
       route: SUBITIZING_COURSE_HREF,
       r2Key: 'press/stills/subitizing-hub-desktop-light.png',
       requiresAuth: false,
+      requiresDemoAccount: false,
     });
     expect(stillById.get('still-subitizing-overview-desktop-light')).toMatchObject({
       route: SUBITIZING_OVERVIEW_HREF,
       r2Key: 'press/stills/subitizing-overview-desktop-light.png',
       requiresAuth: false,
+      requiresDemoAccount: false,
     });
     expect(stillById.get('still-guest-progress-desktop-light')).toMatchObject({
       route: '/learn',
       statePreset: 'guest-progress-bar',
       r2Key: 'press/stills/guest-progress-desktop-light.png',
       requiresAuth: false,
+      requiresDemoAccount: false,
     });
     expect(stillById.get('still-family-child-switcher-desktop-light')).toMatchObject({
       route: '/learn',
       statePreset: 'family-child-switcher',
       r2Key: 'press/stills/family-child-switcher-desktop-light.png',
       requiresAuth: false,
+      requiresDemoAccount: true,
+    });
+    expect(stillById.get('still-family-dashboard-desktop-light')).toMatchObject({
+      route: '/family',
+      statePreset: 'default',
+      r2Key: 'press/stills/family-dashboard-desktop-light.png',
+      requiresAuth: false,
+      requiresDemoAccount: true,
+    });
+    expect(stillById.get('still-account-privacy-desktop-light')).toMatchObject({
+      route: '/account',
+      statePreset: 'default',
+      r2Key: 'press/stills/account-privacy-desktop-light.png',
+      requiresAuth: false,
+      requiresDemoAccount: true,
+    });
+    expect(stillById.get('still-integral-calculus-syllabus-desktop-light')).toMatchObject({
+      route: '/learn/math/integral-calculus',
+      statePreset: 'default',
+      r2Key: 'press/stills/integral-calculus-syllabus-desktop-light.png',
+      requiresAuth: false,
+      requiresDemoAccount: false,
+    });
+    expect(stillById.get('still-guest-claim-banner-desktop-light')).toMatchObject({
+      route: '/learn',
+      statePreset: 'guest-claim-banner',
+      r2Key: 'press/stills/guest-claim-banner-desktop-light.png',
+      requiresAuth: false,
+      requiresDemoAccount: true,
+    });
+    expect(stillById.get('still-feedback-inbox-desktop-light')).toMatchObject({
+      route: '/feedback',
+      statePreset: 'default',
+      r2Key: 'press/stills/feedback-inbox-desktop-light.png',
+      requiresAuth: false,
+      requiresDemoAccount: true,
     });
 
     expect(motionById.get('math-catalog-filter-video')).toMatchObject({
       route: '/learn/math',
       r2Key: 'press/reels/math-catalog-filter.mp4',
       posterR2Key: 'press/reels/math-catalog-filter-poster.webp',
+      requiresDemoAccount: false,
     });
     expect(motionById.get('guest-progress-flow-video')).toMatchObject({
       route: '/learn',
       r2Key: 'press/reels/guest-progress-flow.mp4',
       posterR2Key: 'press/reels/guest-progress-flow-poster.webp',
+      requiresDemoAccount: true,
+    });
+    expect(motionById.get('family-child-mode-video')).toMatchObject({
+      route: '/family',
+      r2Key: 'press/reels/family-child-mode.mp4',
+      posterR2Key: 'press/reels/family-child-mode-poster.webp',
+      requiresDemoAccount: true,
     });
 
     const appIconsPack = curated.marketingPacks.find((pack) => pack.id === 'app-icons');
@@ -279,17 +342,60 @@ describe('press-kit-plan smart matrix and build planning', () => {
     expect(appIconsPack?.altText).toContain('180px');
   });
 
-  it('sweeps auth routes only when includeAuth is enabled', () => {
+  it('enforces 1:1 duration parity between every PRESS_VIDEO_LOOPS title and its PressMotionCaptureJob durationSeconds', () => {
+    const curated = buildPressKitPlan({ mode: 'curated', matrix: 'smart' });
+    const motionBySlug = new Map(curated.motionJobs.map((job) => [job.slug, job]));
+
+    expect(PRESS_VIDEO_LOOPS).toHaveLength(curated.motionJobs.length);
+    expect(PRESS_VIDEO_LOOPS).toHaveLength(8);
+
+    const titleDurationPattern = /\((\d+(?:\.\d+)?)s Silent Loop\)$/;
+
+    for (const loop of PRESS_VIDEO_LOOPS) {
+      const job = motionBySlug.get(loop.id);
+      expect(job, `missing PressMotionCaptureJob for loop "${loop.id}"`).toBeDefined();
+      if (!job) continue;
+
+      expect(loop.url).toBe(`${PRESS_ASSETS_ORIGIN}/${job.r2Key}`);
+      expect(loop.posterUrl).toBe(`${PRESS_ASSETS_ORIGIN}/${job.posterR2Key}`);
+
+      const expectedDurationLabel = `${job.durationSeconds}s`;
+      expect(loop.durationLabel).toBe(expectedDurationLabel);
+
+      const match = titleDurationPattern.exec(loop.title);
+      expect(match, `unexpected title duration format for "${loop.title}"`).not.toBeNull();
+      expect(Number(match?.[1])).toBe(job.durationSeconds);
+      expect(loop.title).toBe(`${loop.filename} (${expectedDurationLabel} Silent Loop)`);
+      expect(loop.altText).toContain(`Silent ${job.durationSeconds}-second`);
+    }
+  });
+
+  it('sweeps auth routes only when includeAuth is enabled while keeping curated demo captures separate', () => {
     const publicSweep = buildPressKitPlan({ mode: 'all-pages', includeAuth: false });
     const authSweep = buildPressKitPlan({ mode: 'all-pages', includeAuth: true });
 
+    expect(publicSweep.stillJobs.some((job) => job.requiresAuth)).toBe(false);
+    expect(
+      publicSweep.stillJobs.filter((job) => job.requiresDemoAccount).map((job) => job.id),
+    ).toEqual([
+      'still-family-child-switcher-desktop-light',
+      'still-family-dashboard-desktop-light',
+      'still-account-privacy-desktop-light',
+      'still-guest-claim-banner-desktop-light',
+      'still-feedback-inbox-desktop-light',
+    ]);
+
     for (const authRoute of PRESS_AUTH_ROUTES) {
       expect(publicSweep.routes).not.toContain(authRoute);
-      expect(publicSweep.stillJobs.some((job) => job.route === authRoute)).toBe(false);
-      expect(authSweep.routes).toContain(authRoute);
-      expect(authSweep.stillJobs.some((job) => job.route === authRoute && job.requiresAuth)).toBe(
-        true,
+      expect(publicSweep.stillJobs.some((job) => job.route === authRoute && job.requiresAuth)).toBe(
+        false,
       );
+      expect(authSweep.routes).toContain(authRoute);
+      expect(
+        authSweep.stillJobs.some(
+          (job) => job.route === authRoute && job.requiresAuth && !job.requiresDemoAccount,
+        ),
+      ).toBe(true);
     }
   });
 });

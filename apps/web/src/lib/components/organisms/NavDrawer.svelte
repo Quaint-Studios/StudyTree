@@ -5,9 +5,11 @@
     ArrowRight,
     BookOpen,
     Brush,
+    CircleQuestionMark,
     Code,
     Compass,
     FlaskConical,
+    Lightbulb,
     NotebookPen,
     Pi,
     Users,
@@ -220,10 +222,20 @@
       <div class="drawer__list">
         <!-- eslint-disable svelte/no-navigation-without-resolve -->
         <a href={howItWorksHref} class="drawer__link" onclick={handleNavClick}>
-          <span class="drawer__link-left"><span>How It Works</span></span>
+          <span class="drawer__link-left">
+            <span class="drawer__link-icon" aria-hidden="true">
+              <Lightbulb size={17} strokeWidth={1.75} />
+            </span>
+            <span>How It Works</span>
+          </span>
         </a>
         <a href={faqHref} class="drawer__link" onclick={handleNavClick}>
-          <span class="drawer__link-left"><span>FAQ</span></span>
+          <span class="drawer__link-left">
+            <span class="drawer__link-icon" aria-hidden="true">
+              <CircleQuestionMark size={17} strokeWidth={1.75} />
+            </span>
+            <span>FAQ</span>
+          </span>
         </a>
         <a
           href={OPEN_SOURCE_REPO_URL}

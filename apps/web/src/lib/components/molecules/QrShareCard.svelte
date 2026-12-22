@@ -91,7 +91,7 @@
     </div>
     <div class="qr-modal-url">{url}</div>
     <p class="qr-modal-hint">
-      Point any phone camera at this code to open the parent playtest page directly.
+      Point any phone camera at this code to open the parent guide page directly.
     </p>
   </div>
 

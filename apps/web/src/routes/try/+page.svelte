@@ -132,8 +132,8 @@
 </script>
 
 <SeoHead
-  title="Parent Playtest | StudyTree"
-  description="Unlisted parent playtest invitation and observation guide for StudyTree Stage 1 Mathematics."
+  title="Parent Guide | StudyTree"
+  description="Unlisted parent invitation and feedback guide for StudyTree Stage 1 Mathematics."
   path="/try"
   robots="noindex, nofollow, noarchive, nosnippet"
   image={OG_IMAGES.general}
@@ -146,9 +146,9 @@
     <div class="hero-copy">
       <h1 id="try-heading">Try StudyTree &amp; share honest parent feedback</h1>
       <p class="hero-lead">
-        StudyTree is a free, ad-free, open-source learning platform. Instead of paying for online
-        ads, I put a small research budget directly into the hands of real parents who spend
-        ~10&ndash;15 minutes testing our first math lesson honestly.
+        StudyTree is a free, ad-free learning site. Instead of paying for online ads, I put a small
+        research budget directly into the hands of real parents who spend ~10&ndash;15 minutes
+        testing our first math lesson honestly.
       </p>
 
       <div class="hero-pills">
@@ -164,7 +164,7 @@
           <span>Start 5-Min Lesson</span>
         </Button>
         <Button variant="outline" size="md" href={mathRoadmapHref}>
-          <span>See Math Roadmap (77 Courses)</span>
+          <span>See All 77 Math Courses</span>
         </Button>
       </div>
 
@@ -193,8 +193,8 @@
             <h3>Try the math game</h3>
           </div>
           <p>
-            Play 8 short visual dot rounds (~5 min). When you finish, tap
-            <strong>Back to Playtest</strong> to return here.
+            Play 8 short dot rounds (~5 min). When you finish, tap
+            <strong>Back to Parent Guide</strong> to return here.
           </p>
         </div>
         <div class="step-links no-print">
@@ -245,10 +245,7 @@
     <div class="preview-head">
       <div>
         <h2 id="preview-heading">A quick peek inside StudyTree</h2>
-        <p class="section-lead">
-          Compressed WebP previews (~25&ndash;30 KB each, lazy-loaded &amp; Save-Data friendly) so
-          you can see what it looks like without burning phone data.
-        </p>
+        <p class="section-lead">See what StudyTree looks like before you dive in.</p>
       </div>
       {#if deferPreviewsForSaveData}
         <Button
@@ -301,13 +298,13 @@
     <div class="info-card">
       <h2>Two ways parents can help</h2>
       <p>
-        <strong>Ages 3 to 7 (live co-play):</strong> Sit beside your child for ~10&ndash;15 minutes on
-        the quick-dot lesson (try both Quick Flash and Steady view) without coaching them first.
+        <strong>Ages 3 to 7 (try it together):</strong> Sit beside your child for ~10&ndash;15 minutes
+        on the quick-dot lesson (try both Quick Flash and Steady view) without coaching them first.
       </p>
       <p>
         <strong>Older kids &amp; teens:</strong> Try a quick round to feel the style, then
         <!-- eslint-disable svelte/no-navigation-without-resolve -->
-        <a class="inline-link" href={mathRoadmapHref}>browse the 77-course Math roadmap</a>
+        <a class="inline-link" href={mathRoadmapHref}>browse all 77 math courses</a>
         <!-- eslint-enable svelte/no-navigation-without-resolve -->
         and tell me which exact topic or grade would help your child in the next 1&ndash;2 months.
       </p>
@@ -321,8 +318,8 @@
       </p>
       <p>
         <strong>No new apps &amp; zero child tracking:</strong> Cash in person, PayPal, Cash App, or
-        whatever you prefer. Guest practice stays in browser memory with zero ads or analytics on
-        child lessons (<!-- eslint-disable svelte/no-navigation-without-resolve --><a
+        whatever you prefer. Practice without an account stays only on your screen while you play
+        &mdash; nothing is saved or tracked on child lessons, and there are zero ads (<!-- eslint-disable svelte/no-navigation-without-resolve --><a
           class="inline-link"
           href={privacyHref}
         >
@@ -334,7 +331,7 @@
 
   <section class="checklist-card" aria-labelledby="notice-heading">
     <div class="checklist-head">
-      <h2 id="notice-heading">5 quick things to notice (honest friction helps most)</h2>
+      <h2 id="notice-heading">5 quick things to notice (what felt confusing helps most)</h2>
       <p>Confusion points help us far more than polite compliments.</p>
     </div>
     <ol class="checklist-list">
@@ -354,7 +351,7 @@
     <div class="contact-card__copy">
       <h2 id="contact-heading">Ready to share your notes?</h2>
       <p>
-        Use the quick note builder (works with Gmail, Yahoo, or any email app), email me directly,
+        Tap Send Notes to Kris below (works with Gmail, Yahoo, or any email app), email me directly,
         or tell the friend who invited you.
       </p>
       <div class="email-chip">

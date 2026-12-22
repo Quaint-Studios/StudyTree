@@ -61,9 +61,11 @@
 
   const modeValue = $derived<DisplayMode>(steadyMode ? 'steady' : 'flash');
   const mobileModeLabel = $derived(steadyMode ? 'Steady view' : 'Quick flash');
-  const exitLabel = $derived(isPlaytestExit ? 'Playtest' : isLearnHomeExit ? 'Learn' : 'Overview');
+  const exitLabel = $derived(
+    isPlaytestExit ? 'Parent Guide' : isLearnHomeExit ? 'Learn' : 'Overview',
+  );
   const exitAriaLabel = $derived(
-    isPlaytestExit ? 'Back to Playtest' : isLearnHomeExit ? 'Back to Learn' : 'Lesson overview',
+    isPlaytestExit ? 'Back to Parent Guide' : isLearnHomeExit ? 'Back to Learn' : 'Lesson overview',
   );
   const showOverviewLink = $derived(
     resolvedOverviewHref !== null && safeOverviewPath !== safeExitPath,

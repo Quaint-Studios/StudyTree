@@ -89,6 +89,9 @@ describe('unlisted /try parent playtest route contracts', () => {
       expect(body).toContain(prompt.title.replaceAll('&', '&amp;'));
     }
     expect(body).not.toContain('1,200 ms');
+    expect(body).not.toContain('Compressed WebP');
+    expect(body).not.toContain('Save-Data');
+    expect(body).not.toContain('browser memory');
   });
 
   it('renders TryFeedbackModal with 4 browser-RAM inputs, mailto/copy actions, and zero persistence or analytics', () => {
@@ -102,7 +105,7 @@ describe('unlisted /try parent playtest route contracts', () => {
     expect(body).toContain('Send notes to Kris');
     expect(body).toContain('age or grade');
     expect(body).toContain('Who invited you? (optional)');
-    expect(body).toContain('Thank-you preference');
+    expect(body).toContain('Would you like the ~$35 thank-you?');
     expect(body).toContain('What did you notice, or what topic would help next?');
     for (const option of TRY_THANK_YOU_OPTIONS) {
       expect(body).toContain(option);

@@ -232,7 +232,7 @@ export const TRY_PREVIEW_CARDS: readonly PlaytestPreviewCard[] = Object.freeze([
   {
     id: 'preview-math-catalog-720w',
     previewKind: 'math-catalog',
-    title: '2. Full math roadmap',
+    title: '2. Math for every age',
     description: 'Parents of older kids can browse all 6 stages and tell us what to build next.',
     url: getSafeAssetUrl('press/stills/preview-math-catalog-720w.webp'),
     width: 720,

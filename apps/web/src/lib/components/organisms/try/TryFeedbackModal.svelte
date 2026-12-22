@@ -112,7 +112,7 @@
       <div class="modal-head-copy">
         <h2 class="modal-head-copy__title" id={titleId}>Send notes to Kris</h2>
         <p class="modal-head-copy__sub">
-          Stays right in your browser &mdash; nothing is sent until you email or copy it.
+          Nothing is sent until you tap Open in Email App or copy and send it yourself.
         </p>
       </div>
     {/snippet}
@@ -145,7 +145,9 @@
       </div>
 
       <div class="field">
-        <label class="field__label" for={thankYouSelectId}>Thank-you preference</label>
+        <label class="field__label" for={thankYouSelectId}>
+          Would you like the ~$35 thank-you?
+        </label>
         <select id={thankYouSelectId} class="field__control" bind:value={thankYouPreference}>
           {#each TRY_THANK_YOU_OPTIONS as option (option)}
             <option value={option}>{option}</option>

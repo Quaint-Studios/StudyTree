@@ -65,7 +65,7 @@ describe('playtest observation prompts and preview cards', () => {
 
     expect(TRY_PREVIEW_CARDS.map((card) => card.title)).toEqual([
       '1. Calm, untimed practice',
-      '2. Full math roadmap',
+      '2. Math for every age',
       '3. Optional parent controls',
     ]);
 

@@ -757,7 +757,7 @@ describe('4-level Mathematics SSR contracts and bundle boundaries', () => {
 
     expect(body).not.toContain('href="/learn"');
     expect(body).not.toContain('href="/try"');
-    expect(body).not.toContain('Playtest');
+    expect(body).not.toContain('Parent Guide');
     expect(body).toContain('href="/learn/math/subitizing/flash-and-five-frames"');
     expect(body).toContain('aria-label="Lesson overview"');
     expect(body).not.toContain('In Review');
@@ -814,8 +814,8 @@ describe('4-level Mathematics SSR contracts and bundle boundaries', () => {
       },
     });
     expect(fromTryRender.body).toContain('href="/try"');
-    expect(fromTryRender.body).toContain('aria-label="Back to Playtest"');
-    expect(fromTryRender.body).toContain('Playtest');
+    expect(fromTryRender.body).toContain('aria-label="Back to Parent Guide"');
+    expect(fromTryRender.body).toContain('Parent Guide');
     expect(fromTryRender.body).toContain('href="/learn/math/subitizing/flash-and-five-frames"');
     expect(fromTryRender.body).toContain('aria-label="Lesson overview"');
 

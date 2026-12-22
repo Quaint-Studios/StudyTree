@@ -60,7 +60,7 @@
   const isLearnHomeExit = $derived(safeExitPath === '/learn' || safeExitPath === '/');
   const isPlaytestExit = $derived(safeExitPath === '/try');
   const completionExitLabel = $derived(
-    isPlaytestExit ? 'Back to Playtest' : isLearnHomeExit ? 'Back to Learn' : 'Lesson Overview',
+    isPlaytestExit ? 'Back to Parent Guide' : isLearnHomeExit ? 'Back to Learn' : 'Lesson Overview',
   );
 
   let lessonState = $state<SubitizingState>(

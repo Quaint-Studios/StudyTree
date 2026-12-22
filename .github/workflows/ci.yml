@@ -46,6 +46,9 @@ jobs:
       - name: Build Cloudflare Worker bundle
         run: npm run build
 
+      - name: Smoke-test compiled Cloudflare Worker in workerd
+        run: npm run test:worker-smoke
+
       - name: Type-check and verify Wrangler types
         run: npm run check
 

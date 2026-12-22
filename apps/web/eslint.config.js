@@ -35,6 +35,35 @@ export default defineConfig(
     },
   },
   {
+    files: [
+      'src/hooks.server.ts',
+      'src/hooks.universal.ts',
+      'src/lib/server/**/*.ts',
+      'src/routes/**/*.ts',
+    ],
+    ignores: ['**/*.spec.ts', '**/*.test.ts', '**/*.e2e.ts'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: 'AwaitExpression:not(:function AwaitExpression)',
+          message:
+            'Top-level await is disallowed in Cloudflare Worker runtime modules; defer async initialization inside a function.',
+        },
+        {
+          selector: 'ForOfStatement[await=true]:not(:function ForOfStatement)',
+          message:
+            'Top-level for-await-of is disallowed in Cloudflare Worker runtime modules; move async iteration inside a function.',
+        },
+        {
+          selector: "ImportDeclaration[source.value='@libsql/client/node']",
+          message:
+            'Static @libsql/client/node imports break Cloudflare Workers; load dynamically only for local file: URLs.',
+        },
+      ],
+    },
+  },
+  {
     // Override or add rule settings here, such as:
     // 'svelte/button-has-type': 'error'
     rules: {},

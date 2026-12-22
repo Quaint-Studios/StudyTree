@@ -179,6 +179,59 @@
     </div>
   </section>
 
+  <section class="section-card preview-section no-print" aria-labelledby="preview-heading">
+    <div class="preview-head">
+      <div>
+        <h2 id="preview-heading">A quick peek inside StudyTree</h2>
+        <p class="section-lead">See what StudyTree looks like before you dive in.</p>
+      </div>
+      {#if deferPreviewsForSaveData}
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onclick={() => {
+            userRequestedPreviews = true;
+          }}
+        >
+          Load preview images
+        </Button>
+      {/if}
+    </div>
+
+    <div class="preview-grid">
+      {#each TRY_PREVIEW_CARDS as card (card.id)}
+        {@const showFallback = deferPreviewsForSaveData || Boolean(failedPreviews[card.id])}
+        <figure class="preview-tile">
+          <div class="preview-tile__frame">
+            {#if !showFallback}
+              <img
+                class="preview-tile__img"
+                src={card.url}
+                alt={card.altText}
+                width={card.width}
+                height={card.height}
+                loading="lazy"
+                decoding="async"
+                onerror={() => markPreviewFailed(card.id)}
+              />
+            {:else}
+              <PressMediaFallback
+                kind={card.previewKind}
+                prefix="{safeId}-{card.id}"
+                theme={previewFallbackTheme}
+              />
+            {/if}
+          </div>
+          <figcaption class="preview-tile__meta">
+            <h3>{card.title}</h3>
+            <p>{card.description}</p>
+          </figcaption>
+        </figure>
+      {/each}
+    </div>
+  </section>
+
   <section class="section-card" aria-labelledby="steps-heading">
     <h2 id="steps-heading">How to participate in 3 simple steps</h2>
     <p class="section-lead">
@@ -238,59 +291,6 @@
           </Button>
         </div>
       </div>
-    </div>
-  </section>
-
-  <section class="section-card preview-section no-print" aria-labelledby="preview-heading">
-    <div class="preview-head">
-      <div>
-        <h2 id="preview-heading">A quick peek inside StudyTree</h2>
-        <p class="section-lead">See what StudyTree looks like before you dive in.</p>
-      </div>
-      {#if deferPreviewsForSaveData}
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          onclick={() => {
-            userRequestedPreviews = true;
-          }}
-        >
-          Load preview images
-        </Button>
-      {/if}
-    </div>
-
-    <div class="preview-grid">
-      {#each TRY_PREVIEW_CARDS as card (card.id)}
-        {@const showFallback = deferPreviewsForSaveData || Boolean(failedPreviews[card.id])}
-        <figure class="preview-tile">
-          <div class="preview-tile__frame">
-            {#if !showFallback}
-              <img
-                class="preview-tile__img"
-                src={card.url}
-                alt={card.altText}
-                width={card.width}
-                height={card.height}
-                loading="lazy"
-                decoding="async"
-                onerror={() => markPreviewFailed(card.id)}
-              />
-            {:else}
-              <PressMediaFallback
-                kind={card.previewKind}
-                prefix="{safeId}-{card.id}"
-                theme={previewFallbackTheme}
-              />
-            {/if}
-          </div>
-          <figcaption class="preview-tile__meta">
-            <h3>{card.title}</h3>
-            <p>{card.description}</p>
-          </figcaption>
-        </figure>
-      {/each}
     </div>
   </section>
 

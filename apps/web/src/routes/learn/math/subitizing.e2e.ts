@@ -93,7 +93,7 @@ test.describe('Mathematics 4-level Subitizing E2E & responsive layout contracts'
     await expect(page.getByText('Ready', { exact: true })).toHaveCount(0);
 
     await page.getByRole('link', { name: 'Start Lesson' }).first().click();
-    await page.waitForURL(`**${SUBITIZING_PRACTICE_PATH}`);
+    await page.waitForURL(new RegExp(`${SUBITIZING_PRACTICE_PATH}(\\?from=learn)?$`));
     await waitForStableRender(page);
 
     await expect(page.getByRole('navigation', { name: 'Main Navigation' })).toHaveCount(0);

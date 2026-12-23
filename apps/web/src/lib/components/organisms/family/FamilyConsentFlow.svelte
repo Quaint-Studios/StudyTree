@@ -98,10 +98,13 @@
         <strong>Your rights, Privacy Policy &amp; contact:</strong> Read our full
         <a class="section-card__link" href={resolve('/privacy')}>Privacy Policy</a> for complete
         children's privacy and retention details. You can review, export, or delete any child
-        profile or revoke family consent anytime on <code>/family</code>, by emailing
+        profile or revoke family consent anytime in Family Settings, by emailing
+        <!-- eslint-disable svelte/no-navigation-without-resolve -->
         <a class="section-card__link" href="mailto:privacy@studytree.org">privacy@studytree.org</a>,
-        or by leaving a message at <code>+1 (813) 773-3339</code> (Quaint Studios LLC, 5004 E Fowler Ave,
-        Ste C #349, Tampa, FL 33617, United States).
+        or by leaving a message at
+        <a class="section-card__link" href="tel:+18137733339">+1 (813) 773-3339</a>
+        <!-- eslint-enable svelte/no-navigation-without-resolve -->
+        (Quaint Studios LLC, 5004 E Fowler Ave, Ste C #349, Tampa, FL 33617, United States).
       </li>
     </ul>
 
@@ -230,10 +233,5 @@
 
   .notice-list strong {
     color: var(--color-text);
-  }
-
-  .notice-list code {
-    font-family: var(--font-mono);
-    font-size: 0.9em;
   }
 </style>

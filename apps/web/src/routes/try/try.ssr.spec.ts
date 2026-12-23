@@ -84,6 +84,8 @@ describe('unlisted /try parent playtest route contracts', () => {
     expect(body).toContain('preview-family-720w.webp');
     expect(body).toContain('loading="lazy"');
     expect(body).toContain('decoding="async"');
+    expect(body).not.toContain('onerror=');
+    expect(body).not.toContain('onload=');
 
     for (const prompt of TRY_OBSERVATION_PROMPTS) {
       expect(body).toContain(prompt.title.replaceAll('&', '&amp;'));

@@ -294,6 +294,9 @@ describe('77-course Mathematics subject index', () => {
       expect(equivalents.length, course.slug).toBeGreaterThan(0);
       expect(equivalents.trim(), course.slug).toBe(equivalents);
       expect(equivalents, course.slug).not.toMatch(/^often called/i);
+      expect(equivalents, course.slug).not.toMatch(
+        /\b(Ahlfors|Forster|Boyd|Nesterov|Hatcher|Durrett|Alon-Spencer)\b/i,
+      );
       expect(equivalents, course.slug).toMatch(printableAscii);
 
       const seenAliases = new Set<string>();

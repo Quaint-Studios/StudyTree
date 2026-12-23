@@ -6,20 +6,36 @@ SPDX-PackageDownloadLocation = "https://github.com/Quaint-Studios/StudyTree"
 [[annotations]]
 path = [
   ".github/**",
-  ".gitignore",
   "apps/**",
   "CONTRIBUTING.md",
   "NOTICE.md",
   "README.md",
   "SECURITY.md",
 ]
-precedence = "aggregate"
+precedence = "closest"
 SPDX-FileCopyrightText = "2026 Quaint Studios LLC and StudyTree Contributors"
 SPDX-License-Identifier = "AGPL-3.0-only"
 
 [[annotations]]
+path = [
+  ".github/CODEOWNERS",
+  ".github/PULL_REQUEST_TEMPLATE.md",
+  ".gitignore",
+  "apps/web/.env.example",
+  "apps/web/.gitignore",
+  "apps/web/.node-version",
+  "apps/web/.npmrc",
+  "apps/web/.prettierignore",
+  "apps/web/.vscode/**",
+  "apps/web/package-lock.json",
+]
+precedence = "closest"
+SPDX-FileCopyrightText = "2026 Quaint Studios LLC and StudyTree Contributors"
+SPDX-License-Identifier = "CC0-1.0"
+
+[[annotations]]
 path = ["curriculum/**"]
-precedence = "override"
+precedence = "closest"
 SPDX-FileCopyrightText = "2026 Quaint Studios LLC and StudyTree Contributors"
 SPDX-License-Identifier = "CC-BY-SA-4.0"
 

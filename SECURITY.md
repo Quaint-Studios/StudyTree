@@ -6,7 +6,7 @@ StudyTree (`studytree.org`) is operated by Quaint Studios LLC. If you find a sec
 
 Use [GitHub Private Vulnerability Reporting](https://github.com/Quaint-Studios/StudyTree/security/advisories/new) as the primary channel.
 
-If you cannot use GitHub advisories, email [contact@studytree.org](mailto:contact@studytree.org) with "Security report" in the subject line.
+If you cannot use GitHub advisories, email [privacy@studytree.org](mailto:privacy@studytree.org) with "Security report" in the subject line.
 
 Do not post exploit details or suspected vulnerabilities in public GitHub issues or pull requests.
 

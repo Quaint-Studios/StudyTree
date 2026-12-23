@@ -117,6 +117,61 @@
     failedPreviews[id] = true;
   }
 
+  function watchPreviewImage(
+    container: HTMLElement,
+    params: { readonly active: boolean; readonly onError: () => void },
+  ) {
+    let currentOnError = params.onError;
+    let boundImg: HTMLImageElement | null = null;
+
+    const listener = () => {
+      currentOnError();
+    };
+
+    const detach = () => {
+      if (boundImg) {
+        boundImg.removeEventListener('error', listener);
+        boundImg = null;
+      }
+    };
+
+    const sync = (active: boolean) => {
+      if (!active) {
+        detach();
+        return;
+      }
+      const nextImg = container.querySelector('img');
+      if (nextImg === boundImg) {
+        return;
+      }
+      detach();
+      if (!nextImg) {
+        return;
+      }
+      boundImg = nextImg;
+      boundImg.addEventListener('error', listener);
+      if (
+        boundImg.complete &&
+        boundImg.naturalWidth === 0 &&
+        Boolean(boundImg.currentSrc || boundImg.getAttribute('src'))
+      ) {
+        currentOnError();
+      }
+    };
+
+    sync(params.active);
+
+    return {
+      update(nextParams: { readonly active: boolean; readonly onError: () => void }) {
+        currentOnError = nextParams.onError;
+        sync(nextParams.active);
+      },
+      destroy() {
+        detach();
+      },
+    };
+  }
+
   $effect(() => {
     if (typeof navigator !== 'undefined') {
       const connection = (navigator as NavigatorWithConnection).connection;
@@ -203,7 +258,13 @@
       {#each TRY_PREVIEW_CARDS as card (card.id)}
         {@const showFallback = deferPreviewsForSaveData || Boolean(failedPreviews[card.id])}
         <figure class="preview-tile">
-          <div class="preview-tile__frame">
+          <div
+            class="preview-tile__frame"
+            use:watchPreviewImage={{
+              active: !showFallback,
+              onError: () => markPreviewFailed(card.id),
+            }}
+          >
             {#if !showFallback}
               <img
                 class="preview-tile__img"
@@ -213,7 +274,6 @@
                 height={card.height}
                 loading="lazy"
                 decoding="async"
-                onerror={() => markPreviewFailed(card.id)}
               />
             {:else}
               <PressMediaFallback

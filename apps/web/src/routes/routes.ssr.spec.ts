@@ -531,6 +531,7 @@ describe('auth and workspace route SSR privacy and UI contracts', () => {
     expect(adultLearnerRender.body).toContain('Adult account (18 and older)');
     expect(adultLearnerRender.body).toContain('mailto:privacy@studytree.org');
     expect(adultLearnerRender.body).toContain('Your data &amp; account');
+    expect(adultLearnerRender.body).toContain('feedback threads and messages');
     expect(adultLearnerRender.body).toContain('href="/account/export"');
     expect(adultLearnerRender.body).toContain('download="studytree-account-export.json"');
     expect(adultLearnerRender.body).toContain('data-sveltekit-reload');
@@ -564,7 +565,10 @@ describe('auth and workspace route SSR privacy and UI contracts', () => {
       },
     });
 
+    const normalizedDeleteErrorBody = deleteErrorRender.body.replace(/\s+/g, ' ');
     expect(deleteErrorRender.body).toContain('action="?/deleteAccount"');
+    expect(normalizedDeleteErrorBody).toContain('feedback threads');
+    expect(normalizedDeleteErrorBody).toContain('any child profiles');
     expect(deleteErrorRender.body).toContain('name="password"');
     expect(deleteErrorRender.body).toContain('autocomplete="current-password"');
     expect(deleteErrorRender.body).toContain('Permanently Delete Account');
@@ -799,6 +803,10 @@ describe('auth and workspace route SSR privacy and UI contracts', () => {
     );
     expect(adultThreadRender.body).toContain('&lt;script>alert(1)&lt;/script>');
     expect(adultThreadRender.body).not.toContain('<script>alert(1)</script>');
+    expect(adultThreadRender.head).toContain(
+      'Private direct feedback inbox for adult StudyTree accounts (18+).',
+    );
+    expect(adultThreadRender.head).not.toContain('verified adult StudyTree accounts');
     expect(FEEDBACK_PAGE_SOURCE).not.toContain('{@html');
     assertUniqueHeadMetadata(adultThreadRender.head, {
       canonical: 'https://studytree.org/feedback',
@@ -952,6 +960,9 @@ describe('auth and workspace route SSR privacy and UI contracts', () => {
     expect(normalizedNotice).toContain('12 to 36 hours');
     expect(normalizedNotice.toLowerCase()).not.toContain('one-click');
     expect(normalizedNotice).toContain('+1 (813) 773-3339');
+    expect(directNotice.body).toContain('href="tel:+18137733339"');
+    expect(directNotice.body).not.toContain('<code>/family</code>');
+    expect(directNotice.body).not.toContain('<code>+1 (813) 773-3339</code>');
     expect(normalizedNotice).toContain('privacy@studytree.org');
     expect(directNotice.body).toContain('action="?/requestConsent"');
 
@@ -1054,7 +1065,17 @@ describe('auth and workspace route SSR privacy and UI contracts', () => {
     const normalizedPrivacy = privacy.body.replace(/\s+/g, ' ');
     expect(normalizedPrivacy).toContain('Privacy Policy');
     expect(normalizedPrivacy).toContain('Effective date: December 14, 2026');
-    expect(normalizedPrivacy).toContain('Last updated: December 20, 2026');
+    expect(normalizedPrivacy).toContain('Last updated: December 23, 2026');
+    expect(normalizedPrivacy).toContain('GitHub Private Vulnerability Reporting');
+    expect(privacy.body).toContain(
+      'https://github.com/Quaint-Studios/StudyTree/security/advisories/new',
+    );
+    expect(normalizedPrivacy).toContain('<code>SECURITY.md</code>');
+    expect(normalizedPrivacy).toContain('parent or learner 13 or older');
+    expect(normalizedPrivacy).toContain('(for parents and learners 13+)');
+    expect(normalizedPrivacy).toContain('one-click unsubscribe button');
+    expect(normalizedPrivacy).toContain('session, action-token, and child-mode cookies');
+    expect(normalizedPrivacy).not.toContain('last practice mode (flash or steady)');
     expect(normalizedPrivacy).toContain('Terms acceptance timestamp and version');
     expect(normalizedPrivacy).toContain('created on demand');
     expect(normalizedPrivacy).toContain('Terms acceptance record');
@@ -1063,6 +1084,8 @@ describe('auth and workspace route SSR privacy and UI contracts', () => {
       'No deletion confirmation email is sent to unverified email addresses.',
     );
     expect(normalizedPrivacy).toContain('Terms acceptance metadata');
+    expect(normalizedPrivacy).toContain('temporary JSON snapshots');
+    expect(normalizedPrivacy).toContain('encrypted administrator devices');
     expect(normalizedPrivacy).not.toContain('for six account and safety events:');
     expect(normalizedPrivacy).toContain('opt-in adult feedback');
     expect(normalizedPrivacy).toContain(
@@ -1162,7 +1185,12 @@ describe('auth and workspace route SSR privacy and UI contracts', () => {
     expect(normalizedTerms).toContain('<code>REUSE.toml</code>');
     expect(normalizedTerms).not.toContain('LICENSE.md');
     expect(normalizedTerms).toContain('Effective date: December 14, 2026');
-    expect(normalizedTerms).toContain('Last updated: December 20, 2026');
+    expect(normalizedTerms).toContain('Last updated: December 23, 2026');
+    expect(normalizedTerms).toContain('GitHub Private Vulnerability Reporting');
+    expect(terms.body).toContain(
+      'https://github.com/Quaint-Studios/StudyTree/security/advisories/new',
+    );
+    expect(normalizedTerms).toContain('<code>SECURITY.md</code>');
     expect(normalizedTerms).toContain(
       'unverified accounts with no sign-in activity for 14 days, no active sign-in session',
     );

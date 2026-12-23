@@ -58,6 +58,19 @@ jobs:
       - name: Run server unit tests
         run: npx vitest run --project server --pool=forks --maxWorkers=4
 
+  reuse:
+    name: REUSE license compliance
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Verify SPDX and REUSE compliance
+        uses: fsfe/reuse-action@v5
+
   client-tests:
     name: Client browser tests
     runs-on: ubuntu-latest

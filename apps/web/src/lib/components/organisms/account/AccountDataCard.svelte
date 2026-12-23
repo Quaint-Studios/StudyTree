@@ -31,8 +31,9 @@
     <div class="account-action-row__body">
       <h3 class="account-action-row__title">Download your data</h3>
       <p class="account-action-row__desc">
-        Download a JSON copy of your account, saved lesson progress, family settings and child
-        profiles (if enabled), roles, sessions, and audit history.
+        Download a JSON copy of your account profile and preferences, roles, sessions, saved lesson
+        progress, family settings and child profiles (if enabled), feedback threads and messages (if
+        any), and audit history.
       </p>
     </div>
     <Button
@@ -94,8 +95,9 @@
         }}
       >
         <p class="delete-form__warning">
-          Deleting your account permanently removes your sign-in details, sessions, and isolated
-          account database, and scrubs your email and display name from audit logs.
+          Deleting your account permanently removes your sign-in details, sessions, feedback
+          threads, and isolated account database (including saved lesson progress and any child
+          profiles), and scrubs your email and display name from audit logs.
         </p>
 
         {#if visibleDeleteError}

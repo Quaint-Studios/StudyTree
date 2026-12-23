@@ -1497,7 +1497,7 @@ export const MATH_COURSES: readonly CurriculumCourseSummary[] = [
     unitCount: 6,
     status: 'upcoming',
     prerequisiteIds: ['math-c38-complex-analysis', 'math-c39-point-set-topology'],
-    schoolEquivalents: 'Graduate Complex Analysis & Riemann Surfaces (Ahlfors / Forster)',
+    schoolEquivalents: 'Graduate Complex Analysis / Riemann Surfaces & Analytic Functions',
     aliases: [
       'riemann surfaces',
       'riemann mapping theorem',
@@ -1529,7 +1529,7 @@ export const MATH_COURSES: readonly CurriculumCourseSummary[] = [
       'math-c45-operations-research-optimization',
       'math-c48-functional-analysis',
     ],
-    schoolEquivalents: 'Graduate Convex & Nonconvex Optimization (Boyd / Nesterov)',
+    schoolEquivalents: 'Graduate Convex & Nonconvex Optimization / Continuous Optimization',
     aliases: [
       'convex optimization',
       'nonconvex optimization',
@@ -1779,7 +1779,7 @@ export const MATH_COURSES: readonly CurriculumCourseSummary[] = [
     unitCount: 6,
     status: 'upcoming',
     prerequisiteIds: ['math-c36-abstract-algebra', 'math-c39-point-set-topology'],
-    schoolEquivalents: 'Graduate Algebraic Topology (Hatcher)',
+    schoolEquivalents: 'Graduate Algebraic Topology / Homology, Cohomology & Homotopy',
     aliases: [
       'fundamental group',
       'homology',
@@ -2048,7 +2048,8 @@ export const MATH_COURSES: readonly CurriculumCourseSummary[] = [
     unitCount: 6,
     status: 'upcoming',
     prerequisiteIds: ['math-c41-probability-mathematical-statistics', 'math-c47-measure-theory'],
-    schoolEquivalents: 'Graduate Probability I (Durrett & High-Dimensional Probability)',
+    schoolEquivalents:
+      'Graduate Probability Theory / Measure-Theoretic & High-Dimensional Probability',
     aliases: [
       'measure theoretic probability',
       'high dimensional probability',
@@ -2142,7 +2143,7 @@ export const MATH_COURSES: readonly CurriculumCourseSummary[] = [
       'math-c41-probability-mathematical-statistics',
       'math-c43-graph-theory',
     ],
-    schoolEquivalents: 'Graduate Combinatorics (Alon-Spencer & Extremal Graph Theory)',
+    schoolEquivalents: 'Graduate Probabilistic Method & Extremal Graph Theory',
     aliases: [
       'probabilistic method',
       'extremal combinatorics',

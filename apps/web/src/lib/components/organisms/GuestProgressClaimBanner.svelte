@@ -89,7 +89,15 @@
       return;
     }
 
-    guestStore = readGuestProgress();
+    const loaded = readGuestProgress();
+    if (loaded !== null && loaded.entries.length === 0) {
+      clearGuestProgress();
+      guestStore = null;
+      confirmSaveOpen = false;
+      confirmDismissOpen = false;
+    } else {
+      guestStore = loaded;
+    }
 
     if (typeof window === 'undefined') {
       return;
@@ -100,8 +108,15 @@
         return;
       }
       const nextStore = readGuestProgress();
+      if (nextStore !== null && nextStore.entries.length === 0) {
+        clearGuestProgress();
+        guestStore = null;
+        confirmSaveOpen = false;
+        confirmDismissOpen = false;
+        return;
+      }
       guestStore = nextStore;
-      if (!nextStore || nextStore.entries.length === 0) {
+      if (!nextStore) {
         confirmSaveOpen = false;
         confirmDismissOpen = false;
       }

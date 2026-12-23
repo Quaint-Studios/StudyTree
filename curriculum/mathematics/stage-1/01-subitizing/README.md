@@ -50,4 +50,3 @@ Right now our prototype plan starts warm-up flashes around 1.2 seconds and steps
 11. Schleifer & Landerl (2011), "Subitizing and counting in typical and atypical development," *Developmental Science* ([DOI](https://doi.org/10.1111/j.1467-7687.2010.00976.x))
 12. Ashkenazi, Mark-Zigdon, & Henik (2013), "Do subitizing deficits in developmental dyscalculia involve pattern recognition weakness?" *Developmental Science* ([DOI](https://doi.org/10.1111/j.1467-7687.2012.01190.x))
 13. Anobile, Marazzi, Federici, Napoletti, Cecconi, & Arrighi (2022), "Unimpaired groupitizing in children and adolescents with dyscalculia," *Scientific Reports* ([DOI](https://doi.org/10.1038/s41598-022-09709-5))
-

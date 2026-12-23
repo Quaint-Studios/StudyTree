@@ -6,6 +6,7 @@
   import { OG_IMAGES } from '#lib/domain/seo/metadata.ts';
   import { buildLegalPageJsonLd } from '#lib/domain/seo/structured-data.ts';
 
+  const SECURITY_ADVISORY_URL = `${OPEN_SOURCE_REPO_URL}/security/advisories/new`;
   const PRIVACY_DESCRIPTION =
     'How StudyTree collects, minimizes, retains, and protects learner, parent, and child data with zero ads and zero data selling.';
   const privacyJsonLd = buildLegalPageJsonLd({
@@ -45,7 +46,7 @@
   headingId="privacy-heading"
   title="Privacy Policy"
   effectiveDate="December 14, 2026"
-  lastUpdated="December 20, 2026"
+  lastUpdated="December 23, 2026"
   tocItems={TOC_ITEMS}
 >
   {#snippet intro()}
@@ -193,9 +194,16 @@
         States
       </li>
       <li>
-        Privacy requests, parental inquiries, child data removal, and security reports:
-        <!-- eslint-disable-next-line svelte/no-navigation-without-resolve -->
+        Privacy requests, parental inquiries, child data removal, and security or vulnerability
+        reports:
+        <!-- eslint-disable svelte/no-navigation-without-resolve -->
         <a href="mailto:privacy@studytree.org" class="legal-link">privacy@studytree.org</a>
+        (code security vulnerabilities may also be reported privately via
+        <a href={SECURITY_ADVISORY_URL} target="_blank" rel="noopener" class="legal-link">
+          GitHub Private Vulnerability Reporting
+        </a>
+        as described in our repository <code>SECURITY.md</code>)
+        <!-- eslint-enable svelte/no-navigation-without-resolve -->
       </li>
       <li>
         Dedicated business voicemail for privacy and parental inquiries:
@@ -279,9 +287,9 @@
       minimal, non-identifying lesson completion summary (lesson identifier, completion tier,
       practice mode, and session count, with zero user IDs, device IDs, timestamps, or personal
       information) in your browser&rsquo;s <code>localStorage</code> under
-      <code>st_guest_progress</code>. That local summary never leaves your browser unless you later
-      sign in and confirm saving it to an account, and you can export it as JSON or clear it at any
-      time.
+      <code>st_guest_progress</code>. That local summary never leaves your browser unless a parent
+      or learner 13 or older signs in and explicitly confirms saving it to an account, and you can
+      export it as JSON or clear it completely at any time.
     </p>
     <p>
       When your browser requests any page or static asset (such as images from
@@ -381,9 +389,12 @@
         (off by default; requires a verified email address), paired with stateless signed turn-off
         links so you can stop email alerts without signing in. Feedback threads accept plain text
         only (no file uploads, no user-to-user chat, and no public visibility). Authorized StudyTree
-        administrators can view and reply to submitted threads inside administrative tools. Please
-        do not include children&rsquo;s full names, birth dates, schools, passwords, or sensitive
-        medical or financial information in free-text feedback.
+        administrators can view, reply to, and export submitted threads as temporary JSON snapshots
+        inside administrative tools strictly for product triage, safety review, and legal
+        compliance; exported snapshots are stored only on encrypted administrator devices and purged
+        promptly after triage (and never retained after account deletion or an erasure request).
+        Please do not include children&rsquo;s full names, birth dates, schools, passwords, or
+        sensitive medical or financial information in free-text feedback.
       </li>
     </ul>
 
@@ -398,8 +409,8 @@
         for your own account and, where authorized, for each parent-managed child learning profile
         under its opaque profile ID. Each record stores only the lesson ID, completion status
         (completed or mastered), number of completed sessions, compact best and latest mastery
-        progress levels, last practice mode (flash or steady), and completion timestamps. StudyTree
-        does not store raw per-round response times or individual attempt logs in the database.
+        progress levels, last practice mode, and completion timestamps. StudyTree does not store raw
+        per-round response times or individual attempt logs in the database.
       </li>
       <li>
         Parent-managed child learning profiles: Created only by a verified adult parent after
@@ -428,9 +439,10 @@
       adult account: a confirmation when you enable feedback email notifications, and an alert when
       a StudyTree administrator replies to your thread. Feedback notification emails never echo your
       message text or administrator reply text (they notify you to sign in to view your thread) and
-      can be turned off anytime in one click in-app or via the link in the email. Every
-      transactional email disables open and click tracking pixels, contains no promotional content
-      (16 CFR &sect; 316.3), and includes Quaint Studios LLC&rsquo;s Tampa postal address.
+      can be turned off anytime in one click in-app, via your email client&rsquo;s one-click
+      unsubscribe button, or via the link in the email. Every transactional email disables open and
+      click tracking pixels, contains no promotional content (16 CFR &sect; 316.3), and includes
+      Quaint Studios LLC&rsquo;s Tampa postal address.
     </p>
     <p>
       If you email any human mailbox at @studytree.org (<!-- eslint-disable svelte/no-navigation-without-resolve --><a
@@ -553,9 +565,10 @@
               Written only if you explicitly choose &ldquo;Save on this device&rdquo; or
               &ldquo;Always save on this device.&rdquo; Stores a minimal, non-identifying guest
               lesson summary (lesson ID, best/last tier, practice mode, session count, and your
-              local auto-save preference) so you can keep, export as JSON, clear, or later claim
-              guest progress into an account. Contains no user ID, device ID, or personal
-              information and is never sent to StudyTree servers while browsing as a guest.
+              local auto-save preference) so you can keep, export as JSON, clear, or (for parents
+              and learners 13+) later claim guest progress into an account. Contains no user ID,
+              device ID, or personal information and is never sent to StudyTree servers while
+              browsing as a guest.
             </td>
             <td>
               Until you click &ldquo;Clear,&rdquo; dismiss and clear it on sign-in, claim it into a
@@ -782,7 +795,7 @@
       passive <code>localStorage</code> writes, no analytics, and no visitor IP storage in StudyTree databases.
       If a learner or parent explicitly turns on local device saving, only non-identifying lesson completion
       facts (with no user or device identifier) are stored locally in the browser and are never sent to
-      StudyTree servers without an adult or 13+ account sign-in and explicit confirmation. Transient Cloudflare
+      StudyTree servers without a parent or 13+ account sign-in and explicit confirmation. Transient Cloudflare
       edge routing and 3-day operational logs operate solely for internal operations (site security, uptime,
       and error debugging under 16 CFR &sect;&sect; 312.5(c)(7) and 312.4(d)(3)) and are never used to
       profile, advertise to, or contact any individual.
@@ -851,9 +864,9 @@
         switching; adult-only feedback pages always remain unconditionally blocked whenever a child
         learning profile is active, regardless of your exit-lock setting. While a child profile is
         active, StudyTree shows a clear, child-friendly indicator on the
-        <a href={resolve('/learn')} class="legal-link">Learn hub</a> and at lesson completion explaining
-        that a parent or guardian can view and manage their progress (aligned with UK Age Appropriate
-        Design Code Standard 11).
+        <a href={resolve('/learn')} class="legal-link">Learn hub</a> (with simplified child-focused navigation)
+        and at lesson completion explaining that a parent or guardian can view and manage their progress
+        (aligned with UK Age Appropriate Design Code Standard 11).
       </li>
     </ol>
 
@@ -1078,10 +1091,11 @@
             <td>
               Up to <strong>12 months (365 days)</strong> after the last message in the thread (<strong>
                 365 to 366 days
-              </strong>), except threads explicitly preserved for critical product, safety, or legal
-              follow-up, or shorter if you delete your account earlier. Any unsolicited personal
-              information about a child under 13 is redacted or deleted promptly upon discovery or
-              request (within <strong>72 hours</strong>, and always within
+              </strong>), except individual threads explicitly preserved for critical product,
+              safety, or legal follow-up, or shorter if you delete your account earlier. Any
+              unsolicited personal information about a child under 13 is redacted or deleted
+              promptly upon discovery or request (within <strong>72 hours</strong>, and always
+              within
               <strong>7 business days</strong>).
             </td>
             <td>
@@ -1092,6 +1106,8 @@
               request via
               <!-- eslint-disable-next-line svelte/no-navigation-without-resolve -->
               <a href="mailto:privacy@studytree.org" class="legal-link">privacy@studytree.org</a>.
+              Any temporary JSON triage snapshots exported by authorized administrators are purged
+              promptly after triage and never retained after account deletion or erasure.
             </td>
           </tr>
           <tr>
@@ -1232,8 +1248,9 @@
         triggering immediate deletion of child profiles and child progress). We also rely on your
         opt-in consent (Art. 6(1)(a)) to send optional feedback confirmation and administrator-reply
         email notifications to your verified adult email address; you may withdraw that consent at
-        any time in one click inside the feedback inbox or via the link in any notification email
-        without affecting your access to StudyTree.
+        any time in one click inside the feedback inbox, via your email client&rsquo;s one-click
+        unsubscribe button, or via the link in any notification email without affecting your access
+        to StudyTree.
       </li>
       <li>
         Legal obligation (Art. 6(1)(c)): Storing your age band to enforce statutory youth-privacy
@@ -1329,10 +1346,10 @@
       that produce legal or similarly significant effects. Where processing relies on consent
       (including parental consent for child profiles and optional adult feedback email
       notifications), you may withdraw consent at any time. Your JSON export in
-      <a href={resolve('/account')} class="legal-link">Account Settings</a> includes your core account
-      records, Terms acceptance metadata (acceptance timestamp and Terms version), any stored adult feedback
-      threads, and any cloud-synced learning data or parent-managed child profiles in your isolated learning
-      database.
+      <a href={resolve('/account')} class="legal-link">Account Settings</a> includes your account profile
+      and preferences, roles, sessions, Terms acceptance metadata (acceptance timestamp and Terms version),
+      role audit history, any stored adult feedback threads and messages, and any cloud-synced lesson
+      progress, family settings, or parent-managed child profiles in your isolated learning database.
     </p>
     <p>
       We respond to EEA and UK rights requests within 1 month (targeting 14 days). For unusually
@@ -1353,17 +1370,23 @@
       Quaint Studios LLC maintains a written information security program commensurate with our size
       and architecture (16 CFR &sect; 312.8), reviewed at least annually. Our safeguards include TLS
       encryption in transit, encryption at rest, industry-standard salted password hashing, signed
-      <code>HttpOnly</code> and <code>SameSite</code> session and child-mode cookies, isolated per-user
-      databases, server-enforced access, role, and child-mode controls, distributed abuse throttling,
+      <code>HttpOnly</code> and <code>SameSite</code> session, action-token, and child-mode cookies, isolated
+      per-user databases, server-enforced access, role, and child-mode controls, distributed abuse throttling,
       minimized error logging, and contractual data-protection safeguards with our core infrastructure
       providers.
     </p>
     <p>
       No internet service can guarantee absolute security. Please use a unique password for your
       account and email
-      <!-- eslint-disable-next-line svelte/no-navigation-without-resolve -->
+      <!-- eslint-disable svelte/no-navigation-without-resolve -->
       <a href="mailto:privacy@studytree.org" class="legal-link">privacy@studytree.org</a>
-      right away if you suspect unauthorized access.
+      right away if you suspect unauthorized access (code security vulnerabilities may also be reported
+      privately through
+      <a href={SECURITY_ADVISORY_URL} target="_blank" rel="noopener" class="legal-link">
+        GitHub Private Vulnerability Reporting
+      </a>
+      as outlined in our repository <code>SECURITY.md</code>).
+      <!-- eslint-enable svelte/no-navigation-without-resolve -->
     </p>
   </section>
 
@@ -1399,14 +1422,20 @@
     <h2 id="heading-section-13">13. Contact us</h2>
     <p>
       If you have questions about this Privacy Policy, want to exercise a privacy right, need help
-      reviewing or removing a child&rsquo;s information, or suspect unauthorized access to an
-      account, reach us at:
+      reviewing or removing a child&rsquo;s information, or want to report a security issue or
+      suspect unauthorized access to an account, reach us at:
     </p>
     <ul>
       <li>
         Privacy, parental rights, child data removal, and security reports:
-        <!-- eslint-disable-next-line svelte/no-navigation-without-resolve -->
+        <!-- eslint-disable svelte/no-navigation-without-resolve -->
         <a href="mailto:privacy@studytree.org" class="legal-link">privacy@studytree.org</a>
+        (for codebase vulnerabilities,
+        <a href={SECURITY_ADVISORY_URL} target="_blank" rel="noopener" class="legal-link">
+          GitHub Private Vulnerability Reporting
+        </a>
+        is our primary channel per <code>SECURITY.md</code>)
+        <!-- eslint-enable svelte/no-navigation-without-resolve -->
       </li>
       <li>
         Dedicated business voicemail for privacy and parental inquiries:

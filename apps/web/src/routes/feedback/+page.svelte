@@ -103,7 +103,7 @@
 
 <SeoHead
   title="Feedback & Notes | StudyTree"
-  description="Private direct feedback inbox for verified adult StudyTree accounts."
+  description="Private direct feedback inbox for adult StudyTree accounts (18+)."
   path="/feedback"
   robots="noindex, nofollow"
   image={OG_IMAGES.general}

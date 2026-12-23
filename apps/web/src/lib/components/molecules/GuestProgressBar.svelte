@@ -29,9 +29,21 @@
     `${entries.length} ${entries.length === 1 ? 'lesson' : 'lessons'} \u00b7 ${totalSessions} ${totalSessions === 1 ? 'session' : 'sessions'}`,
   );
 
+  $effect(() => {
+    if (store !== null && store.entries.length === 0 && !store.autoSave) {
+      clearGuestProgress();
+      onchange?.(null);
+    }
+  });
+
   function handleAutoSaveToggle(nextChecked: boolean) {
     clearConfirmOpen = false;
     const updated = setGuestAutoSave(nextChecked);
+    if (!nextChecked && !hasEntries) {
+      clearGuestProgress();
+      onchange?.(null);
+      return;
+    }
     onchange?.(updated);
   }
 
@@ -61,11 +73,12 @@
         </div>
         <p class="guest-bar__sub">
           {#if hasEntries}
-            Stored only in this browser with no tracking cookies or personal identifiers. Sign in or
-            create an account anytime to move it to your account.
+            Stored only in this browser with no tracking cookies or personal identifiers. Parents
+            and learners 13+ can sign in or create a free account anytime to move it to an account.
           {:else}
             Future guest lessons on this device will be saved locally in this browser until you turn
-            this off or clear browser storage.
+            this off or clear browser storage. Parents and learners 13+ can sign in or create a free
+            account anytime to sync across devices.
           {/if}
         </p>
       </div>

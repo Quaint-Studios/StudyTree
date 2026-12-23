@@ -75,7 +75,7 @@ studytree/
 |   |-- web/           # SvelteKit 3.5, Svelte 5, TS6, Drizzle/Turso, Better Auth, Cloudflare Workers
 |   `-- mobile/        # (planned) Flutter client
 |-- curriculum/        # CC-BY-SA-4.0 curriculum notes & lesson modules (CC0-1.0 sample code/data; includes curriculum/LICENSE)
-|-- LICENSES/          # Full license texts (AGPL-3.0-only, CC-BY-SA-4.0, LicenseRef-StudyTree-Branding)
+|-- LICENSES/          # Full license texts (AGPL-3.0-only, CC-BY-SA-4.0, CC0-1.0, LicenseRef-StudyTree-Branding)
 |-- LICENSE            # Primary codebase license (AGPL-3.0-only)
 |-- NOTICE.md          # Multi-license scope & Quaint Studios LLC trademark reservation
 `-- REUSE.toml         # Machine-readable SPDX directory and asset license map
@@ -89,7 +89,7 @@ studytree/
 cd apps/web
 npm install
 cp .env.example .env       # Set DATABASE_URL="file:local.db" and a 32+ char BETTER_AUTH_SECRET
-npm run db:sync            # Sync the 10-table Control Plane schema (per-user 4-table Tenant DBs provision automatically)
+npm run db:sync            # Sync the Control Plane database schema (per-user Tenant DBs provision automatically on demand)
 npm run dev                # Start the local SvelteKit dev server
 ```
 

@@ -6,6 +6,7 @@
   import { OG_IMAGES } from '#lib/domain/seo/metadata.ts';
   import { buildLegalPageJsonLd } from '#lib/domain/seo/structured-data.ts';
 
+  const SECURITY_ADVISORY_URL = `${OPEN_SOURCE_REPO_URL}/security/advisories/new`;
   const TERMS_DESCRIPTION =
     'Hosted service terms, open-source license precedence (GNU AGPLv3, CC BY-SA 4.0, CC0), trademark notice, and dispute resolution for StudyTree.';
   const termsJsonLd = buildLegalPageJsonLd({
@@ -42,7 +43,7 @@
   headingId="terms-heading"
   title="Terms of Service"
   effectiveDate="December 14, 2026"
-  lastUpdated="December 20, 2026"
+  lastUpdated="December 23, 2026"
   tocItems={TOC_ITEMS}
 >
   {#snippet intro()}
@@ -211,9 +212,15 @@
       <li>Provide an email address you are authorized to use and select your accurate age band.</li>
       <li>
         Keep your password confidential and notify us right away at
-        <!-- eslint-disable-next-line svelte/no-navigation-without-resolve -->
+        <!-- eslint-disable svelte/no-navigation-without-resolve -->
         <a href="mailto:privacy@studytree.org" class="legal-link">privacy@studytree.org</a>
-        if you suspect unauthorized access to your account.
+        if you suspect unauthorized access to your account or discover a security issue (codebase vulnerabilities
+        may also be reported privately via
+        <a href={SECURITY_ADVISORY_URL} target="_blank" rel="noopener" class="legal-link">
+          GitHub Private Vulnerability Reporting
+        </a>
+        per our repository <code>SECURITY.md</code>).
+        <!-- eslint-enable svelte/no-navigation-without-resolve -->
       </li>
       <li>
         Respect role boundaries: Parent and Instructor roles are limited to adult accounts (18 and
@@ -513,9 +520,15 @@
         <a href="mailto:contact@studytree.org" class="legal-link">contact@studytree.org</a>
       </li>
       <li>
-        Privacy, parental rights, account deletion, and unauthorized-access security reports:
-        <!-- eslint-disable-next-line svelte/no-navigation-without-resolve -->
+        Privacy, parental rights, account deletion, and security or unauthorized-access reports:
+        <!-- eslint-disable svelte/no-navigation-without-resolve -->
         <a href="mailto:privacy@studytree.org" class="legal-link">privacy@studytree.org</a>
+        (codebase vulnerabilities may also be reported privately via
+        <a href={SECURITY_ADVISORY_URL} target="_blank" rel="noopener" class="legal-link">
+          GitHub Private Vulnerability Reporting
+        </a>
+        per <code>SECURITY.md</code>)
+        <!-- eslint-enable svelte/no-navigation-without-resolve -->
       </li>
       <li>
         Dedicated business voicemail for privacy and parental inquiries:

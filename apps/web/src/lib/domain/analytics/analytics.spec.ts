@@ -30,6 +30,13 @@ describe('analytics policy constants and account eligibility', () => {
       '/learn/math/spatial-sense',
       '/learn/math/shape-identification',
       '/learn/math/comparative-measurement',
+      '/learn/math/number-sense-place-value',
+      '/learn/math/arithmetic',
+      '/learn/math/fractions-decimals-percentages',
+      '/learn/math/order-of-operations',
+      '/learn/math/elementary-measurement',
+      '/learn/math/elementary-geometry',
+      '/learn/math/elementary-data-graphing',
     ]);
     expect(PRIVATE_ROUTE_PREFIXES).toEqual([
       '/account',
@@ -86,7 +93,7 @@ describe('analytics route eligibility and URL sanitization', () => {
     }
   });
 
-  it('blocks child-directed Stage 1 lessons and private routes across case, subpath, query, and encoded variants', () => {
+  it('blocks child-directed Stage 1 and Stage 2 lessons and private routes across case, subpath, query, and encoded variants', () => {
     const blockedPaths = [
       '/learn/math/subitizing',
       '/learn/math/subitizing/',
@@ -96,6 +103,16 @@ describe('analytics route eligibility and URL sanitization', () => {
       '///learn///math///subitizing///',
       '/learn/math/%73ubitizing',
       '/learn/math/subitizing%2fstep-2',
+      '/learn/math/number-sense-place-value',
+      '/learn/math/arithmetic',
+      '/learn/math/arithmetic/addition-facts',
+      '/learn/math/fractions-decimals-percentages',
+      '/learn/math/order-of-operations',
+      '/learn/math/elementary-measurement',
+      '/learn/math/elementary-geometry',
+      '/learn/math/elementary-data-graphing',
+      '/LEARN/MATH/ARITHMETIC/',
+      '/learn/math/%61rithmetic',
       '/account',
       '/account/',
       '/account/profile',
@@ -160,6 +177,12 @@ describe('analytics route eligibility and URL sanitization', () => {
     expect(isAnalyticsAllowed({ pathname: '/', accountAllowed: false })).toBe(false);
     expect(isAnalyticsAllowed({ pathname: '/learn/math/subitizing', accountAllowed: true })).toBe(
       false,
+    );
+    expect(isAnalyticsAllowed({ pathname: '/learn/math/arithmetic', accountAllowed: true })).toBe(
+      false,
+    );
+    expect(isAnalyticsAllowed({ pathname: '/learn/math/algebra-i', accountAllowed: true })).toBe(
+      true,
     );
     expect(isAnalyticsAllowed({ pathname: '/account', accountAllowed: true })).toBe(false);
     expect(isAnalyticsAllowed({ pathname: '/admin/roles', accountAllowed: true })).toBe(false);

@@ -1,5 +1,14 @@
 import type { Client } from '@libsql/client';
 
+export const EXPECTED_TENANT_TABLES = [
+  'learner_profile',
+  'lesson_progress',
+  'child_profile',
+  'family_settings',
+] as const;
+
+export const EXPECTED_TENANT_INDEXES = ['lesson_progress_updated_at_idx'] as const;
+
 export const TENANT_DDL_STATEMENTS: readonly string[] = [
   `CREATE TABLE IF NOT EXISTS learner_profile (
 		user_id TEXT PRIMARY KEY NOT NULL,
@@ -40,6 +49,19 @@ export const TENANT_DDL_STATEMENTS: readonly string[] = [
 	)`,
 ];
 
+function formatSqlStringList(values: readonly string[]): string {
+  return values.map((value) => `'${value}'`).join(', ');
+}
+
+/**
+ * Read-only sqlite_master probe used to verify whether all expected tenant
+ * tables and indexes already exist before acquiring a write transaction.
+ */
+export const TENANT_SCHEMA_CHECK_SQL =
+  `SELECT type, name FROM sqlite_master ` +
+  `WHERE (type = 'table' AND name IN (${formatSqlStringList(EXPECTED_TENANT_TABLES)})) ` +
+  `OR (type = 'index' AND name IN (${formatSqlStringList(EXPECTED_TENANT_INDEXES)}))`;
+
 /**
  * Single-round-trip tenant schema bootstrap. Avoid PRAGMA statements here:
  * remote libSQL servers reject mutating header pragmas and close HTTP streams
@@ -51,6 +73,45 @@ export const TENANT_SCHEMA_BOOTSTRAP_SQL = [
   'COMMIT',
 ].join(';\n');
 
+function readRowString(row: Record<string, unknown>, key: string): string | null {
+  const value = row[key];
+  return typeof value === 'string' ? value : null;
+}
+
+function hasCompleteTenantSchema(rows: readonly Record<string, unknown>[]): boolean {
+  const existingTables = new Set<string>();
+  const existingIndexes = new Set<string>();
+
+  for (const row of rows) {
+    const type = readRowString(row, 'type');
+    const name = readRowString(row, 'name');
+    if (!name) {
+      continue;
+    }
+    if (type === 'table') {
+      existingTables.add(name.toLowerCase());
+    } else if (type === 'index') {
+      existingIndexes.add(name.toLowerCase());
+    }
+  }
+
+  return (
+    EXPECTED_TENANT_TABLES.every((table) => existingTables.has(table.toLowerCase())) &&
+    EXPECTED_TENANT_INDEXES.every((index) => existingIndexes.has(index.toLowerCase()))
+  );
+}
+
+/**
+ * Ensures all expected tenant tables and indexes exist. Runs a read-only
+ * sqlite_master check first so initialized databases skip the BEGIN IMMEDIATE
+ * write lock on cold starts. If additive column migrations are added to tenant
+ * tables in the future, those columns must also be verified before skipping
+ * bootstrap because sqlite_master only checks table and index presence.
+ */
 export async function ensureTenantSchema(client: Client): Promise<void> {
+  const result = await client.execute(TENANT_SCHEMA_CHECK_SQL);
+  if (hasCompleteTenantSchema(result.rows as readonly Record<string, unknown>[])) {
+    return;
+  }
   await client.executeMultiple(TENANT_SCHEMA_BOOTSTRAP_SQL);
 }

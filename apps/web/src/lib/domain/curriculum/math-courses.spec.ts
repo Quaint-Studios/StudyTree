@@ -261,6 +261,50 @@ describe('77-course Mathematics subject index', () => {
     const directTitleMatch = filterMathCourses(MATH_COURSES, 'Subitizing');
     expect(directTitleMatch).toHaveLength(1);
     expect(directTitleMatch[0]?.matchedAlias).toBeNull();
+
+    const mit18100Matches = filterMathCourses(MATH_COURSES, '18.100');
+    expect(mit18100Matches.map((m) => m.course.slug)).toEqual(['real-analysis']);
+    expect(mit18100Matches[0]?.matchedAlias).toBe('18.100');
+
+    const mit18701Matches = filterMathCourses(MATH_COURSES, '18.701');
+    expect(mit18701Matches.map((m) => m.course.slug)).toEqual(['abstract-algebra']);
+    expect(mit18701Matches[0]?.matchedAlias).toBe('18.701');
+
+    const knotTheoryMatches = filterMathCourses(MATH_COURSES, 'knot theory');
+    expect(knotTheoryMatches.map((m) => m.course.slug)).toEqual(['low-dimensional-topology']);
+
+    const soaExamFmMatches = filterMathCourses(MATH_COURSES, 'soa exam fm');
+    expect(soaExamFmMatches.map((m) => m.course.slug)).toEqual(['actuarial-mathematics']);
+
+    const theoryOfInterestMatches = filterMathCourses(MATH_COURSES, 'theory of interest');
+    expect(theoryOfInterestMatches.map((m) => m.course.slug)).toEqual(['actuarial-mathematics']);
+    expect(theoryOfInterestMatches[0]?.matchedAlias).toBe('theory of interest');
+
+    const mit18404Matches = filterMathCourses(MATH_COURSES, '18.404');
+    expect(mit18404Matches.map((m) => m.course.slug)).toEqual(['computability-complexity']);
+    expect(mit18404Matches[0]?.matchedAlias).toBe('18.404');
+  });
+
+  it('provides clean, trimmed, pure-ASCII school equivalents and aliases across all 77 courses', () => {
+    const printableAscii = /^[\x20-\x7e]+$/;
+
+    for (const course of MATH_COURSES) {
+      expect(typeof course.schoolEquivalents, course.slug).toBe('string');
+      const equivalents = course.schoolEquivalents ?? '';
+      expect(equivalents.length, course.slug).toBeGreaterThan(0);
+      expect(equivalents.trim(), course.slug).toBe(equivalents);
+      expect(equivalents, course.slug).not.toMatch(/^often called/i);
+      expect(equivalents, course.slug).toMatch(printableAscii);
+
+      const seenAliases = new Set<string>();
+      for (const alias of course.aliases) {
+        expect(alias.length, `${course.slug}:${alias}`).toBeGreaterThan(0);
+        expect(alias.trim(), `${course.slug}:${alias}`).toBe(alias);
+        expect(alias, `${course.slug}:${alias}`).toMatch(printableAscii);
+        expect(seenAliases.has(alias), `${course.slug}: duplicate alias ${alias}`).toBe(false);
+        seenAliases.add(alias);
+      }
+    }
   });
 
   it('parses stage query parameters against the strict 1..6 allowlist and fails closed to all', () => {

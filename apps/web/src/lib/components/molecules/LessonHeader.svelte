@@ -165,8 +165,8 @@
   .lesson-header__top {
     max-width: 820px;
     margin: 0 auto;
-    min-height: 56px;
-    padding: 10px 18px 6px;
+    min-height: 64px;
+    padding: 8px 18px 6px;
     display: grid;
     grid-template-columns: 1fr auto 1fr;
     align-items: center;
@@ -214,8 +214,9 @@
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    height: 36px;
-    padding: 0 11px;
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0 12px;
     border-radius: var(--radius-sm);
     color: var(--color-text-secondary);
     font-size: 14px;
@@ -257,8 +258,9 @@
   .overview-link {
     display: inline-flex;
     align-items: center;
-    height: 36px;
-    padding: 0 10px;
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0 12px;
     border-radius: var(--radius-sm);
     color: var(--color-text-muted);
     font-size: 13px;
@@ -295,13 +297,16 @@
 
   .mode-control-wrap--desktop :global(.mode-seg) {
     width: auto;
-    height: 36px;
+    height: auto;
+    min-height: 52px;
     gap: 2px;
     padding: 3px;
   }
 
   .mode-control-wrap--desktop :global(.mode-seg .seg-opt) {
-    padding: 0 10px;
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0 12px;
     gap: 5px;
     font-size: 12px;
     font-weight: 600;
@@ -327,8 +332,10 @@
   }
 
   .mobile-mode-btn {
-    width: 40px;
-    height: 40px;
+    width: 44px;
+    height: 44px;
+    min-width: 44px;
+    min-height: 44px;
     border-radius: var(--radius-sm);
     display: inline-flex;
     align-items: center;
@@ -405,7 +412,7 @@
 
   @media (max-width: 640px) {
     .lesson-header__top {
-      min-height: 50px;
+      min-height: 56px;
       padding: 6px 12px 4px;
     }
 
@@ -416,8 +423,10 @@
     }
 
     .exit-link {
-      width: 40px;
-      height: 40px;
+      width: 44px;
+      height: 44px;
+      min-width: 44px;
+      min-height: 44px;
       padding: 0;
       justify-content: center;
     }
@@ -439,7 +448,7 @@
 
   @media (max-height: 480px) and (min-width: 560px) {
     .lesson-header__top {
-      min-height: 44px;
+      min-height: 52px;
       padding: 4px 16px 3px;
     }
 

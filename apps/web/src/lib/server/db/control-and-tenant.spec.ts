@@ -61,8 +61,11 @@ import {
 } from '#lib/server/db/tenant/router.ts';
 import {
   ensureTenantSchema,
+  EXPECTED_TENANT_INDEXES,
+  EXPECTED_TENANT_TABLES,
   TENANT_DDL_STATEMENTS,
   TENANT_SCHEMA_BOOTSTRAP_SQL,
+  TENANT_SCHEMA_CHECK_SQL,
 } from '#lib/server/db/tenant/ddl.ts';
 import {
   createChildProfile,
@@ -1364,8 +1367,19 @@ describe('additive Control DB schema sync and legacy upgrades', () => {
   });
 });
 
+function readExecutedSql(stmt: unknown): string {
+  if (typeof stmt === 'string') {
+    return stmt;
+  }
+  if (typeof stmt === 'object' && stmt !== null && 'sql' in stmt) {
+    const { sql } = stmt as { readonly sql?: unknown };
+    return typeof sql === 'string' ? sql : '';
+  }
+  return '';
+}
+
 describe('tenant DDL batching, router LRU eviction, in-flight dedup, and per-request cache', () => {
-  it('runs ensureTenantSchema in a single executeMultiple roundtrip with zero PRAGMAs across Control and Tenant DDL', async () => {
+  it('checks sqlite_master first, bootstraps in one executeMultiple call when missing, and has zero PRAGMAs across Control and Tenant DDL', async () => {
     const client = createClient({ url: ':memory:' });
     try {
       await client.execute('PRAGMA foreign_keys = OFF');
@@ -1378,10 +1392,11 @@ describe('tenant DDL batching, router LRU eviction, in-flight dedup, and per-req
 
       await ensureTenantSchema(client);
 
+      expect(executeSpy).toHaveBeenCalledTimes(1);
+      expect(executeSpy).toHaveBeenCalledWith(TENANT_SCHEMA_CHECK_SQL);
       expect(executeMultipleSpy).toHaveBeenCalledTimes(1);
       expect(executeMultipleSpy).toHaveBeenCalledWith(TENANT_SCHEMA_BOOTSTRAP_SQL);
       expect(batchSpy).not.toHaveBeenCalled();
-      expect(executeSpy).not.toHaveBeenCalled();
 
       executeMultipleSpy.mockRestore();
       batchSpy.mockRestore();
@@ -1405,15 +1420,118 @@ describe('tenant DDL batching, router LRU eviction, in-flight dedup, and per-req
       const allRemoteDdlStatements: readonly string[] = [
         ...CONTROL_DDL_STATEMENTS,
         ...CONTROL_COLUMN_MIGRATIONS.map((migration) => migration.sql),
+        TENANT_SCHEMA_CHECK_SQL,
         ...TENANT_DDL_STATEMENTS,
         TENANT_SCHEMA_BOOTSTRAP_SQL,
       ];
       for (const statement of allRemoteDdlStatements) {
         expect(statement).not.toMatch(/\bPRAGMA\b/i);
       }
+      expect(TENANT_SCHEMA_CHECK_SQL).toMatch(/^SELECT\s+type,\s+name\s+FROM\s+sqlite_master\b/i);
+      expect(TENANT_SCHEMA_CHECK_SQL).not.toMatch(/\b(BEGIN|CREATE|INSERT|UPDATE|DELETE|DROP)\b/i);
 
       const fkPragma = await client.execute('PRAGMA foreign_keys');
       expect(Number((fkPragma.rows[0] as Record<string, unknown>).foreign_keys)).toBe(0);
+    } finally {
+      client.close();
+    }
+  });
+
+  it('skips executeMultiple on initialized tenant DBs and re-bootstraps when any expected table or index is missing', async () => {
+    const client = createClient({ url: ':memory:' });
+    const executeCalls: string[] = [];
+    const executeMultipleCalls: string[] = [];
+
+    const wrappedClient: Client = new Proxy(client, {
+      get(target, prop, receiver) {
+        if (prop === 'execute') {
+          return (...args: Parameters<Client['execute']>) => {
+            executeCalls.push(readExecutedSql(args[0]));
+            return target.execute(...args);
+          };
+        }
+        if (prop === 'executeMultiple') {
+          return (sql: string) => {
+            executeMultipleCalls.push(sql);
+            return target.executeMultiple(sql);
+          };
+        }
+        const value = Reflect.get(target, prop, receiver);
+        return typeof value === 'function' ? value.bind(target) : value;
+      },
+    });
+
+    try {
+      expect(EXPECTED_TENANT_TABLES).toEqual([
+        'learner_profile',
+        'lesson_progress',
+        'child_profile',
+        'family_settings',
+      ]);
+      expect(EXPECTED_TENANT_INDEXES).toEqual(['lesson_progress_updated_at_idx']);
+
+      // Fresh empty DB: read check sees missing schema objects, runs single bootstrap.
+      await ensureTenantSchema(wrappedClient);
+      expect(executeCalls).toEqual([TENANT_SCHEMA_CHECK_SQL]);
+      expect(executeMultipleCalls).toEqual([TENANT_SCHEMA_BOOTSTRAP_SQL]);
+
+      // Already-initialized DB: read-only check succeeds and runs zero write bootstraps.
+      executeCalls.length = 0;
+      executeMultipleCalls.length = 0;
+      await ensureTenantSchema(wrappedClient);
+      expect(executeCalls).toEqual([TENANT_SCHEMA_CHECK_SQL]);
+      expect(executeMultipleCalls).toHaveLength(0);
+
+      // Missing single table: read check detects gap and re-runs full bootstrap to restore it.
+      await client.execute('DROP TABLE family_settings');
+      executeCalls.length = 0;
+      executeMultipleCalls.length = 0;
+      await ensureTenantSchema(wrappedClient);
+      expect(executeCalls).toEqual([TENANT_SCHEMA_CHECK_SQL]);
+      expect(executeMultipleCalls).toEqual([TENANT_SCHEMA_BOOTSTRAP_SQL]);
+
+      const restoredTable = await client.execute(
+        "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'family_settings'",
+      );
+      expect(restoredTable.rows).toHaveLength(1);
+
+      // Next call returns to the read-only fast path with zero executeMultiple calls.
+      executeCalls.length = 0;
+      executeMultipleCalls.length = 0;
+      await ensureTenantSchema(wrappedClient);
+      expect(executeCalls).toEqual([TENANT_SCHEMA_CHECK_SQL]);
+      expect(executeMultipleCalls).toHaveLength(0);
+
+      // Missing single index: read check detects gap and re-runs full bootstrap to restore it.
+      await client.execute('DROP INDEX lesson_progress_updated_at_idx');
+      executeCalls.length = 0;
+      executeMultipleCalls.length = 0;
+      await ensureTenantSchema(wrappedClient);
+      expect(executeCalls).toEqual([TENANT_SCHEMA_CHECK_SQL]);
+      expect(executeMultipleCalls).toEqual([TENANT_SCHEMA_BOOTSTRAP_SQL]);
+
+      const restoredIndex = await client.execute(
+        "SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'lesson_progress_updated_at_idx'",
+      );
+      expect(restoredIndex.rows).toHaveLength(1);
+
+      // Mismatched sqlite_master type (index reported as table) must not skip bootstrap.
+      const mismatchedClient = {
+        execute: vi.fn(async () => ({
+          rows: [
+            { type: 'table', name: 'learner_profile' },
+            { type: 'table', name: 'lesson_progress' },
+            { type: 'table', name: 'child_profile' },
+            { type: 'table', name: 'family_settings' },
+            { type: 'table', name: 'lesson_progress_updated_at_idx' },
+          ],
+        })),
+        executeMultiple: vi.fn(async () => undefined),
+      } as unknown as Client;
+
+      await ensureTenantSchema(mismatchedClient);
+      expect(mismatchedClient.execute).toHaveBeenCalledTimes(1);
+      expect(mismatchedClient.executeMultiple).toHaveBeenCalledTimes(1);
     } finally {
       client.close();
     }
@@ -1425,7 +1543,8 @@ describe('tenant DDL batching, router LRU eviction, in-flight dedup, and per-req
     const userB = await seedUser(controlDb, { email: 'lru-b@example.com', name: 'LRU B' });
     const userC = await seedUser(controlDb, { email: 'lru-c@example.com', name: 'LRU C' });
 
-    const schemaInitCounts = new Map<string, number>();
+    const schemaCheckCounts = new Map<string, number>();
+    const schemaBootstrapCounts = new Map<string, number>();
     const instrumentedClients = new WeakSet<Client>();
     const instrumentedDriver: TenantDbDriver = {
       ...driver,
@@ -1433,9 +1552,16 @@ describe('tenant DDL batching, router LRU eviction, in-flight dedup, and per-req
         const client = await driver.connect(dbName, dbUrl);
         if (!instrumentedClients.has(client)) {
           instrumentedClients.add(client);
+          const originalExecute = client.execute.bind(client);
+          client.execute = (async (...args: Parameters<Client['execute']>) => {
+            if (readExecutedSql(args[0]) === TENANT_SCHEMA_CHECK_SQL) {
+              schemaCheckCounts.set(dbName, (schemaCheckCounts.get(dbName) ?? 0) + 1);
+            }
+            return originalExecute(...args);
+          }) as Client['execute'];
           const originalExecuteMultiple = client.executeMultiple.bind(client);
           client.executeMultiple = (async (...args: Parameters<Client['executeMultiple']>) => {
-            schemaInitCounts.set(dbName, (schemaInitCounts.get(dbName) ?? 0) + 1);
+            schemaBootstrapCounts.set(dbName, (schemaBootstrapCounts.get(dbName) ?? 0) + 1);
             return originalExecuteMultiple(...args);
           }) as Client['executeMultiple'];
         }
@@ -1451,22 +1577,29 @@ describe('tenant DDL batching, router LRU eviction, in-flight dedup, and per-req
 
     const tenantA = await router.provisionTenantForUser(userA.id);
     const tenantB = await router.provisionTenantForUser(userB.id);
-    expect(schemaInitCounts.get(tenantA.dbName)).toBe(1);
-    expect(schemaInitCounts.get(tenantB.dbName)).toBe(1);
+    expect(schemaCheckCounts.get(tenantA.dbName)).toBe(1);
+    expect(schemaBootstrapCounts.get(tenantA.dbName)).toBe(1);
+    expect(schemaCheckCounts.get(tenantB.dbName)).toBe(1);
+    expect(schemaBootstrapCounts.get(tenantB.dbName)).toBe(1);
 
     // Refresh tenantA recency so tenantB becomes the least recently used entry.
     await router.getTenantDb(userA.id);
-    expect(schemaInitCounts.get(tenantA.dbName)).toBe(1);
+    expect(schemaCheckCounts.get(tenantA.dbName)).toBe(1);
+    expect(schemaBootstrapCounts.get(tenantA.dbName)).toBe(1);
 
     const tenantC = await router.provisionTenantForUser(userC.id);
-    expect(schemaInitCounts.get(tenantC.dbName)).toBe(1);
+    expect(schemaCheckCounts.get(tenantC.dbName)).toBe(1);
+    expect(schemaBootstrapCounts.get(tenantC.dbName)).toBe(1);
 
-    // tenantA remains cached while evicted tenantB re-runs schema initialization.
+    // tenantA remains cached while evicted tenantB re-runs the read-only schema check
+    // without re-executing the BEGIN IMMEDIATE bootstrap.
     await router.getTenantDb(userA.id);
-    expect(schemaInitCounts.get(tenantA.dbName)).toBe(1);
+    expect(schemaCheckCounts.get(tenantA.dbName)).toBe(1);
+    expect(schemaBootstrapCounts.get(tenantA.dbName)).toBe(1);
 
     await router.getTenantDb(userB.id);
-    expect(schemaInitCounts.get(tenantB.dbName)).toBe(2);
+    expect(schemaCheckCounts.get(tenantB.dbName)).toBe(2);
+    expect(schemaBootstrapCounts.get(tenantB.dbName)).toBe(1);
   });
 
   it('deduplicates concurrent in-flight provisioning and schema init without retaining rejected promises', async () => {

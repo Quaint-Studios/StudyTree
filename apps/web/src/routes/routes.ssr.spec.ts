@@ -1069,6 +1069,11 @@ describe('auth and workspace route SSR privacy and UI contracts', () => {
       'unconditionally blocked whenever a child learning profile is active',
     );
     expect(normalizedPrivacy).toContain('Mathematics subject hub');
+    expect(normalizedPrivacy).toContain(
+      'Stage 1 and Stage 2 child-directed courses (ages 2 to 11)',
+    );
+    expect(normalizedPrivacy).not.toContain('Stage 1 child-directed courses');
+    expect(normalizedPrivacy).not.toContain('Stage 1 child-directed lessons');
     expect(normalizedPrivacy).toContain('st_guest_progress');
     expect(normalizedPrivacy).toContain('opt-in functional');
     expect(normalizedPrivacy).toContain('no passive <code>localStorage</code> writes');

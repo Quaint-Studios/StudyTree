@@ -31,8 +31,132 @@ import {
   applyBaselineSecurityHeaders,
   handle,
   isBlockedAuthApiRequest,
+  resolveBaseLocaleRedirectLocation,
   resolveReferrerPolicy,
 } from './hooks.server.ts';
+
+describe('resolveBaseLocaleRedirectLocation and /en 308 canonical redirects', () => {
+  it('resolves canonical root-relative locations for /en and /en/* while preserving query strings', () => {
+    const cases: readonly [string, string][] = [
+      ['https://studytree.org/en', '/'],
+      ['https://studytree.org/en/', '/'],
+      ['https://studytree.org/EN', '/'],
+      ['https://studytree.org/En/', '/'],
+      ['https://studytree.org/en/learn/math?stage=4', '/learn/math?stage=4'],
+      ['https://studytree.org/EN/privacy', '/privacy'],
+      [
+        'https://studytree.org/en/learn/math/subitizing?mode=steady',
+        '/learn/math/subitizing?mode=steady',
+      ],
+    ];
+
+    for (const [rawUrl, expected] of cases) {
+      expect(resolveBaseLocaleRedirectLocation(new URL(rawUrl)), rawUrl).toBe(expected);
+    }
+  });
+
+  it('ignores non-locale sibling paths starting with /en', () => {
+    for (const rawUrl of [
+      'https://studytree.org/',
+      'https://studytree.org/english',
+      'https://studytree.org/english/reading',
+      'https://studytree.org/enroll',
+      'https://studytree.org/en-us/learn',
+      'https://studytree.org/learn/math',
+    ]) {
+      expect(resolveBaseLocaleRedirectLocation(new URL(rawUrl)), rawUrl).toBeNull();
+    }
+  });
+
+  it('prevents open redirects on repeated slashes, backslashes, and encoded slash/backslash payloads', () => {
+    const collapsedSameOriginCases: readonly [string, string][] = [
+      ['https://studytree.org/en//evil.example', '/evil.example'],
+      ['https://studytree.org/en///evil.example', '/evil.example'],
+      ['https://studytree.org/en//evil.example/path?ref=1', '/evil.example/path?ref=1'],
+      ['https://studytree.org/en/\\evil.example', '/evil.example'],
+    ];
+
+    for (const [rawUrl, expected] of collapsedSameOriginCases) {
+      const location = resolveBaseLocaleRedirectLocation(new URL(rawUrl));
+      expect(location, rawUrl).toBe(expected);
+      expect(location?.startsWith('//')).toBe(false);
+      expect(new URL(location!, 'https://studytree.org').origin).toBe('https://studytree.org');
+    }
+
+    const rejectedUrlCases = [
+      new URL('https://studytree.org/en/%2f%2fevil.example'),
+      new URL('https://studytree.org/en/%2fevil.example'),
+      new URL('https://studytree.org/en/%252f%252fevil.example'),
+      new URL('https://studytree.org/en/%5cevil.example'),
+      new URL('https://studytree.org/en/%255cevil.example'),
+      new URL('https://studytree.org/en/%E0%A4%A'),
+      { pathname: '/en/\\evil.example', search: '' } as unknown as URL,
+      { pathname: '/en/path\r\nX-Injected: 1', search: '' } as unknown as URL,
+    ];
+
+    for (const candidate of rejectedUrlCases) {
+      expect(resolveBaseLocaleRedirectLocation(candidate), candidate.pathname).toBeNull();
+    }
+  });
+
+  it('returns HTTP 308 with baseline security headers and route-appropriate Referrer-Policy from handle', async () => {
+    const cases: readonly {
+      readonly url: string;
+      readonly expectedLocation: string;
+      readonly expectedReferrerPolicy: 'same-origin' | 'strict-origin-when-cross-origin';
+    }[] = [
+      {
+        url: 'https://studytree.org/en',
+        expectedLocation: '/',
+        expectedReferrerPolicy: 'strict-origin-when-cross-origin',
+      },
+      {
+        url: 'https://studytree.org/en/learn/math?stage=4',
+        expectedLocation: '/learn/math?stage=4',
+        expectedReferrerPolicy: 'strict-origin-when-cross-origin',
+      },
+      {
+        url: 'https://studytree.org/EN/privacy',
+        expectedLocation: '/privacy',
+        expectedReferrerPolicy: 'strict-origin-when-cross-origin',
+      },
+      {
+        url: 'https://studytree.org/en/learn/math/subitizing',
+        expectedLocation: '/learn/math/subitizing',
+        expectedReferrerPolicy: 'same-origin',
+      },
+      {
+        url: 'https://studytree.org/en/learn/math/arithmetic',
+        expectedLocation: '/learn/math/arithmetic',
+        expectedReferrerPolicy: 'same-origin',
+      },
+    ];
+
+    for (const testCase of cases) {
+      const request = new Request(testCase.url, { method: 'GET' });
+      const resolve = vi.fn(async () => new Response('should-not-resolve', { status: 200 }));
+      const event = {
+        request,
+        url: new URL(request.url),
+        locals: { roles: [] },
+      } as unknown as Parameters<typeof handle>[0]['event'];
+
+      const response = await handle({ event, resolve });
+
+      expect(response.status, testCase.url).toBe(308);
+      expect(response.headers.get('location'), testCase.url).toBe(testCase.expectedLocation);
+      expect(response.headers.get('x-content-type-options'), testCase.url).toBe('nosniff');
+      expect(response.headers.get('x-frame-options'), testCase.url).toBe('DENY');
+      expect(response.headers.get('referrer-policy'), testCase.url).toBe(
+        testCase.expectedReferrerPolicy,
+      );
+      expect(response.headers.get('strict-transport-security'), testCase.url).toBe(
+        'max-age=31536000; includeSubDomains',
+      );
+      expect(resolve).not.toHaveBeenCalled();
+    }
+  });
+});
 
 describe('isBlockedAuthApiRequest path and method lockdown', () => {
   it('blocks direct HTTP mutations, reads, case variants, slashes, traversal, and percent-encoding on /api/auth', () => {
@@ -224,7 +348,18 @@ describe('applyBaselineSecurityHeaders global response hardening', () => {
   });
 
   it('keeps strict-origin-when-cross-origin on public adult pages and tightens child, practice, auth, and private routes to same-origin', () => {
-    for (const publicPath of ['/', '/learn', '/learn/math', '/press', '/privacy', '/terms']) {
+    for (const publicPath of [
+      '/',
+      '/learn',
+      '/learn/math',
+      '/learn/math/ratios-rates-proportions',
+      '/learn/math/algebra-i',
+      '/learn/math/linear-algebra',
+      '/learn/math/measure-theory',
+      '/press',
+      '/privacy',
+      '/terms',
+    ]) {
       expect(resolveReferrerPolicy(publicPath), publicPath).toBe('strict-origin-when-cross-origin');
       const res = applyBaselineSecurityHeaders(new Response('ok'), 'https:', publicPath);
       expect(res.headers.get('referrer-policy'), publicPath).toBe(
@@ -236,6 +371,14 @@ describe('applyBaselineSecurityHeaders global response hardening', () => {
       '/learn/math/subitizing',
       '/learn/math/subitizing/flash-and-five-frames',
       '/learn/math/subitizing/flash-and-five-frames/practice',
+      '/learn/math/number-sense-place-value',
+      '/learn/math/arithmetic',
+      '/learn/math/arithmetic/addition-strategies',
+      '/learn/math/fractions-decimals-percentages',
+      '/learn/math/order-of-operations',
+      '/learn/math/elementary-measurement',
+      '/learn/math/elementary-geometry',
+      '/learn/math/elementary-data-graphing',
       '/learn/math/algebra-i/unit-1/practice',
       '/learn/math/placement',
       '/learn/progress',

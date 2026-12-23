@@ -276,19 +276,26 @@
   showStaticBars: boolean,
   animateHoverBars: boolean,
   cheerTokens: boolean,
+  decorative: boolean,
 )}
   <svg
     class="showcase-svg"
     viewBox="0 0 320 104"
-    role="img"
-    aria-label={showTokens
-      ? 'Five-frame showing 3 green and 2 blue tokens'
-      : 'Empty five-frame display'}
+    role={decorative ? undefined : 'img'}
+    aria-label={decorative
+      ? undefined
+      : showTokens
+        ? 'Five-frame showing 3 green and 2 blue tokens'
+        : 'Empty five-frame display'}
+    aria-hidden={decorative ? 'true' : undefined}
+    focusable={decorative ? 'false' : undefined}
     xmlns="http://www.w3.org/2000/svg"
   >
-    <title>
-      {showTokens ? 'Five-frame showing 3 green and 2 blue tokens' : 'Empty five-frame display'}
-    </title>
+    {#if !decorative}
+      <title>
+        {showTokens ? 'Five-frame showing 3 green and 2 blue tokens' : 'Empty five-frame display'}
+      </title>
+    {/if}
     <defs>
       <clipPath id="{prefix}-tray">
         <rect x="12" y="12" width="296" height="70" rx="20" />
@@ -462,7 +469,7 @@
         </div>
 
         <div class="card-art">
-          {@render fiveFrameSvg(`${safeId}-card`, true, false, true, false)}
+          {@render fiveFrameSvg(`${safeId}-card`, true, false, true, false, true)}
           <span class="art-glint" aria-hidden="true"></span>
         </div>
 
@@ -507,14 +514,10 @@
           <svg
             class="showcase-svg"
             viewBox="0 0 320 116"
-            role="img"
-            aria-label="Crystal prism splitting an incoming light ray into three spectrum bars inside a dashed protractor ring"
+            aria-hidden="true"
+            focusable="false"
             xmlns="http://www.w3.org/2000/svg"
           >
-            <title>
-              Crystal prism splitting an incoming light ray into three spectrum bars inside a dashed
-              protractor ring
-            </title>
             <circle
               class="sci-ring-outer"
               cx="142"
@@ -688,11 +691,10 @@
           <svg
             class="showcase-svg"
             viewBox="0 0 320 114"
-            role="img"
-            aria-label="Onset and rime letter tiles c and at joined by a blending arc"
+            aria-hidden="true"
+            focusable="false"
             xmlns="http://www.w3.org/2000/svg"
           >
-            <title>Onset and rime letter tiles c and at joined by a blending arc</title>
             <g class="read-tile read-tile--c">
               <rect x="52" y="26" width="76" height="48" rx="15" fill="var(--manip-a-lip)" />
               <rect
@@ -818,6 +820,7 @@
             previewShowPartBars,
             false,
             miniPhase === 'correct',
+            false,
           )}
 
           <div class="mini-veil" class:is-open={previewShowsDots} aria-hidden={previewShowsDots}>

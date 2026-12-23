@@ -177,7 +177,7 @@ describe('StudyTreeAnalytics client facade', () => {
       r: 'https://search.example/results',
     });
 
-    // SPA navigation onto a Stage 1 child-directed route immediately drops any queued/engagement beacon.
+    // SPA navigation onto a Stage 1 or Stage 2 child-directed route immediately drops queued/engagement beacons.
     (win.location as { pathname: string }).pathname = '/learn/math/subitizing';
     expect(
       initArgs?.transformRequest?.({
@@ -186,11 +186,27 @@ describe('StudyTreeAnalytics client facade', () => {
       }),
     ).toBeNull();
 
+    (win.location as { pathname: string }).pathname = '/learn/math/fractions-decimals-percentages';
+    expect(
+      initArgs?.transformRequest?.({
+        n: 'engagement',
+        u: 'https://studytree.org/learn/math/fractions-decimals-percentages',
+      }),
+    ).toBeNull();
+
     client.configure({ pathname: '/learn/math/subitizing', accountAllowed: true });
     expect(
       win.__stPlausibleTransformRequest?.({
         n: 'engagement',
         u: 'https://studytree.org/learn/math/subitizing',
+      }),
+    ).toBeNull();
+
+    client.configure({ pathname: '/learn/math/arithmetic', accountAllowed: true });
+    expect(
+      win.__stPlausibleTransformRequest?.({
+        n: 'engagement',
+        u: 'https://studytree.org/learn/math/arithmetic',
       }),
     ).toBeNull();
 
@@ -248,6 +264,13 @@ describe('StudyTreeAnalytics client facade', () => {
     const blockedRoutes = [
       '/learn/math/subitizing',
       '/learn/math/subitizing/round-1',
+      '/learn/math/number-sense-place-value',
+      '/learn/math/arithmetic',
+      '/learn/math/fractions-decimals-percentages',
+      '/learn/math/order-of-operations',
+      '/learn/math/elementary-measurement',
+      '/learn/math/elementary-geometry',
+      '/learn/math/elementary-data-graphing',
       '/account',
       '/account/settings',
       '/admin',
@@ -261,13 +284,25 @@ describe('StudyTreeAnalytics client facade', () => {
       client.configure({ pathname, accountAllowed: true });
 
       client.initQueue();
-      expect(client.trackPageview(pathname)).toBe(false);
-      expect(client.track('Hero Preview Started', { subject: 'math' })).toBe(false);
-      expect(client.track('Math Catalog Clicked', { source: 'catalog_cta', stage: 'all' })).toBe(
-        false,
-      );
-      expect(win.plausible).toBeUndefined();
+      expect(client.trackPageview(pathname), pathname).toBe(false);
+      expect(client.track('Hero Preview Started', { subject: 'math' }), pathname).toBe(false);
+      expect(
+        client.track('Math Catalog Clicked', { source: 'catalog_cta', stage: 'all' }),
+        pathname,
+      ).toBe(false);
+      expect(win.plausible, pathname).toBeUndefined();
     }
+
+    // Stage 3 to 6 course overviews remain eligible for guests and verified adults.
+    const { plausible, callSpy } = createPlausibleSpy();
+    const adultWin = createMockWindow({ pathname: '/learn/math/algebra-i', plausible });
+    const adultClient = new StudyTreeAnalytics(() => adultWin);
+    adultClient.configure({ pathname: '/learn/math/algebra-i', accountAllowed: true });
+    adultClient.initQueue();
+    expect(adultClient.trackPageview('/learn/math/algebra-i')).toBe(true);
+    expect(callSpy).toHaveBeenCalledWith('pageview', {
+      url: 'https://studytree.org/learn/math/algebra-i',
+    });
   });
 
   it('stays a strict no-op under SSR and before configure is called', () => {

@@ -1,5 +1,8 @@
 import type { AgeBand } from '#lib/domain/auth/roles.ts';
-import { STAGE_1_MATH_COURSE_SLUGS } from '#lib/domain/curriculum/math-courses.ts';
+import {
+  getMathCoursesByStage,
+  STAGE_1_MATH_COURSE_SLUGS,
+} from '#lib/domain/curriculum/math-courses.ts';
 import { normalizeOrigin, normalizeRoutePath } from '#lib/domain/seo/sitemap.ts';
 
 /**
@@ -13,13 +16,19 @@ export const PLAUSIBLE_SCRIPT_SRC =
  */
 export const PLAUSIBLE_EVENT_ENDPOINT = 'https://plausible.quaintstudios.com/api/event';
 
-/**
- * Child-directed Stage 1 course routes where analytics must never load or fire,
- * even for unauthenticated guest sessions on shared family devices.
- */
-export const CHILD_DIRECTED_ROUTE_PREFIXES: readonly string[] = Object.freeze(
-  STAGE_1_MATH_COURSE_SLUGS.map((slug) => `/learn/math/${slug}`),
+const STAGE_2_MATH_COURSE_SLUGS: readonly string[] = Object.freeze(
+  getMathCoursesByStage(2).map((course) => course.slug),
 );
+
+/**
+ * Child-directed Stage 1 and Stage 2 course routes (ages 2 to 11) where
+ * analytics must never load or fire, even for unauthenticated guest sessions
+ * on shared family devices.
+ */
+export const CHILD_DIRECTED_ROUTE_PREFIXES: readonly string[] = Object.freeze([
+  ...STAGE_1_MATH_COURSE_SLUGS.map((slug) => `/learn/math/${slug}`),
+  ...STAGE_2_MATH_COURSE_SLUGS.map((slug) => `/learn/math/${slug}`),
+]);
 
 /**
  * Private authenticated and administrative routes excluded from analytics.
@@ -153,8 +162,9 @@ function matchesLearnPracticePath(normalizedLowerPath: string): boolean {
 
 /**
  * Returns true when a pathname is blocked from analytics because it targets a
- * Stage 1 child-directed course (or any subpath beneath it), any interactive
- * /practice route under /learn/, or a malformed/unsafe pathname (fail closed).
+ * Stage 1 or Stage 2 child-directed course (ages 2 to 11, or any subpath
+ * beneath it), any interactive /practice route under /learn/, or a
+ * malformed/unsafe pathname (fail closed).
  */
 export function isChildDirectedAnalyticsBlockedPath(pathname: string): boolean {
   const normalized = normalizeSecurityPathname(pathname);
@@ -190,8 +200,9 @@ export function isAnalyticsAllowedByAccount(
 
 /**
  * Determines whether a route pathname is eligible for anonymous analytics.
- * Fails closed on Stage 1 child-directed courses, interactive practice routes,
- * private routes, malformed encodings, backslashes, and control characters.
+ * Fails closed on Stage 1 and Stage 2 child-directed courses (ages 2 to 11),
+ * interactive practice routes, private routes, malformed encodings,
+ * backslashes, and control characters.
  */
 export function isAnalyticsAllowedForPath(pathname: string): boolean {
   const normalized = normalizeSecurityPathname(pathname);

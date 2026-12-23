@@ -1,0 +1,5 @@
+# Require maintainer review across the repository, with explicit ownership on
+# curriculum content and the web application.
+* @Makosai
+/curriculum/ @Makosai
+/apps/web/ @Makosai

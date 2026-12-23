@@ -5,16 +5,32 @@ import {
   isAnalyticsAllowedForPath,
   isChildDirectedAnalyticsBlockedPath,
 } from '#lib/domain/analytics/policy.ts';
-import { STAGE_1_MATH_COURSE_SLUGS } from '#lib/domain/curriculum/math-courses.ts';
+import {
+  getMathCoursesByStage,
+  STAGE_1_MATH_COURSE_SLUGS,
+} from '#lib/domain/curriculum/math-courses.ts';
 
-describe('child-directed Stage 1 and practice analytics route policy', () => {
-  it('derives child-directed prefixes from all 6 Stage 1 math course slugs and blocks every course and nested route', () => {
+const STAGE_2_EXPECTED_SLUGS = [
+  'number-sense-place-value',
+  'arithmetic',
+  'fractions-decimals-percentages',
+  'order-of-operations',
+  'elementary-measurement',
+  'elementary-geometry',
+  'elementary-data-graphing',
+] as const;
+
+describe('child-directed Stage 1, Stage 2, and practice analytics route policy', () => {
+  it('derives child-directed prefixes from all 6 Stage 1 and 7 Stage 2 math courses and blocks every course and nested route', () => {
+    const stage2Slugs = getMathCoursesByStage(2).map((course) => course.slug);
     expect(STAGE_1_MATH_COURSE_SLUGS).toHaveLength(6);
-    expect(CHILD_DIRECTED_ROUTE_PREFIXES).toEqual(
-      STAGE_1_MATH_COURSE_SLUGS.map((slug) => `/learn/math/${slug}`),
-    );
+    expect(stage2Slugs).toEqual([...STAGE_2_EXPECTED_SLUGS]);
+    expect(CHILD_DIRECTED_ROUTE_PREFIXES).toEqual([
+      ...STAGE_1_MATH_COURSE_SLUGS.map((slug) => `/learn/math/${slug}`),
+      ...STAGE_2_EXPECTED_SLUGS.map((slug) => `/learn/math/${slug}`),
+    ]);
 
-    for (const slug of STAGE_1_MATH_COURSE_SLUGS) {
+    for (const slug of [...STAGE_1_MATH_COURSE_SLUGS, ...STAGE_2_EXPECTED_SLUGS]) {
       const variants = [
         `/learn/math/${slug}`,
         `/learn/math/${slug}/`,
@@ -106,16 +122,18 @@ describe('child-directed Stage 1 and practice analytics route policy', () => {
     }
   });
 
-  it('keeps general public discovery, /try, /login, /signup, and non-Stage-1 overview pages eligible when not child-locked', () => {
+  it('keeps general public discovery, /try, /login, /signup, and Stage 3 to 6 overview pages eligible when not child-locked', () => {
     const allowedPaths = [
       '/learn',
       '/learn/math',
       '/learn/math/',
-      '/learn/math/number-sense-place-value',
+      '/learn/math/ratios-rates-proportions',
+      '/learn/math/pre-algebra-expressions',
       '/learn/math/algebra-i',
       '/learn/math/algebra-i/factoring-quadratics',
       '/learn/math/algebra-i/practice-guide',
       '/learn/math/integral-calculus',
+      '/learn/math/linear-algebra',
       '/learn/math/measure-theory',
       '/login',
       '/signup',

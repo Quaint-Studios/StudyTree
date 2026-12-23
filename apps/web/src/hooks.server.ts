@@ -58,6 +58,88 @@ const SAME_ORIGIN_REFERRER_ROUTE_PREFIXES: readonly string[] = [
 
 const HSTS_HEADER_VALUE = 'max-age=31536000; includeSubDomains';
 
+// eslint-disable-next-line no-control-regex
+const CONTROL_CHAR_PATTERN = /[\u0000-\u001f\u007f]/;
+// eslint-disable-next-line no-control-regex
+const UNSAFE_REDIRECT_PATH_PATTERN = /[\u0000-\u001f\u007f\\]/;
+const INVALID_REDIRECT_PERCENT_PATTERN = /%(?![0-9A-Fa-f]{2})/;
+const BASE_LOCALE_SEGMENT_PATTERN = /^\/en(?:\/|$)/i;
+const MAX_REDIRECT_DECODE_PASSES = 3;
+
+function hasUnsafeRedirectEncoding(pathname: string): boolean {
+  let current = pathname;
+  for (let pass = 0; pass < MAX_REDIRECT_DECODE_PASSES; pass += 1) {
+    if (!current.includes('%')) {
+      return false;
+    }
+    if (INVALID_REDIRECT_PERCENT_PATTERN.test(current)) {
+      return true;
+    }
+    let next: string;
+    try {
+      next = decodeURIComponent(current);
+    } catch {
+      return true;
+    }
+    if (UNSAFE_REDIRECT_PATH_PATTERN.test(next) || next.startsWith('//')) {
+      return true;
+    }
+    if (next === current) {
+      return false;
+    }
+    current = next;
+  }
+  return current.includes('%') && INVALID_REDIRECT_PERCENT_PATTERN.test(current);
+}
+
+/**
+ * Resolves a canonical root-relative redirect target for base-locale /en and
+ * /en/* URLs while rejecting open-redirect, backslash, control-character, and
+ * encoded protocol-relative payloads. Returns null when no redirect applies.
+ */
+export function resolveBaseLocaleRedirectLocation(url: URL): string | null {
+  const pathname = url.pathname;
+  if (typeof pathname !== 'string' || !BASE_LOCALE_SEGMENT_PATTERN.test(pathname)) {
+    return null;
+  }
+
+  const remainder = pathname.slice(3);
+  if (UNSAFE_REDIRECT_PATH_PATTERN.test(remainder)) {
+    return null;
+  }
+
+  const canonicalPathname = remainder.length === 0 ? '/' : remainder.replace(/^\/+/, '/');
+  if (
+    canonicalPathname !== '/' &&
+    (!canonicalPathname.startsWith('/') ||
+      canonicalPathname.startsWith('//') ||
+      canonicalPathname.startsWith('/\\'))
+  ) {
+    return null;
+  }
+
+  if (hasUnsafeRedirectEncoding(canonicalPathname)) {
+    return null;
+  }
+
+  const search = typeof url.search === 'string' ? url.search : '';
+  if (search.length > 0 && (!search.startsWith('?') || CONTROL_CHAR_PATTERN.test(search))) {
+    return null;
+  }
+
+  const location = `${canonicalPathname}${search}`;
+  try {
+    const parsed = new URL(location, 'https://studytree.org');
+    if (parsed.origin !== 'https://studytree.org') {
+      return null;
+    }
+  } catch {
+    return null;
+  }
+
+  return location;
+}
+
 function isHtmlResponse(response: Response): boolean {
   const contentType = response.headers.get('content-type');
   if (!contentType) {
@@ -150,6 +232,24 @@ export function applyBaselineSecurityHeaders(
     });
   }
 }
+
+const handleBaseLocaleRedirect: Handle = ({ event, resolve }) => {
+  const location = resolveBaseLocaleRedirectLocation(event.url);
+  if (location !== null) {
+    const canonicalPathname = location.split('?', 1)[0] || '/';
+    return applyBaselineSecurityHeaders(
+      new Response(null, {
+        status: 308,
+        headers: {
+          Location: location,
+        },
+      }),
+      event.url.protocol,
+      canonicalPathname,
+    );
+  }
+  return resolve(event);
+};
 
 const handleParaglide: Handle = ({ event, resolve }) =>
   paraglideMiddleware(event.request, ({ request, locale }) =>
@@ -337,4 +437,4 @@ const handleBetterAuth: Handle = async ({ event, resolve }) => {
   }
 };
 
-export const handle: Handle = sequence(handleParaglide, handleBetterAuth);
+export const handle: Handle = sequence(handleBaseLocaleRedirect, handleParaglide, handleBetterAuth);

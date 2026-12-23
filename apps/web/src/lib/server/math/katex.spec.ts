@@ -7,6 +7,7 @@ import {
   renderLatexToHtml,
   renderMathProseToHtml,
   renderMdsvexMath,
+  stripLatexForPlainText,
 } from './katex.ts';
 
 describe('server KaTeX renderer', () => {
@@ -120,6 +121,92 @@ describe('renderMathProseToHtml', () => {
 
     for (const input of invalidInputs) {
       expect(() => renderMathProseToHtml(input)).toThrow();
+    }
+  });
+});
+
+describe('stripLatexForPlainText', () => {
+  it('preserves plain prose and unescapes currency dollar signs outside math', () => {
+    expect(stripLatexForPlainText('')).toBe('');
+    expect(stripLatexForPlainText('Plain course overview without formulas.')).toBe(
+      'Plain course overview without formulas.',
+    );
+    expect(stripLatexForPlainText('A textbook costs \\$35 while StudyTree is \\$0.')).toBe(
+      'A textbook costs $35 while StudyTree is $0.',
+    );
+  });
+
+  it('converts quantum information Dirac notation, fractions, roots, and Lie algebra symbols cleanly', () => {
+    const cases: readonly { readonly input: string; readonly expected: string }[] = [
+      {
+        input: 'Given $|+\\rangle = (|0\\rangle + |1\\rangle)/\\sqrt{2}$ and $S(\\rho_{AB}) = 0$.',
+        expected: 'Given |+> = (|0> + |1>)/sqrt(2) and S(rho_AB) = 0.',
+      },
+      {
+        input: 'Overlap $\\langle \\psi | \\phi \\rangle$ and entropy $H(A) \\le H(A, B)$.',
+        expected: 'Overlap <psi | phi> and entropy H(A) <= H(A, B).',
+      },
+      {
+        input:
+          'Evaluate $\\frac{1}{2}$ and $\\frac{a + b}{c - d}$ with $\\sqrt{2}$ and $\\sqrt[3]{8}$.',
+        expected: 'Evaluate 1/2 and (a + b)/(c - d) with sqrt(2) and sqrt[3](8).',
+      },
+      {
+        input:
+          'Representations of $\\mathfrak{sl}_2(\\mathbb{C})$ act on $\\mathcal{H}$ with $\\operatorname{Tr}(\\rho) = 1$.',
+        expected: 'Representations of sl_2(C) act on H with Tr(rho) = 1.',
+      },
+      {
+        input:
+          'Use $\\mathbf{v} \\in \\mathbb{R}^3$, $\\mathrm{d}x$, and $\\text{for all } x \\ge 0$.',
+        expected: 'Use v in R^3, dx, and for all x >= 0.',
+      },
+      {
+        input:
+          'Operators: $a \\leq b \\geq c \\ne d \\neq e \\approx f$, $g \\to h \\rightarrow i \\mapsto j$.',
+        expected: 'Operators: a <= b >= c != d != e ~ f, g -> h -> i |-> j.',
+      },
+      {
+        input:
+          'Algebra: $a \\cdot b \\times c \\pm d$, $V \\otimes W \\oplus U$, $A \\subset B \\subseteq C \\cup D \\cap E$.',
+        expected: 'Algebra: a * b x c +/- d, V x W + U, A subset B subset C U D intersect E.',
+      },
+      {
+        input: 'Calculus: $\\nabla f = \\frac{\\partial f}{\\partial x}$ as $x \\to \\infty$.',
+        expected: 'Calculus: grad f = (d f)/(d x) as x -> infinity.',
+      },
+      {
+        input:
+          'Greek: $\\alpha, \\beta, \\gamma, \\delta, \\varepsilon, \\epsilon, \\theta, \\lambda, \\mu, \\pi, \\rho, \\sigma, \\tau, \\phi, \\varphi, \\psi, \\omega, \\Gamma, \\Delta, \\Sigma, \\Omega$.',
+        expected:
+          'Greek: alpha, beta, gamma, delta, epsilon, epsilon, theta, lambda, mu, pi, rho, sigma, tau, phi, phi, psi, omega, Gamma, Delta, Sigma, Omega.',
+      },
+      {
+        input:
+          'Spacing and sets: $\\left( \\frac{1}{2} \\, + \\; \\frac{1}{3} \\: - \\! \\quad 0 \\right)$ on $\\{0, 1\\}$.',
+        expected: 'Spacing and sets: (1/2 + 1/3 - 0) on {0, 1}.',
+      },
+    ];
+
+    for (const { input, expected } of cases) {
+      const stripped = stripLatexForPlainText(input);
+      expect(stripped).toBe(expected);
+      expect(stripped).not.toContain('\\');
+      expect(stripped).not.toContain('$');
+    }
+  });
+
+  it('throws on unclosed delimiters, empty math spans, control characters, and oversized input', () => {
+    const invalidInputs = [
+      'Unclosed $x + 1',
+      'Empty $$ delimiter',
+      'Whitespace $   $ delimiter',
+      'Control \u0000 char',
+      'a'.repeat(MAX_MATH_PROSE_LENGTH + 1),
+    ];
+
+    for (const input of invalidInputs) {
+      expect(() => stripLatexForPlainText(input)).toThrow();
     }
   });
 });

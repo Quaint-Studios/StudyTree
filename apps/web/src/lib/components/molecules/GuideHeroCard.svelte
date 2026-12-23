@@ -11,6 +11,7 @@
     title: string;
     meta: Snippet;
     excerpt: string;
+    excerptHtml?: string;
     facts?: readonly GuideHeroFact[];
     badges?: Snippet;
     actions?: Snippet;
@@ -22,6 +23,7 @@
     title,
     meta,
     excerpt,
+    excerptHtml,
     facts = [],
     badges,
     actions,
@@ -42,7 +44,15 @@
   </div>
 
   <h1 id={titleId} class="guide-hero__title">{title}</h1>
-  <p class="guide-hero__excerpt">{excerpt}</p>
+  <p class="guide-hero__excerpt">
+    {#if excerptHtml !== undefined}
+      <!-- Pre-rendered server-escaped KaTeX HTML produced by the hardened math renderer. -->
+      <!-- eslint-disable-next-line svelte/no-at-html-tags -->
+      {@html excerptHtml}
+    {:else}
+      {excerpt}
+    {/if}
+  </p>
 
   {#if facts.length > 0}
     <div class="guide-hero__facts">

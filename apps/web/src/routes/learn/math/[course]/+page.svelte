@@ -32,12 +32,13 @@
   import type { PageData } from './$types';
 
   type Props = {
-    data: PageData;
+    data: Omit<PageData, 'renderedMath'> & Partial<Pick<PageData, 'renderedMath'>>;
   };
 
   let { data }: Props = $props();
 
   const manifest = $derived(data.manifest);
+  const renderedMath = $derived(data.renderedMath ?? null);
   const course = $derived(manifest.course);
   const stage = $derived(getMathStageDefinition(course.stageNumber));
   const safeReviewUrl = $derived(getSafeReviewUrl(course));
@@ -73,6 +74,16 @@
     return progressByLessonId[lessonId] ?? null;
   }
 
+  function getRenderedUnitDescriptionHtml(unitId: string): string | undefined {
+    if (!renderedMath) {
+      return undefined;
+    }
+    if (!Object.hasOwn(renderedMath.unitDescriptionsHtml, unitId)) {
+      return undefined;
+    }
+    return renderedMath.unitDescriptionsHtml[unitId];
+  }
+
   const primaryProgress = $derived(
     firstReadyLesson ? getLessonProgress(firstReadyLesson.progressLessonId) : null,
   );
@@ -104,8 +115,11 @@
       id: `${course.slug}-faq-${index + 1}`,
       question: faq.question,
       answer: faq.answer,
+      answerHtml: renderedMath?.faqAnswersHtml[index],
     })),
   );
+
+  const seoFaqs = $derived(renderedMath?.seoFaqs ?? manifest.faqs);
 
   const courseJsonLd = $derived.by(() => {
     if (isLiveCourse) {
@@ -123,7 +137,7 @@
           status: lesson.status,
           overviewHref: lesson.overviewHref,
         })),
-        faqs: manifest.faqs,
+        faqs: seoFaqs,
       });
     }
     if (isRichSyllabus) {
@@ -136,7 +150,7 @@
         ogImageKey: manifest.ogImageKey,
         unitTitles: manifest.units.map((unit) => unit.title),
         prerequisiteTitles: directPrerequisites.map((prereq) => prereq.title),
-        faqs: manifest.faqs,
+        faqs: seoFaqs,
       });
     }
     return undefined;
@@ -165,6 +179,7 @@
     titleId="course-hub-title"
     title={course.title}
     excerpt={manifest.excerpt}
+    excerptHtml={renderedMath?.excerptHtml}
     facts={heroFacts}
   >
     {#snippet meta()}
@@ -256,7 +271,16 @@
             {/if}
           </div>
           {#if !isRichSyllabus || unit.description !== 'Coming soon.'}
-            <p class="unit-block__desc">{unit.description}</p>
+            {@const unitDescriptionHtml = getRenderedUnitDescriptionHtml(unit.id)}
+            <p class="unit-block__desc">
+              {#if unitDescriptionHtml !== undefined}
+                <!-- Pre-rendered server-escaped KaTeX HTML produced by the hardened math renderer. -->
+                <!-- eslint-disable-next-line svelte/no-at-html-tags -->
+                {@html unitDescriptionHtml}
+              {:else}
+                {unit.description}
+              {/if}
+            </p>
           {/if}
 
           {#if unit.lessons.length > 0}
@@ -346,10 +370,19 @@
         <h2 class="syllabus-card__title" id="milestones-heading">What you will be able to do</h2>
       </div>
       <ul class="milestone-list">
-        {#each manifest.milestones as milestone (milestone)}
+        {#each manifest.milestones as milestone, index (milestone)}
+          {@const milestoneHtml = renderedMath?.milestonesHtml[index]}
           <li class="milestone-item">
             <span class="milestone-item__dot" aria-hidden="true"></span>
-            <span class="milestone-item__text">{milestone}</span>
+            <span class="milestone-item__text">
+              {#if milestoneHtml !== undefined}
+                <!-- Pre-rendered server-escaped KaTeX HTML produced by the hardened math renderer. -->
+                <!-- eslint-disable-next-line svelte/no-at-html-tags -->
+                {@html milestoneHtml}
+              {:else}
+                {milestone}
+              {/if}
+            </span>
           </li>
         {/each}
       </ul>
@@ -364,10 +397,19 @@
         </h2>
       </div>
       <ul class="misconception-list">
-        {#each manifest.misconceptions as item (item.title)}
+        {#each manifest.misconceptions as item, index (item.title)}
+          {@const explanationHtml = renderedMath?.misconceptionExplanationsHtml[index]}
           <li class="misconception-item">
             <h3 class="misconception-item__title">{item.title}</h3>
-            <p class="misconception-item__body">{item.explanation}</p>
+            <p class="misconception-item__body">
+              {#if explanationHtml !== undefined}
+                <!-- Pre-rendered server-escaped KaTeX HTML produced by the hardened math renderer. -->
+                <!-- eslint-disable-next-line svelte/no-at-html-tags -->
+                {@html explanationHtml}
+              {:else}
+                {item.explanation}
+              {/if}
+            </p>
           </li>
         {/each}
       </ul>

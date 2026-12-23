@@ -1,6 +1,12 @@
 <script lang="ts" module>
+  import type { LandingFaq } from '#lib/domain/curriculum/catalog.ts';
+
   export type FaqAccordionMode = 'single' | 'multiple';
   export type FaqCardVariant = 'card' | 'embedded';
+
+  export interface FaqCardItem extends LandingFaq {
+    readonly answerHtml?: string;
+  }
 
   export function resolveInitialOpenFaqIds(
     mode: FaqAccordionMode,
@@ -32,10 +38,10 @@
 
 <script lang="ts">
   import { ChevronDown } from '@lucide/svelte';
-  import { LANDING_FAQS, type LandingFaq } from '#lib/domain/curriculum/catalog.ts';
+  import { LANDING_FAQS } from '#lib/domain/curriculum/catalog.ts';
 
   type Props = {
-    items?: readonly LandingFaq[];
+    items?: readonly FaqCardItem[];
     mode?: FaqAccordionMode;
     variant?: FaqCardVariant;
     defaultOpenId?: string | null;
@@ -104,7 +110,13 @@
       </h3>
       {#if isOpen}
         <div id={panelId} class="faq-panel" role="region" aria-labelledby={buttonId}>
-          {item.answer}
+          {#if item.answerHtml !== undefined}
+            <!-- Pre-rendered server-escaped KaTeX HTML produced by the hardened math renderer. -->
+            <!-- eslint-disable-next-line svelte/no-at-html-tags -->
+            {@html item.answerHtml}
+          {:else}
+            {item.answer}
+          {/if}
         </div>
       {/if}
     </div>

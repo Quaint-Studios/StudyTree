@@ -12,7 +12,7 @@ export const STAGE_5_SYLLABI: Readonly<Record<string, MathCourseSyllabus>> = {
     seoDescription:
       'Free undergraduate Multivariable Calculus syllabus covering gradients, Lagrange multipliers, multiple integrals, curl, divergence, and Stokes Theorem.',
     excerpt:
-      'Calculus in two and three dimensions turns single-variable slopes and areas into gradients, tangent planes, flux across surfaces, and circulation around loops. This syllabus follows the standard Calculus 3 sequence from vectors in R^n and partial derivatives through multiple integrals and the classical vector calculus theorems.',
+      'Calculus in two and three dimensions turns single-variable slopes and areas into gradients, tangent planes, flux across surfaces, and circulation around loops. This syllabus follows the standard Calculus 3 sequence from vectors in $\\mathbb{R}^n$ and partial derivatives through multiple integrals and the classical vector calculus theorems.',
     typicalAgeRange: '18-22',
     ogImageKey: 'general',
     units: [
@@ -26,7 +26,7 @@ export const STAGE_5_SYLLABI: Readonly<Record<string, MathCourseSyllabus>> = {
         unitNumber: 2,
         title: 'Vector-valued functions and space curves',
         description:
-          'Differentiate and integrate parametric curves in R^3 to compute velocity, arc length, curvature, torsion, and the moving Frenet-Serret frame.',
+          'Differentiate and integrate parametric curves in $\\mathbb{R}^3$ to compute velocity, arc length, curvature, torsion, and the moving Frenet-Serret frame.',
       },
       {
         unitNumber: 3,
@@ -62,7 +62,7 @@ export const STAGE_5_SYLLABI: Readonly<Record<string, MathCourseSyllabus>> = {
       {
         title: 'Omitting the Jacobian volume factor in cylindrical or spherical integrals',
         explanation:
-          'Writing d(rho) d(phi) d(theta) directly treats curved coordinate wedges as uniform unit cubes. Because spherical wedges widen with radius and polar angle, multiplying by rho^2 sin(phi) accounts for the true physical volume element.',
+          'Writing $d\\rho\\,d\\phi\\,d\\theta$ directly treats curved coordinate wedges as uniform unit cubes. Because spherical wedges widen with radius and polar angle, multiplying by $\\rho^2 \\sin(\\phi)$ accounts for the true physical volume element.',
       },
       {
         title: 'Confusing divergence with curl in a vector field',
@@ -84,7 +84,7 @@ export const STAGE_5_SYLLABI: Readonly<Record<string, MathCourseSyllabus>> = {
       {
         question: 'Do I need Linear Algebra before starting Multivariable and Vector Calculus?',
         answer:
-          'Full Linear Algebra is not required to begin, since dot products, cross products, and 2x2 or 3x3 determinants are built into the early units. Taking Linear Algebra alongside or beforehand does make Jacobians and Hessian matrices feel more natural.',
+          'Full Linear Algebra is not required to begin, since dot products, cross products, and $2 \\times 2$ or $3 \\times 3$ determinants are built into the early units. Taking Linear Algebra alongside or beforehand does make Jacobians and Hessian matrices feel more natural.',
       },
       {
         question:
@@ -96,7 +96,7 @@ export const STAGE_5_SYLLABI: Readonly<Record<string, MathCourseSyllabus>> = {
         question:
           'What prerequisite skills from Calculus 1 and 2 matter most in Multivariable Calculus?',
         answer:
-          'Fluent chain rule differentiation, u-substitution, integration by parts, parametric equations, and polar coordinates carry the heaviest load. Reviewing 2D polar curves before Unit 4 makes cylindrical and spherical bounds much easier to set up.',
+          'Fluent chain rule differentiation, $u$-substitution, integration by parts, parametric equations, and polar coordinates carry the heaviest load. Reviewing 2D polar curves before Unit 4 makes cylindrical and spherical bounds much easier to set up.',
       },
     ],
   },
@@ -108,7 +108,7 @@ export const STAGE_5_SYLLABI: Readonly<Record<string, MathCourseSyllabus>> = {
     seoDescription:
       'Free undergraduate Linear Algebra syllabus covering Gaussian elimination, vector spaces, eigenvalues, orthogonality, the Spectral Theorem, and SVD.',
     excerpt:
-      'Linear algebra connects concrete systems of equations like Ax = b to the geometry of vector spaces, linear maps, and matrix factorizations. This syllabus balances computational methods with gently scaffolded proofs from Gaussian elimination and Rank-Nullity through eigenvalues, orthogonality, and Singular Value Decomposition.',
+      'Linear algebra connects concrete systems of equations like $A\\mathbf{x} = \\mathbf{b}$ to the geometry of vector spaces, linear maps, and matrix factorizations. This syllabus balances computational methods with gently scaffolded proofs from Gaussian elimination and Rank-Nullity through eigenvalues, orthogonality, and Singular Value Decomposition.',
     typicalAgeRange: '18-22',
     ogImageKey: 'general',
     units: [
@@ -116,19 +116,19 @@ export const STAGE_5_SYLLABI: Readonly<Record<string, MathCourseSyllabus>> = {
         unitNumber: 1,
         title: 'Linear systems, Gaussian elimination, and LU factorization',
         description:
-          'Solve Ax = b systematically with row reduction and echelon forms, manipulate matrix algebra, factor matrices via LU decomposition, and link solvability through the Invertible Matrix Theorem.',
+          'Solve $A\\mathbf{x} = \\mathbf{b}$ systematically with row reduction and echelon forms, manipulate matrix algebra, factor matrices via LU decomposition, and link solvability through the Invertible Matrix Theorem.',
       },
       {
         unitNumber: 2,
         title: 'Vector spaces, basis, and dimension',
         description:
-          'Verify subspace axioms with structured proofs and analyze spanning sets, linear independence, bases, coordinate vectors, and dimension across R^n and function spaces.',
+          'Verify subspace axioms with structured proofs and analyze spanning sets, linear independence, bases, coordinate vectors, and dimension across $\\mathbb{R}^n$ and function spaces.',
       },
       {
         unitNumber: 3,
         title: 'Linear transformations and change of basis',
         description:
-          'Represent linear maps as matrices, compute kernels and ranges, apply the Rank-Nullity Theorem, and relate equivalent descriptions of the same operator via similarity B = P^-1 A P.',
+          'Represent linear maps as matrices, compute kernels and ranges, apply the Rank-Nullity Theorem, and relate equivalent descriptions of the same operator via similarity $B = P^{-1}AP$.',
       },
       {
         unitNumber: 4,
@@ -159,22 +159,22 @@ export const STAGE_5_SYLLABI: Readonly<Record<string, MathCourseSyllabus>> = {
       {
         title: 'Assuming pairwise non-multiples guarantee linear independence',
         explanation:
-          'Checking that no vector is a scalar multiple of another only tests pairs, not whole sets. In R^3, three vectors where v3 = v1 + v2 have no collinear pairs yet still lie trapped in one flat plane.',
+          'Checking that no vector is a scalar multiple of another only tests pairs, not whole sets. In $\\mathbb{R}^3$, three vectors where $\\mathbf{v}_3 = \\mathbf{v}_1 + \\mathbf{v}_2$ have no collinear pairs yet still lie trapped in one flat plane.',
       },
       {
         title: 'Expecting matrix multiplication to commute',
         explanation:
-          'Because real numbers satisfy ab = ba, students frequently swap matrix order during algebraic simplification. Matrix multiplication composes transformations, and rotating 90 degrees before reflecting across an axis produces a different result than reversing the order.',
+          'Because real numbers satisfy $ab = ba$, students frequently swap matrix order during algebraic simplification. Matrix multiplication composes transformations, and rotating 90 degrees before reflecting across an axis produces a different result than reversing the order.',
       },
       {
         title: 'Treating an eigenvector as a single fixed arrow',
         explanation:
-          'Computing one basis eigenvector from (A - lambda I)v = 0 can make it look unique. Every nonzero scalar multiple c v stays on the same invariant line and shares the exact same eigenvalue.',
+          'Computing one basis eigenvector from $(A - \\lambda I)\\mathbf{v} = \\mathbf{0}$ can make it look unique. Every nonzero scalar multiple $c\\mathbf{v}$ stays on the same invariant line and shares the exact same eigenvalue.',
       },
       {
         title: 'Attempting to invert a matrix with determinant zero',
         explanation:
-          'When det(A) = 0, the transformation flattens space onto a lower-dimensional subspace and maps infinitely many inputs to zero. Once distinct inputs collapse together, no inverse map can uniquely undo the transformation.',
+          'When $\\det(A) = 0$, the transformation flattens space onto a lower-dimensional subspace and maps infinitely many inputs to zero. Once distinct inputs collapse together, no inverse map can uniquely undo the transformation.',
       },
     ],
     faqs: [
@@ -197,7 +197,7 @@ export const STAGE_5_SYLLABI: Readonly<Record<string, MathCourseSyllabus>> = {
       {
         question: 'How does Linear Algebra differ from high school matrix calculations?',
         answer:
-          'High school algebra usually treats matrices as tables of numbers for solving 2x2 or 3x3 equations. College Linear Algebra reframes matrices as geometric linear transformations between vector spaces, revealing structure through rank, orthogonality, and eigenvalues.',
+          'High school algebra usually treats matrices as tables of numbers for solving $2 \\times 2$ or $3 \\times 3$ equations. College Linear Algebra reframes matrices as geometric linear transformations between vector spaces, revealing structure through rank, orthogonality, and eigenvalues.',
       },
     ],
   },
@@ -229,7 +229,7 @@ export const STAGE_5_SYLLABI: Readonly<Record<string, MathCourseSyllabus>> = {
         unitNumber: 3,
         title: 'Linear systems, phase portraits, and nonlinear stability',
         description:
-          "Solve matrix systems x' = Ax with eigenvalues, classify nodes, saddles, spirals, and centers on the phase plane, and linearize autonomous nonlinear systems like the pendulum and Lotka-Volterra models via the Jacobian.",
+          "Solve matrix systems $\\mathbf{x}' = A\\mathbf{x}$ with eigenvalues, classify nodes, saddles, spirals, and centers on the phase plane, and linearize autonomous nonlinear systems like the pendulum and Lotka-Volterra models via the Jacobian.",
       },
       {
         unitNumber: 4,
@@ -246,7 +246,7 @@ export const STAGE_5_SYLLABI: Readonly<Record<string, MathCourseSyllabus>> = {
     ],
     milestones: [
       'Selects and applies separable, integrating-factor, or exact methods to solve first-order initial value problems and checks uniqueness conditions.',
-      'Classifies equilibrium stability for 2x2 linear systems and sketches phase portraits for linearized nonlinear autonomous models.',
+      'Classifies equilibrium stability for $2 \\times 2$ linear systems and sketches phase portraits for linearized nonlinear autonomous models.',
       'Solves non-homogeneous linear ODEs with piecewise or impulse forcing using Laplace transforms and convolution.',
       'Derives recurrence relations for power series and Frobenius solutions near ordinary and regular singular points.',
     ],
@@ -254,17 +254,17 @@ export const STAGE_5_SYLLABI: Readonly<Record<string, MathCourseSyllabus>> = {
       {
         title: 'Applying linear superposition to nonlinear ODEs',
         explanation:
-          "Because sums of solutions solve homogeneous linear equations, learners sometimes add two solutions of a nonlinear equation like y' = y^2. Nonlinear terms generate cross products, so sums of solutions almost never satisfy the equation.",
+          "Because sums of solutions solve homogeneous linear equations, learners sometimes add two solutions of a nonlinear equation like $y' = y^2$. Nonlinear terms generate cross products, so sums of solutions almost never satisfy the equation.",
       },
       {
         title: 'Confusing an equilibrium solution with a zero of y(t)',
         explanation:
-          "An equilibrium is a constant state where the derivative y'(t) equals zero for all time, not a momentary crossing where y(t) = 0. Checking where the rate of change vanishes locates true resting states on a phase line.",
+          "An equilibrium is a constant state where the derivative $y'(t)$ equals zero for all time, not a momentary crossing where $y(t) = 0$. Checking where the rate of change vanishes locates true resting states on a phase line.",
       },
       {
         title: 'Dropping the unit step shift when inverting Laplace transforms',
         explanation:
-          'When inverting exp(-cs) F(s), writing f(t - c) alone turns the shifted curve on for all t >= 0 instead of waiting until t = c. Multiplying by the delayed step function u_c(t) keeps the response switched off before the trigger time.',
+          'When inverting $e^{-cs}F(s)$, writing $f(t - c)$ alone turns the shifted curve on for all $t \\ge 0$ instead of waiting until $t = c$. Multiplying by the delayed step function $u_c(t)$ keeps the response switched off before the trigger time.',
       },
       {
         title: 'Mixing up saddle points and unstable nodes in the trace-determinant plane',
@@ -277,12 +277,12 @@ export const STAGE_5_SYLLABI: Readonly<Record<string, MathCourseSyllabus>> = {
         question:
           'Why is Linear Algebra listed as a prerequisite for Ordinary Differential Equations?',
         answer:
-          "Linear differential operators behave like linear maps, and coupled systems x' = Ax rely directly on eigenvalues, eigenvectors, and matrix exponentials. Knowing basic vector spaces and 2x2 eigenvalues makes Unit 3 much clearer.",
+          "Linear differential operators behave like linear maps, and coupled systems $\\mathbf{x}' = A\\mathbf{x}$ rely directly on eigenvalues, eigenvectors, and matrix exponentials. Knowing basic vector spaces and $2 \\times 2$ eigenvalues makes Unit 3 much clearer.",
       },
       {
         question: 'Do I need Multivariable Calculus before taking Ordinary Differential Equations?',
         answer:
-          'Multivariable Calculus is helpful for exact equations and nonlinear Jacobian matrices, though not strictly mandatory. The few partial derivatives needed for testing exactness and computing 2x2 Jacobians are introduced cleanly inside the course.',
+          'Multivariable Calculus is helpful for exact equations and nonlinear Jacobian matrices, though not strictly mandatory. The few partial derivatives needed for testing exactness and computing $2 \\times 2$ Jacobians are introduced cleanly inside the course.',
       },
       {
         question:
@@ -293,7 +293,7 @@ export const STAGE_5_SYLLABI: Readonly<Record<string, MathCourseSyllabus>> = {
       {
         question: 'Why do ODE courses emphasize phase portraits when exact formulas exist?',
         answer:
-          'Most realistic nonlinear differential equations have no elementary closed-form formula. Phase portraits and Jacobian linearization still reveal long-term stability, oscillations, and tipping points without needing an explicit formula for y(t).',
+          'Most realistic nonlinear differential equations have no elementary closed-form formula. Phase portraits and Jacobian linearization still reveal long-term stability, oscillations, and tipping points without needing an explicit formula for $y(t)$.',
       },
     ],
   },
@@ -356,12 +356,12 @@ export const STAGE_5_SYLLABI: Readonly<Record<string, MathCourseSyllabus>> = {
       {
         title: 'Swapping universal and existential quantifier order',
         explanation:
-          'Learners often read "for every x there exists y" as interchangeable with "there exists y for every x." Every person having a birthday is true, whereas a single calendar date serving as everyone\'s birthday is false.',
+          'Learners often read "for every $x$ there exists $y$" as interchangeable with "there exists $y$ for every $x$." Every person having a birthday is true, whereas a single calendar date serving as everyone\'s birthday is false.',
       },
       {
         title: 'Negating a universal implication without producing a counterexample',
         explanation:
-          'Students frequently negate "for all x, if A(x) then B(x)" as "for all x, if A(x) then not B(x)." Disproving a universal implication only requires one witness x where A(x) holds and B(x) fails.',
+          'Students frequently negate "for all $x$, if $A(x)$ then $B(x)$" as "for all $x$, if $A(x)$ then not $B(x)$." Disproving a universal implication only requires one witness $x$ where $A(x)$ holds and $B(x)$ fails.',
       },
       {
         title: 'Assuming any verbal property defines a valid set',
@@ -505,7 +505,7 @@ export const STAGE_5_SYLLABI: Readonly<Record<string, MathCourseSyllabus>> = {
     seoDescription:
       'Free undergraduate Real Analysis syllabus covering completeness, metric spaces, epsilon-delta continuity, Mean Value Theorem, and uniform convergence.',
     excerpt:
-      'Real analysis rebuilds single-variable calculus from the axioms of the real number system so every limit, derivative, and integral rests on proof rather than geometric intuition alone. This syllabus moves from completeness and metric-space compactness through epsilon-delta continuity, uniform convergence, and Riemann-Stieltjes integration.',
+      'Real analysis rebuilds single-variable calculus from the axioms of the real number system so every limit, derivative, and integral rests on proof rather than geometric intuition alone. This syllabus moves from completeness and metric-space compactness through $\\varepsilon$-$\\delta$ continuity, uniform convergence, and Riemann-Stieltjes integration.',
     typicalAgeRange: '18-22',
     ogImageKey: 'general',
     units: [
@@ -513,25 +513,25 @@ export const STAGE_5_SYLLABI: Readonly<Record<string, MathCourseSyllabus>> = {
         unitNumber: 1,
         title: 'Constructing the real numbers and completeness',
         description:
-          'Establish the ordered field axioms, construct R via Dedekind cuts or Cauchy sequences, and apply the Least Upper Bound property and Archimedean property to prove fundamental existence results.',
+          'Establish the ordered field axioms, construct $\\mathbb{R}$ via Dedekind cuts or Cauchy sequences, and apply the Least Upper Bound property and Archimedean property to prove fundamental existence results.',
       },
       {
         unitNumber: 2,
         title: 'Metric space topology, compactness, and connectedness',
         description:
-          'Analyze open and closed balls, limit points, closures, connected sets, and compact sets in metric spaces, culminating in the Heine-Borel characterization in R^n.',
+          'Analyze open and closed balls, limit points, closures, connected sets, and compact sets in metric spaces, culminating in the Heine-Borel characterization in $\\mathbb{R}^n$.',
       },
       {
         unitNumber: 3,
         title: 'Sequences, Cauchy convergence, and numerical series',
         description:
-          'Prove sequence convergence with epsilon-N arguments, Bolzano-Weierstrass, limsup and liminf, and the Cauchy criterion, then test absolute and conditional series convergence.',
+          'Prove sequence convergence with $\\varepsilon$-$N$ arguments, Bolzano-Weierstrass, $\\limsup$ and $\\liminf$, and the Cauchy criterion, then test absolute and conditional series convergence.',
       },
       {
         unitNumber: 4,
         title: 'Continuity, uniform continuity, and global theorems',
         description:
-          'Characterize continuous maps via epsilon-delta and open preimages, separate pointwise from uniform continuity, and prove the Extreme Value and Intermediate Value Theorems.',
+          'Characterize continuous maps via $\\varepsilon$-$\\delta$ and open preimages, separate pointwise from uniform continuity, and prove the Extreme Value and Intermediate Value Theorems.',
       },
       {
         unitNumber: 5,
@@ -543,7 +543,7 @@ export const STAGE_5_SYLLABI: Readonly<Record<string, MathCourseSyllabus>> = {
         unitNumber: 6,
         title: 'Sequences and series of functions',
         description:
-          'Contrast pointwise and uniform convergence, apply the Weierstrass M-test, and determine exact conditions permitting interchange of limits with continuity, derivatives, and integrals.',
+          'Contrast pointwise and uniform convergence, apply the Weierstrass $M$-test, and determine exact conditions permitting interchange of limits with continuity, derivatives, and integrals.',
       },
       {
         unitNumber: 7,
@@ -553,7 +553,7 @@ export const STAGE_5_SYLLABI: Readonly<Record<string, MathCourseSyllabus>> = {
       },
     ],
     milestones: [
-      'Writes clean epsilon-N and epsilon-delta proofs for limits, continuity, uniform continuity, and Cauchy sequences.',
+      'Writes clean $\\varepsilon$-$N$ and $\\varepsilon$-$\\delta$ proofs for limits, continuity, uniform continuity, and Cauchy sequences.',
       'Applies completeness, compactness, and connectedness to prove the Bolzano-Weierstrass, Extreme Value, and Intermediate Value Theorems.',
       "Proves the Mean Value Theorem, Taylor's Theorem, and rigorous limit-interchange criteria under uniform convergence.",
       'Verifies integrability via Riemann-Stieltjes sums and proves the Fundamental Theorem of Calculus from definitions.',
@@ -562,22 +562,22 @@ export const STAGE_5_SYLLABI: Readonly<Record<string, MathCourseSyllabus>> = {
       {
         title: 'Swapping quantifiers between continuity and uniform continuity',
         explanation:
-          'Ordinary continuity lets delta shrink depending on both epsilon and the chosen point x, whereas uniform continuity demands one delta that works simultaneously across the whole domain. On (0, 1), f(x) = 1/x is continuous everywhere yet fails uniform continuity near zero.',
+          'Ordinary continuity lets $\\delta$ shrink depending on both $\\varepsilon$ and the chosen point $x$, whereas uniform continuity demands one $\\delta$ that works simultaneously across the whole domain. On $(0, 1)$, $f(x) = \\frac{1}{x}$ is continuous everywhere yet fails uniform continuity near zero.',
       },
       {
         title: 'Assuming the pointwise limit of continuous functions stays continuous',
         explanation:
-          'Each function f_n(x) = x^n on [0, 1] is smooth and continuous, yet the pointwise limit drops to 0 on [0, 1) and jumps to 1 at x = 1. Uniform convergence is the extra hypothesis needed to preserve continuity in the limit.',
+          'Each function $f_n(x) = x^n$ on $[0, 1]$ is smooth and continuous, yet the pointwise limit drops to 0 on $[0, 1)$ and jumps to 1 at $x = 1$. Uniform convergence is the extra hypothesis needed to preserve continuity in the limit.',
       },
       {
         title: 'Treating an infinite union of compact sets as compact',
         explanation:
-          'Finite unions of compact sets remain compact, so learners sometimes extend that property to countable unions. The nested intervals [-1 + 1/n, 1 - 1/n] are all compact, yet their infinite union is the open non-compact interval (-1, 1).',
+          'Finite unions of compact sets remain compact, so learners sometimes extend that property to countable unions. The nested intervals $[-1 + \\frac{1}{n}, 1 - \\frac{1}{n}]$ are all compact, yet their infinite union is the open non-compact interval $(-1, 1)$.',
       },
       {
         title: 'Equating closed and bounded with compact in every metric space',
         explanation:
-          'The Heine-Borel Theorem holds in Euclidean space R^n, not in arbitrary metric spaces. In discrete or infinite-dimensional normed spaces, the closed unit ball is closed and bounded without being compact.',
+          'The Heine-Borel Theorem holds in Euclidean space $\\mathbb{R}^n$, not in arbitrary metric spaces. In discrete or infinite-dimensional normed spaces, the closed unit ball is closed and bounded without being compact.',
       },
     ],
     faqs: [
@@ -620,7 +620,7 @@ export const STAGE_5_SYLLABI: Readonly<Record<string, MathCourseSyllabus>> = {
         unitNumber: 1,
         title: 'Holomorphic functions and the Cauchy-Riemann equations',
         description:
-          'Define complex differentiation in C, derive the Cauchy-Riemann conditions linking real and imaginary parts, and construct harmonic conjugates for 2D potential problems.',
+          'Define complex differentiation in $\\mathbb{C}$, derive the Cauchy-Riemann conditions linking real and imaginary parts, and construct harmonic conjugates for 2D potential problems.',
       },
       {
         unitNumber: 2,
@@ -663,22 +663,22 @@ export const STAGE_5_SYLLABI: Readonly<Record<string, MathCourseSyllabus>> = {
       {
         title: 'Equating complex differentiability with having real partial derivatives',
         explanation:
-          'In R^2, partial derivatives check only horizontal and vertical slopes, whereas a complex derivative demands the same limit from all directions around a point. That 360-degree constraint forces every holomorphic function to be infinitely smooth and analytic.',
+          'In $\\mathbb{R}^2$, partial derivatives check only horizontal and vertical slopes, whereas a complex derivative demands the same limit from all directions around a point. That 360-degree constraint forces every holomorphic function to be infinitely smooth and analytic.',
       },
       {
         title: 'Treating complex logarithms and roots as single-valued functions',
         explanation:
-          'Manipulating multi-valued expressions like log(z) or z^(1/2) with real-number algebra leads to false identities such as 1 = -1. Choosing an explicit branch cut keeps values consistent and clarifies why contours cannot cross cuts blindly.',
+          'Manipulating multi-valued expressions like $\\log(z)$ or $z^{1/2}$ with real-number algebra leads to false identities such as $1 = -1$. Choosing an explicit branch cut keeps values consistent and clarifies why contours cannot cross cuts blindly.',
       },
       {
         title: 'Assuming a function has only one Laurent series expansion',
         explanation:
-          'Unlike a Taylor series at one center, a Laurent series depends on the specific annulus of convergence. Expanding 1 / ((z - 1)(z - 2)) around the origin yields three completely different series on |z| < 1, 1 < |z| < 2, and |z| > 2.',
+          'Unlike a Taylor series at one center, a Laurent series depends on the specific annulus of convergence. Expanding $\\frac{1}{(z - 1)(z - 2)}$ around the origin yields three completely different series on $|z| < 1$, $1 < |z| < 2$, and $|z| > 2$.',
       },
       {
         title: 'Using the simple-pole residue formula on higher-order poles',
         explanation:
-          'Multiplying f(z) by (z - z0) and taking the limit works only for a pole of order 1. Higher-order poles require either the (m - 1)-th derivative formula or extracting the (z - z0)^(-1) coefficient directly from a Laurent expansion.',
+          'Multiplying $f(z)$ by $(z - z_0)$ and taking the limit works only for a pole of order 1. Higher-order poles require either the $(m - 1)$-th derivative formula or extracting the $(z - z_0)^{-1}$ coefficient directly from a Laurent expansion.',
       },
     ],
     faqs: [
@@ -696,7 +696,7 @@ export const STAGE_5_SYLLABI: Readonly<Record<string, MathCourseSyllabus>> = {
       {
         question: 'Why are branch cuts necessary for complex roots and logarithms?',
         answer:
-          'Circling the origin once increases the complex argument by 2 pi, which changes the value of log(z) by 2 pi i and flips the sign of sqrt(z). Removing a ray called a branch cut prevents full loops around the branch point and defines a single-valued holomorphic branch.',
+          'Circling the origin once increases the complex argument by $2\\pi$, which changes the value of $\\log(z)$ by $2\\pi i$ and flips the sign of $\\sqrt{z}$. Removing a ray called a branch cut prevents full loops around the branch point and defines a single-valued holomorphic branch.',
       },
       {
         question: 'Where do conformal mappings appear outside pure mathematics?',
@@ -751,25 +751,25 @@ export const STAGE_5_SYLLABI: Readonly<Record<string, MathCourseSyllabus>> = {
         unitNumber: 6,
         title: 'Separation axioms, Urysohn Lemma, and Tietze Extension',
         description:
-          'Navigate the T0 through T4 separation hierarchy (Hausdorff, Regular, Normal) and construct continuous separating and extending functions via Urysohn Lemma and the Tietze Extension Theorem.',
+          'Navigate the $T_0$ through $T_4$ separation hierarchy (Hausdorff, Regular, Normal) and construct continuous separating and extending functions via Urysohn Lemma and the Tietze Extension Theorem.',
       },
     ],
     milestones: [
       'Verifies continuity, openness, and homeomorphisms directly from open-set preimages and bases.',
       'Constructs quotient spaces such as tori, projective planes, and Mobius strips using universal mapping properties.',
       'Proves compactness and connectedness properties and explains why the product topology makes Tychonoff Theorem hold.',
-      'Distinguishes T1, Hausdorff, Regular, and Normal spaces with counterexamples and applies Urysohn Lemma.',
+      'Distinguishes $T_1$, Hausdorff, Regular, and Normal spaces with counterexamples and applies Urysohn Lemma.',
     ],
     misconceptions: [
       {
         title: 'Treating open and closed sets as mutually exclusive opposites',
         explanation:
-          'In everyday language doors are either open or closed, so students expect the same of subsets. In every topological space, the empty set and the whole space are both open and closed, while intervals like [0, 1) in R are neither.',
+          'In everyday language doors are either open or closed, so students expect the same of subsets. In every topological space, the empty set and the whole space are both open and closed, while intervals like $[0, 1)$ in $\\mathbb{R}$ are neither.',
       },
       {
         title: 'Checking continuity by mapping open sets forward instead of pulling back',
         explanation:
-          'A continuous map does not need to send open sets to open sets: f(x) = x^2 maps the open interval (-1, 1) to [0, 1), which is not open in R. Continuity always checks that the preimage of every open set in the codomain is open in the domain.',
+          'A continuous map does not need to send open sets to open sets: $f(x) = x^2$ maps the open interval $(-1, 1)$ to $[0, 1)$, which is not open in $\\mathbb{R}$. Continuity always checks that the preimage of every open set in the codomain is open in the domain.',
       },
       {
         title: 'Assuming sequences detect closure and continuity in every topological space',
@@ -786,7 +786,7 @@ export const STAGE_5_SYLLABI: Readonly<Record<string, MathCourseSyllabus>> = {
       {
         question: 'Why should I study Real Analysis before taking Point-Set Topology?',
         answer:
-          'Real Analysis builds concrete intuition for open sets, compactness, and continuity inside metric spaces like R^n. Point-Set Topology abstracts those exact ideas to non-metric settings, so having metric examples ready makes every axiom meaningful.',
+          'Real Analysis builds concrete intuition for open sets, compactness, and continuity inside metric spaces like $\\mathbb{R}^n$. Point-Set Topology abstracts those exact ideas to non-metric settings, so having metric examples ready makes every axiom meaningful.',
       },
       {
         question: 'How is Point-Set Topology different from Algebraic Topology?',
@@ -834,13 +834,13 @@ export const STAGE_5_SYLLABI: Readonly<Record<string, MathCourseSyllabus>> = {
         unitNumber: 3,
         title: 'The Gauss map, Second Fundamental Form, and curvatures',
         description:
-          'Measure how a surface bends inside R^3 via the shape operator and Second Fundamental Form to obtain principal curvatures, Gaussian curvature K, and mean curvature H.',
+          'Measure how a surface bends inside $\\mathbb{R}^3$ via the shape operator and Second Fundamental Form to obtain principal curvatures, Gaussian curvature $K$, and mean curvature $H$.',
       },
       {
         unitNumber: 4,
         title: 'Gauss Theorema Egregium and intrinsic geometry',
         description:
-          'Prove that Gaussian curvature depends solely on the First Fundamental Form, explaining why isometries preserve K and why a sphere cannot be flattened onto a map without distortion.',
+          'Prove that Gaussian curvature depends solely on the First Fundamental Form, explaining why isometries preserve $K$ and why a sphere cannot be flattened onto a map without distortion.',
       },
       {
         unitNumber: 5,
@@ -865,12 +865,12 @@ export const STAGE_5_SYLLABI: Readonly<Record<string, MathCourseSyllabus>> = {
       {
         title: 'Thinking a cylinder has nonzero Gaussian curvature because it looks bent',
         explanation:
-          'A cylinder curves visibly in 3D space, so students expect K > 0. Because one principal curvature along the straight generator line is 0, the product K = (0)(1/R) equals 0, which matches the fact that paper rolls into a cylinder without stretching.',
+          'A cylinder curves visibly in 3D space, so students expect $K > 0$. Because one principal curvature along the straight generator line is 0, the product $K = (0)(1/R)$ equals 0, which matches the fact that paper rolls into a cylinder without stretching.',
       },
       {
         title: 'Conflating minimal surfaces (H = 0) with flat surfaces (K = 0)',
         explanation:
-          'Zero mean curvature means the two principal curvatures cancel in opposite directions, not that both are zero. A soap-film catenoid has H = 0 everywhere while bending into a saddle with strictly negative Gaussian curvature K < 0.',
+          'Zero mean curvature means the two principal curvatures cancel in opposite directions, not that both are zero. A soap-film catenoid has $H = 0$ everywhere while bending into a saddle with strictly negative Gaussian curvature $K < 0$.',
       },
       {
         title: 'Expecting geodesics to look straight on a flat map',
@@ -893,19 +893,19 @@ export const STAGE_5_SYLLABI: Readonly<Record<string, MathCourseSyllabus>> = {
         question:
           'What is the difference between intrinsic and extrinsic curvature in Differential Geometry?',
         answer:
-          'Extrinsic curvature depends on how a surface sits in ambient 3D space, such as bending flat paper into a cylinder. Intrinsic curvature can be measured strictly by an inhabitant living on the surface using distances and angles alone, and Gauss proved K is intrinsic.',
+          'Extrinsic curvature depends on how a surface sits in ambient 3D space, such as bending flat paper into a cylinder. Intrinsic curvature can be measured strictly by an inhabitant living on the surface using distances and angles alone, and Gauss proved $K$ is intrinsic.',
       },
       {
         question:
           'Why is the Gauss-Bonnet Theorem considered the climax of classical Differential Geometry?',
         answer:
-          'Gauss-Bonnet shows that integrating local curvature over a compact surface always equals 2 pi times its topological Euler characteristic. Smoothly denting a sphere shifts curvature locally, yet the global total never changes unless you tear or glue handles.',
+          'Gauss-Bonnet shows that integrating local curvature over a compact surface always equals $2\\pi$ times its topological Euler characteristic. Smoothly denting a sphere shifts curvature locally, yet the global total never changes unless you tear or glue handles.',
       },
       {
         question:
           'How does classical Differential Geometry of surfaces lead into Riemannian Geometry?',
         answer:
-          'Every major tool in this course, including the metric tensor, Christoffel symbols, covariant derivatives, geodesics, and curvature, generalizes directly from 2D surfaces in R^3 to abstract n-dimensional manifolds in Stage 6 Riemannian Geometry.',
+          'Every major tool in this course, including the metric tensor, Christoffel symbols, covariant derivatives, geodesics, and curvature, generalizes directly from 2D surfaces in $\\mathbb{R}^3$ to abstract $n$-dimensional manifolds in Stage 6 Riemannian Geometry.',
       },
     ],
   },
@@ -925,7 +925,7 @@ export const STAGE_5_SYLLABI: Readonly<Record<string, MathCourseSyllabus>> = {
         unitNumber: 1,
         title: 'Groups, subgroups, cosets, and quotient groups',
         description:
-          'Work with cyclic, dihedral, and symmetric groups, partition groups into cosets to prove Lagrange Theorem, and construct quotient groups G/N from normal subgroups.',
+          'Work with cyclic, dihedral, and symmetric groups, partition groups into cosets to prove Lagrange Theorem, and construct quotient groups $G/N$ from normal subgroups.',
       },
       {
         unitNumber: 2,
@@ -949,7 +949,7 @@ export const STAGE_5_SYLLABI: Readonly<Record<string, MathCourseSyllabus>> = {
         unitNumber: 5,
         title: 'Polynomial rings, irreducibility, and field extensions',
         description:
-          'Test polynomial irreducibility in F[x] with Gauss Lemma and Eisenstein Criterion, build algebraic extensions and splitting fields, and classify finite fields of prime-power order.',
+          'Test polynomial irreducibility in $F[x]$ with Gauss Lemma and Eisenstein Criterion, build algebraic extensions and splitting fields, and classify finite fields of prime-power order.',
       },
       {
         unitNumber: 6,
@@ -968,22 +968,22 @@ export const STAGE_5_SYLLABI: Readonly<Record<string, MathCourseSyllabus>> = {
       {
         title: 'Assuming the converse of Lagrange Theorem holds for every divisor',
         explanation:
-          'Lagrange Theorem states that subgroup order divides group order, yet a divisor does not guarantee a matching subgroup exists. The alternating group A4 has order 12 and contains no subgroup of order 6.',
+          'Lagrange Theorem states that subgroup order divides group order, yet a divisor does not guarantee a matching subgroup exists. The alternating group $A_4$ has order 12 and contains no subgroup of order 6.',
       },
       {
         title: 'Equating coset equality aH = bH with element equality a = b',
         explanation:
-          'Writing cosets with a single representative makes aH look like a tagged element. In fact aH = bH whenever a^-1 b lies in H, meaning every element of the coset names the exact same equivalence class.',
+          'Writing cosets with a single representative makes $aH$ look like a tagged element. In fact $aH = bH$ whenever $a^{-1}b$ lies in $H$, meaning every element of the coset names the exact same equivalence class.',
       },
       {
         title: 'Conflating irreducible and prime elements in non-UFDs',
         explanation:
-          'In the integers, irreducible and prime coincide, so learners treat them as synonyms everywhere. Inside Z[sqrt(-5)], 6 = 2 * 3 = (1 + sqrt(-5))(1 - sqrt(-5)), showing 2 is irreducible without being prime.',
+          'In the integers, irreducible and prime coincide, so learners treat them as synonyms everywhere. Inside $\\mathbb{Z}[\\sqrt{-5}]$, $6 = 2 \\cdot 3 = (1 + \\sqrt{-5})(1 - \\sqrt{-5})$, showing 2 is irreducible without being prime.',
       },
       {
         title: 'Canceling nonzero factors in a ring that contains zero divisors',
         explanation:
-          'Assuming ab = 0 forces a = 0 or b = 0 works in integral domains and fields, not in general rings. In Z/12Z, 3 * 4 = 0 even though neither 3 nor 4 is zero.',
+          'Assuming $ab = 0$ forces $a = 0$ or $b = 0$ works in integral domains and fields, not in general rings. In $\\mathbb{Z}/12\\mathbb{Z}$, $3 \\cdot 4 = 0$ even though neither 3 nor 4 is zero.',
       },
     ],
     faqs: [
@@ -991,7 +991,7 @@ export const STAGE_5_SYLLABI: Readonly<Record<string, MathCourseSyllabus>> = {
         question:
           'Why are Linear Algebra and Foundations of Proof recommended before Abstract Algebra?',
         answer:
-          'Linear Algebra supplies rich concrete examples of homomorphisms, kernels, vector spaces, and matrix groups like GL_n, while Foundations of Proof prepares you for equivalence classes, quotient sets, and axiomatic proofs.',
+          'Linear Algebra supplies rich concrete examples of homomorphisms, kernels, vector spaces, and matrix groups like $\\operatorname{GL}_n$, while Foundations of Proof prepares you for equivalence classes, quotient sets, and axiomatic proofs.',
       },
       {
         question:
@@ -1002,13 +1002,13 @@ export const STAGE_5_SYLLABI: Readonly<Record<string, MathCourseSyllabus>> = {
       {
         question: 'Why does a subgroup need to be normal to form a quotient group G/N?',
         answer:
-          'Multiplying two cosets (aN)(bN) = (ab)N must produce the same result no matter which representatives a and b you pick. Normality guarantees left and right cosets match so the quotient operation is well-defined.',
+          'Multiplying two cosets $(aN)(bN) = (ab)N$ must produce the same result no matter which representatives $a$ and $b$ you pick. Normality guarantees left and right cosets match so the quotient operation is well-defined.',
       },
       {
         question:
           'How does Galois theory prove the quintic equation has no general radical formula?',
         answer:
-          "Galois theory maps the symmetries of a polynomial's roots to a finite group. A polynomial is solvable by radicals only when its Galois group is solvable, and the symmetric group S5 fails that condition.",
+          "Galois theory maps the symmetries of a polynomial's roots to a finite group. A polynomial is solvable by radicals only when its Galois group is solvable, and the symmetric group $S_5$ fails that condition.",
       },
     ],
   },
@@ -1040,7 +1040,7 @@ export const STAGE_5_SYLLABI: Readonly<Record<string, MathCourseSyllabus>> = {
         unitNumber: 3,
         title: 'Multiplicative arithmetic functions and Mobius inversion',
         description:
-          'Analyze Euler totient function phi(n), divisor sums, and the Mobius function mu(n), using multiplicativity and Mobius inversion to relate divisor-sum identities.',
+          'Analyze Euler totient function $\\varphi(n)$, divisor sums, and the Mobius function $\\mu(n)$, using multiplicativity and Mobius inversion to relate divisor-sum identities.',
       },
       {
         unitNumber: 4,
@@ -1052,13 +1052,13 @@ export const STAGE_5_SYLLABI: Readonly<Record<string, MathCourseSyllabus>> = {
         unitNumber: 5,
         title: 'Quadratic residues and the Law of Quadratic Reciprocity',
         description:
-          'Determine when x^2 = a (mod p) has solutions using Euler Criterion, Legendre and Jacobi symbols, and Gauss Law of Quadratic Reciprocity.',
+          'Determine when $x^2 \\equiv a \\pmod{p}$ has solutions using Euler Criterion, Legendre and Jacobi symbols, and Gauss Law of Quadratic Reciprocity.',
       },
       {
         unitNumber: 6,
         title: 'Continued fractions and Pell equation',
         description:
-          'Expand quadratic irrationals into periodic continued fractions and use convergents to generate the fundamental solution and all integer solutions of x^2 - d y^2 = 1.',
+          'Expand quadratic irrationals into periodic continued fractions and use convergents to generate the fundamental solution and all integer solutions of $x^2 - dy^2 = 1$.',
       },
     ],
     milestones: [
@@ -1071,22 +1071,22 @@ export const STAGE_5_SYLLABI: Readonly<Record<string, MathCourseSyllabus>> = {
       {
         title: 'Dividing both sides of a congruence without adjusting the modulus',
         explanation:
-          'Canceling a common factor a from ax = ay (mod m) only leaves the modulus unchanged when gcd(a, m) = 1. For example, 2 * 1 = 2 * 4 (mod 6) reduces to 1 = 4 (mod 3), dividing the modulus by gcd(2, 6) = 2.',
+          'Canceling a common factor $a$ from $ax \\equiv ay \\pmod{m}$ only leaves the modulus unchanged when $\\gcd(a, m) = 1$. For example, $2 \\cdot 1 \\equiv 2 \\cdot 4 \\pmod{6}$ reduces to $1 \\equiv 4 \\pmod{3}$, dividing the modulus by $\\gcd(2, 6) = 2$.',
       },
       {
         title: 'Assuming every modular ring Z/nZ has a primitive root',
         explanation:
-          'Because every prime modulus p has a cyclic unit group, students expect the same for composite moduli. Primitive roots exist only for n = 2, 4, p^k, and 2 p^k with p an odd prime, so Z/8Z has none.',
+          'Because every prime modulus $p$ has a cyclic unit group, students expect the same for composite moduli. Primitive roots exist only for $n = 2, 4, p^k$, and $2p^k$ with $p$ an odd prime, so $\\mathbb{Z}/8\\mathbb{Z}$ has none.',
       },
       {
         title: 'Reading the Legendre symbol as an ordinary rational fraction',
         explanation:
-          'The notation (a/p) resembles division, tempting learners to simplify it like a fraction. It is instead a quadratic-status indicator taking +1 when a is a nonzero square mod p, -1 when it is not, and 0 when p divides a.',
+          'The notation $\\left(\\frac{a}{p}\\right)$ resembles division, tempting learners to simplify it like a fraction. It is instead a quadratic-status indicator taking $+1$ when $a$ is a nonzero square mod $p$, $-1$ when it is not, and $0$ when $p$ divides $a$.',
       },
       {
         title: 'Forgetting the sign flip in Quadratic Reciprocity when p = q = 3 (mod 4)',
         explanation:
-          'Legendre symbols (p/q) and (q/p) match whenever at least one of the odd primes is congruent to 1 mod 4, so students drop the minus sign out of habit. Only when both p and q are congruent to 3 mod 4 do the two symbols carry opposite signs.',
+          'Legendre symbols $\\left(\\frac{p}{q}\\right)$ and $\\left(\\frac{q}{p}\\right)$ match whenever at least one of the odd primes is congruent to $1 \\pmod{4}$, so students drop the minus sign out of habit. Only when both $p$ and $q$ are congruent to $3 \\pmod{4}$ do the two symbols carry opposite signs.',
       },
     ],
     faqs: [
@@ -1104,7 +1104,7 @@ export const STAGE_5_SYLLABI: Readonly<Record<string, MathCourseSyllabus>> = {
       {
         question: 'How does Elementary Number Theory connect to modern RSA cryptography?',
         answer:
-          'RSA relies directly on Euler totient function phi(pq), modular inverses from the extended Euclidean algorithm, and Euler theorem for modular exponentiation. Its security rests on the gap between fast prime multiplication and slow integer factorization.',
+          'RSA relies directly on Euler totient function $\\varphi(pq)$, modular inverses from the extended Euclidean algorithm, and Euler theorem for modular exponentiation. Its security rests on the gap between fast prime multiplication and slow integer factorization.',
       },
       {
         question: 'What comes after Elementary Number Theory in the math curriculum?',
@@ -1147,7 +1147,7 @@ export const STAGE_5_SYLLABI: Readonly<Record<string, MathCourseSyllabus>> = {
         unitNumber: 4,
         title: 'Extremal combinatorics, posets, and Ramsey theory',
         description:
-          'Prove structural guarantees in large finite systems using the generalized Pigeonhole Principle, Dilworth Theorem on partially ordered sets, and bounds on Ramsey numbers R(k, l).',
+          'Prove structural guarantees in large finite systems using the generalized Pigeonhole Principle, Dilworth Theorem on partially ordered sets, and bounds on Ramsey numbers $R(k, \\ell)$.',
       },
       {
         unitNumber: 5,
@@ -1171,17 +1171,17 @@ export const STAGE_5_SYLLABI: Readonly<Record<string, MathCourseSyllabus>> = {
       {
         title: 'Treating a generating function as an analytic calculus function that must converge',
         explanation:
-          'Students sometimes worry when a power series like sum of n! x^n diverges for every nonzero real x. In combinatorics, a generating function is a formal algebraic carrier whose variable x only tracks sequence positions.',
+          'Students sometimes worry when a power series like $\\sum n!\\,x^n$ diverges for every nonzero real $x$. In combinatorics, a generating function is a formal algebraic carrier whose variable $x$ only tracks sequence positions.',
       },
       {
         title: 'Using ordinary generating functions where exponential generating functions belong',
         explanation:
-          'Ordinary generating functions combine unlabeled pieces cleanly, while labeled arrangements require dividing by n! so products automatically generate binomial relabeling factors.',
+          'Ordinary generating functions combine unlabeled pieces cleanly, while labeled arrangements require dividing by $n!$ so products automatically generate binomial relabeling factors.',
       },
       {
         title: 'Assuming derangements equal (n - 1)! by simple cyclic reasoning',
         explanation:
-          'For n = 3, (3 - 1)! = 2 happens to match the derangement count, hiding the error. At n = 4, there are 9 derangements rather than 6 because products of disjoint 2-cycles also move every element.',
+          'For $n = 3$, $(3 - 1)! = 2$ happens to match the derangement count, hiding the error. At $n = 4$, there are 9 derangements rather than 6 because products of disjoint 2-cycles also move every element.',
       },
     ],
     faqs: [
@@ -1274,7 +1274,7 @@ export const STAGE_5_SYLLABI: Readonly<Record<string, MathCourseSyllabus>> = {
         title:
           'Assuming higher-degree equispaced polynomial interpolation always improves accuracy',
         explanation:
-          'Adding evenly spaced points on Runge function f(x) = 1 / (1 + 25 x^2) makes the polynomial oscillate wildly near the interval endpoints. Switching to clustered Chebyshev nodes or piecewise cubic splines eliminates the blowup.',
+          'Adding evenly spaced points on Runge function $f(x) = \\frac{1}{1 + 25x^2}$ makes the polynomial oscillate wildly near the interval endpoints. Switching to clustered Chebyshev nodes or piecewise cubic splines eliminates the blowup.',
       },
       {
         title: 'Expecting a higher convergence order to always finish fastest',
@@ -1297,7 +1297,7 @@ export const STAGE_5_SYLLABI: Readonly<Record<string, MathCourseSyllabus>> = {
         question:
           'Why does Numerical Linear Algebra warn against computing matrix inverses explicitly?',
         answer:
-          'Computing A^-1 explicitly costs more floating-point operations and introduces larger rounding errors than solving Ax = b directly with LU or QR factorization. In scientific computing, matrix inverses appear in proofs while factorizations run in code.',
+          'Computing $A^{-1}$ explicitly costs more floating-point operations and introduces larger rounding errors than solving $A\\mathbf{x} = \\mathbf{b}$ directly with LU or QR factorization. In scientific computing, matrix inverses appear in proofs while factorizations run in code.',
       },
       {
         question: 'What makes a differential equation "stiff" in Numerical Analysis?',
@@ -1308,7 +1308,7 @@ export const STAGE_5_SYLLABI: Readonly<Record<string, MathCourseSyllabus>> = {
         question:
           'Why do Chebyshev nodes outperform evenly spaced points for polynomial interpolation?',
         answer:
-          'Chebyshev nodes cluster quadratically near the interval endpoints, minimizing the maximum size of the interpolation error polynomial across [-1, 1]. That clustering suppresses the endpoint amplification that causes Runge phenomenon.',
+          'Chebyshev nodes cluster quadratically near the interval endpoints, minimizing the maximum size of the interpolation error polynomial across $[-1, 1]$. That clustering suppresses the endpoint amplification that causes Runge phenomenon.',
       },
     ],
   },
@@ -1352,7 +1352,7 @@ export const STAGE_5_SYLLABI: Readonly<Record<string, MathCourseSyllabus>> = {
         unitNumber: 5,
         title: 'Planar graphs, Euler formula, and Kuratowski Theorem',
         description:
-          'Prove Euler formula V - E + F = 2 for connected planar drawings, bound planar edge density, and characterize planarity through K5 and K3,3 subdivisions and Wagner minors.',
+          'Prove Euler formula $V - E + F = 2$ for connected planar drawings, bound planar edge density, and characterize planarity through $K_5$ and $K_{3,3}$ subdivisions and Wagner minors.',
       },
       {
         unitNumber: 6,
@@ -1365,7 +1365,7 @@ export const STAGE_5_SYLLABI: Readonly<Record<string, MathCourseSyllabus>> = {
       'Proves structural tree, bipartite, and connectivity theorems using induction, extremal paths, and Menger Theorem.',
       'Distinguishes Eulerian and Hamiltonian existence criteria and constructs counterexamples cleanly.',
       'Applies Hall Marriage Theorem and augmenting paths to solve bipartite matching and covering problems.',
-      'Proves non-planarity using Euler formula bounds or K5/K3,3 minors and computes chromatic numbers and polynomials.',
+      'Proves non-planarity using Euler formula bounds or $K_5$/$K_{3,3}$ minors and computes chromatic numbers and polynomials.',
     ],
     misconceptions: [
       {
@@ -1376,7 +1376,7 @@ export const STAGE_5_SYLLABI: Readonly<Record<string, MathCourseSyllabus>> = {
       {
         title: 'Applying Euler formula V - E + F = 2 to disconnected planar graphs',
         explanation:
-          'For a graph with k connected components, the outer face wraps around all components at once, changing the identity to V - E + F = 1 + k. Checking connectedness first prevents off-by-one face counts.',
+          'For a graph with $k$ connected components, the outer face wraps around all components at once, changing the identity to $V - E + F = 1 + k$. Checking connectedness first prevents off-by-one face counts.',
       },
       {
         title: 'Missing odd cycles when testing whether a graph is bipartite',
@@ -1386,7 +1386,7 @@ export const STAGE_5_SYLLABI: Readonly<Record<string, MathCourseSyllabus>> = {
       {
         title: 'Treating a graph drawing with crossing edges as non-planar',
         explanation:
-          'Planarity asks whether some crossing-free drawing exists, not whether the given diagram avoids crossings. K4 is routinely drawn with an X in the middle, yet moving one edge outside produces a valid planar embedding.',
+          'Planarity asks whether some crossing-free drawing exists, not whether the given diagram avoids crossings. $K_4$ is routinely drawn with an X in the middle, yet moving one edge outside produces a valid planar embedding.',
       },
     ],
     faqs: [
@@ -1403,7 +1403,7 @@ export const STAGE_5_SYLLABI: Readonly<Record<string, MathCourseSyllabus>> = {
       {
         question: 'Why are K5 and K3,3 the only obstructions to graph planarity?',
         answer:
-          'Kuratowski and Wagner Theorems prove that every non-planar graph contains a stretched copy (subdivision) or edge-contracted minor of either the 5-vertex complete graph K5 or the 3-by-3 utility graph K3,3. No other hidden obstruction exists.',
+          'Kuratowski and Wagner Theorems prove that every non-planar graph contains a stretched copy (subdivision) or edge-contracted minor of either the 5-vertex complete graph $K_5$ or the 3-by-3 utility graph $K_{3,3}$. No other hidden obstruction exists.',
       },
       {
         question:
@@ -1429,7 +1429,7 @@ export const STAGE_5_SYLLABI: Readonly<Record<string, MathCourseSyllabus>> = {
         unitNumber: 1,
         title: 'Probability spaces, conditioning, and Bayes Theorem',
         description:
-          'Formulate sample spaces, sigma-algebras, and Kolmogorov axioms, then analyze conditional probability, independence, total probability, and Bayesian updating.',
+          'Formulate sample spaces, $\\sigma$-algebras, and Kolmogorov axioms, then analyze conditional probability, independence, total probability, and Bayesian updating.',
       },
       {
         unitNumber: 2,
@@ -1453,7 +1453,7 @@ export const STAGE_5_SYLLABI: Readonly<Record<string, MathCourseSyllabus>> = {
         unitNumber: 5,
         title: 'Point estimation, MLE, Fisher information, and intervals',
         description:
-          'Construct estimators via Method of Moments and Maximum Likelihood, evaluate variance efficiency with Fisher information and the Cramer-Rao Lower Bound, and build confidence intervals from t, chi-square, and F distributions.',
+          'Construct estimators via Method of Moments and Maximum Likelihood, evaluate variance efficiency with Fisher information and the Cramer-Rao Lower Bound, and build confidence intervals from $t$, $\\chi^2$, and $F$ distributions.',
       },
       {
         unitNumber: 6,
@@ -1465,7 +1465,7 @@ export const STAGE_5_SYLLABI: Readonly<Record<string, MathCourseSyllabus>> = {
         unitNumber: 7,
         title: 'Linear models, multiple regression, and Bayesian inference',
         description:
-          'Derive matrix Ordinary Least Squares and the Gauss-Markov Theorem alongside ANOVA F-tests, then compute conjugate Bayesian posteriors, credible intervals, and MAP versus MLE comparisons.',
+          'Derive matrix Ordinary Least Squares and the Gauss-Markov Theorem alongside ANOVA $F$-tests, then compute conjugate Bayesian posteriors, credible intervals, and MAP versus MLE comparisons.',
       },
     ],
     milestones: [
@@ -1478,17 +1478,17 @@ export const STAGE_5_SYLLABI: Readonly<Record<string, MathCourseSyllabus>> = {
       {
         title: 'Assuming zero covariance implies independence',
         explanation:
-          'Covariance detects only linear association between two variables. If X is uniform on (-1, 1) and Y = X^2, their covariance is exactly 0 even though Y is completely determined by X.',
+          'Covariance detects only linear association between two variables. If $X$ is uniform on $(-1, 1)$ and $Y = X^2$, their covariance is exactly 0 even though $Y$ is completely determined by $X$.',
       },
       {
         title: 'Differentiating blindly to find the MLE on a parameter-dependent support',
         explanation:
-          'For a Uniform(0, theta) sample, the derivative of the log-likelihood is -n / theta and never equals zero. Checking the domain boundary shows the likelihood increases as theta shrinks down to max(X_i), which is the true MLE.',
+          'For a $\\operatorname{Uniform}(0, \\theta)$ sample, the derivative of the log-likelihood is $-n/\\theta$ and never equals zero. Checking the domain boundary shows the likelihood increases as $\\theta$ shrinks down to $\\max(X_i)$, which is the true MLE.',
       },
       {
         title: 'Reading convergence in distribution as pointwise convergence of values',
         explanation:
-          'Convergence in distribution means the CDFs converge, not that the random numbers themselves get close. Independent fair coin flips X_n all share the exact same distribution as X without ever approaching X on individual trials.',
+          'Convergence in distribution means the CDFs converge, not that the random numbers themselves get close. Independent fair coin flips $X_n$ all share the exact same distribution as $X$ without ever approaching $X$ on individual trials.',
       },
       {
         title: 'Confusing a 95 percent confidence interval with a Bayesian credible interval',
@@ -1501,7 +1501,7 @@ export const STAGE_5_SYLLABI: Readonly<Record<string, MathCourseSyllabus>> = {
         question:
           'How does Probability & Mathematical Statistics differ from Introductory Statistics?',
         answer:
-          'Introductory Statistics focuses on interpreting plots, simulations, p-values, and standard test formulas without calculus. This Stage 5 course uses Multivariable Calculus and Linear Algebra to derive distributions, Jacobians, MLEs, Neyman-Pearson tests, and matrix OLS from first principles.',
+          'Introductory Statistics focuses on interpreting plots, simulations, $p$-values, and standard test formulas without calculus. This Stage 5 course uses Multivariable Calculus and Linear Algebra to derive distributions, Jacobians, MLEs, Neyman-Pearson tests, and matrix OLS from first principles.',
       },
       {
         question:
@@ -1518,7 +1518,7 @@ export const STAGE_5_SYLLABI: Readonly<Record<string, MathCourseSyllabus>> = {
         question:
           'Where do Multivariable Calculus and Linear Algebra show up most in Mathematical Statistics?',
         answer:
-          'Multiple integrals and Jacobians drive joint densities and transformations in Units 2 and 3, while matrix projections, rank, and quadratic forms power Multivariate Normal distributions, Ordinary Least Squares, and ANOVA F-tests in Unit 7.',
+          'Multiple integrals and Jacobians drive joint densities and transformations in Units 2 and 3, while matrix projections, rank, and quadratic forms power Multivariate Normal distributions, Ordinary Least Squares, and ANOVA $F$-tests in Unit 7.',
       },
     ],
   },
@@ -1638,13 +1638,13 @@ export const STAGE_5_SYLLABI: Readonly<Record<string, MathCourseSyllabus>> = {
         unitNumber: 1,
         title: 'Time value of money and stochastic discounting',
         description:
-          'Model continuous and discrete interest rates with force of interest delta(t) and construct present value random variables Z = v^T when payment timing is uncertain.',
+          'Model continuous and discrete interest rates with force of interest $\\delta(t)$ and construct present value random variables $Z = v^T$ when payment timing is uncertain.',
       },
       {
         unitNumber: 2,
         title: 'Survival models and force of mortality',
         description:
-          'Analyze future lifetime T_x, curtate lifetime K_x, survival functions S_0(t), life table probabilities t_p_x and t_q_x, and parametric laws such as Gompertz-Makeham mortality.',
+          'Analyze future lifetime $T_x$, curtate lifetime $K_x$, survival functions $S_0(t)$, life table probabilities ${}_t p_x$ and ${}_t q_x$, and parametric laws such as Gompertz-Makeham mortality.',
       },
       {
         unitNumber: 3,
@@ -1675,12 +1675,12 @@ export const STAGE_5_SYLLABI: Readonly<Record<string, MathCourseSyllabus>> = {
       {
         title: 'Discounting by average lifespan instead of averaging the discount factor',
         explanation:
-          'Because exponential discounting v^t = exp(-delta t) is strictly convex, Jensen Inequality guarantees E[v^T] > v^(E[T]). Plugging expected lifetime into the discount factor systematically underprices life insurance.',
+          'Because exponential discounting $v^t = e^{-\\delta t}$ is strictly convex, Jensen Inequality guarantees $\\mathbb{E}[v^T] > v^{\\mathbb{E}[T]}$. Plugging expected lifetime into the discount factor systematically underprices life insurance.',
       },
       {
         title: 'Treating the Equivalence Principle as a guarantee against insurer loss',
         explanation:
-          'Setting net premiums so E[L] = 0 balances expected inflows and outflows only on average. Individual policies still exhibit large positive loss variance Var(L) > 0, which is why pooling and risk capital are essential.',
+          'Setting net premiums so $\\mathbb{E}[L] = 0$ balances expected inflows and outflows only on average. Individual policies still exhibit large positive loss variance $\\operatorname{Var}(L) > 0$, which is why pooling and risk capital are essential.',
       },
       {
         title: 'Assuming prospective and retrospective reserves measure different amounts',

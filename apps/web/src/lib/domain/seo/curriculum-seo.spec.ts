@@ -28,18 +28,23 @@ import {
   buildMathSubjectJsonLd,
   buildMathSyllabusJsonLd,
 } from '#lib/domain/seo/structured-data.ts';
+import { renderMathProseToHtml, stripLatexForPlainText } from '#lib/server/math/katex.ts';
 
 const ISO_DATE_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
 const ISO_DURATION_PATTERN = /^PT\d+[HM]$/;
-const FORBIDDEN_SYLLABUS_LEAKS: readonly { readonly label: string; readonly pattern: RegExp }[] = [
-  { label: 'raw LaTeX dollar delimiter', pattern: /\$/ },
-  { label: 'raw LaTeX \\mathbb', pattern: /\\mathbb\b/ },
-  { label: 'raw LaTeX \\mathfrak', pattern: /\\mathfrak\b/ },
+const FORBIDDEN_PROSE_LEAKS: readonly { readonly label: string; readonly pattern: RegExp }[] = [
   { label: 'internal platform name Flutter', pattern: /\bFlutter\b/i },
   { label: 'internal tool name NotebookLM', pattern: /\bNotebookLM\b/i },
   { label: 'placeholder Coming soon', pattern: /\bComing soon\b/i },
   { label: 'standards code K.CC', pattern: /\bK\.CC\b/ },
 ];
+const FORBIDDEN_PLAIN_TEXT_LEAKS: readonly { readonly label: string; readonly pattern: RegExp }[] =
+  [
+    { label: 'raw LaTeX dollar delimiter', pattern: /\$/ },
+    { label: 'raw LaTeX \\mathbb', pattern: /\\mathbb\b/ },
+    { label: 'raw LaTeX \\mathfrak', pattern: /\\mathfrak\b/ },
+    ...FORBIDDEN_PROSE_LEAKS,
+  ];
 
 const PRIVATE_OR_DISALLOWED_PREFIXES: readonly string[] = [
   '/try',
@@ -77,49 +82,107 @@ function normalizeQuestion(question: string): string {
   return question.trim().toLowerCase().replace(/\s+/g, ' ');
 }
 
-function collectSyllabusStrings(syllabus: MathCourseSyllabus): string[] {
+function collectSyllabusPlainTextStrings(syllabus: MathCourseSyllabus): string[] {
   return [
     syllabus.seoTitle,
     syllabus.seoDescription,
-    syllabus.excerpt,
-    ...syllabus.units.flatMap((unit) => [unit.title, unit.description]),
-    ...syllabus.milestones,
-    ...syllabus.misconceptions.flatMap((item) => [item.title, item.explanation]),
-    ...syllabus.faqs.flatMap((faq) => [faq.question, faq.answer]),
+    ...syllabus.units.map((unit) => unit.title),
+    ...syllabus.misconceptions.map((item) => item.title),
+    ...syllabus.faqs.map((faq) => faq.question),
   ];
 }
 
-function collectLiveCourseStrings(manifest: CurriculumCourseManifest): string[] {
+function collectSyllabusBodyProseStrings(syllabus: MathCourseSyllabus): string[] {
+  return [
+    syllabus.excerpt,
+    ...syllabus.units.map((unit) => unit.description),
+    ...syllabus.milestones,
+    ...syllabus.misconceptions.map((item) => item.explanation),
+    ...syllabus.faqs.map((faq) => faq.answer),
+  ];
+}
+
+function collectLiveCoursePlainTextStrings(manifest: CurriculumCourseManifest): string[] {
   return [
     manifest.seoTitle,
     manifest.seoDescription,
-    manifest.excerpt,
     ...manifest.units.flatMap((unit) => [
       unit.title,
-      unit.description,
       ...unit.lessons.flatMap((lesson) => [
         lesson.title,
         lesson.subtitle,
-        lesson.description,
         ...(lesson.overviewContent
           ? [
               lesson.overviewContent.seoTitle,
               lesson.overviewContent.seoDescription,
+              ...lesson.overviewContent.roundGroups.map((group) => group.title),
+              ...lesson.overviewContent.faqs.map((faq) => faq.question),
+            ]
+          : []),
+      ]),
+    ]),
+    ...(manifest.misconceptions ?? []).map((item) => item.title),
+    ...(manifest.faqs ?? []).map((faq) => faq.question),
+  ];
+}
+
+function collectLiveCourseBodyProseStrings(manifest: CurriculumCourseManifest): string[] {
+  return [
+    manifest.excerpt,
+    ...manifest.units.flatMap((unit) => [
+      unit.description,
+      ...unit.lessons.flatMap((lesson) => [
+        lesson.description,
+        ...(lesson.overviewContent
+          ? [
               lesson.overviewContent.excerpt,
-              ...lesson.overviewContent.roundGroups.flatMap((group) => [
-                group.title,
-                group.description,
-              ]),
+              ...lesson.overviewContent.roundGroups.map((group) => group.description),
               ...lesson.overviewContent.parentGuideParagraphs,
-              ...lesson.overviewContent.faqs.flatMap((faq) => [faq.question, faq.answer]),
+              ...lesson.overviewContent.faqs.map((faq) => faq.answer),
             ]
           : []),
       ]),
     ]),
     ...(manifest.milestones ?? []),
-    ...(manifest.misconceptions ?? []).flatMap((item) => [item.title, item.explanation]),
-    ...(manifest.faqs ?? []).flatMap((faq) => [faq.question, faq.answer]),
+    ...(manifest.misconceptions ?? []).map((item) => item.explanation),
+    ...(manifest.faqs ?? []).map((faq) => faq.answer),
   ];
+}
+
+function assertCourseMathProseInvariants(
+  courseSlug: string,
+  plainTextStrings: readonly string[],
+  bodyProseStrings: readonly string[],
+  faqs: readonly { readonly question: string; readonly answer: string }[],
+): void {
+  for (const text of plainTextStrings) {
+    for (const leak of FORBIDDEN_PLAIN_TEXT_LEAKS) {
+      expect(leak.pattern.test(text), `${courseSlug} leaked ${leak.label}: ${text}`).toBe(false);
+    }
+  }
+
+  for (const text of bodyProseStrings) {
+    for (const leak of FORBIDDEN_PROSE_LEAKS) {
+      expect(leak.pattern.test(text), `${courseSlug} leaked ${leak.label}: ${text}`).toBe(false);
+    }
+    const rendered = renderMathProseToHtml(text);
+    if (text.trim().length > 0) {
+      expect(rendered.length, `${courseSlug} rendered prose`).toBeGreaterThan(0);
+    }
+    const plain = stripLatexForPlainText(text);
+    expect(plain, `${courseSlug} stray backslash in stripped prose: ${text}`).not.toContain('\\');
+  }
+
+  for (const faq of faqs) {
+    const escapedDollarCount = (faq.answer.match(/\\\$/g) ?? []).length;
+    const plainAnswer = stripLatexForPlainText(faq.answer);
+    expect(plainAnswer.trim().length, `${courseSlug} stripped FAQ answer`).toBeGreaterThan(0);
+    expect(plainAnswer, `${courseSlug} FAQ answer backslash: ${faq.answer}`).not.toContain('\\');
+    expect(
+      (plainAnswer.match(/\$/g) ?? []).length,
+      `${courseSlug} FAQ answer unescaped math delimiter: ${faq.answer}`,
+    ).toBe(escapedDollarCount);
+  }
 }
 
 function assertRichSyllabusInvariants(
@@ -173,13 +236,12 @@ function assertRichSyllabusInvariants(
     seenFaqQuestions.add(key);
   }
 
-  for (const text of collectSyllabusStrings(syllabus)) {
-    for (const leak of FORBIDDEN_SYLLABUS_LEAKS) {
-      expect(leak.pattern.test(text), `${syllabus.courseSlug} leaked ${leak.label}: ${text}`).toBe(
-        false,
-      );
-    }
-  }
+  assertCourseMathProseInvariants(
+    syllabus.courseSlug,
+    collectSyllabusPlainTextStrings(syllabus),
+    collectSyllabusBodyProseStrings(syllabus),
+    syllabus.faqs,
+  );
 }
 
 async function loadAllRegisteredSyllabi(): Promise<
@@ -386,13 +448,17 @@ describe('automated curriculum SEO evaluation suite', () => {
         totalFaqCount += 1;
       }
 
-      for (const text of collectLiveCourseStrings(manifest)) {
-        for (const leak of FORBIDDEN_SYLLABUS_LEAKS) {
-          expect(leak.pattern.test(text), `${courseSlug} leaked ${leak.label}: ${text}`).toBe(
-            false,
-          );
-        }
-      }
+      assertCourseMathProseInvariants(
+        courseSlug,
+        collectLiveCoursePlainTextStrings(manifest),
+        collectLiveCourseBodyProseStrings(manifest),
+        [
+          ...courseFaqs,
+          ...manifest.units.flatMap((unit) =>
+            unit.lessons.flatMap((lesson) => lesson.overviewContent?.faqs ?? []),
+          ),
+        ],
+      );
 
       for (const unit of manifest.units) {
         for (const lesson of unit.lessons) {
@@ -471,7 +537,10 @@ describe('automated curriculum SEO evaluation suite', () => {
           status: lesson.status,
           overviewHref: lesson.overviewHref,
         })),
-        faqs: manifest.faqs,
+        faqs: manifest.faqs?.map((faq) => ({
+          question: faq.question,
+          answer: stripLatexForPlainText(faq.answer),
+        })),
       });
 
       const courseNode = courseGraph['@graph'].find((node) => node['@type'] === 'Course');
@@ -562,7 +631,10 @@ describe('automated curriculum SEO evaluation suite', () => {
         ogImageKey: syllabus.ogImageKey,
         unitTitles: syllabus.units.map((unit) => unit.title),
         prerequisiteTitles,
-        faqs: syllabus.faqs,
+        faqs: syllabus.faqs.map((faq) => ({
+          question: faq.question,
+          answer: stripLatexForPlainText(faq.answer),
+        })),
       });
 
       const types = syllabusGraph['@graph'].map((node) => node['@type']);

@@ -20,7 +20,7 @@ export const STAGE_3_SYLLABI: Readonly<Record<string, MathCourseSyllabus>> = {
         unitNumber: 1,
         title: 'Negative numbers, opposites, and absolute value',
         description:
-          'Model signed quantities using elevation, temperature, and account balances, pair opposites across zero, and interpret absolute value |x| as distance from zero.',
+          'Model signed quantities using elevation, temperature, and account balances, pair opposites across zero, and interpret absolute value $|x|$ as distance from zero.',
       },
       {
         unitNumber: 2,
@@ -32,47 +32,47 @@ export const STAGE_3_SYLLABI: Readonly<Record<string, MathCourseSyllabus>> = {
         unitNumber: 3,
         title: 'Multiplying and dividing signed rational numbers',
         description:
-          'Build consistent sign rules across multiplication and division using pattern tables, opposite-of-an-opposite reasoning, and the distributive property to justify why (-a)(-b) = ab.',
+          'Build consistent sign rules across multiplication and division using pattern tables, opposite-of-an-opposite reasoning, and the distributive property to justify why $(-a)(-b) = ab$.',
       },
       {
         unitNumber: 4,
         title: 'Rational density and converting repeating decimals to fractions',
         description:
-          'Explore why another rational number sits between any two fractions, classify terminating versus repeating decimals, and rewrite repeating decimals as exact ratios a/b.',
+          'Explore why another rational number sits between any two fractions, classify terminating versus repeating decimals, and rewrite repeating decimals as exact ratios $\\frac{a}{b}$.',
       },
       {
         unitNumber: 5,
         title: 'Square roots, cube roots, and irrational numbers',
         description:
-          'Solve x^2 = p and x^3 = p for exact perfect squares and cubes, distinguish irrational numbers like sqrt(2) and pi from rationals, and trap non-perfect roots between decimal bounds.',
+          'Solve $x^2 = p$ and $x^3 = p$ for exact perfect squares and cubes, distinguish irrational numbers like $\\sqrt{2}$ and $\\pi$ from rationals, and trap non-perfect roots between decimal bounds.',
       },
     ],
     milestones: [
       'Adds, subtracts, multiplies, and divides positive and negative integers, fractions, and decimals accurately.',
-      'Interprets |x| as unsigned distance from zero and explains why subtracting a negative increases a value.',
+      'Interprets $|x|$ as unsigned distance from zero and explains why subtracting a negative increases a value.',
       'Converts repeating decimals into exact fractions and places signed rationals accurately on the number line.',
-      'Evaluates perfect square and cube roots and bounds irrational roots such as 1.4 < sqrt(2) < 1.5 without a calculator.',
+      'Evaluates perfect square and cube roots and bounds irrational roots such as $1.4 < \\sqrt{2} < 1.5$ without a calculator.',
     ],
     misconceptions: [
       {
         title: 'Assuming subtraction always produces a smaller number',
         explanation:
-          'After years of whole-number arithmetic, students often claim 5 - (-3) = 2. Modeling negative chips as debt shows that removing 3 debt chips raises net value by 3, yielding 8.',
+          'After years of whole-number arithmetic, students often claim $5 - (-3) = 2$. Modeling negative chips as debt shows that removing 3 debt chips raises net value by 3, yielding 8.',
       },
       {
         title: 'Memorizing "two negatives make a positive" without knowing when it applies',
         explanation:
-          'Learners frequently misapply multiplication sign rules to addition and claim (-4) + (-3) = +7. Separating directional steps (moving left twice stays negative) from scaling and sign reversal in multiplication prevents cross-wire errors.',
+          'Learners frequently misapply multiplication sign rules to addition and claim $(-4) + (-3) = +7$. Separating directional steps (moving left twice stays negative) from scaling and sign reversal in multiplication prevents cross-wire errors.',
       },
       {
         title: 'Treating absolute value as a sign flipper instead of distance from zero',
         explanation:
-          'Students sometimes write |5| = -5 because they think absolute value means "change the sign." Asking "How many steps away from 0 is this point?" keeps both |5| and |-5| equal to 5.',
+          'Students sometimes write $|5| = -5$ because they think absolute value means "change the sign." Asking "How many steps away from 0 is this point?" keeps both $|5|$ and $|-5|$ equal to 5.',
       },
       {
         title: 'Halving a number to find a square root or treating 3.14 as exact pi',
         explanation:
-          'Evaluating sqrt(16) as 8 confuses square roots with division by 2, while treating pi = 3.14 hides irrationality. Linking sqrt(16) to the side length of a 4-by-4 square and zooming into decimal bounds clarifies both concepts.',
+          'Evaluating $\\sqrt{16}$ as 8 confuses square roots with division by 2, while treating $\\pi = 3.14$ hides irrationality. Linking $\\sqrt{16}$ to the side length of a 4-by-4 square and zooming into decimal bounds clarifies both concepts.',
       },
     ],
     faqs: [
@@ -89,13 +89,13 @@ export const STAGE_3_SYLLABI: Readonly<Record<string, MathCourseSyllabus>> = {
       {
         question: 'What is the difference between a rational number and an irrational number?',
         answer:
-          'A rational number can be written as an exact ratio of two integers a/b (with b not zero), so its decimal either stops or repeats forever. An irrational number like sqrt(2) or pi has a decimal expansion that continues forever without repeating.',
+          'A rational number can be written as an exact ratio of two integers $\\frac{a}{b}$ (with $b \\ne 0$), so its decimal either stops or repeats forever. An irrational number like $\\sqrt{2}$ or $\\pi$ has a decimal expansion that continues forever without repeating.',
       },
       {
         question:
           'How do middle schoolers estimate a non-perfect square root like sqrt(20) without a calculator?',
         answer:
-          'Bracket 20 between the nearest perfect squares, 16 (4^2) and 25 (5^2), so sqrt(20) lies between 4 and 5. Testing 4.4^2 = 19.36 and 4.5^2 = 20.25 narrows sqrt(20) rapidly to the tenths place.',
+          'Bracket 20 between the nearest perfect squares, 16 ($4^2$) and 25 ($5^2$), so $\\sqrt{20}$ lies between 4 and 5. Testing $4.4^2 = 19.36$ and $4.5^2 = 20.25$ narrows $\\sqrt{20}$ rapidly to the tenths place.',
       },
     ],
   },
@@ -106,7 +106,7 @@ export const STAGE_3_SYLLABI: Readonly<Record<string, MathCourseSyllabus>> = {
     seoDescription:
       'Free Stage 3 Ratios, Rates, and Proportions syllabus for ages 11 to 14: tape diagrams, unit rates, y = kx graphs, scale drawings, and percent change.',
     excerpt:
-      'Proportional reasoning marks the shift from additive differences to multiplicative scaling across science, geometry, and everyday finance. This syllabus connects ratio tables, tape diagrams, and double number lines to unit rates, proportional graphs through (0, 0), scale drawings, and multi-step percent problems.',
+      'Proportional reasoning marks the shift from additive differences to multiplicative scaling across science, geometry, and everyday finance. This syllabus connects ratio tables, tape diagrams, and double number lines to unit rates, proportional graphs through $(0, 0)$, scale drawings, and multi-step percent problems.',
     typicalAgeRange: '11-14',
     ogImageKey: 'general',
     units: [
@@ -126,7 +126,7 @@ export const STAGE_3_SYLLABI: Readonly<Record<string, MathCourseSyllabus>> = {
         unitNumber: 3,
         title: 'Proportional relationships, y = kx, and graphs through the origin',
         description:
-          'Identify the constant of proportionality k = y/x in tables, equations, and graphs, and verify why proportional graphs are straight lines passing through (0, 0).',
+          'Identify the constant of proportionality $k = \\frac{y}{x}$ in tables, equations, and graphs, and verify why proportional graphs are straight lines passing through $(0, 0)$.',
       },
       {
         unitNumber: 4,
@@ -138,7 +138,7 @@ export const STAGE_3_SYLLABI: Readonly<Record<string, MathCourseSyllabus>> = {
     milestones: [
       'Uses ratio tables, tape diagrams, and double number lines to solve part-to-part and part-to-whole problems.',
       'Computes and interprets unit rates with explicit units, including ratios of fractions.',
-      'Distinguishes proportional relationships from non-proportional linear ones across tables, equations (y = kx), and graphs.',
+      'Distinguishes proportional relationships from non-proportional linear ones across tables, equations ($y = kx$), and graphs.',
       'Solves multi-step problems involving scale factors, percent increase or decrease, tax, discounts, and simple interest.',
     ],
     misconceptions: [
@@ -150,7 +150,7 @@ export const STAGE_3_SYLLABI: Readonly<Record<string, MathCourseSyllabus>> = {
       {
         title: 'Thinking every straight-line graph represents a proportional relationship',
         explanation:
-          'A gym membership with a sign-up fee plus monthly dues forms a straight line, yet it does not pass through (0, 0). Checking whether 0 units cost 0 separates proportional lines (y = kx) from shifted linear lines (y = mx + b).',
+          'A gym membership with a sign-up fee plus monthly dues forms a straight line, yet it does not pass through $(0, 0)$. Checking whether 0 units cost 0 separates proportional lines ($y = kx$) from shifted linear lines ($y = mx + b$).',
       },
       {
         title: 'Flipping the numerator and denominator when finding a unit rate',
@@ -160,14 +160,14 @@ export const STAGE_3_SYLLABI: Readonly<Record<string, MathCourseSyllabus>> = {
       {
         title: 'Treating a 20% increase followed by a 20% decrease as returning to the start',
         explanation:
-          'Because the 20% decrease applies to the larger post-increase price, the final value ends up lower than the original. Tracking the changing base quantity (1.20 x 0.80 = 0.96) makes sequential percent changes transparent.',
+          'Because the 20% decrease applies to the larger post-increase price, the final value ends up lower than the original. Tracking the changing base quantity ($1.20 \\times 0.80 = 0.96$) makes sequential percent changes transparent.',
       },
     ],
     faqs: [
       {
         question: 'How can you tell whether a table or graph shows a proportional relationship?',
         answer:
-          'In a proportional relationship, the ratio y/x stays constant for every nonzero pair, and x = 0 always gives y = 0. On a graph, that produces a straight line passing directly through the origin (0, 0).',
+          'In a proportional relationship, the ratio $\\frac{y}{x}$ stays constant for every nonzero pair, and $x = 0$ always gives $y = 0$. On a graph, that produces a straight line passing directly through the origin $(0, 0)$.',
       },
       {
         question: 'Why does additive thinking fail when resizing a ratio or scale drawing?',
@@ -177,7 +177,7 @@ export const STAGE_3_SYLLABI: Readonly<Record<string, MathCourseSyllabus>> = {
       {
         question: 'What is the constant of proportionality k, and what does it mean on a graph?',
         answer:
-          'The constant of proportionality k equals y/x and represents the unit rate: how much y increases for each 1-unit increase in x. On a graph of y = kx, the point (1, k) displays that unit rate directly.',
+          'The constant of proportionality $k$ equals $\\frac{y}{x}$ and represents the unit rate: how much $y$ increases for each 1-unit increase in $x$. On a graph of $y = kx$, the point $(1, k)$ displays that unit rate directly.',
       },
       {
         question:
@@ -208,7 +208,7 @@ export const STAGE_3_SYLLABI: Readonly<Record<string, MathCourseSyllabus>> = {
         unitNumber: 2,
         title: 'Integer exponent laws and scientific notation',
         description:
-          'Derive and apply product, quotient, power-of-a-power, zero-exponent (a^0 = 1), and negative-exponent (a^-n = 1/a^n) rules, then compare and compute with numbers in scientific notation (c x 10^n).',
+          'Derive and apply product, quotient, power-of-a-power, zero-exponent ($a^0 = 1$), and negative-exponent ($a^{-n} = \\frac{1}{a^n}$) rules, then compare and compute with numbers in scientific notation ($c \\times 10^n$).',
       },
       {
         unitNumber: 3,
@@ -220,7 +220,7 @@ export const STAGE_3_SYLLABI: Readonly<Record<string, MathCourseSyllabus>> = {
         unitNumber: 4,
         title: 'Distributive property and combining like terms',
         description:
-          'Simplify multi-term expressions using algebra tiles and structural rules, including distributing negative coefficients such as -2(x - 5) and merging like variable terms.',
+          'Simplify multi-term expressions using algebra tiles and structural rules, including distributing negative coefficients such as $-2(x - 5)$ and merging like variable terms.',
       },
       {
         unitNumber: 5,
@@ -245,44 +245,44 @@ export const STAGE_3_SYLLABI: Readonly<Record<string, MathCourseSyllabus>> = {
       {
         title: 'Reading 3x as concatenated digits (34 when x = 4)',
         explanation:
-          'Used to place value where 3 beside 4 means 34, beginners sometimes replace x inside 3x without multiplying. Expanding 3x into x + x + x makes it clear that 3x means 3 times 4, or 12.',
+          'Used to place value where 3 beside 4 means 34, beginners sometimes replace $x$ inside $3x$ without multiplying. Expanding $3x$ into $x + x + x$ makes it clear that $3x$ means 3 times 4, or 12.',
       },
       {
         title: 'Thinking negative exponents create negative numbers (2^-3 = -8)',
         explanation:
-          'A minus sign in an exponent looks like a negative sign in front of a number. Stepping down a power ladder (2^3 = 8, 2^2 = 4, 2^1 = 2, 2^0 = 1, 2^-1 = 1/2, 2^-2 = 1/4) shows that each step divides by 2 and stays positive.',
+          'A minus sign in an exponent looks like a negative sign in front of a number. Stepping down a power ladder ($2^3 = 8$, $2^2 = 4$, $2^1 = 2$, $2^0 = 1$, $2^{-1} = \\frac{1}{2}$, $2^{-2} = \\frac{1}{4}$) shows that each step divides by 2 and stays positive.',
       },
       {
         title: 'Using the equal sign as a "compute next" arrow (8 + 4 = 12 + 5 = 17)',
         explanation:
-          'Treating "=" as an action button instead of a balance statement breaks algebraic reasoning because 8 + 4 does not equal 12 + 5. Checking that both sides hold the exact same value builds relational equality.',
+          'Treating "=" as an action button instead of a balance statement breaks algebraic reasoning because $8 + 4$ does not equal $12 + 5$. Checking that both sides hold the exact same value builds relational equality.',
       },
       {
         title: 'Dropping the negative sign on the second term when distributing',
         explanation:
-          'When expanding -2(x - 5), students often write -2x - 10 instead of -2x + 10. Reading the subtraction inside parentheses as adding -5 clarifies that (-2) x (-5) equals +10.',
+          'When expanding $-2(x - 5)$, students often write $-2x - 10$ instead of $-2x + 10$. Reading the subtraction inside parentheses as adding $-5$ clarifies that $(-2) \\times (-5)$ equals $+10$.',
       },
     ],
     faqs: [
       {
         question: 'Why does any nonzero number raised to the zero power equal 1 instead of 0?',
         answer:
-          'Follow the division pattern for powers: 2^3 = 8, 2^2 = 4, 2^1 = 2. Each time the exponent drops by 1, you divide the value by 2, so 2^0 must be 2 divided by 2, which is 1.',
+          'Follow the division pattern for powers: $2^3 = 8$, $2^2 = 4$, $2^1 = 2$. Each time the exponent drops by 1, you divide the value by 2, so $2^0$ must be 2 divided by 2, which is 1.',
       },
       {
         question: 'Why does a negative exponent like 2^-3 equal 1/8 instead of -8?',
         answer:
-          'A negative exponent records repeated division by the base rather than a negative sign. Continuing the halving pattern below 2^0 = 1 gives 2^-1 = 1/2, 2^-2 = 1/4, and 2^-3 = 1/8.',
+          'A negative exponent records repeated division by the base rather than a negative sign. Continuing the halving pattern below $2^0 = 1$ gives $2^{-1} = \\frac{1}{2}$, $2^{-2} = \\frac{1}{4}$, and $2^{-3} = \\frac{1}{8}$.',
       },
       {
         question: 'Why can you combine 3x + 5x into 8x, but you cannot combine 3x + 5?',
         answer:
-          'In 3x + 5x, both terms count copies of the same unknown unit x, so 3 copies plus 5 copies make 8 copies (8x). In 3x + 5, the 5 is a plain constant without an x, so they represent different units unless you know what x equals.',
+          'In $3x + 5x$, both terms count copies of the same unknown unit $x$, so 3 copies plus 5 copies make 8 copies ($8x$). In $3x + 5$, the 5 is a plain constant without an $x$, so they represent different units unless you know what $x$ equals.',
       },
       {
         question: 'What makes a scientific notation number properly normalized?',
         answer:
-          'In standard scientific notation c x 10^n, the leading factor c must be at least 1 and strictly less than 10, while n is an integer. A number like 42 x 10^5 is rewritten as 4.2 x 10^6 so magnitudes can be compared at a glance.',
+          'In standard scientific notation $c \\times 10^n$, the leading factor $c$ must be at least 1 and strictly less than 10, while $n$ is an integer. A number like $42 \\times 10^5$ is rewritten as $4.2 \\times 10^6$ so magnitudes can be compared at a glance.',
       },
     ],
   },
@@ -307,7 +307,7 @@ export const STAGE_3_SYLLABI: Readonly<Record<string, MathCourseSyllabus>> = {
         unitNumber: 2,
         title: 'Variables on both sides: one, none, or infinite solutions',
         description:
-          'Solve equations of the form a(x + b) = cx + d and classify outcomes into a unique solution, a contradiction with no solution (such as 0 = 5), or an identity true for all real numbers (0 = 0).',
+          'Solve equations of the form $a(x + b) = cx + d$ and classify outcomes into a unique solution, a contradiction with no solution (such as $0 = 5$), or an identity true for all real numbers ($0 = 0$).',
       },
       {
         unitNumber: 3,
@@ -319,13 +319,13 @@ export const STAGE_3_SYLLABI: Readonly<Record<string, MathCourseSyllabus>> = {
         unitNumber: 4,
         title: 'Graphing inequality solution sets on number lines',
         description:
-          'Represent infinite solution intervals on real number lines using open circles for strict inequalities (<, >) and closed circles for inclusive bounds (<=, >=).',
+          'Represent infinite solution intervals on real number lines using open circles for strict inequalities ($<$, $>$) and closed circles for inclusive bounds ($\\le$, $\\ge$).',
       },
       {
         unitNumber: 5,
         title: 'Informal functions, nonlinear comparisons, and two-line intersections',
         description:
-          'Apply the one-output-per-input function rule across tables and graphs, contrast linear (y = mx + b) against nonlinear patterns, sketch qualitative story graphs, and interpret where two lines cross as a shared solution.',
+          'Apply the one-output-per-input function rule across tables and graphs, contrast linear ($y = mx + b$) against nonlinear patterns, sketch qualitative story graphs, and interpret where two lines cross as a shared solution.',
       },
     ],
     milestones: [
@@ -338,12 +338,12 @@ export const STAGE_3_SYLLABI: Readonly<Record<string, MathCourseSyllabus>> = {
       {
         title: 'Forgetting to flip the inequality sign when dividing by a negative',
         explanation:
-          'Learners often solve -2x > 6 as x > -3 without testing a point. Plugging x = 0 into the original inequality yields 0 > 6 (false), proving the direction must reverse to x < -3.',
+          'Learners often solve $-2x > 6$ as $x > -3$ without testing a point. Plugging $x = 0$ into the original inequality yields $0 > 6$ (false), proving the direction must reverse to $x < -3$.',
       },
       {
         title: 'Misreading 0 = 0 as "x equals 0" or confusing it with no solution',
         explanation:
-          'When x cancels out completely, students often panic and guess x = 0. Checking truth value resolves both cases: 0 = 0 is true for every number (infinitely many solutions), whereas 0 = 5 is never true (no solution).',
+          'When $x$ cancels out completely, students often panic and guess $x = 0$. Checking truth value resolves both cases: $0 = 0$ is true for every number (infinitely many solutions), whereas $0 = 5$ is never true (no solution).',
       },
       {
         title: 'Clearing fractions on only one side of an equation',
@@ -361,13 +361,13 @@ export const STAGE_3_SYLLABI: Readonly<Record<string, MathCourseSyllabus>> = {
         question:
           'Why do you flip the inequality symbol when multiplying or dividing by a negative number?',
         answer:
-          'Multiplying by a negative reflects the entire number line across zero, reversing which number sits to the right. For example, 2 < 5 is true, but multiplying both sides by -1 places -2 to the right of -5, so -2 > -5.',
+          'Multiplying by a negative reflects the entire number line across zero, reversing which number sits to the right. For example, $2 < 5$ is true, but multiplying both sides by $-1$ places $-2$ to the right of $-5$, so $-2 > -5$.',
       },
       {
         question:
           'What does it mean when the variable disappears and an equation simplifies to 0 = 0 or 0 = 5?',
         answer:
-          'If you get a true statement like 0 = 0, both sides were equivalent from the start and every real number solves the equation. If you get a false statement like 0 = 5, no number can make the two sides equal, so there is no solution.',
+          'If you get a true statement like $0 = 0$, both sides were equivalent from the start and every real number solves the equation. If you get a false statement like $0 = 5$, no number can make the two sides equal, so there is no solution.',
       },
       {
         question: 'Can a mathematical function assign the same output to two different inputs?',
@@ -377,7 +377,7 @@ export const STAGE_3_SYLLABI: Readonly<Record<string, MathCourseSyllabus>> = {
       {
         question: 'What does the intersection point of two graphed linear equations represent?',
         answer:
-          'Every point on a line satisfies that line equation, so the exact point (x, y) where two lines cross is the single pair of coordinates that makes both equations true at the same time.',
+          'Every point on a line satisfies that line equation, so the exact point $(x, y)$ where two lines cross is the single pair of coordinates that makes both equations true at the same time.',
       },
     ],
   },
@@ -402,31 +402,31 @@ export const STAGE_3_SYLLABI: Readonly<Record<string, MathCourseSyllabus>> = {
         unitNumber: 2,
         title: 'Circles and 3D surface area and volume',
         description:
-          'Connect circle circumference (C = 2 pi r = pi d) and area (A = pi r^2) visually, and compute surface area and volume for right prisms, pyramids, cylinders, cones, and spheres.',
+          'Connect circle circumference ($C = 2\\pi r = \\pi d$) and area ($A = \\pi r^2$) visually, and compute surface area and volume for right prisms, pyramids, cylinders, cones, and spheres.',
       },
       {
         unitNumber: 3,
         title: 'Four-quadrant plane, slope, and linear equations',
         description:
-          'Graph across all four quadrants, compute slope as vertical change over horizontal change, write lines in y = mx + b and Ax + By = C forms, and verify two-line intersections.',
+          'Graph across all four quadrants, compute slope as vertical change over horizontal change, write lines in $y = mx + b$ and $Ax + By = C$ forms, and verify two-line intersections.',
       },
       {
         unitNumber: 4,
         title: 'Coordinate transformations: congruence and similarity',
         description:
-          'Apply translations, reflections, and rotations on the coordinate grid to verify congruence, and use centered dilations with scale factor k to establish geometric similarity.',
+          'Apply translations, reflections, and rotations on the coordinate grid to verify congruence, and use centered dilations with scale factor $k$ to establish geometric similarity.',
       },
       {
         unitNumber: 5,
         title: 'Pythagorean theorem, distance formula, and midpoint',
         description:
-          'Prove a^2 + b^2 = c^2 visually by area rearrangement, test right triangles with its converse, solve 2D and 3D diagonal problems, and derive coordinate distance and midpoint formulas.',
+          'Prove $a^2 + b^2 = c^2$ visually by area rearrangement, test right triangles with its converse, solve 2D and 3D diagonal problems, and derive coordinate distance and midpoint formulas.',
       },
     ],
     milestones: [
       'Sets up and solves equations for unknown angles across intersecting and parallel lines cut by a transversal.',
       'Calculates circle circumference and area along with surface area and volume of prisms, cylinders, cones, and spheres.',
-      'Translates among tables, slope-intercept equations (y = mx + b), and four-quadrant graphs, including vertical and horizontal lines.',
+      'Translates among tables, slope-intercept equations ($y = mx + b$), and four-quadrant graphs, including vertical and horizontal lines.',
       'Uses rigid motions and dilations to justify congruence or similarity, and applies the Pythagorean theorem to find coordinate distances.',
     ],
     misconceptions: [
@@ -438,17 +438,17 @@ export const STAGE_3_SYLLABI: Readonly<Record<string, MathCourseSyllabus>> = {
       {
         title: 'Plugging diameter into the circle area formula or mixing circumference and area',
         explanation:
-          'Substituting diameter d straight into A = pi r^2 makes the calculated area four times too large. Halving diameter to find the radius first and checking linear units (cm) against square units (cm^2) prevents formula swaps.',
+          'Substituting diameter $d$ straight into $A = \\pi r^2$ makes the calculated area four times too large. Halving diameter to find the radius first and checking linear units (cm) against square units ($\\text{cm}^2$) prevents formula swaps.',
       },
       {
         title: 'Placing the hypotenuse into a or b inside a^2 + b^2 = c^2',
         explanation:
-          'When solving for a missing leg of a right triangle, learners often add the hypotenuse squared to the known leg squared. Pointing an arrow straight across from the 90-degree corner always identifies c as the longest side first.',
+          'When solving for a missing leg of a right triangle, learners often add the hypotenuse squared to the known leg squared. Pointing an arrow straight across from the 90-degree corner always identifies $c$ as the longest side first.',
       },
       {
         title: 'Dropping negative signs in coordinate distance calculations',
         explanation:
-          'Finding the horizontal gap between -4 and 3 by computing 3 - 4 = -1 ignores crossing zero. Plotting both points on the grid shows a span of 7 units because 3 - (-4) = 7.',
+          'Finding the horizontal gap between $-4$ and $3$ by computing $3 - 4 = -1$ ignores crossing zero. Plotting both points on the grid shows a span of 7 units because $3 - (-4) = 7$.',
       },
     ],
     faqs: [
@@ -461,18 +461,18 @@ export const STAGE_3_SYLLABI: Readonly<Record<string, MathCourseSyllabus>> = {
         question:
           'Why does the Pythagorean theorem only work on right triangles, and how does its converse help?',
         answer:
-          'The area proof of a^2 + b^2 = c^2 relies on a 90-degree corner between legs a and b. Its converse lets you test any three side lengths: if the two shorter squares sum to the longest square, the triangle must contain a right angle.',
+          'The area proof of $a^2 + b^2 = c^2$ relies on a 90-degree corner between legs $a$ and $b$. Its converse lets you test any three side lengths: if the two shorter squares sum to the longest square, the triangle must contain a right angle.',
       },
       {
         question: 'How is the coordinate distance formula connected to the Pythagorean theorem?',
         answer:
-          'The distance formula is simply the Pythagorean theorem applied on a coordinate grid. The horizontal difference (x2 - x1) and vertical difference (y2 - y1) form the two perpendicular legs of a right triangle whose hypotenuse is the distance between the points.',
+          'The distance formula is simply the Pythagorean theorem applied on a coordinate grid. The horizontal difference $(x_2 - x_1)$ and vertical difference $(y_2 - y_1)$ form the two perpendicular legs of a right triangle whose hypotenuse is the distance between the points.',
       },
       {
         question:
           'What is the difference between rigid transformations and dilations in middle school geometry?',
         answer:
-          'Translations, reflections, and rotations are rigid motions that keep side lengths and angle measures identical, producing congruent figures. Dilations preserve angles while scaling all side lengths by a factor k, producing similar figures.',
+          'Translations, reflections, and rotations are rigid motions that keep side lengths and angle measures identical, producing congruent figures. Dilations preserve angles while scaling all side lengths by a factor $k$, producing similar figures.',
       },
     ],
   },
@@ -497,13 +497,13 @@ export const STAGE_3_SYLLABI: Readonly<Record<string, MathCourseSyllabus>> = {
         unitNumber: 2,
         title: 'Five-number summaries, box plots, and histograms',
         description:
-          'Construct and read box plots from the five-number summary (minimum, Q1, median, Q3, maximum) and compare binned histograms and frequency tables to spot skew and clusters.',
+          'Construct and read box plots from the five-number summary (minimum, $Q_1$, median, $Q_3$, maximum) and compare binned histograms and frequency tables to spot skew and clusters.',
       },
       {
         unitNumber: 3,
         title: 'Sample spaces, theoretical probability, and simulations',
         description:
-          'Compute simple and complementary event probabilities P(E) = n(E) / n(S), run repeated trials to connect experimental outcomes with theoretical models, and interpret likelihood from 0 to 1.',
+          'Compute simple and complementary event probabilities $P(E) = \\frac{n(E)}{n(S)}$, run repeated trials to connect experimental outcomes with theoretical models, and interpret likelihood from 0 to 1.',
       },
       {
         unitNumber: 4,
@@ -521,7 +521,7 @@ export const STAGE_3_SYLLABI: Readonly<Record<string, MathCourseSyllabus>> = {
         unitNumber: 6,
         title: 'Scatter plots, informal lines of best fit, and two-way tables',
         description:
-          'Describe clusters, outliers, and linear or nonlinear associations on scatter plots, interpret the slope and intercept of an informal fit line y = mx + b, and compute conditional relative frequencies in two-way tables.',
+          'Describe clusters, outliers, and linear or nonlinear associations on scatter plots, interpret the slope and intercept of an informal fit line $y = mx + b$, and compute conditional relative frequencies in two-way tables.',
       },
     ],
     milestones: [
@@ -544,7 +544,7 @@ export const STAGE_3_SYLLABI: Readonly<Record<string, MathCourseSyllabus>> = {
       {
         title: 'Keeping the same denominator on draws without replacement',
         explanation:
-          'When finding the chance of drawing two aces in a row without putting the first card back, learners often multiply 4/52 by 3/52 instead of 3/51. Removing the first card visually leaves 51 cards in the deck for the second draw.',
+          'When finding the chance of drawing two aces in a row without putting the first card back, learners often multiply $\\frac{4}{52}$ by $\\frac{3}{52}$ instead of $\\frac{3}{51}$. Removing the first card visually leaves 51 cards in the deck for the second draw.',
       },
       {
         title:

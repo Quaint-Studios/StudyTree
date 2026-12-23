@@ -20,7 +20,7 @@ export const STAGE_4_SYLLABI: Readonly<Record<string, MathCourseSyllabus>> = {
         unitNumber: 1,
         title: 'Relations, function notation, domain, range, and rate of change',
         description:
-          'Distinguish functions from general relations, read and evaluate f(x) notation, determine valid domain and range intervals, and compare average rates of change across tables and graphs.',
+          'Distinguish functions from general relations, read and evaluate $f(x)$ notation, determine valid domain and range intervals, and compare average rates of change across tables and graphs.',
       },
       {
         unitNumber: 2,
@@ -32,13 +32,13 @@ export const STAGE_4_SYLLABI: Readonly<Record<string, MathCourseSyllabus>> = {
         unitNumber: 3,
         title: 'Polynomial operations and factoring',
         description:
-          'Add, subtract, and multiply polynomials fluently, then reverse the process using greatest common factors, factoring by grouping, differences of squares, and quadratic trinomials ax^2 + bx + c.',
+          'Add, subtract, and multiply polynomials fluently, then reverse the process using greatest common factors, factoring by grouping, differences of squares, and quadratic trinomials $ax^2 + bx + c$.',
       },
       {
         unitNumber: 4,
         title: 'Quadratic functions, vertex form, and the Quadratic Formula',
         description:
-          'Move cleanly between standard, factored, and vertex forms of a parabola, complete the square, and apply the Quadratic Formula x = (-b +/- sqrt(b^2 - 4ac)) / (2a) to locate roots and vertices.',
+          'Move cleanly between standard, factored, and vertex forms of a parabola, complete the square, and apply the Quadratic Formula $x = \\frac{-b \\pm \\sqrt{b^2 - 4ac}}{2a}$ to locate roots and vertices.',
       },
       {
         unitNumber: 5,
@@ -57,22 +57,22 @@ export const STAGE_4_SYLLABI: Readonly<Record<string, MathCourseSyllabus>> = {
       {
         title: 'Expanding (a + b)^2 as a^2 + b^2 and dropping the middle term',
         explanation:
-          'Students frequently distribute an exponent across a sum as if squaring behaved like multiplication. Sketching an area rectangle of width (a + b) and height (a + b) makes all four regions visible: a^2, ab, ab, and b^2, showing why the 2ab term cannot disappear.',
+          'Students frequently distribute an exponent across a sum as if squaring behaved like multiplication. Sketching an area rectangle of width $(a + b)$ and height $(a + b)$ makes all four regions visible: $a^2$, $ab$, $ab$, and $b^2$, showing why the $2ab$ term cannot disappear.',
       },
       {
         title: 'Dropping the negative sign on -b in the Quadratic Formula',
         explanation:
-          'When b is negative, such as b = -5, learners often substitute -5 directly instead of -(-5) = +5, and square -5 without parentheses to get -25. Writing empty parentheses around every b slot before substituting prevents sign errors.',
+          'When $b$ is negative, such as $b = -5$, learners often substitute $-5$ directly instead of $-(-5) = +5$, and square $-5$ without parentheses to get $-25$. Writing empty parentheses around every $b$ slot before substituting prevents sign errors.',
       },
       {
         title: 'Applying the Zero Product Property when the product is not zero',
         explanation:
-          'Given (x - 2)(x - 3) = 6, students sometimes set x - 2 = 6 or x - 3 = 6. Many pairs of numbers multiply to 6, whereas only a zero factor can make a product equal 0, so the equation must be expanded and set equal to 0 before factoring.',
+          'Given $(x - 2)(x - 3) = 6$, students sometimes set $x - 2 = 6$ or $x - 3 = 6$. Many pairs of numbers multiply to 6, whereas only a zero factor can make a product equal 0, so the equation must be expanded and set equal to 0 before factoring.',
       },
       {
         title: 'Treating f(x) as f multiplied by x',
         explanation:
-          'Because parentheses signal multiplication in arithmetic, beginners often divide both sides by x when trying to isolate f. Reading f(x) aloud as "the output of function f at input x" keeps the function name separate from algebraic factors.',
+          'Because parentheses signal multiplication in arithmetic, beginners often divide both sides by $x$ when trying to isolate $f$. Reading $f(x)$ aloud as "the output of function $f$ at input $x$" keeps the function name separate from algebraic factors.',
       },
     ],
     faqs: [
@@ -84,7 +84,7 @@ export const STAGE_4_SYLLABI: Readonly<Record<string, MathCourseSyllabus>> = {
       {
         question: 'What skills should a student master before starting Algebra I?',
         answer:
-          'Comfort with negative numbers, fractions, integer exponent rules, combining like terms, and solving multi-step linear equations makes Algebra I much smoother. Reviewing coordinate slope and y = mx + b beforehand also pays off immediately in Unit 1 and Unit 2.',
+          'Comfort with negative numbers, fractions, integer exponent rules, combining like terms, and solving multi-step linear equations makes Algebra I much smoother. Reviewing coordinate slope and $y = mx + b$ beforehand also pays off immediately in Unit 1 and Unit 2.',
       },
       {
         question: 'Why does Algebra I teach three different forms of a quadratic equation?',
@@ -138,20 +138,20 @@ export const STAGE_4_SYLLABI: Readonly<Record<string, MathCourseSyllabus>> = {
         unitNumber: 5,
         title: 'Circle theorems and coordinate circle equations',
         description:
-          'Prove relationships involving central and inscribed angles, chords, tangents, secants, and arc length, and write circle equations (x - h)^2 + (y - k)^2 = r^2 on the coordinate plane.',
+          'Prove relationships involving central and inscribed angles, chords, tangents, secants, and arc length, and write circle equations $(x - h)^2 + (y - k)^2 = r^2$ on the coordinate plane.',
       },
       {
         unitNumber: 6,
         title: "Three-dimensional solids, Cavalieri's Principle, and scaling laws",
         description:
-          "Slice solids into 2D cross-sections, justify volume formulas for prisms, cylinders, pyramids, cones, and spheres using Cavalieri's Principle, and apply k^2 area and k^3 volume scaling.",
+          "Slice solids into 2D cross-sections, justify volume formulas for prisms, cylinders, pyramids, cones, and spheres using Cavalieri's Principle, and apply $k^2$ area and $k^3$ volume scaling.",
       },
     ],
     milestones: [
       'Constructs valid deductive proofs (two-column, paragraph, or flow) where every claim follows explicitly from given premises, definitions, or proved theorems.',
       'Uses rigid motions and dilations to explain why triangle congruence and similarity shortcuts work and when SSA or AAA fail.',
       'Applies inscribed-angle, tangent, and secant theorems alongside coordinate circle equations to solve multi-step geometric problems.',
-      'Computes surface area and volume for 3D solids and predicts how scaling linear dimensions by factor k changes surface area by k^2 and volume by k^3.',
+      'Computes surface area and volume for 3D solids and predicts how scaling linear dimensions by factor $k$ changes surface area by $k^2$ and volume by $k^3$.',
     ],
     misconceptions: [
       {
@@ -162,7 +162,7 @@ export const STAGE_4_SYLLABI: Readonly<Record<string, MathCourseSyllabus>> = {
       {
         title: 'Confusing similar triangles with congruent triangles',
         explanation:
-          'Learners sometimes set corresponding sides equal in similar figures instead of forming ratios. Similar figures keep identical angle measures, while every side length scales uniformly by a constant ratio k.',
+          'Learners sometimes set corresponding sides equal in similar figures instead of forming ratios. Similar figures keep identical angle measures, while every side length scales uniformly by a constant ratio $k$.',
       },
       {
         title: 'Assuming lines are parallel or perpendicular because a diagram looks that way',
@@ -172,7 +172,7 @@ export const STAGE_4_SYLLABI: Readonly<Record<string, MathCourseSyllabus>> = {
       {
         title: 'Expecting area and volume to scale linearly with side length',
         explanation:
-          'Doubling every edge of a cube does not double its volume. Because area multiplies two lengths and volume multiplies three, scaling linear dimensions by k multiplies surface area by k^2 and volume by k^3.',
+          'Doubling every edge of a cube does not double its volume. Because area multiplies two lengths and volume multiplies three, scaling linear dimensions by $k$ multiplies surface area by $k^2$ and volume by $k^3$.',
       },
     ],
     faqs: [
@@ -214,7 +214,7 @@ export const STAGE_4_SYLLABI: Readonly<Record<string, MathCourseSyllabus>> = {
         unitNumber: 1,
         title: 'Complex numbers and the complex plane',
         description:
-          'Perform arithmetic with complex numbers a + bi, divide using complex conjugates, solve quadratics with negative discriminants, and plot complex values geometrically on the Argand plane.',
+          'Perform arithmetic with complex numbers $a + bi$, divide using complex conjugates, solve quadratics with negative discriminants, and plot complex values geometrically on the Argand plane.',
       },
       {
         unitNumber: 2,
@@ -244,35 +244,35 @@ export const STAGE_4_SYLLABI: Readonly<Record<string, MathCourseSyllabus>> = {
         unitNumber: 6,
         title: 'Sequences, sigma notation, geometric series, and binomial expansion',
         description:
-          'Write explicit and recursive rules for arithmetic and geometric sequences, evaluate finite partial sums in sigma notation, sum convergent infinite geometric series S = a / (1 - r) for |r| < 1, and expand powers with the Binomial Theorem.',
+          'Write explicit and recursive rules for arithmetic and geometric sequences, evaluate finite partial sums in sigma notation, sum convergent infinite geometric series $S = \\frac{a}{1 - r}$ for $|r| < 1$, and expand powers with the Binomial Theorem.',
       },
     ],
     milestones: [
       'Factors higher-degree polynomials completely over the complex numbers using synthetic division, the Rational Root Theorem, and conjugate pairs.',
       'Sketches rational functions accurately by locating intercepts, removable holes, vertical asymptotes, and horizontal or slant end behavior.',
       'Solves logarithmic, exponential, and radical equations analytically while rejecting extraneous solutions that violate original domain bounds.',
-      'Uses sigma notation to compute finite sums, evaluates convergent infinite geometric series, and applies the Binomial Theorem to expand (a + b)^n.',
+      'Uses sigma notation to compute finite sums, evaluates convergent infinite geometric series, and applies the Binomial Theorem to expand $(a + b)^n$.',
     ],
     misconceptions: [
       {
         title: 'Forgetting to check for extraneous solutions after squaring both sides',
         explanation:
-          'Squaring both sides of an equation can turn a false statement like -3 = 3 into a true one, 9 = 9. Plugging every candidate root back into the original radical or logarithmic equation immediately catches values that require a negative square root or a non-positive logarithm input.',
+          'Squaring both sides of an equation can turn a false statement like $-3 = 3$ into a true one, $9 = 9$. Plugging every candidate root back into the original radical or logarithmic equation immediately catches values that require a negative square root or a non-positive logarithm input.',
       },
       {
         title: 'Distributing logarithms across addition as log(x + y) = log(x) + log(y)',
         explanation:
-          'Logarithms convert multiplication into addition, not addition into addition. Testing numbers makes the error obvious: log_10(100 + 10) is just above 2, whereas log_10(100) + log_10(10) = 2 + 1 = 3, which corresponds to 10^3 = 1000.',
+          'Logarithms convert multiplication into addition, not addition into addition. Testing numbers makes the error obvious: $\\log_{10}(100 + 10)$ is just above 2, whereas $\\log_{10}(100) + \\log_{10}(10) = 2 + 1 = 3$, which corresponds to $10^3 = 1000$.',
       },
       {
         title: 'Mixing up vertical asymptotes, holes, and horizontal asymptotes',
         explanation:
-          'Vertical asymptotes come from uncanceled zeros of the denominator, while canceled common factors create removable holes instead. Horizontal asymptotes describe long-run end behavior as x -> +/- infinity and come from comparing the leading terms of numerator and denominator.',
+          'Vertical asymptotes come from uncanceled zeros of the denominator, while canceled common factors create removable holes instead. Horizontal asymptotes describe long-run end behavior as $x \\to \\pm\\infty$ and come from comparing the leading terms of numerator and denominator.',
       },
       {
         title: 'Using the infinite geometric series formula when |r| >= 1',
         explanation:
-          'Substituting r = 2 into S = a / (1 - r) produces a finite negative number even though 1 + 2 + 4 + 8 + ... grows without bound. The formula holds only when each new term shrinks toward zero, meaning |r| < 1.',
+          'Substituting $r = 2$ into $S = \\frac{a}{1 - r}$ produces a finite negative number even though $1 + 2 + 4 + 8 + \\dots$ grows without bound. The formula holds only when each new term shrinks toward zero, meaning $|r| < 1$.',
       },
     ],
     faqs: [
@@ -285,12 +285,12 @@ export const STAGE_4_SYLLABI: Readonly<Record<string, MathCourseSyllabus>> = {
         question:
           'Why are complex numbers introduced in Algebra II if they do not appear on the real number line?',
         answer:
-          'Without complex numbers, simple equations like x^2 + 1 = 0 have no solutions and polynomials cannot always be factored completely. Extending to a + bi makes the Fundamental Theorem of Algebra work cleanly and lays the groundwork for trigonometry, signal processing, and engineering.',
+          'Without complex numbers, simple equations like $x^2 + 1 = 0$ have no solutions and polynomials cannot always be factored completely. Extending to $a + bi$ makes the Fundamental Theorem of Algebra work cleanly and lays the groundwork for trigonometry, signal processing, and engineering.',
       },
       {
         question: 'Why do radical and logarithmic equations create extraneous solutions?',
         answer:
-          'Steps like squaring both sides or combining logarithms can widen the allowed domain of x beyond what the original expression accepts. Because those steps are not always reversible, valid algebra can introduce candidate roots that fail when substituted back into the starting equation.',
+          'Steps like squaring both sides or combining logarithms can widen the allowed domain of $x$ beyond what the original expression accepts. Because those steps are not always reversible, valid algebra can introduce candidate roots that fail when substituted back into the starting equation.',
       },
       {
         question: 'What courses come right after Algebra II?',
@@ -320,19 +320,19 @@ export const STAGE_4_SYLLABI: Readonly<Record<string, MathCourseSyllabus>> = {
         unitNumber: 2,
         title: 'The unit circle, radian measure, and arc length',
         description:
-          'Define radian angle measure as arc length divided by radius (s = r * theta), locate exact (cos(theta), sin(theta)) coordinates across all four quadrants, and relate linear and angular speed.',
+          'Define radian angle measure as arc length divided by radius ($s = r\\theta$), locate exact $(\\cos\\theta, \\sin\\theta)$ coordinates across all four quadrants, and relate linear and angular speed.',
       },
       {
         unitNumber: 3,
         title: 'Trigonometric graphs, amplitude, period, and phase shift',
         description:
-          'Graph all six trigonometric functions and model oscillating phenomena using y = A * sin(B(x - C)) + D by controlling amplitude, period, phase shift, and midline.',
+          'Graph all six trigonometric functions and model oscillating phenomena using $y = A\\sin(B(x - C)) + D$ by controlling amplitude, period, phase shift, and midline.',
       },
       {
         unitNumber: 4,
         title: 'Analytic trigonometric identities and angle formulas',
         description:
-          'Verify and apply Pythagorean identities such as sin^2(theta) + cos^2(theta) = 1, even-odd and cofunction symmetries, and sum, difference, double-angle, and half-angle formulas.',
+          'Verify and apply Pythagorean identities such as $\\sin^2\\theta + \\cos^2\\theta = 1$, even-odd and cofunction symmetries, and sum, difference, double-angle, and half-angle formulas.',
       },
       {
         unitNumber: 5,
@@ -344,7 +344,7 @@ export const STAGE_4_SYLLABI: Readonly<Record<string, MathCourseSyllabus>> = {
         unitNumber: 6,
         title: 'Inverse trigonometric functions and solving trigonometric equations',
         description:
-          'Restrict domains to define arcsin, arccos, and arctan with principal values, evaluate composite expressions like sin(arctan(x)) via reference triangles, and find all solutions over [0, 2*pi) and the real line.',
+          'Restrict domains to define arcsin, arccos, and arctan with principal values, evaluate composite expressions like $\\sin(\\arctan x)$ via reference triangles, and find all solutions over $[0, 2\\pi)$ and the real line.',
       },
     ],
     milestones: [
@@ -357,29 +357,29 @@ export const STAGE_4_SYLLABI: Readonly<Record<string, MathCourseSyllabus>> = {
       {
         title: 'Treating radians as an arbitrary angle label rather than a geometric ratio',
         explanation:
-          'Degrees split a circle into 360 historical pieces, whereas 1 radian is the exact angle where arc length equals radius length (about 57.3 degrees). Seeing radians as the ratio arc length / radius explains why s = r * theta and calculus derivatives stay clean only in radians.',
+          'Degrees split a circle into 360 historical pieces, whereas 1 radian is the exact angle where arc length equals radius length (about 57.3 degrees). Seeing radians as the ratio arc length / radius explains why $s = r\\theta$ and calculus derivatives stay clean only in radians.',
       },
       {
         title: 'Confusing horizontal frequency B with vertical amplitude A in sin(Bx)',
         explanation:
-          'Students often expect sin(2x) to grow twice as tall as sin(x). Because multiplying x by 2 doubles how fast the angle advances, the wave finishes each full cycle in half the horizontal span, shrinking the period from 2*pi to pi without changing height.',
+          'Students often expect $\\sin(2x)$ to grow twice as tall as $\\sin(x)$. Because multiplying $x$ by 2 doubles how fast the angle advances, the wave finishes each full cycle in half the horizontal span, shrinking the period from $2\\pi$ to $\\pi$ without changing height.',
       },
       {
         title: 'Canceling a trigonometric function name as if it were a multiplied variable',
         explanation:
-          'Writing sin(2x) / x = 2*sin treats sin as a separate algebraic factor instead of a function acting on the input 2x. Keeping arguments locked inside parentheses emphasizes that sin(2x) must be transformed using an identity, never stripped of its input.',
+          'Writing $\\frac{\\sin(2x)}{x} = 2\\sin$ treats $\\sin$ as a separate algebraic factor instead of a function acting on the input $2x$. Keeping arguments locked inside parentheses emphasizes that $\\sin(2x)$ must be transformed using an identity, never stripped of its input.',
       },
       {
         title: 'Forgetting the restricted output range of arcsin, arccos, and arctan',
         explanation:
-          "Because sin(x) repeats endlessly, arcsin(sin(5*pi/6)) is not 5*pi/6; it is pi/6, the unique angle in [-pi/2, pi/2] with the same sine. Checking each inverse function's principal range prevents silent quadrant errors.",
+          "Because $\\sin(x)$ repeats endlessly, $\\arcsin(\\sin(\\frac{5\\pi}{6}))$ is not $\\frac{5\\pi}{6}$; it is $\\frac{\\pi}{6}$, the unique angle in $[-\\frac{\\pi}{2}, \\frac{\\pi}{2}]$ with the same sine. Checking each inverse function's principal range prevents silent quadrant errors.",
       },
     ],
     faqs: [
       {
         question: 'Why does Trigonometry switch from degrees to radians before Calculus?',
         answer:
-          "Radians tie angle size directly to the circle's own radius so arc length is simply s = r * theta with no conversion constants. Later in Calculus, clean formulas like d/dx [sin(x)] = cos(x) hold true only when angles are measured in radians.",
+          "Radians tie angle size directly to the circle's own radius so arc length is simply $s = r\\theta$ with no conversion constants. Later in Calculus, clean formulas like $\\frac{d}{dx}[\\sin(x)] = \\cos(x)$ hold true only when angles are measured in radians.",
       },
       {
         question: 'Do students need both Euclidean Geometry and Algebra II before Trigonometry?',
@@ -394,7 +394,7 @@ export const STAGE_4_SYLLABI: Readonly<Record<string, MathCourseSyllabus>> = {
       {
         question: 'Why does sin^(-1)(x) mean inverse sine rather than 1 / sin(x)?',
         answer:
-          'The superscript -1 on a function name denotes the inverse function, just like f^(-1)(x) in algebra, whereas the reciprocal 1 / sin(x) has its own name, cosecant (csc(x)). Writing arcsin(x) removes the notation ambiguity completely.',
+          'The superscript $-1$ on a function name denotes the inverse function, just like $f^{-1}(x)$ in algebra, whereas the reciprocal $\\frac{1}{\\sin(x)}$ has its own name, cosecant ($\\csc(x)$). Writing $\\arcsin(x)$ removes the notation ambiguity completely.',
       },
     ],
   },
@@ -413,19 +413,19 @@ export const STAGE_4_SYLLABI: Readonly<Record<string, MathCourseSyllabus>> = {
         unitNumber: 1,
         title: 'Composite, inverse, and piecewise functions',
         description:
-          'Build and decompose composite functions f(g(x)), verify inverse pairs algebraically and graphically, analyze piecewise behavior, and track domain and range under chained transformations.',
+          'Build and decompose composite functions $f(g(x))$, verify inverse pairs algebraically and graphically, analyze piecewise behavior, and track domain and range under chained transformations.',
       },
       {
         unitNumber: 2,
         title: 'Polar coordinates, polar curves, and complex numbers in polar form',
         description:
-          "Convert between Cartesian (x, y) and polar (r, theta) coordinates, sketch rose curves, cardioids, and limacons, write complex numbers as r(cos(theta) + i*sin(theta)), and apply De Moivre's Theorem for powers and nth roots.",
+          "Convert between Cartesian $(x, y)$ and polar $(r, \\theta)$ coordinates, sketch rose curves, cardioids, and limacons, write complex numbers as $r(\\cos\\theta + i\\sin\\theta)$, and apply De Moivre's Theorem for powers and nth roots.",
       },
       {
         unitNumber: 3,
         title: 'Parametric equations and planar motion',
         description:
-          'Describe 2D trajectories with x(t) and y(t), track orientation and speed as time t advances, model projectile motion, and eliminate parameters carefully without losing domain bounds.',
+          'Describe 2D trajectories with $x(t)$ and $y(t)$, track orientation and speed as time $t$ advances, model projectile motion, and eliminate parameters carefully without losing domain bounds.',
       },
       {
         unitNumber: 4,
@@ -437,7 +437,7 @@ export const STAGE_4_SYLLABI: Readonly<Record<string, MathCourseSyllabus>> = {
         unitNumber: 5,
         title: 'Vectors, matrices, and 2D linear transformations',
         description:
-          'Compute dot products, projections, and orthogonal decompositions for vectors in 2D and 3D, perform matrix operations, evaluate 2x2 and 3x3 determinants and inverses, solve linear systems, and interpret 2x2 matrices as geometric transformations.',
+          'Compute dot products, projections, and orthogonal decompositions for vectors in 2D and 3D, perform matrix operations, evaluate $2 \\times 2$ and $3 \\times 3$ determinants and inverses, solve linear systems, and interpret $2 \\times 2$ matrices as geometric transformations.',
       },
       {
         unitNumber: 6,
@@ -456,22 +456,22 @@ export const STAGE_4_SYLLABI: Readonly<Record<string, MathCourseSyllabus>> = {
       {
         title: 'Plotting negative polar radii in the wrong quadrant',
         explanation:
-          'Learners often plot (-3, pi/4) in Quadrant I as if r were positive. A negative radius means facing toward angle pi/4 and walking 3 units backward through the origin, landing at angle 5*pi/4 in Quadrant III.',
+          'Learners often plot $(-3, \\frac{\\pi}{4})$ in Quadrant I as if $r$ were positive. A negative radius means facing toward angle $\\frac{\\pi}{4}$ and walking 3 units backward through the origin, landing at angle $\\frac{5\\pi}{4}$ in Quadrant III.',
       },
       {
         title: 'Losing domain and direction when eliminating a parameter t',
         explanation:
-          'Eliminating t from x = cos(t) and y = sin(t) yields x^2 + y^2 = 1, which describes the entire unit circle. If t is restricted to [0, pi], however, the particle only traces the upper semicircle from (1, 0) to (-1, 0), so bounds and orientation must stay attached.',
+          'Eliminating $t$ from $x = \\cos(t)$ and $y = \\sin(t)$ yields $x^2 + y^2 = 1$, which describes the entire unit circle. If $t$ is restricted to $[0, \\pi]$, however, the particle only traces the upper semicircle from $(1, 0)$ to $(-1, 0)$, so bounds and orientation must stay attached.',
       },
       {
         title: 'Swapping a/b and b/a for hyperbola asymptote slopes',
         explanation:
-          'Memorizing whether the asymptote slope is +/- b/a or +/- a/b breaks down as soon as a hyperbola opens vertically instead of horizontally. Sketching the central rectangle of width 2*(horizontal radius) and height 2*(vertical radius) shows that the asymptotes always have slope +/- (rise / run) through its corners.',
+          'Memorizing whether the asymptote slope is $\\pm\\frac{b}{a}$ or $\\pm\\frac{a}{b}$ breaks down as soon as a hyperbola opens vertically instead of horizontally. Sketching the central rectangle of width 2*(horizontal radius) and height 2*(vertical radius) shows that the asymptotes always have slope $\\pm$ (rise / run) through its corners.',
       },
       {
         title: 'Assuming matrix multiplication is commutative like ordinary numbers',
         explanation:
-          'Because geometric transformations such as a rotation followed by a reflection do not match the reverse order, A * B generally differs from B * A. Checking inner dimensions and preserving multiplication order keeps matrix algebra valid.',
+          'Because geometric transformations such as a rotation followed by a reflection do not match the reverse order, $AB$ generally differs from $BA$. Checking inner dimensions and preserving multiplication order keeps matrix algebra valid.',
       },
     ],
     faqs: [
@@ -484,7 +484,7 @@ export const STAGE_4_SYLLABI: Readonly<Record<string, MathCourseSyllabus>> = {
         question:
           'Why does Precalculus teach polar coordinates and parametric equations before Calculus?',
         answer:
-          'Many real curves, such as planetary orbits, spiral arms, and projectile paths, fail the vertical line test or look awkward as y = f(x). Learning polar and parametric descriptions in Precalculus lets students compute arc length, velocity vectors, and polar areas smoothly in Integral Calculus.',
+          'Many real curves, such as planetary orbits, spiral arms, and projectile paths, fail the vertical line test or look awkward as $y = f(x)$. Learning polar and parametric descriptions in Precalculus lets students compute arc length, velocity vectors, and polar areas smoothly in Integral Calculus.',
       },
       {
         question: 'Can a strong Algebra II student skip Precalculus and jump straight to Calculus?',
@@ -494,7 +494,7 @@ export const STAGE_4_SYLLABI: Readonly<Record<string, MathCourseSyllabus>> = {
       {
         question: 'Why are vectors and matrices included in High School Precalculus?',
         answer:
-          'Vectors capture magnitude and direction for physics and multivariable geometry, while 2x2 matrices show how linear transformations stretch, shear, and rotate space. Seeing both in Precalculus prepares students for AP Physics, Linear Algebra, and Multivariable Calculus.',
+          'Vectors capture magnitude and direction for physics and multivariable geometry, while $2 \\times 2$ matrices show how linear transformations stretch, shear, and rotate space. Seeing both in Precalculus prepares students for AP Physics, Linear Algebra, and Multivariable Calculus.',
       },
     ],
   },
@@ -519,25 +519,25 @@ export const STAGE_4_SYLLABI: Readonly<Record<string, MathCourseSyllabus>> = {
         unitNumber: 2,
         title: 'The derivative as a limit and differentiability',
         description:
-          "Define f'(x) = lim(h -> 0) [f(x + h) - f(x)] / h as the limit of secant slopes, interpret derivatives as instantaneous rates of change, and distinguish continuity from differentiability at corners, cusps, and vertical tangents.",
+          "Define $f'(x) = \\lim_{h \\to 0} \\frac{f(x + h) - f(x)}{h}$ as the limit of secant slopes, interpret derivatives as instantaneous rates of change, and distinguish continuity from differentiability at corners, cusps, and vertical tangents.",
       },
       {
         unitNumber: 3,
         title: 'Core differentiation rules, implicit, and inverse derivatives',
         description:
-          "Master the power, product, quotient, and chain rules alongside implicit differentiation, logarithmic differentiation, and the inverse-function derivative rule (f^(-1))'(y) = 1 / f'(f^(-1)(y)).",
+          "Master the power, product, quotient, and chain rules alongside implicit differentiation, logarithmic differentiation, and the inverse-function derivative rule $(f^{-1})'(y) = \\frac{1}{f'(f^{-1}(y))}$.",
       },
       {
         unitNumber: 4,
         title: 'Derivatives of exponential, logarithmic, and trigonometric functions',
         description:
-          'Derive and apply differentiation formulas for e^x, a^x, ln(x), all six trigonometric functions, and inverse trigonometric functions such as arcsin(x) and arctan(x).',
+          'Derive and apply differentiation formulas for $e^x$, $a^x$, $\\ln(x)$, all six trigonometric functions, and inverse trigonometric functions such as $\\arcsin(x)$ and $\\arctan(x)$.',
       },
       {
         unitNumber: 5,
         title: "Motion, related rates, local linearization, and L'Hopital's Rule",
         description:
-          "Connect position, velocity, and acceleration in straight-line motion, solve coupled related-rates problems, build tangent-line approximations L(x) = f(a) + f'(a)(x - a), and resolve 0/0 or infinity/infinity limits with L'Hopital's Rule.",
+          "Connect position, velocity, and acceleration in straight-line motion, solve coupled related-rates problems, build tangent-line approximations $L(x) = f(a) + f'(a)(x - a)$, and resolve $\\frac{0}{0}$ or $\\frac{\\infty}{\\infty}$ limits with L'Hopital's Rule.",
       },
       {
         unitNumber: 6,
@@ -556,22 +556,22 @@ export const STAGE_4_SYLLABI: Readonly<Record<string, MathCourseSyllabus>> = {
       {
         title: 'Treating the derivative of a product as the product of the derivatives',
         explanation:
-          "Assuming (f * g)' = f' * g' misses how both changing factors contribute to total change. Picturing an expanding rectangle of length u and width v shows that small changes add two border strips, u * dv + v * du, rather than just the tiny corner du * dv.",
+          "Assuming $(fg)' = f'g'$ misses how both changing factors contribute to total change. Picturing an expanding rectangle of length $u$ and width $v$ shows that small changes add two border strips, $u\\,dv + v\\,du$, rather than just the tiny corner $du\\,dv$.",
       },
       {
         title: 'Claiming a sharp corner has derivative zero because it is a minimum',
         explanation:
-          'Functions like |x| hit a clear minimum at x = 0, yet the slope approaches -1 from the left and +1 from the right. Because the two one-sided derivative limits disagree, the derivative does not exist there, even though the function is continuous.',
+          'Functions like $|x|$ hit a clear minimum at $x = 0$, yet the slope approaches $-1$ from the left and $+1$ from the right. Because the two one-sided derivative limits disagree, the derivative does not exist there, even though the function is continuous.',
       },
       {
         title: 'Plugging in snapshot numbers before differentiating in related rates',
         explanation:
-          'If a ladder slides down a wall and you substitute its height at a single instant before taking d/dt, that changing height turns into a constant whose derivative becomes 0. Keep every varying quantity as a variable until after differentiating with respect to time.',
+          'If a ladder slides down a wall and you substitute its height at a single instant before taking $\\frac{d}{dt}$, that changing height turns into a constant whose derivative becomes 0. Keep every varying quantity as a variable until after differentiating with respect to time.',
       },
       {
         title: "Applying L'Hopital's Rule to limits that are not indeterminate",
         explanation:
-          "Differentiating numerator and denominator on a limit like (x + 2) / (x + 1) as x -> 0 gives 1 instead of the true limit 2. Always verify an indeterminate form such as 0/0 or infinity/infinity before invoking L'Hopital's Rule.",
+          "Differentiating numerator and denominator on a limit like $\\frac{x + 2}{x + 1}$ as $x \\to 0$ gives 1 instead of the true limit 2. Always verify an indeterminate form such as $\\frac{0}{0}$ or $\\frac{\\infty}{\\infty}$ before invoking L'Hopital's Rule.",
       },
     ],
     faqs: [
@@ -583,17 +583,17 @@ export const STAGE_4_SYLLABI: Readonly<Record<string, MathCourseSyllabus>> = {
       {
         question: 'Why does the chain rule trip up so many new Differential Calculus students?',
         answer:
-          'The chain rule requires seeing a formula as layered outside and inside functions, such as sin(3x^2 + 1), and multiplying by the inner derivative at every layer. Writing the outer shell with an empty box before differentiating the inner expression keeps each factor accounted for.',
+          'The chain rule requires seeing a formula as layered outside and inside functions, such as $\\sin(3x^2 + 1)$, and multiplying by the inner derivative at every layer. Writing the outer shell with an empty box before differentiating the inner expression keeps each factor accounted for.',
       },
       {
         question: 'Can a function be continuous at a point without being differentiable there?',
         answer:
-          'Yes. Continuity only requires an unbroken graph with no jump or hole, whereas differentiability requires a single well-defined tangent slope when you zoom in. Sharp corners like |x|, cusps like x^(2/3), and vertical tangents like x^(1/3) are continuous at x = 0 yet non-differentiable.',
+          'Yes. Continuity only requires an unbroken graph with no jump or hole, whereas differentiability requires a single well-defined tangent slope when you zoom in. Sharp corners like $|x|$, cusps like $x^{2/3}$, and vertical tangents like $x^{1/3}$ are continuous at $x = 0$ yet non-differentiable.',
       },
       {
         question: 'What is local linearization, and why is it useful in Differential Calculus?',
         answer:
-          "Zooming in closely on any smooth curve makes it look almost straight, so its tangent line L(x) = f(a) + f'(a)(x - a) approximates values near x = a with simple arithmetic. Linearization is also the first-order case of Taylor polynomials studied in Integral Calculus.",
+          "Zooming in closely on any smooth curve makes it look almost straight, so its tangent line $L(x) = f(a) + f'(a)(x - a)$ approximates values near $x = a$ with simple arithmetic. Linearization is also the first-order case of Taylor polynomials studied in Integral Calculus.",
       },
     ],
   },
@@ -612,7 +612,7 @@ export const STAGE_4_SYLLABI: Readonly<Record<string, MathCourseSyllabus>> = {
         unitNumber: 1,
         title: 'Riemann sums and the definite integral',
         description:
-          'Approximate signed area and net accumulation with left, right, midpoint, and trapezoidal sums, then pass to the limit of partitions to define the definite integral from a to b of f(x) dx.',
+          'Approximate signed area and net accumulation with left, right, midpoint, and trapezoidal sums, then pass to the limit of partitions to define the definite integral $\\int_a^b f(x)\\,dx$.',
       },
       {
         unitNumber: 2,
@@ -636,7 +636,7 @@ export const STAGE_4_SYLLABI: Readonly<Record<string, MathCourseSyllabus>> = {
         unitNumber: 5,
         title: 'Parametric curves, planar vector motion, and polar calculus',
         description:
-          'Compute first and second parametric derivatives dy/dx and d^2y/dx^2, calculate planar speed and arc length from velocity vectors, find polar tangent slopes, and integrate polar areas (1/2) * integral of r^2 dtheta.',
+          'Compute first and second parametric derivatives $\\frac{dy}{dx}$ and $\\frac{d^2y}{dx^2}$, calculate planar speed and arc length from velocity vectors, find polar tangent slopes, and integrate polar areas $\\frac{1}{2}\\int r^2\\,d\\theta$.',
       },
       {
         unitNumber: 6,
@@ -655,22 +655,22 @@ export const STAGE_4_SYLLABI: Readonly<Record<string, MathCourseSyllabus>> = {
       {
         title: 'Thinking an integral exists only when a closed-form antiderivative exists',
         explanation:
-          'Many vital functions, such as e^(-x^2) in probability, have no elementary antiderivative formula. Remembering that a definite integral is fundamentally the limit of Riemann sums clarifies why its value still exists and can be computed numerically to any precision.',
+          'Many vital functions, such as $e^{-x^2}$ in probability, have no elementary antiderivative formula. Remembering that a definite integral is fundamentally the limit of Riemann sums clarifies why its value still exists and can be computed numerically to any precision.',
       },
       {
         title: 'Using pi * (R - r)^2 instead of pi * (R^2 - r^2) for washer volumes',
         explanation:
-          'When revolving a region with an inner gap around an axis, squaring the thickness (R - r) gives the area of a small solid circle rather than a hollow ring. Subtracting the inner circle from the outer circle gives the true cross-sectional washer area pi * (R^2 - r^2).',
+          'When revolving a region with an inner gap around an axis, squaring the thickness $(R - r)$ gives the area of a small solid circle rather than a hollow ring. Subtracting the inner circle from the outer circle gives the true cross-sectional washer area $\\pi(R^2 - r^2)$.',
       },
       {
         title: 'Assuming an infinite series converges just because its terms approach zero',
         explanation:
-          'Seeing a_n -> 0 is necessary for convergence, never sufficient. In the harmonic series 1 + 1/2 + 1/3 + 1/4 + ..., grouping terms into blocks of 1/2 shows that the partial sums climb past every finite bound even though 1/n -> 0.',
+          'Seeing $a_n \\to 0$ is necessary for convergence, never sufficient. In the harmonic series $1 + \\frac{1}{2} + \\frac{1}{3} + \\frac{1}{4} + \\dots$, grouping terms into blocks of $\\frac{1}{2}$ shows that the partial sums climb past every finite bound even though $\\frac{1}{n} \\to 0$.',
       },
       {
         title: 'Forgetting to update definite integral limits during u-substitution',
         explanation:
-          'When substituting u = g(x) inside a definite integral, the original endpoints a and b belong to x, not u. Either transform the bounds immediately to g(a) and g(b), or substitute back into x before evaluating.',
+          'When substituting $u = g(x)$ inside a definite integral, the original endpoints $a$ and $b$ belong to $x$, not $u$. Either transform the bounds immediately to $g(a)$ and $g(b)$, or substitute back into $x$ before evaluating.',
       },
     ],
     faqs: [
@@ -689,12 +689,12 @@ export const STAGE_4_SYLLABI: Readonly<Record<string, MathCourseSyllabus>> = {
         question:
           'Why do Calculus 2 and AP Calculus BC include infinite series and Taylor polynomials?',
         answer:
-          'Taylor series rewrite transcendental functions like sin(x), cos(x), and e^x as infinite polynomials that calculators, physics models, and differential equation solvers can approximate with guaranteed error bounds.',
+          'Taylor series rewrite transcendental functions like $\\sin(x)$, $\\cos(x)$, and $e^x$ as infinite polynomials that calculators, physics models, and differential equation solvers can approximate with guaranteed error bounds.',
       },
       {
         question: 'How do students decide which series convergence test to try first?',
         answer:
-          'Start with the nth-term test to catch obvious divergence, check for geometric or p-series structure, use the alternating series test when signs flip, and reach for the ratio test whenever factorials or exponentials like n! or 3^n appear.',
+          'Start with the nth-term test to catch obvious divergence, check for geometric or p-series structure, use the alternating series test when signs flip, and reach for the ratio test whenever factorials or exponentials like $n!$ or $3^n$ appear.',
       },
     ],
   },
@@ -719,7 +719,7 @@ export const STAGE_4_SYLLABI: Readonly<Record<string, MathCourseSyllabus>> = {
         unitNumber: 2,
         title: 'Bivariate regression, correlation, and residual diagnostics',
         description:
-          "Measure linear association with Pearson's r, fit and interpret least-squares regression lines y_hat = b_0 + b_1 * x, inspect residual plots for non-linearity, and evaluate influential outliers.",
+          "Measure linear association with Pearson's $r$, fit and interpret least-squares regression lines $\\hat{y} = b_0 + b_1 x$, inspect residual plots for non-linearity, and evaluate influential outliers.",
       },
       {
         unitNumber: 3,
@@ -743,7 +743,7 @@ export const STAGE_4_SYLLABI: Readonly<Record<string, MathCourseSyllabus>> = {
         unitNumber: 6,
         title: 'Confidence intervals, significance tests, and statistical power',
         description:
-          'Construct and interpret confidence intervals and significance tests for one- and two-sample proportions and means (z and t), chi-square tests, and regression slope, while weighing Type I/II errors and power.',
+          'Construct and interpret confidence intervals and significance tests for one- and two-sample proportions and means ($z$ and $t$), chi-square tests, and regression slope, while weighing Type I/II errors and power.',
       },
     ],
     milestones: [
@@ -766,7 +766,7 @@ export const STAGE_4_SYLLABI: Readonly<Record<string, MathCourseSyllabus>> = {
       {
         title: 'Treating strong correlation as proof of cause and effect',
         explanation:
-          'A high correlation near r = 0.90 shows that two variables move together linearly, not that one causes the other. A lurking third variable, such as seasonal temperature driving both ice cream sales and swimming rescues, can explain the pattern unless randomized experiments rule it out.',
+          'A high correlation near $r = 0.90$ shows that two variables move together linearly, not that one causes the other. A lurking third variable, such as seasonal temperature driving both ice cream sales and swimming rescues, can explain the pattern unless randomized experiments rule it out.',
       },
       {
         title: "Ignoring Simpson's Paradox when combining subgroups",
@@ -789,7 +789,7 @@ export const STAGE_4_SYLLABI: Readonly<Record<string, MathCourseSyllabus>> = {
       {
         question: 'Why does the Central Limit Theorem matter so much in Introductory Statistics?',
         answer:
-          'Real-world measurements such as income or wait times are often heavily skewed rather than bell-shaped. The Central Limit Theorem guarantees that for sufficiently large samples, the distribution of sample means becomes nearly normal, making z and t confidence intervals and hypothesis tests work reliably.',
+          'Real-world measurements such as income or wait times are often heavily skewed rather than bell-shaped. The Central Limit Theorem guarantees that for sufficiently large samples, the distribution of sample means becomes nearly normal, making $z$ and $t$ confidence intervals and hypothesis tests work reliably.',
       },
       {
         question: 'How should students explain a confidence level and a p-value in plain English?',
@@ -825,7 +825,7 @@ export const STAGE_4_SYLLABI: Readonly<Record<string, MathCourseSyllabus>> = {
         unitNumber: 3,
         title: 'Counting principles, permutations, combinations, and binomial coefficients',
         description:
-          "Solve structured counting problems using the Multiplication Principle, permutations nPr, combinations C(n, r), the Pigeonhole Principle, Pascal's Triangle, and the Binomial Theorem.",
+          "Solve structured counting problems using the Multiplication Principle, permutations ${}_nP_r$, combinations $\\binom{n}{r}$, the Pigeonhole Principle, Pascal's Triangle, and the Binomial Theorem.",
       },
       {
         unitNumber: 4,
@@ -850,22 +850,22 @@ export const STAGE_4_SYLLABI: Readonly<Record<string, MathCourseSyllabus>> = {
       {
         title: 'Using permutations when selection order does not change the outcome',
         explanation:
-          'Choosing a 3-person committee from 10 students is unordered because picking Alice, Ben, and Cara forms the exact same committee in any sequence. Whenever rearrangements represent the same group, divide out the duplicate orderings and use combinations C(n, r).',
+          'Choosing a 3-person committee from 10 students is unordered because picking Alice, Ben, and Cara forms the exact same committee in any sequence. Whenever rearrangements represent the same group, divide out the duplicate orderings and use combinations $\\binom{n}{r}$.',
       },
       {
         title: 'Thinking mathematical induction is circular reasoning',
         explanation:
-          'Assuming the statement P(k) holds in the inductive step can look like assuming the conclusion. In reality, you are proving an if-then bridge: if domino k falls, domino k + 1 must fall too. Pairing that bridge with a verified base case P(1) knocks down every domino in the infinite chain.',
+          'Assuming the statement $P(k)$ holds in the inductive step can look like assuming the conclusion. In reality, you are proving an if-then bridge: if domino $k$ falls, domino $k + 1$ must fall too. Pairing that bridge with a verified base case $P(1)$ knocks down every domino in the infinite chain.',
       },
       {
         title: 'Confusing a conditional statement with its inverse or converse',
         explanation:
-          'Knowing "If P, then Q" does not imply "If not P, then not Q" or "If Q, then P." Only the contrapositive, "If not Q, then not P," has the exact same truth table as the original implication.',
+          'Knowing "If $P$, then $Q$" does not imply "If not $P$, then not $Q$" or "If $Q$, then $P$." Only the contrapositive, "If not $Q$, then not $P$," has the exact same truth table as the original implication.',
       },
       {
         title: 'Skipping the base case in a mathematical induction proof',
         explanation:
-          'An inductive step alone can be completely valid even for a false claim, such as proving n = n + 1 implies n + 1 = n + 2. Without checking a true starting case like P(1), the chain never actually gets off the ground.',
+          'An inductive step alone can be completely valid even for a false claim, such as proving $n = n + 1$ implies $n + 1 = n + 2$. Without checking a true starting case like $P(1)$, the chain never actually gets off the ground.',
       },
     ],
     faqs: [
@@ -889,7 +889,7 @@ export const STAGE_4_SYLLABI: Readonly<Record<string, MathCourseSyllabus>> = {
       {
         question: 'Why is a conditional statement "If P, then Q" considered true when P is false?',
         answer:
-          'Think of "If P, then Q" as a promise: "If it rains, I will bring an umbrella." If it stays sunny (P is false), you never broke your promise whether you carried an umbrella or not, so logic records the implication as vacuously true.',
+          'Think of "If $P$, then $Q$" as a promise: "If it rains, I will bring an umbrella." If it stays sunny ($P$ is false), you never broke your promise whether you carried an umbrella or not, so logic records the implication as vacuously true.',
       },
     ],
   },
@@ -908,7 +908,7 @@ export const STAGE_4_SYLLABI: Readonly<Record<string, MathCourseSyllabus>> = {
         unitNumber: 1,
         title: 'Simple, compound, and continuous interest models',
         description:
-          'Contrast linear simple interest with periodic compound growth A = P(1 + r/n)^(nt) and continuous compounding A = P * e^(rt), and compare nominal APR against effective annual yield (APY).',
+          'Contrast linear simple interest with periodic compound growth $A = P\\left(1 + \\frac{r}{n}\\right)^{nt}$ and continuous compounding $A = Pe^{rt}$, and compare nominal APR against effective annual yield (APY).',
       },
       {
         unitNumber: 2,
@@ -960,7 +960,7 @@ export const STAGE_4_SYLLABI: Readonly<Record<string, MathCourseSyllabus>> = {
       {
         title: 'Forgetting to divide the annual interest rate r by compounding periods n',
         explanation:
-          'Applying 6% per month instead of 6% / 12 = 0.5% per month turns a modest annual rate into an unrealistic runaway balance. Always match both the rate per period (r/n) and the total number of periods (n*t) to the same time unit.',
+          'Applying 6% per month instead of $6\\% / 12 = 0.5\\%$ per month turns a modest annual rate into an unrealistic runaway balance. Always match both the rate per period ($r/n$) and the total number of periods ($nt$) to the same time unit.',
       },
     ],
     faqs: [
@@ -968,7 +968,7 @@ export const STAGE_4_SYLLABI: Readonly<Record<string, MathCourseSyllabus>> = {
         question:
           'What is the mathematical difference between APR and APY in Consumer and Financial Mathematics?',
         answer:
-          'APR (Annual Percentage Rate) is the stated nominal yearly rate before accounting for intra-year compounding, while APY (Annual Percentage Yield) measures the true yearly growth after compounding is included. When a 6% APR compounds monthly, the effective APY is (1 + 0.06/12)^12 - 1, or about 6.17%.',
+          'APR (Annual Percentage Rate) is the stated nominal yearly rate before accounting for intra-year compounding, while APY (Annual Percentage Yield) measures the true yearly growth after compounding is included. When a 6% APR compounds monthly, the effective APY is $\\left(1 + \\frac{0.06}{12}\\right)^{12} - 1$, or about 6.17%.',
       },
       {
         question:

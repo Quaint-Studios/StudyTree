@@ -41,7 +41,7 @@ import MathCourseCatalog from '#lib/components/organisms/MathCourseCatalog.svelt
 import SubitizingLesson from '#lib/components/organisms/SubitizingLesson.svelte';
 import MathSubjectPage from './+page.svelte';
 import { _createMathSubjectLoad } from './+page.server.ts';
-import { _createMathCourseLoad } from './[course]/+page.server.ts';
+import { _createMathCourseLoad, _renderCourseManifestMath } from './[course]/+page.server.ts';
 import MathCoursePage from './[course]/+page.svelte';
 import { _createMathLessonLoad } from './[course]/[lesson]/+page.server.ts';
 import MathLessonPage from './[course]/[lesson]/+page.svelte';
@@ -284,6 +284,11 @@ describe('4-level Mathematics dynamic route server 404 boundaries', () => {
     expect(algebraResult.manifest.isSynthesized).toBe(false);
     expect(algebraResult.manifest.hasRichSyllabus).toBe(true);
     expect(algebraResult.manifest.units).toHaveLength(5);
+    expect(algebraResult.renderedMath.excerptHtml.length).toBeGreaterThan(0);
+    expect(Object.keys(algebraResult.renderedMath.unitDescriptionsHtml)).toHaveLength(5);
+    expect(algebraResult.renderedMath.seoFaqs).toHaveLength(
+      algebraResult.manifest.faqs?.length ?? 0,
+    );
 
     const repTheoryResult = await courseLoad({
       params: { course: 'representation-theory' },
@@ -294,6 +299,8 @@ describe('4-level Mathematics dynamic route server 404 boundaries', () => {
     expect(repTheoryResult.manifest.isSynthesized).toBe(false);
     expect(repTheoryResult.manifest.hasRichSyllabus).toBe(true);
     expect(repTheoryResult.manifest.units).toHaveLength(6);
+    expect(repTheoryResult.renderedMath.excerptHtml.length).toBeGreaterThan(0);
+    expect(Object.keys(repTheoryResult.renderedMath.unitDescriptionsHtml)).toHaveLength(6);
   });
 });
 
@@ -674,6 +681,82 @@ describe('4-level Mathematics SSR contracts and bundle boundaries', () => {
       expect(heroLinks, slug).toHaveLength(1);
       expect(heroLinks[0]?.[1], slug).toBe('/learn/math');
     }
+  });
+
+  it('pre-renders inline KaTeX HTML+MathML across course guide prose while emitting plain-text FAQ JSON-LD with zero raw LaTeX', async () => {
+    const baseManifest = await loadMathCourseManifest('representation-theory');
+    expect(baseManifest).not.toBeNull();
+    if (!baseManifest) return;
+
+    const mathFixtureManifest: CurriculumCourseManifest = {
+      ...baseManifest,
+      excerpt:
+        'Explore superposition $|+\\rangle = (|0\\rangle + |1\\rangle)/\\sqrt{2}$ on qubits.',
+      units: [
+        {
+          ...baseManifest.units[0]!,
+          description: 'Verify pure bipartite states satisfy $S(\\rho_{AB}) = 0$.',
+        },
+        ...baseManifest.units.slice(1),
+      ],
+      milestones: [
+        'Prepare $|+\\rangle = (|0\\rangle + |1\\rangle)/\\sqrt{2}$ and compute $S(\\rho_{AB}) = 0$.',
+      ],
+      misconceptions: [
+        {
+          title: 'Treating pure joint states as unentangled',
+          explanation:
+            'A pure entangled pair still has $S(\\rho_{AB}) = 0$ even when subsystem entropy is positive.',
+        },
+      ],
+      faqs: [
+        {
+          question: 'How does entanglement show up in joint entropy?',
+          answer:
+            'For $|+\\rangle = (|0\\rangle + |1\\rangle)/\\sqrt{2}$ and a pure entangled pair, $S(\\rho_{AB}) = 0$ while reduced states are mixed.',
+        },
+      ],
+    };
+
+    const renderedMath = _renderCourseManifestMath(mathFixtureManifest);
+    const { body, head } = render(MathCoursePage, {
+      props: {
+        data: {
+          ...guestPageData,
+          manifest: mathFixtureManifest,
+          renderedMath,
+          lessonProgressById: {},
+        },
+      },
+    });
+
+    expect(body).toContain('<span class="katex">');
+    expect(body).toContain('<math');
+    expect(body.match(/<span class="katex">/g)?.length ?? 0).toBeGreaterThanOrEqual(6);
+    expect(body.match(/<math\b/g)?.length ?? 0).toBeGreaterThanOrEqual(6);
+
+    const jsonLdMatches = [
+      ...head.matchAll(/<script\b[^>]*\btype="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/g),
+    ];
+    expect(jsonLdMatches).toHaveLength(1);
+    const rawJsonLd = jsonLdMatches[0][1];
+    expect(rawJsonLd).not.toContain('$');
+    expect(rawJsonLd).not.toContain('\\');
+
+    const jsonLd = JSON.parse(rawJsonLd) as {
+      '@context': string;
+      '@graph': Record<string, unknown>[];
+    };
+    const faqNode = jsonLd['@graph'].find((node) => node['@type'] === 'FAQPage') as
+      | {
+          mainEntity?: Array<{
+            acceptedAnswer?: { text?: string };
+          }>;
+        }
+      | undefined;
+    const faqAnswerText = faqNode?.mainEntity?.[0]?.acceptedAnswer?.text ?? '';
+    expect(faqAnswerText).toContain('|+> = (|0> + |1>)/sqrt(2)');
+    expect(faqAnswerText).toContain('S(rho_AB) = 0');
   });
 
   it('renders /learn/math/subitizing/flash-and-five-frames Lesson Overview with Pocket Guide, 4 FAQs, and 5-level Breadcrumb JSON-LD', async () => {

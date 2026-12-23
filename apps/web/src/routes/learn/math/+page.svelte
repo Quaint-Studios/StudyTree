@@ -18,8 +18,12 @@
   import MathCourseCatalog from '#lib/components/organisms/MathCourseCatalog.svelte';
   import type { PageData } from './$types';
 
+  type MathSubjectPageData = Omit<PageData, 'initialStageFilter'> & {
+    readonly initialStageFilter?: PageData['initialStageFilter'];
+  };
+
   type Props = {
-    data: PageData;
+    data: MathSubjectPageData;
   };
 
   let { data }: Props = $props();
@@ -102,7 +106,12 @@
     </WorkspaceSection>
   {/if}
 
-  <MathCourseCatalog {featuredLesson} {featuredLessonProgress} {progressByLessonId} />
+  <MathCourseCatalog
+    {featuredLesson}
+    {featuredLessonProgress}
+    {progressByLessonId}
+    initialStageFilter={data.initialStageFilter}
+  />
 </section>
 
 <style>

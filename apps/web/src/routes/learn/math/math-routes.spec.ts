@@ -4,7 +4,11 @@ import { render } from 'svelte/server';
 import { describe, expect, it } from 'vitest';
 import type { Role } from '#lib/domain/auth/index.ts';
 import { SUBITIZING_OVERVIEW_CONTENT } from '#lib/domain/curriculum/catalog.ts';
-import { MATH_COURSES, type CurriculumCourseSummary } from '#lib/domain/curriculum/math-courses.ts';
+import {
+  MATH_COURSES,
+  parseMathStageParam,
+  type CurriculumCourseSummary,
+} from '#lib/domain/curriculum/math-courses.ts';
 import {
   isMathCourseIndexable,
   loadMathCourseManifest,
@@ -36,6 +40,7 @@ import SeoHead from '#lib/components/atoms/SeoHead.svelte';
 import MathCourseCatalog from '#lib/components/organisms/MathCourseCatalog.svelte';
 import SubitizingLesson from '#lib/components/organisms/SubitizingLesson.svelte';
 import MathSubjectPage from './+page.svelte';
+import { _createMathSubjectLoad } from './+page.server.ts';
 import { _createMathCourseLoad } from './[course]/+page.server.ts';
 import MathCoursePage from './[course]/+page.svelte';
 import { _createMathLessonLoad } from './[course]/[lesson]/+page.server.ts';
@@ -364,6 +369,65 @@ describe('4-level Mathematics SSR contracts and bundle boundaries', () => {
     expect(body).not.toContain('/learn/math/subitizing/practice');
     expect(body).not.toMatch(/Linear trunk|Branching pillars|Knowledge frontier/i);
     expect(MATH_COURSES).toHaveLength(77);
+  });
+
+  it('SSR-filters /learn/math?stage=4 without flashing other stages, fails closed on hostile ?stage=, and keeps canonical URL query-free', async () => {
+    const mathLoad = _createMathSubjectLoad();
+
+    const stage4Data = await mathLoad({
+      locals: { user: undefined },
+      cookies: makeEmptyCookies(),
+      url: new URL('https://studytree.org/learn/math?stage=4'),
+    });
+    expect(stage4Data.initialStageFilter).toBe(4);
+
+    const stage4Render = render(MathSubjectPage, {
+      props: {
+        data: {
+          ...guestPageData,
+          ...stage4Data,
+        },
+      },
+    });
+
+    expect(stage4Render.head).toMatch(
+      /<link\s+rel="canonical"\s+href="https:\/\/studytree\.org\/learn\/math"\s*\/?>/,
+    );
+    expect(stage4Render.head).not.toContain('?stage=');
+    expect(stage4Render.body).toContain('id="stage-4"');
+    expect(stage4Render.body).toContain('Stage 4: High School');
+    expect(stage4Render.body).toContain('Showing 10 of 77');
+    expect(stage4Render.body).not.toContain('id="stage-1"');
+    expect(stage4Render.body).not.toContain('id="stage-2"');
+    expect(stage4Render.body).not.toContain('id="stage-3"');
+    expect(stage4Render.body).not.toContain('id="stage-5"');
+    expect(stage4Render.body).not.toContain('id="stage-6"');
+
+    const hostileData = await mathLoad({
+      locals: { user: undefined },
+      cookies: makeEmptyCookies(),
+      url: new URL('https://studytree.org/learn/math?stage=__proto__'),
+    });
+    expect(hostileData.initialStageFilter).toBe('all');
+    expect(parseMathStageParam('01')).toBe('all');
+
+    const hostileRender = render(MathSubjectPage, {
+      props: {
+        data: {
+          ...guestPageData,
+          ...hostileData,
+        },
+      },
+    });
+
+    expect(hostileRender.head).toMatch(
+      /<link\s+rel="canonical"\s+href="https:\/\/studytree\.org\/learn\/math"\s*\/?>/,
+    );
+    expect(hostileRender.head).not.toContain('?stage=');
+    for (const stageNum of [1, 2, 3, 4, 5, 6]) {
+      expect(hostileRender.body).toContain(`id="stage-${stageNum}"`);
+    }
+    expect(hostileRender.body).toContain('1 live | 76 planned');
   });
 
   it('renders /learn/math/subitizing Course Hub with 4 units, guide sections, Course + FAQPage JSON-LD, and ready actions', async () => {

@@ -14,7 +14,9 @@
     type SubjectIconKey,
     type SubjectId,
   } from '#lib/domain/curriculum/catalog.ts';
+  import { analytics } from '#lib/client/analytics.ts';
   import { readGuestProgress } from '#lib/client/guest-progress.ts';
+  import type { MathCatalogClickSource } from '#lib/domain/analytics/events.ts';
   import { groupLessonsByStage, type CurriculumStageGroup } from '#lib/domain/curriculum/dag.ts';
   import {
     toGuestProgressSummaryMap,
@@ -30,6 +32,7 @@
   import ExitLockModal from '#lib/components/molecules/ExitLockModal.svelte';
   import GuestProgressBar from '#lib/components/molecules/GuestProgressBar.svelte';
   import LessonLaunchCard from '#lib/components/molecules/LessonLaunchCard.svelte';
+  import MathStageQuickJump from '#lib/components/molecules/MathStageQuickJump.svelte';
   import QuickPreferencesPopover from '#lib/components/molecules/QuickPreferencesPopover.svelte';
   import TrackStepCard from '#lib/components/molecules/TrackStepCard.svelte';
   import WorkspaceHeader from '#lib/components/molecules/WorkspaceHeader.svelte';
@@ -159,6 +162,10 @@
     layoutOverride = null;
   }
 
+  function trackCatalogClick(source: MathCatalogClickSource) {
+    analytics.track('Math Catalog Clicked', { source, stage: 'all' });
+  }
+
   function handleTabKeydown(event: KeyboardEvent, currentIndex: number) {
     const count = SUBJECTS.length;
     let targetIndex: number;
@@ -214,7 +221,9 @@
       title={featuredLessonProgress ? 'Up next' : 'Start here'}
     >
       {#snippet meta()}
-        Stage {featuredLesson.stageNumber} &middot; {currentSubject.title}
+        Stage {featuredLesson.stageNumber} &middot; {featuredLesson.status === 'ready'
+          ? 'Live interactive lesson'
+          : currentSubject.title}
       {/snippet}
       <LessonLaunchCard
         lesson={featuredLesson}
@@ -226,15 +235,29 @@
   {/if}
 {/snippet}
 
+{#snippet mathQuickJumpSection()}
+  <WorkspaceSection headingId="math-stages-heading" title="Browse all 77 Math courses">
+    {#snippet meta()}
+      Pre-K to Graduate &middot; 1 live lesson, 76 course guides
+    {/snippet}
+    <MathStageQuickJump />
+  </WorkspaceSection>
+{/snippet}
+
 {#snippet trackRailSection(stageGroups: readonly CurriculumStageGroup<CurriculumLesson>[])}
-  <WorkspaceSection
-    headingId="track-heading"
-    title={currentSubject.trackTitle ?? currentSubject.title}
-    meta="Stages 1 to 6"
-  >
+  <WorkspaceSection headingId="track-heading" title="Stage 1: Early Childhood">
+    {#snippet meta()}
+      Ages 2 to 6 &middot; 1 interactive lesson, 5 course guides
+    {/snippet}
+
     {#snippet action()}
-      <Button variant="outline" size="sm" href={resolve('/learn/math')}>
-        <span>All Math stages</span>
+      <Button
+        variant="outline"
+        size="sm"
+        href={resolve('/learn/math')}
+        onclick={() => trackCatalogClick('track_header')}
+      >
+        <span>View full Math catalog</span>
         <ArrowRight size={15} strokeWidth={2} aria-hidden="true" />
       </Button>
     {/snippet}
@@ -243,15 +266,18 @@
 
     <div class="track-footer-bar">
       <div class="track-footer-bar__copy">
-        <div class="track-footer-bar__title">Explore the full Mathematics track</div>
+        <div class="track-footer-bar__title">Browse all 77 Mathematics courses</div>
         <div class="track-footer-bar__sub">
-          {stageGroups.length > 1
-            ? 'Showing Stage 1 and Stage 2 preview'
-            : 'Showing Stage 1 preview'} &middot; 6 developmental stages planned
+          Stage 1 to Graduate &middot; 1 interactive lesson and 76 course guides
         </div>
       </div>
-      <Button variant="outline" size="sm" href={resolve('/learn/math')}>
-        <span>View all Math stages</span>
+      <Button
+        variant="outline"
+        size="sm"
+        href={resolve('/learn/math')}
+        onclick={() => trackCatalogClick('track_footer')}
+      >
+        <span>View full Math catalog</span>
         <ArrowRight size={15} strokeWidth={2} aria-hidden="true" />
       </Button>
     </div>
@@ -353,7 +379,10 @@
     {/if}
 
     {@render startHereSection()}
-    {@render trackRailSection(mathStageGroups)}
+    {#if !isChildMode}
+      {@render mathQuickJumpSection()}
+    {/if}
+    {@render trackRailSection(mathStageOnePreview)}
 
     <WorkspaceSection
       headingId="more-subj-heading"
@@ -419,7 +448,10 @@
     >
       {#if currentSubject.status === 'active'}
         {@render startHereSection()}
-        {@render trackRailSection(mathStageGroups)}
+        {#if currentSubject.id === 'math' && !isChildMode}
+          {@render mathQuickJumpSection()}
+        {/if}
+        {@render trackRailSection(mathStageOnePreview)}
       {:else}
         <section class="soon-stage" aria-label="Upcoming subject preview">
           <span class="soon-stage__icon" aria-hidden="true">
@@ -461,7 +493,11 @@
       <div class="hub-grid">
         {#each SUBJECTS as subj (subj.id)}
           {#if subj.status === 'active'}
-            <a href={resolve('/learn/math')} class="hub-card hub-card--selected">
+            <a
+              href={resolve('/learn/math')}
+              class="hub-card hub-card--selected"
+              onclick={() => trackCatalogClick('subject_card')}
+            >
               <div class="hub-card__top">
                 <span class="hub-card__icon" aria-hidden="true">
                   {@render subjectIcon(subj.icon, 19)}
@@ -470,8 +506,9 @@
               </div>
               <div class="hub-card__name">{subj.title}</div>
               <p class="hub-card__desc">{subj.description}</p>
+              <div class="hub-card__meta">Pre-K to Graduate &middot; 77 Math courses</div>
               <div class="hub-card__foot">
-                <span>Open Mathematics</span>
+                <span>Browse all 77 Math courses</span>
                 <ArrowRight size={15} strokeWidth={1.9} aria-hidden="true" />
               </div>
             </a>
@@ -927,6 +964,12 @@
   }
 
   .hub-card--soon .hub-card__desc {
+    color: var(--color-text-muted);
+  }
+
+  .hub-card__meta {
+    font-size: 12px;
+    font-weight: 600;
     color: var(--color-text-muted);
   }
 

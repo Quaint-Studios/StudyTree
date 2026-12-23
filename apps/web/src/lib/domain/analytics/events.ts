@@ -3,6 +3,7 @@ export const PLAUSIBLE_GOAL_NAMES = [
   'Hero Preview Completed',
   'Hero CTA Click',
   'Lesson Launched',
+  'Math Catalog Clicked',
   'Learn Layout Changed',
   'Theme Changed',
   'Press Kit Downloaded',
@@ -13,6 +14,11 @@ export const PLAUSIBLE_GOAL_NAMES = [
 ] as const;
 
 export type AnalyticsEventName = (typeof PLAUSIBLE_GOAL_NAMES)[number];
+
+export type MathCatalogClickSource =
+  'stage_tile' | 'catalog_cta' | 'track_header' | 'track_footer' | 'subject_card';
+
+export type MathCatalogClickStage = 'all' | '1' | '2' | '3' | '4' | '5' | '6';
 
 export type SignupRoleGroup = 'learner' | 'parent' | 'instructor' | 'parent_instructor';
 
@@ -34,6 +40,10 @@ export interface AnalyticsEventPropsMap {
   readonly 'Lesson Launched': {
     readonly lesson: string;
     readonly source: 'landing' | 'learn_banner' | 'learn_track';
+  };
+  readonly 'Math Catalog Clicked': {
+    readonly source: MathCatalogClickSource;
+    readonly stage: MathCatalogClickStage;
   };
   readonly 'Learn Layout Changed': {
     readonly layout: 'default' | 'compact' | 'browse';
@@ -102,6 +112,16 @@ const EVENT_PROP_SCHEMAS: ReadonlyMap<AnalyticsEventName, EventPropSchema> = new
     new Map<string, EventPropValidator>([
       ['lesson', isValidAnalyticsLessonSlug],
       ['source', new Set(['landing', 'learn_banner', 'learn_track'])],
+    ]),
+  ],
+  [
+    'Math Catalog Clicked',
+    new Map<string, EventPropValidator>([
+      [
+        'source',
+        new Set(['stage_tile', 'catalog_cta', 'track_header', 'track_footer', 'subject_card']),
+      ],
+      ['stage', new Set(['all', '1', '2', '3', '4', '5', '6'])],
     ]),
   ],
   ['Learn Layout Changed', new Map([['layout', new Set(['default', 'compact', 'browse'])]])],

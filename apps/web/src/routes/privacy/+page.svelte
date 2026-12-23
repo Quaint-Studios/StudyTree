@@ -578,8 +578,8 @@
       daily visitor hash salt every 24 hours, disables automatic pageview capture so we strip every query
       string, URL fragment, and same-origin or private referrer before sending a view, and restricts custom
       events to a small, fixed allowlist of non-identifying interface interactions (such as interactive
-      preview usage, theme or layout switches, press-kit downloads, outbound link clicks, and adult signup
-      role-group totals).
+      preview usage, curriculum navigation clicks, theme or layout switches, press-kit downloads, outbound
+      link clicks, and adult signup role-group totals).
     </p>
     <p>
       No Plausible script loads and no pageviews or events are ever sent in any of the following

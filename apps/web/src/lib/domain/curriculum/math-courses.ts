@@ -62,6 +62,15 @@ export interface MathCourseSearchMatch {
   readonly matchedAlias: string | null;
 }
 
+export interface MathStageQuickJumpItem {
+  readonly stageNumber: MathStageNumber;
+  readonly shortTitle: string;
+  readonly courseCount: number;
+  readonly liveCount: number;
+  readonly ageLabel: string | null;
+  readonly topicSummary: string;
+}
+
 const SUBITIZING_REVIEW_URL =
   'https://github.com/Quaint-Studios/StudyTree/blob/main/curriculum/mathematics/stage-1/01-subitizing/README.md';
 
@@ -2096,7 +2105,94 @@ const MATH_STAGE_BY_NUMBER: ReadonlyMap<MathStageNumber, MathStageDefinition> = 
   MATH_ALL_STAGE_DEFINITIONS.map((stage) => [stage.stageNumber, stage]),
 );
 
+const MATH_STAGE_PARAM_MAP: ReadonlyMap<string, MathStageNumber> = new Map([
+  ['1', 1],
+  ['2', 2],
+  ['3', 3],
+  ['4', 4],
+  ['5', 5],
+  ['6', 6],
+]);
+
+interface MathStageQuickJumpCopy {
+  readonly ageLabel: string | null;
+  readonly topicSummary: string;
+}
+
+const MATH_STAGE_QUICK_JUMP_COPY: Readonly<Record<MathStageNumber, MathStageQuickJumpCopy>> = {
+  1: {
+    ageLabel: 'Ages 2-6',
+    topicSummary: 'Counting, shapes & patterns',
+  },
+  2: {
+    ageLabel: 'Ages 6-11',
+    topicSummary: 'Arithmetic, fractions & geometry',
+  },
+  3: {
+    ageLabel: 'Ages 11-14',
+    topicSummary: 'Ratios, integers & pre-algebra',
+  },
+  4: {
+    ageLabel: 'Ages 14-18',
+    topicSummary: 'Algebra I & II, geometry & calculus',
+  },
+  5: {
+    ageLabel: null,
+    topicSummary: 'Linear algebra, proofs & probability',
+  },
+  6: {
+    ageLabel: null,
+    topicSummary: 'Topology, measure theory & PDEs',
+  },
+};
+
 const MATH_COURSE_DAG_INDEX = createCurriculumDagIndex(MATH_COURSES);
+
+/**
+ * Parses a URL stage query parameter against the strict allowlist '1' through '6'.
+ * Missing, padded, decimal, out-of-range, or unexpected inputs fail closed to 'all'.
+ */
+export function parseMathStageParam(raw: string | null | undefined): MathStageNumber | 'all' {
+  if (typeof raw !== 'string') {
+    return 'all';
+  }
+  return MATH_STAGE_PARAM_MAP.get(raw) ?? 'all';
+}
+
+/**
+ * Builds the 6-stage Mathematics quick-jump summary items by deriving exact
+ * course and live-lesson counts dynamically from the catalog.
+ */
+export function getMathStageQuickJumpItems(
+  courses: readonly CurriculumCourseSummary[] = MATH_COURSES,
+): readonly MathStageQuickJumpItem[] {
+  return Object.freeze(
+    MATH_ALL_STAGE_DEFINITIONS.map((stage) => {
+      let courseCount = 0;
+      let liveCount = 0;
+      for (const course of courses) {
+        if (course.stageNumber === stage.stageNumber) {
+          courseCount += 1;
+          if (course.status === 'ready') {
+            liveCount += 1;
+          }
+        }
+      }
+      const copy = MATH_STAGE_QUICK_JUMP_COPY[stage.stageNumber];
+      return Object.freeze({
+        stageNumber: stage.stageNumber,
+        shortTitle: stage.shortTitle,
+        courseCount,
+        liveCount,
+        ageLabel: copy.ageLabel,
+        topicSummary: copy.topicSummary,
+      });
+    }),
+  );
+}
+
+export const MATH_STAGE_QUICK_JUMP_ITEMS: readonly MathStageQuickJumpItem[] =
+  getMathStageQuickJumpItems();
 
 /**
  * Returns the canonical Course Hub path for a Mathematics course slug.

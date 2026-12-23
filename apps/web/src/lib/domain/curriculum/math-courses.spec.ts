@@ -5,6 +5,7 @@ import { getReadyMathLessonIdsForCourse } from '#lib/domain/curriculum/ready-les
 import {
   MATH_ALL_STAGE_DEFINITIONS,
   MATH_COURSES,
+  MATH_STAGE_QUICK_JUMP_ITEMS,
   STAGE_1_MATH_COURSES,
   STAGE_1_MATH_COURSE_SLUGS,
   filterMathCourses,
@@ -17,7 +18,9 @@ import {
   getMathLessonHref,
   getMathLessonPracticeHref,
   getMathStageDefinition,
+  getMathStageQuickJumpItems,
   getUpstreamMathCourseFoundations,
+  parseMathStageParam,
 } from '#lib/domain/curriculum/math-courses.ts';
 
 describe('77-course Mathematics subject index', () => {
@@ -258,5 +261,123 @@ describe('77-course Mathematics subject index', () => {
     const directTitleMatch = filterMathCourses(MATH_COURSES, 'Subitizing');
     expect(directTitleMatch).toHaveLength(1);
     expect(directTitleMatch[0]?.matchedAlias).toBeNull();
+  });
+
+  it('parses stage query parameters against the strict 1..6 allowlist and fails closed to all', () => {
+    expect(parseMathStageParam('1')).toBe(1);
+    expect(parseMathStageParam('2')).toBe(2);
+    expect(parseMathStageParam('3')).toBe(3);
+    expect(parseMathStageParam('4')).toBe(4);
+    expect(parseMathStageParam('5')).toBe(5);
+    expect(parseMathStageParam('6')).toBe(6);
+
+    const invalidInputs: unknown[] = [
+      null,
+      undefined,
+      '',
+      ' ',
+      '0',
+      '7',
+      '-1',
+      '01',
+      '1.0',
+      ' 1 ',
+      '1 ',
+      ' 1',
+      '1e0',
+      'all',
+      'ALL',
+      '__proto__',
+      'constructor',
+      'prototype',
+      'toString',
+      '1\u0000',
+      '1\r\n',
+      '1\u007f',
+      1,
+      {},
+      ['1'],
+    ];
+
+    for (const raw of invalidInputs) {
+      expect(parseMathStageParam(raw as string | null | undefined), String(raw)).toBe('all');
+    }
+  });
+
+  it('derives 6-stage quick-jump items dynamically with exact counts and approved topic copy', () => {
+    expect(MATH_STAGE_QUICK_JUMP_ITEMS).toHaveLength(6);
+    expect(MATH_STAGE_QUICK_JUMP_ITEMS).toEqual([
+      {
+        stageNumber: 1,
+        shortTitle: 'Early Childhood',
+        courseCount: 6,
+        liveCount: 1,
+        ageLabel: 'Ages 2-6',
+        topicSummary: 'Counting, shapes & patterns',
+      },
+      {
+        stageNumber: 2,
+        shortTitle: 'Elementary School',
+        courseCount: 7,
+        liveCount: 0,
+        ageLabel: 'Ages 6-11',
+        topicSummary: 'Arithmetic, fractions & geometry',
+      },
+      {
+        stageNumber: 3,
+        shortTitle: 'Middle School',
+        courseCount: 6,
+        liveCount: 0,
+        ageLabel: 'Ages 11-14',
+        topicSummary: 'Ratios, integers & pre-algebra',
+      },
+      {
+        stageNumber: 4,
+        shortTitle: 'High School',
+        courseCount: 10,
+        liveCount: 0,
+        ageLabel: 'Ages 14-18',
+        topicSummary: 'Algebra I & II, geometry & calculus',
+      },
+      {
+        stageNumber: 5,
+        shortTitle: 'Undergraduate',
+        courseCount: 17,
+        liveCount: 0,
+        ageLabel: null,
+        topicSummary: 'Linear algebra, proofs & probability',
+      },
+      {
+        stageNumber: 6,
+        shortTitle: 'Graduate & Beyond',
+        courseCount: 31,
+        liveCount: 0,
+        ageLabel: null,
+        topicSummary: 'Topology, measure theory & PDEs',
+      },
+    ]);
+
+    const totalCourses = MATH_STAGE_QUICK_JUMP_ITEMS.reduce(
+      (sum, item) => sum + item.courseCount,
+      0,
+    );
+    const totalLive = MATH_STAGE_QUICK_JUMP_ITEMS.reduce((sum, item) => sum + item.liveCount, 0);
+    expect(totalCourses).toBe(77);
+    expect(totalCourses).toBe(MATH_COURSES.length);
+    expect(totalLive).toBe(1);
+
+    const customSubset = getMathStageQuickJumpItems(
+      MATH_COURSES.filter((course) => course.stageNumber === 4).map((course, idx) =>
+        idx === 0 ? { ...course, status: 'ready' as const } : course,
+      ),
+    );
+    expect(customSubset.find((item) => item.stageNumber === 4)).toMatchObject({
+      courseCount: 10,
+      liveCount: 1,
+    });
+    expect(customSubset.find((item) => item.stageNumber === 1)).toMatchObject({
+      courseCount: 0,
+      liveCount: 0,
+    });
   });
 });

@@ -34,6 +34,7 @@
     progressByLessonId?: Readonly<Record<string, LessonProgressSummary>>;
     featuredLesson?: CurriculumLesson | undefined;
     featuredLessonProgress?: LessonProgressSummary | null;
+    initialStageFilter?: MathStageNumber | 'all';
   };
 
   interface GroupedCourseBucket {
@@ -63,11 +64,23 @@
     progressByLessonId,
     featuredLesson = undefined,
     featuredLessonProgress = null,
+    initialStageFilter = 'all',
   }: Props = $props();
 
   let query = $state('');
-  let stageFilter = $state<MathStageNumber | 'all'>('all');
+  let stageOverride = $state<MathStageNumber | 'all' | null>(null);
+  let lastInitialStageFilter: MathStageNumber | 'all' | undefined = undefined;
   let openConnectionsId = $state<string | null>(null);
+
+  $effect(() => {
+    const nextInitial = initialStageFilter;
+    if (lastInitialStageFilter !== undefined && lastInitialStageFilter !== nextInitial) {
+      stageOverride = null;
+    }
+    lastInitialStageFilter = nextInitial;
+  });
+
+  const stageFilter = $derived<MathStageNumber | 'all'>(stageOverride ?? initialStageFilter);
 
   const readyCourseCount = $derived(courses.filter((course) => course.status === 'ready').length);
   const stageCounts = $derived<Readonly<Record<MathStageNumber, number>>>({
@@ -193,13 +206,13 @@
   }
 
   function applyAliasChip(alias: string) {
-    stageFilter = 'all';
+    stageOverride = 'all';
     query = alias;
   }
 
   function resetFilters() {
     query = '';
-    stageFilter = 'all';
+    stageOverride = 'all';
   }
 </script>
 
@@ -544,7 +557,7 @@
         class:stage-pill--active={stageFilter === 'all'}
         aria-pressed={stageFilter === 'all'}
         onclick={() => {
-          stageFilter = 'all';
+          stageOverride = 'all';
         }}
       >
         All 6 stages ({courses.length})
@@ -556,7 +569,7 @@
           class:stage-pill--active={stageFilter === stage.stageNumber}
           aria-pressed={stageFilter === stage.stageNumber}
           onclick={() => {
-            stageFilter = stage.stageNumber;
+            stageOverride = stage.stageNumber;
           }}
         >
           Stage {stage.stageNumber} ({stageCounts[stage.stageNumber]})

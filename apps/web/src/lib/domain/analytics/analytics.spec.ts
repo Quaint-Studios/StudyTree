@@ -197,7 +197,7 @@ describe('analytics signup role group and custom event allowlist', () => {
   });
 
   it('accepts every allowlisted event name and valid property combination', () => {
-    expect(PLAUSIBLE_GOAL_NAMES).toHaveLength(11);
+    expect(PLAUSIBLE_GOAL_NAMES).toHaveLength(12);
 
     const validCases: ReadonlyArray<
       readonly [AnalyticsEventName, Readonly<Record<string, string>>]
@@ -214,6 +214,16 @@ describe('analytics signup role group and custom event allowlist', () => {
       ['Lesson Launched', { lesson: 'algebra-i', source: 'learn_banner' }],
       ['Lesson Launched', { lesson: 'flash-and-five-frames', source: 'landing' }],
       ['Lesson Launched', { lesson: 'a'.repeat(64), source: 'learn_track' }],
+      ['Math Catalog Clicked', { source: 'stage_tile', stage: '1' }],
+      ['Math Catalog Clicked', { source: 'stage_tile', stage: '2' }],
+      ['Math Catalog Clicked', { source: 'stage_tile', stage: '3' }],
+      ['Math Catalog Clicked', { source: 'stage_tile', stage: '4' }],
+      ['Math Catalog Clicked', { source: 'stage_tile', stage: '5' }],
+      ['Math Catalog Clicked', { source: 'stage_tile', stage: '6' }],
+      ['Math Catalog Clicked', { source: 'catalog_cta', stage: 'all' }],
+      ['Math Catalog Clicked', { source: 'track_header', stage: 'all' }],
+      ['Math Catalog Clicked', { source: 'track_footer', stage: 'all' }],
+      ['Math Catalog Clicked', { source: 'subject_card', stage: 'all' }],
       ['Learn Layout Changed', { layout: 'default' }],
       ['Learn Layout Changed', { layout: 'compact' }],
       ['Learn Layout Changed', { layout: 'browse' }],
@@ -307,6 +317,46 @@ describe('analytics signup role group and custom event allowlist', () => {
     ).toBeNull();
     expect(validateAnalyticsEvent('Signup Completed', { role_group: 'admin' })).toBeNull();
     expect(validateAnalyticsEvent('Easter Egg Triggered', { variant: 'konami' })).toBeNull();
+
+    expect(validateAnalyticsEvent('Math Catalog Clicked', { source: 'stage_tile' })).toBeNull();
+    expect(validateAnalyticsEvent('Math Catalog Clicked', { stage: '1' })).toBeNull();
+    expect(
+      validateAnalyticsEvent('Math Catalog Clicked', {
+        source: 'stage_tile',
+        stage: '4',
+        course: 'algebra-i',
+      }),
+    ).toBeNull();
+    expect(
+      validateAnalyticsEvent('Math Catalog Clicked', {
+        source: 'catalog_cta',
+        stage: 'all',
+        email: 'parent@example.com',
+      }),
+    ).toBeNull();
+    for (const badSource of ['popular_chip', 'navbar', 'STAGE_TILE', '__proto__', '', 1]) {
+      expect(
+        validateAnalyticsEvent('Math Catalog Clicked', { source: badSource, stage: '1' }),
+        String(badSource),
+      ).toBeNull();
+    }
+    for (const badStage of [
+      '0',
+      '7',
+      '01',
+      '1.0',
+      ' 1 ',
+      'subitizing',
+      'algebra-i',
+      'ALL',
+      '__proto__',
+      1,
+    ]) {
+      expect(
+        validateAnalyticsEvent('Math Catalog Clicked', { source: 'stage_tile', stage: badStage }),
+        String(badStage),
+      ).toBeNull();
+    }
 
     const invalidLessonSlugs: unknown[] = [
       '',

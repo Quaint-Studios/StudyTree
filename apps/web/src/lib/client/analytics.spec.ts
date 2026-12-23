@@ -237,6 +237,9 @@ describe('StudyTreeAnalytics client facade', () => {
       client.initQueue();
       expect(client.trackPageview(pathname)).toBe(false);
       expect(client.track('Hero Preview Started', { subject: 'math' })).toBe(false);
+      expect(client.track('Math Catalog Clicked', { source: 'stage_tile', stage: '4' })).toBe(
+        false,
+      );
       expect(win.plausible).toBeUndefined();
     }
   });
@@ -260,6 +263,9 @@ describe('StudyTreeAnalytics client facade', () => {
       client.initQueue();
       expect(client.trackPageview(pathname)).toBe(false);
       expect(client.track('Hero Preview Started', { subject: 'math' })).toBe(false);
+      expect(client.track('Math Catalog Clicked', { source: 'catalog_cta', stage: 'all' })).toBe(
+        false,
+      );
       expect(win.plausible).toBeUndefined();
     }
   });
@@ -292,7 +298,13 @@ describe('StudyTreeAnalytics client facade', () => {
     expect(client.track('Easter Egg Triggered', { variant: 'senior' })).toBe(true);
     expect(client.track('Outbound Link Click', { target: 'github_repo' })).toBe(true);
 
-    expect(callSpy).toHaveBeenCalledTimes(6);
+    client.configure({ pathname: '/learn', accountAllowed: true });
+    expect(client.track('Math Catalog Clicked', { source: 'stage_tile', stage: '4' })).toBe(true);
+    expect(client.track('Math Catalog Clicked', { source: 'catalog_cta', stage: 'all' })).toBe(
+      true,
+    );
+
+    expect(callSpy).toHaveBeenCalledTimes(8);
     expect(callSpy).toHaveBeenNthCalledWith(1, 'Hero Preview Started', {
       props: { subject: 'math' },
     });
@@ -310,6 +322,12 @@ describe('StudyTreeAnalytics client facade', () => {
     });
     expect(callSpy).toHaveBeenNthCalledWith(6, 'Outbound Link Click', {
       props: { target: 'github_repo' },
+    });
+    expect(callSpy).toHaveBeenNthCalledWith(7, 'Math Catalog Clicked', {
+      props: { source: 'stage_tile', stage: '4' },
+    });
+    expect(callSpy).toHaveBeenNthCalledWith(8, 'Math Catalog Clicked', {
+      props: { source: 'catalog_cta', stage: 'all' },
     });
   });
 
@@ -339,6 +357,19 @@ describe('StudyTreeAnalytics client facade', () => {
       } as never),
     ).toBe(false);
     expect(client.track('Theme Changed', { theme: 'solarized' } as never)).toBe(false);
+    expect(
+      client.track('Math Catalog Clicked', {
+        source: 'popular_chip',
+        stage: '4',
+      } as never),
+    ).toBe(false);
+    expect(
+      client.track('Math Catalog Clicked', {
+        source: 'stage_tile',
+        stage: '4',
+        course: 'algebra-i',
+      } as never),
+    ).toBe(false);
 
     expect(callSpy).not.toHaveBeenCalled();
   });

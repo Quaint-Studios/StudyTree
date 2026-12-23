@@ -7,6 +7,7 @@
     getDirectPrerequisites,
     type CurriculumStageGroup,
   } from '#lib/domain/curriculum/dag.ts';
+  import { hasMathCourseSyllabus } from '#lib/domain/curriculum/syllabi/index.ts';
   import type { LessonProgressSummary } from '#lib/domain/progress/index.ts';
   import Badge from '#lib/components/atoms/Badge.svelte';
   import Button from '#lib/components/atoms/Button.svelte';
@@ -54,6 +55,27 @@
     }
   }
 
+  function resolveCourseHref(lesson: CurriculumLesson, isReady: boolean): string | null {
+    return lesson.courseHref ?? (isReady ? lesson.overviewHref : null);
+  }
+
+  function hasCourseGuide(lesson: CurriculumLesson): boolean {
+    const isReady = lesson.status === 'ready';
+    return (
+      !isReady && Boolean(resolveCourseHref(lesson, isReady)) && hasMathCourseSyllabus(lesson.slug)
+    );
+  }
+
+  function countStageCourseGuides(lessons: readonly CurriculumLesson[]): number {
+    let count = 0;
+    for (const lesson of lessons) {
+      if (hasCourseGuide(lesson)) {
+        count += 1;
+      }
+    }
+    return count;
+  }
+
   function toggleConnections(unitId: string) {
     openPathUnitId = openPathUnitId === unitId ? null : unitId;
   }
@@ -84,6 +106,9 @@
 {#if stageGroups}
   <div class="stage-stack {className}">
     {#each stageGroups as group (group.stageNumber)}
+      {@const guideCount = countStageCourseGuides(group.lessons)}
+      {@const remainingPlanned = Math.max(0, group.plannedCount - guideCount)}
+      {@const guideLabel = guideCount === 1 ? 'guide' : 'guides'}
       <article class="stage-card">
         <div class="stage-card__header">
           <div class="stage-card__head-left">
@@ -91,8 +116,21 @@
             <span class="stage-card__age">{group.ageRange}</span>
           </div>
           <span class="stage-card__count">
-            {#if group.readyCount > 0}
+            {#if group.readyCount > 0 && guideCount > 0}
+              {#if remainingPlanned > 0}
+                {group.readyCount} interactive &middot; {guideCount} course {guideLabel} &middot; {remainingPlanned}
+                planned
+              {:else}
+                {group.readyCount} interactive &middot; {guideCount} course {guideLabel}
+              {/if}
+            {:else if group.readyCount > 0}
               {group.readyCount} live &middot; {group.plannedCount} planned
+            {:else if guideCount > 0}
+              {#if remainingPlanned > 0}
+                {guideCount} course {guideLabel} &middot; {remainingPlanned} planned
+              {:else}
+                {guideCount} course {guideLabel}
+              {/if}
             {:else}
               {group.plannedCount} planned preview
             {/if}
@@ -102,7 +140,9 @@
         <ol class="unit-ol">
           {#each group.lessons as unit (unit.id)}
             {@const isReady = unit.status === 'ready'}
-            {@const unitCourseHref = unit.courseHref ?? (isReady ? unit.overviewHref : null)}
+            {@const unitCourseHref = resolveCourseHref(unit, isReady)}
+            {@const hasGuide =
+              !isReady && Boolean(unitCourseHref) && hasMathCourseSyllabus(unit.slug)}
             {@const safeReviewUrl = getSafeReviewUrl(unit)}
             {@const progress =
               isReady && Object.hasOwn(progressByLessonId, unit.id)
@@ -118,6 +158,7 @@
               id="lesson-{unit.id}"
               class="unit-row"
               class:unit-row--ready={isReady}
+              class:unit-row--guide={hasGuide}
               class:unit-row--done={isMastered}
               class:is-focused={isPathOpen}
             >
@@ -216,6 +257,11 @@
                           <span>{actionLabel}</span>
                         </Button>
                       {/if}
+                    {:else if hasGuide && unitCourseHref}
+                      <Badge tone="neutral" size="sm" label="Practice soon" />
+                      <Button variant="outline" size="sm" href={resolve(unitCourseHref as '/')}>
+                        View Course Guide
+                      </Button>
                     {:else}
                       <Badge tone="neutral" size="sm" label="Coming soon" />
                       <span class="track-lock" aria-label="Locked">
@@ -271,6 +317,8 @@
     <ol class="track-ol">
       {#each steps as step (step.id)}
         {@const isReady = step.status === 'ready'}
+        {@const stepCourseHref = resolveCourseHref(step, isReady)}
+        {@const hasGuide = !isReady && Boolean(stepCourseHref) && hasMathCourseSyllabus(step.slug)}
         {@const safeReviewUrl = getSafeReviewUrl(step)}
         {@const progress =
           isReady && Object.hasOwn(progressByLessonId, step.id)
@@ -283,6 +331,7 @@
           id="lesson-{step.id}"
           class="track-item"
           class:track-item--ready={isReady}
+          class:track-item--guide={hasGuide}
           class:track-item--completed={isMastered}
         >
           <div class="track-node-wrap">
@@ -297,11 +346,8 @@
           <div class="track-content">
             <div class="track-copy">
               <span class="track-kicker">{step.kicker}</span>
-              {#if step.courseHref ?? (isReady ? step.overviewHref : null)}
-                <a
-                  href={resolve((step.courseHref ?? step.overviewHref) as '/')}
-                  class="track-name track-name--link"
-                >
+              {#if stepCourseHref}
+                <a href={resolve(stepCourseHref as '/')} class="track-name track-name--link">
                   {step.title}
                 </a>
               {:else}
@@ -320,12 +366,8 @@
                 </div>
               {/if}
               {#if isReady}
-                {#if step.courseHref ?? step.overviewHref}
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    href={resolve((step.courseHref ?? step.overviewHref) as '/')}
-                  >
+                {#if stepCourseHref}
+                  <Button variant="outline" size="sm" href={resolve(stepCourseHref as '/')}>
                     View Course
                   </Button>
                 {/if}
@@ -360,6 +402,11 @@
                     <span>{actionLabel}</span>
                   </Button>
                 {/if}
+              {:else if hasGuide && stepCourseHref}
+                <Badge tone="neutral" size="sm" label="Practice soon" />
+                <Button variant="outline" size="sm" href={resolve(stepCourseHref as '/')}>
+                  View Course Guide
+                </Button>
               {:else}
                 <Badge tone="neutral" size="sm" label={step.statusLabel} />
                 <span class="track-lock" aria-label="Locked">
@@ -561,7 +608,8 @@
     transition: color var(--transition-fast);
   }
 
-  .unit-row--ready .unit-name {
+  .unit-row--ready .unit-name,
+  .unit-row--guide .unit-name {
     color: var(--color-text);
   }
 
@@ -864,7 +912,8 @@
     text-decoration: none;
   }
 
-  .track-item--ready .track-name {
+  .track-item--ready .track-name,
+  .track-item--guide .track-name {
     color: var(--color-text);
   }
 

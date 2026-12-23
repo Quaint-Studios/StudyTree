@@ -171,8 +171,9 @@ describe('/learn molecules and 3-layout SSR contracts', () => {
     expect(body).toContain('rel="noopener"');
     expect(body).not.toContain('noreferrer');
     expect(body).toContain('aria-label="Lesson curriculum note is in review on GitHub"');
-    expect(body).toContain('Soon');
-    expect(body).toContain('aria-label="Locked"');
+    expect(body).toContain('Practice soon');
+    expect(body).toContain('View Course Guide');
+    expect(body).not.toContain('aria-label="Locked"');
 
     const stageGroups = groupLessonsByStage(MATH_CURRICULUM_LESSONS, MATH_STAGE_DEFINITIONS);
     const grouped = render(TrackStepCard, {
@@ -180,14 +181,17 @@ describe('/learn molecules and 3-layout SSR contracts', () => {
     });
     expect(grouped.body).toContain('Stage 1: Early Foundations');
     expect(grouped.body).toContain('Ages 2 to 6');
-    expect(grouped.body).toContain('1 live');
-    expect(grouped.body).toContain('5 planned');
+    expect(grouped.body).toContain('1 interactive');
+    expect(grouped.body).toContain('5 course guides');
     expect(grouped.body).toContain('Stage 2: Elementary Foundations');
-    expect(grouped.body).toContain('3 planned preview');
+    expect(grouped.body).toContain('3 course guides');
     expect(grouped.body).toContain('Starting point');
     expect(grouped.body).toContain('Leads to 3');
     expect(grouped.body).toContain('aria-expanded="false"');
-    expect(grouped.body).toContain('Coming soon');
+    expect(grouped.body).toContain('Practice soon');
+    expect(grouped.body).toContain('View Course Guide');
+    expect(grouped.body).not.toContain('Coming soon');
+    expect(grouped.body).not.toContain('aria-label="Locked"');
     expect(grouped.body).toContain('View Course');
     expect(grouped.body).toContain('href="/learn/math/subitizing"');
     expect(grouped.body).toContain('href="/learn/math/spatial-sense"');
@@ -287,9 +291,36 @@ describe('/learn molecules and 3-layout SSR contracts', () => {
     expect(guestDefault.body).toContain('Exploring as a guest');
     expect(guestDefault.body).toContain('Create Account');
     expect(guestDefault.body).toContain('Start here');
-    expect(guestDefault.body).toContain('Foundations of Mathematics');
-    expect(guestDefault.body).toContain('All Math stages');
-    expect(guestDefault.body).toContain('View all Math stages');
+    expect(guestDefault.body).toContain('Live interactive lesson');
+    expect(guestDefault.body).toContain('Browse all 77 Math courses');
+    expect(guestDefault.body).toContain('Pre-K to Graduate');
+    expect(guestDefault.body).toContain('1 live lesson, 76 course guides');
+    expect(guestDefault.body).toContain('Find your grade or level');
+    expect(guestDefault.body).toContain(
+      'Pick a level below to view courses, unit outlines, and prerequisites.',
+    );
+    for (let stage = 1; stage <= 6; stage += 1) {
+      expect(guestDefault.body).toContain(`href="/learn/math?stage=${stage}"`);
+    }
+    expect(guestDefault.body).toContain('Counting, shapes &amp; patterns');
+    expect(guestDefault.body).toContain('Arithmetic, fractions &amp; geometry');
+    expect(guestDefault.body).toContain('Ratios, integers &amp; pre-algebra');
+    expect(guestDefault.body).toContain('Algebra I &amp; II, geometry &amp; calculus');
+    expect(guestDefault.body).toContain('Linear algebra, proofs &amp; probability');
+    expect(guestDefault.body).toContain('Topology, measure theory &amp; PDEs');
+    expect(guestDefault.body).not.toContain('Popular syllabi');
+    expect(guestDefault.body).not.toMatch(/>\s*New\s*</);
+    expect(guestDefault.body).toContain('Stage 1: Early Childhood');
+    expect(guestDefault.body).toContain('Ages 2 to 6');
+    expect(guestDefault.body).toContain('1 interactive lesson, 5 course guides');
+    expect(guestDefault.body).toContain('View full Math catalog');
+    expect(guestDefault.body).toContain('Browse all 77 Mathematics courses');
+    expect(guestDefault.body).toContain('1 interactive lesson and 76 course guides');
+    expect(guestDefault.body).toContain('Practice soon');
+    expect(guestDefault.body).toContain('View Course Guide');
+    expect(guestDefault.body).not.toContain('aria-label="Locked"');
+    expect(guestDefault.body).not.toContain('Stage 2: Elementary Foundations');
+    expect(guestDefault.body).not.toContain('href="/try"');
     expect(guestDefault.body).toContain('href="/learn/math"');
     expect(guestDefault.body).toContain('href="/learn/math/subitizing"');
     expect(guestDefault.body).toContain('href="/learn/math/subitizing/flash-and-five-frames"');
@@ -300,7 +331,6 @@ describe('/learn molecules and 3-layout SSR contracts', () => {
       'href="/learn/math/subitizing/flash-and-five-frames/practice"',
     );
     expect(guestDefault.body).toContain('Stage 1: Early Foundations');
-    expect(guestDefault.body).toContain('Stage 2: Elementary Foundations');
     expect(guestDefault.body).toContain('More subjects coming soon');
     expect(guestDefault.body).toContain('Expanding as curriculum grows');
     expect(guestDefault.body).toContain('data-layout="default"');
@@ -332,6 +362,16 @@ describe('/learn molecules and 3-layout SSR contracts', () => {
     expect(signedInCompact.body).toContain('Reading &amp; Literacy');
     expect(signedInCompact.body).toContain('Languages');
     expect(signedInCompact.body).toContain('The Arts &amp; Music');
+    expect(signedInCompact.body).toContain('Browse all 77 Math courses');
+    expect(signedInCompact.body).toContain('Find your grade or level');
+    for (let stage = 1; stage <= 6; stage += 1) {
+      expect(signedInCompact.body).toContain(`href="/learn/math?stage=${stage}"`);
+    }
+    expect(signedInCompact.body).toContain('Stage 1: Early Childhood');
+    expect(signedInCompact.body).toContain('Practice soon');
+    expect(signedInCompact.body).toContain('View Course Guide');
+    expect(signedInCompact.body).not.toContain('Stage 2: Elementary Foundations');
+    expect(signedInCompact.body).not.toContain('aria-label="Locked"');
     expect(signedInCompact.body).not.toMatch(/>\s*Ready\s*</);
     expect(signedInCompact.body).toContain('In Review');
     expect(signedInCompact.body).toContain(`href="${SUBITIZING_REVIEW_URL}"`);
@@ -353,12 +393,19 @@ describe('/learn molecules and 3-layout SSR contracts', () => {
     expect(guestBrowse.body).toContain('Subjects');
     expect(guestBrowse.body).toContain('1 available');
     expect(guestBrowse.body).toContain('4 coming soon');
-    expect(guestBrowse.body).toContain('Open Mathematics');
+    expect(guestBrowse.body).toContain('Pre-K to Graduate');
+    expect(guestBrowse.body).toContain('77 Math courses');
+    expect(guestBrowse.body).toContain('Browse all 77 Math courses');
+    expect(guestBrowse.body).not.toContain('Open Mathematics');
+    expect(guestBrowse.body).not.toContain('Find your grade or level');
+    expect(guestBrowse.body).not.toContain('href="/learn/math?stage=1"');
     expect(guestBrowse.body).toContain('href="/learn/math"');
     expect(guestBrowse.body).toContain(
       'href="/learn/math/subitizing/flash-and-five-frames/practice?from=learn"',
     );
-    expect(guestBrowse.body).toContain('Foundations of Mathematics');
+    expect(guestBrowse.body).toContain('Stage 1: Early Childhood');
+    expect(guestBrowse.body).toContain('View full Math catalog');
+    expect(guestBrowse.body).not.toContain('Stage 2: Elementary Foundations');
     expect(guestBrowse.body).not.toMatch(/>\s*Ready\s*</);
     expect(guestBrowse.body).toContain('In Review');
     expect(guestBrowse.body).toContain(`href="${SUBITIZING_REVIEW_URL}"`);
@@ -472,8 +519,46 @@ describe('/learn molecules and 3-layout SSR contracts', () => {
     expect(body).toContain('Your parent or guardian can see and manage your learning progress.');
     expect(body).toContain('Switch profile');
     expect(body).toContain('Welcome back, Mia');
+    expect(body).toContain('Start here');
+    expect(body).toContain('Stage 1: Early Childhood');
+    expect(body).toContain('Practice soon');
+    expect(body).toContain('View Course Guide');
+    expect(body).toContain('Browse all 77 Mathematics courses');
+    expect(body).toContain('View full Math catalog');
+    expect(body).toContain('href="/learn/math"');
+    expect(body).not.toContain('Find your grade or level');
+    expect(body).not.toContain('Browse all 77 Math courses');
+    expect(body).not.toContain('href="/learn/math?stage=1"');
+    expect(body).not.toContain('Stage 2: Elementary Foundations');
     expect(body).not.toContain('Exploring as a guest');
     expect(body).not.toMatch(/\b\d+\s*%/);
+
+    const childCompact = render(LearnPage, {
+      props: {
+        data: {
+          ...baseGuestData,
+          user: { id: 'usr_parent', name: 'Jordan Parent', email: 'parent@studytree.example' },
+          roles: ['learner', 'parent'] as Role[],
+          initialLayout: 'compact' as const,
+          learnLayout: 'compact' as const,
+          analyticsAllowedByAccount: false,
+          canAccessFamily: true,
+          activeLearner: {
+            mode: 'child',
+            profileId: miaChild.id,
+            child: miaChild,
+          },
+          familySettings: { childExitLock: 'password', allowSiblingSwitch: false },
+          childProfiles: [],
+        },
+        form: null,
+      },
+    });
+    expect(childCompact.body).toContain('aria-label="Child profile notice"');
+    expect(childCompact.body).toContain('Start here');
+    expect(childCompact.body).toContain('Stage 1: Early Childhood');
+    expect(childCompact.body).not.toContain('Find your grade or level');
+    expect(childCompact.body).not.toContain('href="/learn/math?stage=1"');
   });
 
   it('summarizes ChildProfilesSection across multiple ready lessons and wires GuestProgressClaimBanner to ready-lesson titles and storage sync', () => {

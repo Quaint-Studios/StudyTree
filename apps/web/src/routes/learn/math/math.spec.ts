@@ -90,6 +90,7 @@ describe('/learn/math dynamic course, lesson, and practice server loads', () => 
         cookies: makeCookies(),
       });
       expect(mathData.lessonProgressById).toEqual({});
+      expect(mathData.initialStageFilter).toBe('all');
 
       const courseData = await courseLoad({
         params: { course: 'subitizing' },
@@ -322,6 +323,46 @@ describe('/learn/math dynamic course, lesson, and practice server loads', () => 
       warnSpy.mockRestore();
       degradedControlClient.close();
       client.close();
+    }
+  });
+
+  it('parses valid ?stage=1..6 query parameters on /learn/math and fails closed to all on missing or hostile values', async () => {
+    const mathLoad = _createMathSubjectLoad();
+
+    for (const stage of [1, 2, 3, 4, 5, 6] as const) {
+      const data = await mathLoad({
+        locals: { user: undefined },
+        cookies: makeCookies(),
+        url: new URL(`https://studytree.org/learn/math?stage=${stage}`),
+      });
+      expect(data.initialStageFilter, String(stage)).toBe(stage);
+    }
+
+    const noStageParam = await mathLoad({
+      locals: { user: undefined },
+      cookies: makeCookies(),
+      url: new URL('https://studytree.org/learn/math'),
+    });
+    expect(noStageParam.initialStageFilter).toBe('all');
+
+    for (const hostile of [
+      '',
+      '0',
+      '7',
+      '01',
+      '1.0',
+      ' 1 ',
+      '__proto__',
+      'constructor',
+      'prototype',
+      '1\r\n',
+    ]) {
+      const data = await mathLoad({
+        locals: { user: undefined },
+        cookies: makeCookies(),
+        url: new URL(`https://studytree.org/learn/math?stage=${encodeURIComponent(hostile)}`),
+      });
+      expect(data.initialStageFilter, hostile).toBe('all');
     }
   });
 });

@@ -75,6 +75,7 @@
     "@libsql/client": "^0.18.0",
     "@lucide/svelte": "^1.91.0",
     "better-auth": "^1.7.30",
-    "drizzle-orm": "^0.45.4"
+    "drizzle-orm": "^0.45.4",
+    "katex": "^0.19.1"
   }
 }

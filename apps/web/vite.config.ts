@@ -6,12 +6,13 @@ import { playwright } from '@vitest/browser-playwright';
 import adapter from '@sveltejs/adapter-cloudflare';
 import { sveltekit } from '@sveltejs/kit/vite';
 import { CSP_CONFIG } from './src/lib/server/security/csp.ts';
+import { renderMdsvexMath } from './src/lib/server/math/katex.ts';
 
 const curriculumDir = path.resolve(import.meta.dirname, '../../curriculum');
 
 export default defineConfig({
   plugins: [
-    mdsvex({ extensions: ['.svx', '.md'] }),
+    mdsvex({ extensions: ['.svx', '.md'], math: renderMdsvexMath }),
     sveltekit({
       compilerOptions: {
         // Force runes mode for the project, except for libraries. Can be removed in svelte 6.

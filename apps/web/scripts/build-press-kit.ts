@@ -1227,27 +1227,20 @@ async function performLiveMotionChoreography(
     }
 
     case 'inline-preview-video': {
-      await page.waitForTimeout(600);
+      await page.waitForTimeout(700);
       const liveCard = await requireVisibleLocator(
         page.locator('.course-card--live').first(),
         'inline-preview-video: live Math preview card',
       );
       await liveCard.click();
-      await page.waitForTimeout(900);
-
-      const showDotsBtn = await requireVisibleLocator(
-        page.getByRole('button', { name: /show dots/i }),
-        'inline-preview-video: Show Dots button',
-      );
-      await showDotsBtn.click();
-      await page.waitForTimeout(1400);
 
       const key5 = await requireVisibleLocator(
-        page.getByRole('button', { name: /^choose 5$/i }).first(),
-        'inline-preview-video: Choose 5 answer key',
+        page.locator('button[aria-label="Choose 5"]:not(:disabled)').first(),
+        'inline-preview-video: enabled Choose 5 answer key',
       );
+      await page.waitForTimeout(750);
       await key5.click();
-      await page.waitForTimeout(2200);
+      await page.waitForTimeout(2400);
 
       const viewCourseLink = await requireVisibleLocator(
         page
@@ -1257,7 +1250,7 @@ async function performLiveMotionChoreography(
         'inline-preview-video: View Course action link',
       );
       await viewCourseLink.hover();
-      await page.waitForTimeout(1600);
+      await page.waitForTimeout(2000);
       return;
     }
 

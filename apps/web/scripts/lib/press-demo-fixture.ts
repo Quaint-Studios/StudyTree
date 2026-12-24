@@ -17,7 +17,7 @@ import {
 } from '#lib/server/retention/tenant-drop.ts';
 
 const DEFAULT_LOCAL_DATABASE_URL = 'file:local.db';
-const DEMO_DISPLAY_NAME = 'Alex Rivera';
+const DEMO_DISPLAY_NAME = 'Mia';
 const DEMO_FEEDBACK_MESSAGE =
   'Question about Stage 2 fractions: we enjoyed the Stage 1 Subitizing practice and are looking forward to upcoming Stage 2 arithmetic and fractions lessons. Is there a rough preview of which fraction models will come first?';
 const TWELVE_HOURS_MS = 12 * 60 * 60 * 1000;
@@ -376,7 +376,7 @@ export async function provisionLocalPressDemoSession(
   const localTenantsDir = resolve(baseDir, '.local-tenants');
 
   const nonce = randomBytes(6).toString('hex');
-  const email = `alex.demo.${nonce}@example.com`;
+  const email = `mia.demo.${nonce}@example.com`;
   const password = `StDemo!${randomBytes(12).toString('hex')}9a`;
 
   let createdUserId: string | null = null;

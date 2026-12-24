@@ -1,4 +1,9 @@
-import { PRESS_SCREENSHOTS, PRESS_VIDEO_LOOPS } from '#lib/domain/press/press-kit-data.ts';
+import {
+  PRESS_ALT_TEXTS,
+  PRESS_BRAND_MARKS,
+  PRESS_SCREENSHOTS,
+  PRESS_VIDEO_LOOPS,
+} from '#lib/domain/press/press-kit-data.ts';
 import {
   ASSETS_ORIGIN,
   SITE_NAME,
@@ -760,6 +765,10 @@ export function buildLegalPageJsonLd(
 
 const PRESS_SCREENSHOT_WIDTH = 2880;
 const PRESS_SCREENSHOT_HEIGHT = 1800;
+const PRESS_TREE_MARK_WIDTH = 1024;
+const PRESS_TREE_MARK_HEIGHT = 1024;
+const PRESS_WORDMARK_WIDTH = 2400;
+const PRESS_WORDMARK_HEIGHT = 600;
 const PRESS_VIDEO_UPLOAD_DATE = '2026-12-21T00:00:00Z';
 const DURATION_SECONDS_PATTERN = /^(\d+)s$/i;
 
@@ -771,7 +780,7 @@ function formatIsoDurationSeconds(label: string): string | undefined {
 }
 
 export function buildPressJsonLd(): JsonLdGraph<
-  EducationalOrganizationNode | WebPageNode | BreadcrumbListNode | ImageObjectNode | VideoObjectNode
+  EducationalOrganizationNode | WebPageNode | BreadcrumbListNode | ImageObjectNode
 > {
   const pressUrl = buildCanonicalUrl('/press');
   const webPage: WebPageNode = {
@@ -785,9 +794,61 @@ export function buildPressJsonLd(): JsonLdGraph<
     publisher: { '@id': STUDY_TREE_ORG_ID },
   };
 
+  const brandMarkNodes: ImageObjectNode[] = PRESS_BRAND_MARKS.map((mark) => {
+    const isTreeMark = mark.kind === 'tree-mark';
+    const caption = isTreeMark
+      ? PRESS_ALT_TEXTS.brandMarkTransparent
+      : PRESS_ALT_TEXTS.wordmarkPair;
+
+    return {
+      '@type': 'ImageObject',
+      '@id': `${pressUrl}#image-${mark.id}`,
+      name: mark.title,
+      description: caption,
+      caption,
+      contentUrl: mark.pngUrl,
+      url: mark.pngUrl,
+      encodingFormat: 'image/png',
+      width: isTreeMark ? PRESS_TREE_MARK_WIDTH : PRESS_WORDMARK_WIDTH,
+      height: isTreeMark ? PRESS_TREE_MARK_HEIGHT : PRESS_WORDMARK_HEIGHT,
+      acquireLicensePage: pressUrl,
+      creator: { '@id': STUDY_TREE_ORG_ID },
+    };
+  });
+
+  return {
+    '@context': 'https://schema.org',
+    '@graph': [
+      buildOrganizationNode({ includePressContact: true }),
+      webPage,
+      buildBreadcrumbNode([
+        { name: 'Home', path: '/' },
+        { name: 'Press', path: '/press' },
+      ]),
+      ...brandMarkNodes,
+    ],
+  };
+}
+
+export function buildPressMediaJsonLd(): JsonLdGraph<
+  EducationalOrganizationNode | WebPageNode | BreadcrumbListNode | ImageObjectNode | VideoObjectNode
+> {
+  const pressUrl = buildCanonicalUrl('/press');
+  const pressMediaUrl = buildCanonicalUrl('/press/media');
+  const webPage: WebPageNode = {
+    '@type': 'WebPage',
+    '@id': `${pressMediaUrl}#webpage`,
+    name: 'Press Screenshots & Videos',
+    description:
+      'Full-resolution 2x StudyTree product screenshots and silent H.264 UI video loops for press, educators, and editorial coverage.',
+    url: pressMediaUrl,
+    isPartOf: { '@id': STUDY_TREE_WEBSITE_ID },
+    publisher: { '@id': STUDY_TREE_ORG_ID },
+  };
+
   const imageNodes: ImageObjectNode[] = PRESS_SCREENSHOTS.map((shot) => ({
     '@type': 'ImageObject',
-    '@id': `${pressUrl}#image-${shot.id}`,
+    '@id': `${pressMediaUrl}#image-${shot.id}`,
     name: shot.title,
     description: shot.altText,
     caption: shot.altText,
@@ -804,7 +865,7 @@ export function buildPressJsonLd(): JsonLdGraph<
     const duration = formatIsoDurationSeconds(loop.durationLabel);
     return {
       '@type': 'VideoObject',
-      '@id': `${pressUrl}#video-${loop.id}`,
+      '@id': `${pressMediaUrl}#video-${loop.id}`,
       name: loop.title,
       description: loop.altText,
       thumbnailUrl: [loop.posterUrl],
@@ -825,6 +886,7 @@ export function buildPressJsonLd(): JsonLdGraph<
       buildBreadcrumbNode([
         { name: 'Home', path: '/' },
         { name: 'Press', path: '/press' },
+        { name: 'Screenshots & Videos', path: '/press/media' },
       ]),
       ...imageNodes,
       ...videoNodes,

@@ -7,11 +7,13 @@ import {
 import {
   PRESS_ASSETS_ORIGIN,
   PRESS_BUNDLE_URL,
+  PRESS_RESPONSIVE_STILL_SIZES,
   PRESS_SCREENSHOTS,
   PRESS_VIDEO_LOOPS,
 } from '#lib/domain/press/press-kit-data.ts';
 import {
   PRESS_AUTH_ROUTES,
+  PRESS_GALLERY_PREVIEW_DERIVATIVES,
   PRESS_LIGHTWEIGHT_PREVIEW_DERIVATIVES,
   PRESS_MARKETING_PACK_IDS,
   PRESS_MOTION_STATE_IDS,
@@ -166,6 +168,8 @@ describe('press-kit-plan smart matrix and build planning', () => {
     expect(PRESS_PUBLIC_ROUTES).toContain(SUBITIZING_OVERVIEW_HREF);
     expect(PRESS_PUBLIC_ROUTES).toContain(SUBITIZING_PRACTICE_HREF);
     expect(PRESS_PUBLIC_ROUTES).toContain('/learn/math/integral-calculus');
+    expect(PRESS_PUBLIC_ROUTES).toContain('/press');
+    expect(PRESS_PUBLIC_ROUTES).toContain('/press/media');
     expect(PRESS_PUBLIC_ROUTES).not.toContain('/try');
     expect(PRESS_PUBLIC_ROUTES).not.toContain(retiredPracticePath);
     expect(PRESS_AUTH_ROUTES).not.toContain('/try');
@@ -201,8 +205,21 @@ describe('press-kit-plan smart matrix and build planning', () => {
       }
 
       const stillKeySet = new Set(plan.stillJobs.map((job) => job.r2Key));
-      expect(plan.previewDerivatives).toHaveLength(3);
-      for (const derivative of plan.previewDerivatives) {
+      expect(plan.previewDerivatives).toHaveLength(
+        PRESS_LIGHTWEIGHT_PREVIEW_DERIVATIVES.length + PRESS_GALLERY_PREVIEW_DERIVATIVES.length,
+      );
+      expect(plan.previewDerivatives).toHaveLength(48);
+
+      const lightweightDerivatives = plan.previewDerivatives.filter((derivative) =>
+        derivative.id.startsWith('preview-'),
+      );
+      const galleryDerivatives = plan.previewDerivatives.filter((derivative) =>
+        derivative.id.startsWith('gallery-'),
+      );
+      expect(lightweightDerivatives).toHaveLength(3);
+      expect(galleryDerivatives).toHaveLength(45);
+
+      for (const derivative of lightweightDerivatives) {
         expect(derivative.width).toBe(720);
         expect(derivative.height).toBe(450);
         expect(derivative.quality).toBe(76);
@@ -211,6 +228,17 @@ describe('press-kit-plan smart matrix and build planning', () => {
         expect(derivative.altText.trim().length).toBeGreaterThan(0);
         expect(derivative.r2Key.startsWith('press/stills/preview-')).toBe(true);
         expect(derivative.r2Key.endsWith('-720w.webp')).toBe(true);
+        expect(stillKeySet.has(derivative.sourceR2Key)).toBe(true);
+      }
+
+      for (const derivative of galleryDerivatives) {
+        expect([480, 720, 1080]).toContain(derivative.width);
+        expect(derivative.height).toBe((derivative.width * 5) / 8);
+        expect(derivative.compressionLevel).toBe(6);
+        expect(derivative.maxBytes).toBeGreaterThan(0);
+        expect(derivative.altText.trim().length).toBeGreaterThan(0);
+        expect(derivative.r2Key.startsWith('press/stills/previews/')).toBe(true);
+        expect(derivative.r2Key.endsWith(`-${derivative.width}w.webp`)).toBe(true);
         expect(stillKeySet.has(derivative.sourceR2Key)).toBe(true);
       }
 
@@ -364,16 +392,23 @@ describe('press-kit-plan smart matrix and build planning', () => {
     expect(appIconsPack?.altText).toContain('180px');
   });
 
-  it('defines lightweight 720x450 WebP preview derivatives mapped to existing press stills without /try leakage', () => {
+  it('defines lightweight 720x450 previews and 45 responsive gallery WebP derivatives mapped to existing press stills without /try leakage', () => {
     const curated = buildPressKitPlan({ mode: 'curated', matrix: 'smart' });
     const plannedKeys = new Set(getPlannedPrimaryAssetKeys(curated));
     const stillKeys = new Set(curated.stillJobs.map((job) => job.r2Key));
 
     expect(PRESS_LIGHTWEIGHT_PREVIEW_DERIVATIVES).toHaveLength(3);
-    expect(curated.previewDerivatives).toEqual(PRESS_LIGHTWEIGHT_PREVIEW_DERIVATIVES);
+    expect(PRESS_GALLERY_PREVIEW_DERIVATIVES).toHaveLength(
+      PRESS_SCREENSHOTS.length * PRESS_RESPONSIVE_STILL_SIZES.length,
+    );
+    expect(PRESS_GALLERY_PREVIEW_DERIVATIVES).toHaveLength(45);
+    expect(curated.previewDerivatives).toEqual([
+      ...PRESS_LIGHTWEIGHT_PREVIEW_DERIVATIVES,
+      ...PRESS_GALLERY_PREVIEW_DERIVATIVES,
+    ]);
 
     expect(
-      curated.previewDerivatives.map((job) => ({
+      PRESS_LIGHTWEIGHT_PREVIEW_DERIVATIVES.map((job) => ({
         id: job.id,
         sourceR2Key: job.sourceR2Key,
         r2Key: job.r2Key,
@@ -404,10 +439,28 @@ describe('press-kit-plan smart matrix and build planning', () => {
       },
     ]);
 
+    for (const shot of PRESS_SCREENSHOTS) {
+      for (const size of PRESS_RESPONSIVE_STILL_SIZES) {
+        const expectedId = `gallery-${shot.id}-${size.width}w`;
+        const job = PRESS_GALLERY_PREVIEW_DERIVATIVES.find((item) => item.id === expectedId);
+        expect(job, `missing gallery derivative ${expectedId}`).toEqual({
+          id: expectedId,
+          sourceR2Key: `press/stills/${shot.filename}`,
+          r2Key: `press/stills/previews/${shot.id}-${size.width}w.webp`,
+          width: size.width,
+          height: size.height,
+          quality: size.quality,
+          compressionLevel: 6,
+          maxBytes: size.maxBytes,
+          altText: shot.altText,
+        });
+      }
+    }
+
     const derivativeIds = curated.previewDerivatives.map((job) => job.id);
     const derivativeKeys = curated.previewDerivatives.map((job) => job.r2Key);
-    expect(new Set(derivativeIds).size).toBe(3);
-    expect(new Set(derivativeKeys).size).toBe(3);
+    expect(new Set(derivativeIds).size).toBe(48);
+    expect(new Set(derivativeKeys).size).toBe(48);
 
     for (const derivative of curated.previewDerivatives) {
       expect(stillKeys.has(derivative.sourceR2Key)).toBe(true);

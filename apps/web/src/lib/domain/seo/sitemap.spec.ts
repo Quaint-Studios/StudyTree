@@ -22,13 +22,13 @@ import {
 } from '#lib/domain/seo/sitemap.ts';
 
 describe('SEO sitemap domain helpers', () => {
-  it('advertises all 77 math courses, live lessons, and 6 core pages (84 unique URLs) while omitting private, auth, practice, and unauthored routes', () => {
+  it('advertises all 77 math courses, live lessons, and 7 core pages (85 unique URLs) while omitting private, auth, practice, and unauthored routes', () => {
     const xml = buildSitemapXml('https://studytree.org/');
     const paths = parseSitemapPaths(xml, 'https://studytree.org');
     expect(xml).toContain('<?xml version="1.0" encoding="UTF-8"?>');
-    expect(paths).toHaveLength(84);
-    expect(PUBLIC_SITEMAP_ROUTES).toHaveLength(84);
-    expect(new Set(paths).size).toBe(84);
+    expect(paths).toHaveLength(85);
+    expect(PUBLIC_SITEMAP_ROUTES).toHaveLength(85);
+    expect(new Set(paths).size).toBe(85);
 
     expect(xml).toContain('<loc>https://studytree.org/</loc>');
     expect(xml).toContain('<loc>https://studytree.org/learn</loc>');
@@ -38,6 +38,7 @@ describe('SEO sitemap domain helpers', () => {
       '<loc>https://studytree.org/learn/math/subitizing/flash-and-five-frames</loc>',
     );
     expect(xml).toContain('<loc>https://studytree.org/press</loc>');
+    expect(xml).toContain('<loc>https://studytree.org/press/media</loc>');
     expect(xml).toContain('<loc>https://studytree.org/privacy</loc>');
     expect(xml).toContain('<loc>https://studytree.org/terms</loc>');
 
@@ -75,8 +76,11 @@ describe('SEO sitemap domain helpers', () => {
     }
     expect(PUBLIC_AUTH_SCREENSHOT_ROUTES).toEqual(['/login', '/signup']);
     expect(PUBLIC_SITEMAP_ROUTES).toEqual(getPublicSitemapRoutes());
-    expect(CORE_PUBLIC_SITEMAP_ROUTES).toHaveLength(6);
+    expect(CORE_PUBLIC_SITEMAP_ROUTES).toHaveLength(7);
     expect(CORE_PUBLIC_SITEMAP_ROUTES.find((r) => r.path === '/press')?.lastmod).toBe('2026-12-24');
+    expect(CORE_PUBLIC_SITEMAP_ROUTES.find((r) => r.path === '/press/media')?.lastmod).toBe(
+      '2026-12-24',
+    );
     expect(CORE_PUBLIC_SITEMAP_ROUTES.find((r) => r.path === '/privacy')?.lastmod).toBe(
       '2026-12-20',
     );
@@ -206,7 +210,7 @@ describe('SEO sitemap domain helpers', () => {
     expect(parseSitemapPaths(mixedXml, 'https://studytree.org')).toEqual(['/', '/learn']);
   });
 
-  it('emits Google image and video sitemap namespaces and press media entries while keeping 84 page URLs', () => {
+  it('emits Google image and video sitemap namespaces across /press and /press/media while keeping 85 page URLs', () => {
     const xml = buildSitemapXml('https://studytree.org');
 
     expect(xml).toContain(
@@ -217,7 +221,7 @@ describe('SEO sitemap domain helpers', () => {
     expect(xml).not.toContain('/try');
 
     const urlBlocks = xml.match(/<url>[\s\S]*?<\/url>/g) ?? [];
-    expect(urlBlocks).toHaveLength(84);
+    expect(urlBlocks).toHaveLength(85);
 
     const homeBlock = urlBlocks.find((block) =>
       block.includes('<loc>https://studytree.org/</loc>'),
@@ -242,42 +246,57 @@ describe('SEO sitemap domain helpers', () => {
     expect(pressBlock).toBeDefined();
     expect(pressBlock).toContain('<lastmod>2026-12-24</lastmod>');
 
-    const expectedPressImageUrls = [
-      ...PRESS_SCREENSHOTS.map((shot) => shot.url),
+    const expectedPressKitImageUrls = [
       ...PRESS_OG_CARDS.map((card) => card.pngUrl),
       ...PRESS_CHANNEL_BANNERS.flatMap((banner) => [banner.lightUrl, banner.darkUrl]),
       ...PRESS_BRAND_MARKS.map((mark) => mark.pngUrl),
     ];
-    expect(expectedPressImageUrls).toHaveLength(31);
-    expect(pressBlock?.match(/<image:image>/g)).toHaveLength(31);
-    for (const imageUrl of expectedPressImageUrls) {
-      expect(pressBlock, `missing press image ${imageUrl}`).toContain(
+    expect(expectedPressKitImageUrls).toHaveLength(16);
+    expect(pressBlock?.match(/<image:image>/g)).toHaveLength(16);
+    for (const imageUrl of expectedPressKitImageUrls) {
+      expect(pressBlock, `missing /press image ${imageUrl}`).toContain(
+        `<image:loc>${imageUrl}</image:loc>`,
+      );
+    }
+    expect(pressBlock).not.toContain('<video:video>');
+
+    const pressMediaBlock = urlBlocks.find((block) =>
+      block.includes('<loc>https://studytree.org/press/media</loc>'),
+    );
+    expect(pressMediaBlock).toBeDefined();
+    expect(pressMediaBlock).toContain('<lastmod>2026-12-24</lastmod>');
+
+    const expectedPressMediaImageUrls = PRESS_SCREENSHOTS.map((shot) => shot.url);
+    expect(expectedPressMediaImageUrls).toHaveLength(15);
+    expect(pressMediaBlock?.match(/<image:image>/g)).toHaveLength(15);
+    for (const imageUrl of expectedPressMediaImageUrls) {
+      expect(pressMediaBlock, `missing /press/media screenshot ${imageUrl}`).toContain(
         `<image:loc>${imageUrl}</image:loc>`,
       );
     }
 
-    expect(pressBlock?.match(/<video:video>/g)).toHaveLength(PRESS_VIDEO_LOOPS.length);
+    expect(pressMediaBlock?.match(/<video:video>/g)).toHaveLength(PRESS_VIDEO_LOOPS.length);
     for (const loop of PRESS_VIDEO_LOOPS) {
-      expect(pressBlock, `missing video poster ${loop.posterUrl}`).toContain(
+      expect(pressMediaBlock, `missing video poster ${loop.posterUrl}`).toContain(
         `<video:thumbnail_loc>${loop.posterUrl}</video:thumbnail_loc>`,
       );
-      expect(pressBlock, `missing video content ${loop.url}`).toContain(
+      expect(pressMediaBlock, `missing video content ${loop.url}`).toContain(
         `<video:content_loc>${loop.url}</video:content_loc>`,
       );
       const expectedSeconds = Number.parseInt(loop.durationLabel, 10);
-      expect(pressBlock, `missing video duration for ${loop.id}`).toContain(
+      expect(pressMediaBlock, `missing video duration for ${loop.id}`).toContain(
         `<video:duration>${expectedSeconds}</video:duration>`,
       );
     }
     expect(
-      pressBlock?.match(/<video:publication_date>2026-12-21<\/video:publication_date>/g),
+      pressMediaBlock?.match(/<video:publication_date>2026-12-21<\/video:publication_date>/g),
     ).toHaveLength(PRESS_VIDEO_LOOPS.length);
-    expect(pressBlock?.match(/<video:family_friendly>yes<\/video:family_friendly>/g)).toHaveLength(
-      PRESS_VIDEO_LOOPS.length,
-    );
+    expect(
+      pressMediaBlock?.match(/<video:family_friendly>yes<\/video:family_friendly>/g),
+    ).toHaveLength(PRESS_VIDEO_LOOPS.length);
 
-    expect(parseSitemapPaths(xml, 'https://studytree.org')).toHaveLength(84);
-    expect(parseSitemapPaths(xml)).toHaveLength(84);
+    expect(parseSitemapPaths(xml, 'https://studytree.org')).toHaveLength(85);
+    expect(parseSitemapPaths(xml)).toHaveLength(85);
   });
 
   it('omits media XML namespaces when no valid media entries are emitted and rejects hostile media URLs', () => {

@@ -97,12 +97,20 @@ export interface PressBrandMarkAsset {
   readonly pngUrl: string;
 }
 
+export interface PressResponsiveImageVariant {
+  readonly width: number;
+  readonly height: number;
+  readonly url: string;
+}
+
 export interface PressScreenshotAsset {
   readonly id: string;
   readonly title: string;
   readonly meta: string;
   readonly filename: string;
   readonly url: string;
+  readonly previewWebpVariants: readonly PressResponsiveImageVariant[];
+  readonly previewWebpSrcset: string;
   readonly previewKind: PressScreenshotPreviewKind;
   readonly theme: PressAssetTheme;
   readonly altText: string;
@@ -161,6 +169,12 @@ export interface PressSocialIconDownloads {
 
 export const PRESS_ASSETS_ORIGIN = 'https://assets.studytree.org';
 export const PRESS_VERSION_TAG = 'Updated December 2026';
+
+export const PRESS_RESPONSIVE_STILL_SIZES = [
+  { width: 480, height: 300, quality: 82, maxBytes: 45_000 },
+  { width: 720, height: 450, quality: 82, maxBytes: 90_000 },
+  { width: 1080, height: 675, quality: 84, maxBytes: 160_000 },
+] as const;
 
 const SAFE_SEGMENT_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._@-]*$/;
 
@@ -524,13 +538,41 @@ export const PRESS_BRAND_MARKS: readonly PressBrandMarkAsset[] = [
   },
 ] as const;
 
-export const PRESS_SCREENSHOTS: readonly PressScreenshotAsset[] = [
+interface PressScreenshotSeed {
+  readonly id: string;
+  readonly title: string;
+  readonly meta: string;
+  readonly filename: string;
+  readonly previewKind: PressScreenshotPreviewKind;
+  readonly theme: PressAssetTheme;
+  readonly altText: string;
+}
+
+function buildScreenshotAsset(seed: PressScreenshotSeed): PressScreenshotAsset {
+  const previewWebpVariants: PressResponsiveImageVariant[] = PRESS_RESPONSIVE_STILL_SIZES.map(
+    (size) => ({
+      width: size.width,
+      height: size.height,
+      url: getSafeAssetUrl(`press/stills/previews/${seed.id}-${size.width}w.webp`),
+    }),
+  );
+
+  return {
+    ...seed,
+    url: getSafeAssetUrl(`press/stills/${seed.filename}`),
+    previewWebpVariants,
+    previewWebpSrcset: previewWebpVariants
+      .map((variant) => `${variant.url} ${variant.width}w`)
+      .join(', '),
+  };
+}
+
+const PRESS_SCREENSHOT_SEEDS: readonly PressScreenshotSeed[] = [
   {
     id: 'landing-desktop-light',
     title: 'Landing Hero & 3-Card Showcase (Light)',
     meta: '2880x1800 2x PNG | Warm Paper + Study White',
     filename: 'landing-desktop-light.png',
-    url: getSafeAssetUrl('press/stills/landing-desktop-light.png'),
     previewKind: 'landing',
     theme: 'light',
     altText: PRESS_ALT_TEXTS.landingLight,
@@ -540,7 +582,6 @@ export const PRESS_SCREENSHOTS: readonly PressScreenshotAsset[] = [
     title: 'Landing Hero & 3-Card Showcase (Dark)',
     meta: '2880x1800 2x PNG | Warm Charcoal + Low-Glare Slate',
     filename: 'landing-desktop-dark.png',
-    url: getSafeAssetUrl('press/stills/landing-desktop-dark.png'),
     previewKind: 'landing',
     theme: 'dark',
     altText: PRESS_ALT_TEXTS.landingDark,
@@ -550,7 +591,6 @@ export const PRESS_SCREENSHOTS: readonly PressScreenshotAsset[] = [
     title: 'Stage 1 Subitizing Study Stage (Light)',
     meta: '2880x1800 2x PNG | Zero-CLS Five-Frame',
     filename: 'subitizing-desktop-light.png',
-    url: getSafeAssetUrl('press/stills/subitizing-desktop-light.png'),
     previewKind: 'subitizing',
     theme: 'light',
     altText: PRESS_ALT_TEXTS.subitizingFiveFrame,
@@ -560,7 +600,6 @@ export const PRESS_SCREENSHOTS: readonly PressScreenshotAsset[] = [
     title: 'Subitizing Feedback Reveal (Dark)',
     meta: '2880x1800 2x PNG | Botanical Burst + Bottom Dock',
     filename: 'subitizing-feedback-dark.png',
-    url: getSafeAssetUrl('press/stills/subitizing-feedback-dark.png'),
     previewKind: 'subitizing-feedback',
     theme: 'dark',
     altText: PRESS_ALT_TEXTS.subitizingFeedback,
@@ -570,7 +609,6 @@ export const PRESS_SCREENSHOTS: readonly PressScreenshotAsset[] = [
     title: 'Mathematics 77-Course Catalog (Light)',
     meta: '2880x1800 2x PNG | 6 Stages, Stage Filter & Search',
     filename: 'math-catalog-desktop-light.png',
-    url: getSafeAssetUrl('press/stills/math-catalog-desktop-light.png'),
     previewKind: 'math-catalog',
     theme: 'light',
     altText: PRESS_ALT_TEXTS.mathCatalogLight,
@@ -580,7 +618,6 @@ export const PRESS_SCREENSHOTS: readonly PressScreenshotAsset[] = [
     title: 'Mathematics 77-Course Catalog (Dark)',
     meta: '2880x1800 2x PNG | Warm Charcoal + Search Filter',
     filename: 'math-catalog-desktop-dark.png',
-    url: getSafeAssetUrl('press/stills/math-catalog-desktop-dark.png'),
     previewKind: 'math-catalog',
     theme: 'dark',
     altText: PRESS_ALT_TEXTS.mathCatalogDark,
@@ -590,7 +627,6 @@ export const PRESS_SCREENSHOTS: readonly PressScreenshotAsset[] = [
     title: 'Subitizing Course Hub (Light)',
     meta: '2880x1800 2x PNG | Milestones, Misconceptions & FAQs',
     filename: 'subitizing-hub-desktop-light.png',
-    url: getSafeAssetUrl('press/stills/subitizing-hub-desktop-light.png'),
     previewKind: 'subitizing-hub',
     theme: 'light',
     altText: PRESS_ALT_TEXTS.subitizingCourseHub,
@@ -600,7 +636,6 @@ export const PRESS_SCREENSHOTS: readonly PressScreenshotAsset[] = [
     title: 'Flash & Five-Frames Lesson Overview (Light)',
     meta: '2880x1800 2x PNG | 8-Round Guide & Parent Notes',
     filename: 'subitizing-overview-desktop-light.png',
-    url: getSafeAssetUrl('press/stills/subitizing-overview-desktop-light.png'),
     previewKind: 'subitizing-overview',
     theme: 'light',
     altText: PRESS_ALT_TEXTS.subitizingLessonOverview,
@@ -610,7 +645,6 @@ export const PRESS_SCREENSHOTS: readonly PressScreenshotAsset[] = [
     title: 'Opt-In Guest Progress & Export Bar (Light)',
     meta: '2880x1800 2x PNG | Browser-Only Saving & JSON Export',
     filename: 'guest-progress-desktop-light.png',
-    url: getSafeAssetUrl('press/stills/guest-progress-desktop-light.png'),
     previewKind: 'guest-progress',
     theme: 'light',
     altText: PRESS_ALT_TEXTS.guestProgressBar,
@@ -620,7 +654,6 @@ export const PRESS_SCREENSHOTS: readonly PressScreenshotAsset[] = [
     title: 'Family & Child-Mode Switcher (Light)',
     meta: '2880x1800 2x PNG | Child Mode & Parent Unlock Switcher',
     filename: 'family-child-switcher-desktop-light.png',
-    url: getSafeAssetUrl('press/stills/family-child-switcher-desktop-light.png'),
     previewKind: 'family-child-switcher',
     theme: 'light',
     altText: PRESS_ALT_TEXTS.familyChildSwitcher,
@@ -630,7 +663,6 @@ export const PRESS_SCREENSHOTS: readonly PressScreenshotAsset[] = [
     title: 'Family & Child Profiles Dashboard (Light)',
     meta: '2880x1800 2x PNG | Consent Status, Profiles & Exit Lock',
     filename: 'family-dashboard-desktop-light.png',
-    url: getSafeAssetUrl('press/stills/family-dashboard-desktop-light.png'),
     previewKind: 'family-dashboard',
     theme: 'light',
     altText: PRESS_ALT_TEXTS.familyDashboard,
@@ -640,7 +672,6 @@ export const PRESS_SCREENSHOTS: readonly PressScreenshotAsset[] = [
     title: 'Account Settings & Privacy Controls (Light)',
     meta: '2880x1800 2x PNG | Preferences, Data Export & Erasure',
     filename: 'account-privacy-desktop-light.png',
-    url: getSafeAssetUrl('press/stills/account-privacy-desktop-light.png'),
     previewKind: 'account-privacy',
     theme: 'light',
     altText: PRESS_ALT_TEXTS.accountPrivacy,
@@ -650,7 +681,6 @@ export const PRESS_SCREENSHOTS: readonly PressScreenshotAsset[] = [
     title: 'Integral Calculus & Series Course Syllabus (Light)',
     meta: '2880x1800 2x PNG | Stage 4 Core Math & Prerequisites',
     filename: 'integral-calculus-syllabus-desktop-light.png',
-    url: getSafeAssetUrl('press/stills/integral-calculus-syllabus-desktop-light.png'),
     previewKind: 'integral-calculus-syllabus',
     theme: 'light',
     altText: PRESS_ALT_TEXTS.integralCalculusSyllabus,
@@ -660,7 +690,6 @@ export const PRESS_SCREENSHOTS: readonly PressScreenshotAsset[] = [
     title: 'Signed-In Guest Progress Claim Banner (Light)',
     meta: '2880x1800 2x PNG | Target Learner Picker & Save Controls',
     filename: 'guest-claim-banner-desktop-light.png',
-    url: getSafeAssetUrl('press/stills/guest-claim-banner-desktop-light.png'),
     previewKind: 'guest-claim-banner',
     theme: 'light',
     altText: PRESS_ALT_TEXTS.guestClaimBanner,
@@ -670,12 +699,14 @@ export const PRESS_SCREENSHOTS: readonly PressScreenshotAsset[] = [
     title: 'Private Feedback & Notes Inbox (Light)',
     meta: '2880x1800 2x PNG | Verified Adult Threads & Opt-In Email',
     filename: 'feedback-inbox-desktop-light.png',
-    url: getSafeAssetUrl('press/stills/feedback-inbox-desktop-light.png'),
     previewKind: 'feedback-inbox',
     theme: 'light',
     altText: PRESS_ALT_TEXTS.feedbackInbox,
   },
 ] as const;
+
+export const PRESS_SCREENSHOTS: readonly PressScreenshotAsset[] =
+  PRESS_SCREENSHOT_SEEDS.map(buildScreenshotAsset);
 
 export const PRESS_VIDEO_LOOPS: readonly PressVideoLoopAsset[] = [
   {

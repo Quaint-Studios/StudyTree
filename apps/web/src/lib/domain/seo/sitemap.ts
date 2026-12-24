@@ -61,14 +61,17 @@ function parseDurationLabelSeconds(label: string): number | undefined {
   return Number.isInteger(seconds) && seconds > 0 ? seconds : undefined;
 }
 
-const PRESS_SITEMAP_IMAGES: readonly SitemapImageEntry[] = [
-  ...PRESS_SCREENSHOTS.map((shot) => ({ loc: shot.url })),
+const PRESS_KIT_SITEMAP_IMAGES: readonly SitemapImageEntry[] = [
   ...PRESS_OG_CARDS.map((card) => ({ loc: card.pngUrl })),
   ...PRESS_CHANNEL_BANNERS.flatMap((banner) => [{ loc: banner.lightUrl }, { loc: banner.darkUrl }]),
   ...PRESS_BRAND_MARKS.map((mark) => ({ loc: mark.pngUrl })),
 ];
 
-const PRESS_SITEMAP_VIDEOS: readonly SitemapVideoEntry[] = PRESS_VIDEO_LOOPS.map((loop) => ({
+const PRESS_MEDIA_SITEMAP_IMAGES: readonly SitemapImageEntry[] = PRESS_SCREENSHOTS.map((shot) => ({
+  loc: shot.url,
+}));
+
+const PRESS_MEDIA_SITEMAP_VIDEOS: readonly SitemapVideoEntry[] = PRESS_VIDEO_LOOPS.map((loop) => ({
   thumbnailLoc: loop.posterUrl,
   title: loop.title,
   description: loop.altText,
@@ -101,8 +104,15 @@ export const CORE_PUBLIC_SITEMAP_ROUTES: readonly SitemapRoute[] = [
     lastmod: '2026-12-24',
     changefreq: 'monthly',
     priority: '0.7',
-    images: PRESS_SITEMAP_IMAGES,
-    videos: PRESS_SITEMAP_VIDEOS,
+    images: PRESS_KIT_SITEMAP_IMAGES,
+  },
+  {
+    path: '/press/media',
+    lastmod: '2026-12-24',
+    changefreq: 'monthly',
+    priority: '0.7',
+    images: PRESS_MEDIA_SITEMAP_IMAGES,
+    videos: PRESS_MEDIA_SITEMAP_VIDEOS,
   },
   { path: '/privacy', lastmod: '2026-12-20', changefreq: 'monthly', priority: '0.5' },
   { path: '/terms', lastmod: '2026-12-20', changefreq: 'monthly', priority: '0.5' },

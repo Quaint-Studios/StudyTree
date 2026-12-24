@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import { Info } from '@lucide/svelte';
   import Button from '#lib/components/atoms/Button.svelte';
   import PressCopyButton from '#lib/components/organisms/press/PressCopyButton.svelte';
@@ -42,8 +43,11 @@
     onTrackDownload,
   }: Props = $props();
 
+  const WEBP_URL_PATTERN = /\.webp(?:$|[?#])/i;
+
   let imgEls: (HTMLImageElement | undefined)[] = $state([]);
   let videoEls: (HTMLVideoElement | undefined)[] = $state([]);
+  let webpFailed = $state<Record<string, boolean>>({});
 
   $effect(() => {
     const cleanups: Array<() => void> = [];
@@ -54,6 +58,12 @@
       if (!img || !shot) continue;
 
       const handleError = () => {
+        const isWebpSource = !img.currentSrc || WEBP_URL_PATTERN.test(img.currentSrc);
+        const canFallbackToPng = untrack(() => !webpFailed[shot.id]);
+        if (canFallbackToPng && isWebpSource) {
+          webpFailed[shot.id] = true;
+          return;
+        }
         onScreenshotError(shot.id);
       };
       img.addEventListener('error', handleError);
@@ -96,22 +106,62 @@
   });
 
   $effect(() => {
-    const shouldAutoplay = isActive && !prefersReducedMotion;
+    const canObserve = isActive && typeof IntersectionObserver === 'function';
+    const shouldPlay = isActive && !prefersReducedMotion;
+
+    if (!canObserve) {
+      for (const video of videoEls) {
+        if (video && !video.paused) {
+          video.pause();
+        }
+      }
+      return;
+    }
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          const video = entry.target as HTMLVideoElement;
+          if (entry.isIntersecting) {
+            if (video.preload === 'none') {
+              video.preload = 'metadata';
+            }
+            if (shouldPlay) {
+              const playResult = video.play?.();
+              if (playResult && typeof playResult.catch === 'function') {
+                playResult.catch(() => {
+                  // Ignore browser autoplay policy rejections.
+                });
+              }
+            } else if (!video.paused) {
+              video.pause();
+            }
+          } else if (!video.paused) {
+            video.pause();
+          }
+        }
+      },
+      { rootMargin: '120px 0px', threshold: 0.25 },
+    );
+
+    const observedVideos: HTMLVideoElement[] = [];
     for (const video of videoEls) {
       if (!video) continue;
-      if (!shouldAutoplay) {
+      observedVideos.push(video);
+      observer.observe(video);
+      if (!shouldPlay && !video.paused) {
+        video.pause();
+      }
+    }
+
+    return () => {
+      observer.disconnect();
+      for (const video of observedVideos) {
         if (!video.paused) {
           video.pause();
         }
-      } else if (video.paused) {
-        const playResult = video.play?.();
-        if (playResult && typeof playResult.catch === 'function') {
-          playResult.catch(() => {
-            // Ignore browser autoplay policy rejections.
-          });
-        }
       }
-    }
+    };
   });
 </script>
 
@@ -127,16 +177,36 @@
       <article class="media-card">
         <div class="media-card__frame">
           {#if !isFailed}
-            <img
-              bind:this={imgEls[idx]}
-              class="media-card__img"
-              src={shot.url}
-              alt={shot.altText}
-              width="2880"
-              height="1800"
-              loading="lazy"
-              decoding="async"
-            />
+            {#if !webpFailed[shot.id]}
+              <picture class="media-card__picture">
+                <source
+                  type="image/webp"
+                  srcset={shot.previewWebpSrcset}
+                  sizes="(max-width: 780px) calc(100vw - 32px), 520px"
+                />
+                <img
+                  bind:this={imgEls[idx]}
+                  class="media-card__img"
+                  src={shot.url}
+                  alt={shot.altText}
+                  width="2880"
+                  height="1800"
+                  loading="lazy"
+                  decoding="async"
+                />
+              </picture>
+            {:else}
+              <img
+                bind:this={imgEls[idx]}
+                class="media-card__img"
+                src={shot.url}
+                alt={shot.altText}
+                width="2880"
+                height="1800"
+                loading="lazy"
+                decoding="async"
+              />
+            {/if}
           {:else}
             <PressMediaFallback
               kind={shot.previewKind}
@@ -213,12 +283,11 @@
               class="media-card__video"
               src={loop.url}
               poster={loop.posterUrl}
-              autoplay={isActive && !prefersReducedMotion}
               muted
               loop
               playsinline
               controls
-              preload={isActive ? 'metadata' : 'none'}
+              preload="none"
               aria-label={loop.title}
             ></video>
           {:else}
@@ -305,6 +374,14 @@
     align-items: center;
     justify-content: center;
     padding: 12px;
+  }
+
+  .media-card__picture {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
   }
 
   .media-card__img,

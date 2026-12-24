@@ -7,6 +7,7 @@ import {
   PRESS_CHANNEL_BANNERS,
   PRESS_OG_CARDS,
   PRESS_OG_IMAGE_URL,
+  PRESS_RESPONSIVE_STILL_SIZES,
   PRESS_SCREENSHOTS,
   PRESS_SOCIAL_ICON_DOWNLOADS,
   PRESS_VIDEO_LOOPS,
@@ -71,7 +72,10 @@ export type PressStillStatePreset =
 export type PressAdReelId =
   'ad-reel-vertical-9x16' | 'ad-reel-square-1x1' | 'ad-reel-landscape-16x9';
 export type PressPreviewDerivativeId =
-  'preview-subitizing-720w' | 'preview-math-catalog-720w' | 'preview-family-720w';
+  | 'preview-subitizing-720w'
+  | 'preview-math-catalog-720w'
+  | 'preview-family-720w'
+  | `gallery-${string}-${480 | 720 | 1080}w`;
 export type PressMatrixMode = 'smart' | 'full';
 export type PressBuildMode = 'curated' | 'all-pages';
 export type BrowserPreference = 'auto' | 'msedge' | 'chrome' | 'chromium';
@@ -364,6 +368,7 @@ export const PRESS_PUBLIC_ROUTES: readonly string[] = [
   '/signup',
   '/login',
   '/press',
+  '/press/media',
 ] as const;
 
 export const PRESS_AUTH_ROUTES: readonly string[] = ['/account', '/family', '/admin'] as const;
@@ -412,6 +417,25 @@ export const PRESS_LIGHTWEIGHT_PREVIEW_DERIVATIVES: readonly PressPreviewDerivat
     altText: 'StudyTree Family parent dashboard and child profiles.',
   },
 ] as const;
+
+/**
+ * Responsive 480w, 720w, and 1080w WebP gallery derivatives downscaled from
+ * every curated 2x PNG press still for fast <picture> rendering on /press/media.
+ */
+export const PRESS_GALLERY_PREVIEW_DERIVATIVES: readonly PressPreviewDerivativeJob[] =
+  PRESS_SCREENSHOTS.flatMap((shot) =>
+    PRESS_RESPONSIVE_STILL_SIZES.map((size) => ({
+      id: `gallery-${shot.id}-${size.width}w` as const,
+      sourceR2Key: `press/stills/${shot.filename}`,
+      r2Key: `press/stills/previews/${shot.id}-${size.width}w.webp`,
+      width: size.width,
+      height: size.height,
+      quality: size.quality,
+      compressionLevel: 6,
+      maxBytes: size.maxBytes,
+      altText: shot.altText,
+    })),
+  );
 
 export const DEFAULT_PRESS_CONCURRENCY = 4;
 export const MIN_PRESS_CONCURRENCY = 1;
@@ -897,6 +921,9 @@ function getDefaultAltTextForRoute(route: string, theme: PressTheme | 'split'): 
   if (normalized === '/press') {
     return 'StudyTree Press and Media Kit page displaying brand marks, color swatches, screenshots, and social assets.';
   }
+  if (normalized === '/press/media') {
+    return 'StudyTree Press Screenshots and Videos gallery displaying full-resolution product captures and silent UI loops.';
+  }
   if (normalized === '/signup') {
     return 'StudyTree account signup page with calm editorial layout and age-group selector.';
   }
@@ -1352,10 +1379,10 @@ export function buildPressKitPlan(options: BuildPressKitPlanOptions = {}): Press
     }
   }
 
-  const previewDerivatives: PressPreviewDerivativeJob[] =
-    PRESS_LIGHTWEIGHT_PREVIEW_DERIVATIVES.filter((derivative) =>
-      seenR2Keys.has(derivative.sourceR2Key),
-    );
+  const previewDerivatives: PressPreviewDerivativeJob[] = [
+    ...PRESS_LIGHTWEIGHT_PREVIEW_DERIVATIVES,
+    ...PRESS_GALLERY_PREVIEW_DERIVATIVES,
+  ].filter((derivative) => seenR2Keys.has(derivative.sourceR2Key));
 
   const includeMotion = representations.includes('motion-clip');
   const motionJobs: PressMotionCaptureJob[] = includeMotion
@@ -1975,6 +2002,9 @@ export function getExpectedPressPageAssetKeys(): readonly string[] {
   }
   for (const still of PRESS_SCREENSHOTS) {
     keys.add(urlToR2Key(still.url));
+    for (const variant of still.previewWebpVariants) {
+      keys.add(urlToR2Key(variant.url));
+    }
   }
   for (const loop of PRESS_VIDEO_LOOPS) {
     keys.add(urlToR2Key(loop.url));

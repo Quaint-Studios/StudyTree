@@ -1,29 +1,24 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { Code, Download } from '@lucide/svelte';
+  import { goto } from '$app/navigation';
+  import { resolve } from '$app/paths';
   import { analytics } from '#lib/client/analytics.ts';
   import { themeState } from '#lib/client/theme.svelte.ts';
-  import Button from '#lib/components/atoms/Button.svelte';
   import SeoHead from '#lib/components/atoms/SeoHead.svelte';
   import PressBannersSection from '#lib/components/organisms/press/PressBannersSection.svelte';
   import PressBrandAssets from '#lib/components/organisms/press/PressBrandAssets.svelte';
   import PressContactSection from '#lib/components/organisms/press/PressContactSection.svelte';
-  import PressMediaShowcase from '#lib/components/organisms/press/PressMediaShowcase.svelte';
   import PressOgCardsSection from '#lib/components/organisms/press/PressOgCardsSection.svelte';
   import PressOverviewSections from '#lib/components/organisms/press/PressOverviewSections.svelte';
+  import PressShellHeader from '#lib/components/organisms/press/PressShellHeader.svelte';
   import PressSocialIconsSection from '#lib/components/organisms/press/PressSocialIconsSection.svelte';
   import type { AnalyticsEventPropsMap } from '#lib/domain/analytics/index.ts';
-  import { OPEN_SOURCE_REPO_URL } from '#lib/domain/curriculum/catalog.ts';
-  import {
-    PRESS_BUNDLE_URL,
-    PRESS_TABS,
-    PRESS_VERSION_TAG,
-    type PressTabId,
-  } from '#lib/domain/press/press-kit-data.ts';
+  import type { PressTabId } from '#lib/domain/press/press-kit-data.ts';
   import { OG_IMAGES } from '#lib/domain/seo/metadata.ts';
   import { buildPressJsonLd } from '#lib/domain/seo/structured-data.ts';
 
   type AssetThemeMode = 'sync' | 'light' | 'dark';
+  type PressRouteTabId = 'kit' | 'social';
 
   const COPY_FEEDBACK_MS = 1600;
   const pressJsonLd = buildPressJsonLd();
@@ -31,19 +26,14 @@
   const rawId = $props.id();
   const safeId = rawId.replace(/[^a-zA-Z0-9_-]/g, '');
 
-  let activeTab = $state<PressTabId>('kit');
-  let tabButtonEls: (HTMLButtonElement | undefined)[] = $state([]);
+  let activeTab = $state<PressRouteTabId>('kit');
   let assetThemeMode = $state<AssetThemeMode>('sync');
   let showGuides = $state(true);
   let showAvatarRing = $state(true);
-  let prefersReducedMotion = $state(false);
 
   let copiedKey = $state<string | null>(null);
   let liveAnnouncement = $state('');
   let copyTimerId: ReturnType<typeof setTimeout> | null = null;
-
-  let failedScreenshots = $state<Record<string, boolean>>({});
-  let failedVideos = $state<Record<string, boolean>>({});
 
   const resolvedAssetThemeClass = $derived.by(() => {
     if (assetThemeMode === 'light') return 'asset-light';
@@ -106,37 +96,6 @@
     }, COPY_FEEDBACK_MS);
   }
 
-  function handleTabKeydown(event: KeyboardEvent, currentIndex: number) {
-    const count = PRESS_TABS.length;
-    let targetIndex: number;
-
-    if (event.key === 'ArrowRight' || event.key === 'ArrowDown') {
-      targetIndex = (currentIndex + 1) % count;
-    } else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') {
-      targetIndex = (currentIndex - 1 + count) % count;
-    } else if (event.key === 'Home') {
-      targetIndex = 0;
-    } else if (event.key === 'End') {
-      targetIndex = count - 1;
-    } else {
-      return;
-    }
-
-    event.preventDefault();
-    const targetTab = PRESS_TABS[targetIndex];
-    if (!targetTab) return;
-    activeTab = targetTab.id;
-    tabButtonEls[targetIndex]?.focus();
-  }
-
-  function markScreenshotFailed(id: string) {
-    failedScreenshots[id] = true;
-  }
-
-  function markVideoFailed(id: string) {
-    failedVideos[id] = true;
-  }
-
   function resolveInitialPressTab(search: string, hash: string): PressTabId {
     const tabParam = new URLSearchParams(search).get('tab')?.trim().toLowerCase();
     if (tabParam !== undefined) {
@@ -165,28 +124,18 @@
   onMount(() => {
     if (typeof window === 'undefined') return;
     const initialTab = resolveInitialPressTab(window.location.search, window.location.hash);
-    if (initialTab !== 'kit') {
-      activeTab = initialTab;
+    if (initialTab === 'media') {
+      // eslint-disable-next-line svelte/no-navigation-without-resolve
+      void goto(`${resolve('/press/media')}${window.location.hash}`, { replaceState: true });
+      return;
+    }
+    if (initialTab === 'social') {
+      activeTab = 'social';
     }
   });
 
   $effect(() => {
-    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
-      return () => {
-        clearCopyTimer();
-      };
-    }
-
-    const mediaQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
-    prefersReducedMotion = mediaQuery.matches;
-
-    const handleChange = (event: MediaQueryListEvent) => {
-      prefersReducedMotion = event.matches;
-    };
-
-    mediaQuery.addEventListener('change', handleChange);
     return () => {
-      mediaQuery.removeEventListener('change', handleChange);
       clearCopyTimer();
     };
   });
@@ -204,72 +153,14 @@
 <div class="press-page">
   <span class="sr-only" role="status" aria-live="polite">{liveAnnouncement}</span>
 
-  <section class="press-hero" aria-labelledby="press-heading">
-    <h1 id="press-heading" class="press-hero__title">Press and media kit</h1>
-    <p class="press-hero__lead">
-      Official brand marks, product screenshots, silent UI loops, and project facts for journalists,
-      educators, and creators.
-    </p>
-
-    <div class="press-hero__actions">
-      <!-- eslint-disable svelte/no-navigation-without-resolve -->
-      <Button
-        variant="primary"
-        size="lg"
-        href={PRESS_BUNDLE_URL}
-        target="_blank"
-        rel="noopener"
-        onclick={() => trackPressDownload('master_zip')}
-      >
-        <Download size={16} strokeWidth={2.1} aria-hidden="true" />
-        <span>Download Press Kit (.zip)</span>
-      </Button>
-      <Button
-        variant="outline"
-        size="lg"
-        href={OPEN_SOURCE_REPO_URL}
-        target="_blank"
-        rel="noopener"
-        onclick={() => analytics.track('Outbound Link Click', { target: 'github_repo' })}
-      >
-        <Code size={16} strokeWidth={2} aria-hidden="true" />
-        <span>View Open-Source Repo</span>
-      </Button>
-      <!-- eslint-enable svelte/no-navigation-without-resolve -->
-    </div>
-
-    <div class="press-hero__meta">
-      <span class="pill">{PRESS_VERSION_TAG}</span>
-      <span class="pill pill--brand">Free &amp; Open Source</span>
-      <span class="pill">Zero Ads | Zero Paywalls</span>
-    </div>
-  </section>
-
-  <div class="press-tabs-bar">
-    <div class="press-tablist" role="tablist" aria-label="Press Kit Sections">
-      {#each PRESS_TABS as tab, idx (tab.id)}
-        {@const selected = activeTab === tab.id}
-        <button
-          bind:this={tabButtonEls[idx]}
-          id="press-tab-{tab.id}"
-          type="button"
-          role="tab"
-          class="press-tab"
-          class:press-tab--active={selected}
-          aria-selected={selected}
-          aria-controls="press-panel-{tab.id}"
-          tabindex={selected ? 0 : -1}
-          onclick={() => {
-            activeTab = tab.id;
-          }}
-          onkeydown={(event) => handleTabKeydown(event, idx)}
-        >
-          {tab.label}
-        </button>
-      {/each}
-    </div>
-    <span class="pill pill--mono">SVG | 2x PNG | Silent MP4</span>
-  </div>
+  <PressShellHeader
+    mode="press"
+    {activeTab}
+    onSelectTab={(tab) => {
+      activeTab = tab;
+    }}
+    onTrackDownload={trackPressDownload}
+  />
 
   <div
     id="press-panel-kit"
@@ -282,28 +173,6 @@
     <PressOverviewSections {copiedKey} onCopy={copyToClipboard} />
     <PressBrandAssets {copiedKey} onCopy={copyToClipboard} onTrackDownload={trackPressDownload} />
     <PressContactSection />
-  </div>
-
-  <div
-    id="press-panel-media"
-    class="press-panel"
-    role="tabpanel"
-    aria-labelledby="press-tab-media"
-    tabindex="0"
-    hidden={activeTab !== 'media'}
-  >
-    <PressMediaShowcase
-      {safeId}
-      isActive={activeTab === 'media'}
-      {prefersReducedMotion}
-      {copiedKey}
-      {failedScreenshots}
-      {failedVideos}
-      onScreenshotError={markScreenshotFailed}
-      onVideoError={markVideoFailed}
-      onCopy={copyToClipboard}
-      onTrackDownload={trackPressDownload}
-    />
   </div>
 
   <div
@@ -477,45 +346,6 @@
     color: #f5f4f0;
   }
 
-  .press-hero {
-    display: flex;
-    flex-direction: column;
-    gap: 14px;
-    max-width: 720px;
-  }
-
-  .press-hero__title {
-    font-family: var(--font-display);
-    font-size: 2.75rem;
-    font-weight: 700;
-    line-height: 1.12;
-    letter-spacing: -0.035em;
-    color: var(--color-text);
-  }
-
-  .press-hero__lead {
-    font-size: 1.09375rem;
-    line-height: 1.6;
-    color: var(--color-text-secondary);
-    max-width: 58ch;
-  }
-
-  .press-hero__actions {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 12px;
-    padding-top: 4px;
-  }
-
-  .press-hero__meta {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 8px;
-    padding-top: 2px;
-  }
-
   /* Shared pills, action pairs, and inline links scoped to the press page */
   .press-page :global(.pill) {
     display: inline-flex;
@@ -575,61 +405,6 @@
     border-radius: 3px;
   }
 
-  .press-tabs-bar {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    flex-wrap: wrap;
-    gap: 12px;
-    border-bottom: 1px solid var(--color-border);
-    padding-bottom: 14px;
-  }
-
-  .press-tablist {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    padding: 4px;
-    border-radius: var(--radius-md);
-    background-color: var(--color-surface-subtle);
-    border: 1px solid var(--color-border);
-    box-shadow: var(--color-track-shadow);
-  }
-
-  .press-tab {
-    height: 36px;
-    padding: 0 14px;
-    border-radius: 9px;
-    border: 1px solid transparent;
-    font-size: 13.5px;
-    font-weight: 600;
-    color: var(--color-text-secondary);
-    white-space: nowrap;
-    transition:
-      background-color var(--transition-fast),
-      color var(--transition-fast),
-      border-color var(--transition-fast),
-      box-shadow var(--transition-fast);
-  }
-
-  .press-tab:hover:not(.press-tab--active) {
-    color: var(--color-text);
-  }
-
-  .press-tab:focus-visible {
-    outline: 2px solid var(--color-brand);
-    outline-offset: 2px;
-  }
-
-  .press-tab--active {
-    background-color: var(--color-btn-outline-bg);
-    color: var(--color-text);
-    border-color: var(--color-btn-outline-border);
-    box-shadow:
-      inset 0 1px 0 var(--color-btn-sheen),
-      inset 0 -2px 0 var(--color-btn-outline-lip);
-  }
-
   .press-panel {
     display: flex;
     flex-direction: column;
@@ -652,38 +427,8 @@
       gap: 24px;
     }
 
-    .press-hero__title {
-      font-size: 2rem;
-    }
-
-    .press-hero__lead {
-      font-size: 0.96875rem;
-    }
-
-    .press-hero__actions {
-      flex-direction: column;
-      align-items: stretch;
-    }
-
-    .press-tablist {
-      width: 100%;
-      display: grid;
-      grid-template-columns: 1fr;
-    }
-
-    .press-tab {
-      height: 40px;
-      width: 100%;
-    }
-
     .press-panel {
       gap: 30px;
-    }
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    .press-tab {
-      transition: none;
     }
   }
 </style>

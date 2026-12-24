@@ -18,6 +18,7 @@ import {
   PRESS_MEDIA_UNAVAILABLE_NOTICE,
   PRESS_OG_CARDS,
   PRESS_OG_IMAGE_URL,
+  PRESS_RESPONSIVE_STILL_SIZES,
   PRESS_SCREENSHOTS,
   PRESS_SOCIAL_ICON_DOWNLOADS,
   PRESS_TABS,
@@ -117,7 +118,10 @@ describe('press kit data invariants', () => {
       PRESS_BUNDLE_URL,
       PRESS_OG_IMAGE_URL,
       ...PRESS_BRAND_MARKS.flatMap((mark) => [mark.svgUrl, mark.pngUrl]),
-      ...PRESS_SCREENSHOTS.map((shot) => shot.url),
+      ...PRESS_SCREENSHOTS.flatMap((shot) => [
+        shot.url,
+        ...shot.previewWebpVariants.map((variant) => variant.url),
+      ]),
       ...PRESS_VIDEO_LOOPS.flatMap((loop) => [loop.url, loop.posterUrl]),
       ...PRESS_OG_CARDS.flatMap((card) => [card.pngUrl, card.webpUrl]),
       ...PRESS_CHANNEL_BANNERS.flatMap((banner) => [banner.lightUrl, banner.darkUrl]),
@@ -258,5 +262,39 @@ describe('press kit data invariants', () => {
     expect(new Set(screenshotUrls).size).toBe(screenshotUrls.length);
     const loopUrls = PRESS_VIDEO_LOOPS.flatMap((loop) => [loop.url, loop.posterUrl]);
     expect(new Set(loopUrls).size).toBe(loopUrls.length);
+  });
+
+  it('exposes 480w, 720w, and 1080w responsive WebP preview variants and srcset for all 15 screenshots while keeping full-res PNG urls', () => {
+    expect(PRESS_RESPONSIVE_STILL_SIZES).toEqual([
+      { width: 480, height: 300, quality: 82, maxBytes: 45_000 },
+      { width: 720, height: 450, quality: 82, maxBytes: 90_000 },
+      { width: 1080, height: 675, quality: 84, maxBytes: 160_000 },
+    ]);
+
+    const seenPreviewUrls = new Set<string>();
+    for (const shot of PRESS_SCREENSHOTS) {
+      expect(shot.url).toBe(`${PRESS_ASSETS_ORIGIN}/press/stills/${shot.id}.png`);
+      expect(shot.previewWebpVariants).toHaveLength(3);
+
+      const expectedVariants = PRESS_RESPONSIVE_STILL_SIZES.map((size) => ({
+        width: size.width,
+        height: size.height,
+        url: `${PRESS_ASSETS_ORIGIN}/press/stills/previews/${shot.id}-${size.width}w.webp`,
+      }));
+      expect(shot.previewWebpVariants).toEqual(expectedVariants);
+
+      for (const variant of shot.previewWebpVariants) {
+        expect(variant.url.startsWith(`${PRESS_ASSETS_ORIGIN}/press/stills/previews/`)).toBe(true);
+        expect(getSafeAssetUrl(variant.url)).toBe(variant.url);
+        seenPreviewUrls.add(variant.url);
+      }
+
+      const expectedSrcset = expectedVariants
+        .map((variant) => `${variant.url} ${variant.width}w`)
+        .join(', ');
+      expect(shot.previewWebpSrcset).toBe(expectedSrcset);
+    }
+
+    expect(seenPreviewUrls.size).toBe(PRESS_SCREENSHOTS.length * 3);
   });
 });

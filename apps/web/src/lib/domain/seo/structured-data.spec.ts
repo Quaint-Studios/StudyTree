@@ -5,7 +5,12 @@ import {
   SUBJECTS,
   SUBITIZING_OVERVIEW_CONTENT,
 } from '#lib/domain/curriculum/catalog.ts';
-import { PRESS_SCREENSHOTS, PRESS_VIDEO_LOOPS } from '#lib/domain/press/press-kit-data.ts';
+import {
+  PRESS_ALT_TEXTS,
+  PRESS_BRAND_MARKS,
+  PRESS_SCREENSHOTS,
+  PRESS_VIDEO_LOOPS,
+} from '#lib/domain/press/press-kit-data.ts';
 import { OG_IMAGES } from '#lib/domain/seo/metadata.ts';
 import {
   CC_BY_SA_4_URL,
@@ -27,6 +32,7 @@ import {
   buildMathSyllabusJsonLd,
   buildOrganizationNode,
   buildPressJsonLd,
+  buildPressMediaJsonLd,
   buildWebSiteNode,
   serializeJsonLd,
   type ImageObjectNode,
@@ -602,10 +608,10 @@ describe('SEO structured data (JSON-LD) builders', () => {
     ]);
   });
 
-  it('builds /press JSON-LD graph with press ContactPoint, WebPage, BreadcrumbList, ImageObjects, and VideoObjects', () => {
+  it('builds /press JSON-LD graph with press ContactPoint, WebPage, 2-item BreadcrumbList, and 4 brand mark ImageObjects', () => {
     const press = buildPressJsonLd();
     expect(press['@context']).toBe('https://schema.org');
-    expect(press['@graph']).toHaveLength(3 + PRESS_SCREENSHOTS.length + PRESS_VIDEO_LOOPS.length);
+    expect(press['@graph']).toHaveLength(3 + PRESS_BRAND_MARKS.length);
     expect(press['@graph'].slice(0, 3).map((node) => node['@type'])).toEqual([
       'EducationalOrganization',
       'WebPage',
@@ -625,6 +631,8 @@ describe('SEO structured data (JSON-LD) builders', () => {
 
     const webPage = press['@graph'][1];
     if (webPage['@type'] === 'WebPage') {
+      expect(webPage['@id']).toBe('https://studytree.org/press#webpage');
+      expect(webPage.name).toBe('Press & Media Kit');
       expect(webPage.url).toBe('https://studytree.org/press');
       expect(webPage.publisher).toEqual({ '@id': STUDY_TREE_ORG_ID });
     }
@@ -632,19 +640,108 @@ describe('SEO structured data (JSON-LD) builders', () => {
     const breadcrumb = press['@graph'][2];
     if (breadcrumb['@type'] === 'BreadcrumbList') {
       expect(breadcrumb.itemListElement.map((item) => item.name)).toEqual(['Home', 'Press']);
+      expect(breadcrumb.itemListElement.map((item) => item.item)).toEqual([
+        'https://studytree.org/',
+        'https://studytree.org/press',
+      ]);
     }
 
     const imageNodes = press['@graph'].filter(
       (node): node is ImageObjectNode => node['@type'] === 'ImageObject',
     );
+    expect(imageNodes).toHaveLength(PRESS_BRAND_MARKS.length);
+    for (const mark of PRESS_BRAND_MARKS) {
+      const isTreeMark = mark.kind === 'tree-mark';
+      const expectedCaption = isTreeMark
+        ? PRESS_ALT_TEXTS.brandMarkTransparent
+        : PRESS_ALT_TEXTS.wordmarkPair;
+      const node = imageNodes.find(
+        (item) => item['@id'] === `https://studytree.org/press#image-${mark.id}`,
+      );
+      expect(node, `missing ImageObject for ${mark.id}`).toEqual({
+        '@type': 'ImageObject',
+        '@id': `https://studytree.org/press#image-${mark.id}`,
+        name: mark.title,
+        description: expectedCaption,
+        caption: expectedCaption,
+        contentUrl: mark.pngUrl,
+        url: mark.pngUrl,
+        encodingFormat: 'image/png',
+        width: isTreeMark ? 1024 : 2400,
+        height: isTreeMark ? 1024 : 600,
+        acquireLicensePage: 'https://studytree.org/press',
+        creator: { '@id': STUDY_TREE_ORG_ID },
+      });
+      expect(node?.url.startsWith('https://assets.studytree.org/')).toBe(true);
+    }
+
+    expect(
+      press['@graph'].some(
+        (node) => (node as { readonly '@type': string })['@type'] === 'VideoObject',
+      ),
+    ).toBe(false);
+
+    const serialized = serializeJsonLd(press);
+    expect(serialized).not.toContain('<');
+    expect(JSON.parse(serialized)).toEqual(press);
+  });
+
+  it('builds /press/media JSON-LD graph with press ContactPoint, WebPage, 3-item BreadcrumbList, 15 ImageObjects, and 8 VideoObjects', () => {
+    const pressMedia = buildPressMediaJsonLd();
+    expect(pressMedia['@context']).toBe('https://schema.org');
+    expect(pressMedia['@graph']).toHaveLength(
+      3 + PRESS_SCREENSHOTS.length + PRESS_VIDEO_LOOPS.length,
+    );
+    expect(pressMedia['@graph'].slice(0, 3).map((node) => node['@type'])).toEqual([
+      'EducationalOrganization',
+      'WebPage',
+      'BreadcrumbList',
+    ]);
+
+    const org = pressMedia['@graph'][0];
+    if (org['@type'] === 'EducationalOrganization') {
+      expect(org.contactPoint).toEqual([
+        {
+          '@type': 'ContactPoint',
+          contactType: 'press',
+          email: PRESS_CONTACT_EMAIL,
+        },
+      ]);
+    }
+
+    const webPage = pressMedia['@graph'][1];
+    if (webPage['@type'] === 'WebPage') {
+      expect(webPage['@id']).toBe('https://studytree.org/press/media#webpage');
+      expect(webPage.name).toBe('Press Screenshots & Videos');
+      expect(webPage.url).toBe('https://studytree.org/press/media');
+      expect(webPage.publisher).toEqual({ '@id': STUDY_TREE_ORG_ID });
+    }
+
+    const breadcrumb = pressMedia['@graph'][2];
+    if (breadcrumb['@type'] === 'BreadcrumbList') {
+      expect(breadcrumb.itemListElement.map((item) => item.name)).toEqual([
+        'Home',
+        'Press',
+        'Screenshots & Videos',
+      ]);
+      expect(breadcrumb.itemListElement.map((item) => item.item)).toEqual([
+        'https://studytree.org/',
+        'https://studytree.org/press',
+        'https://studytree.org/press/media',
+      ]);
+    }
+
+    const imageNodes = pressMedia['@graph'].filter(
+      (node): node is ImageObjectNode => node['@type'] === 'ImageObject',
+    );
     expect(imageNodes).toHaveLength(PRESS_SCREENSHOTS.length);
     for (const shot of PRESS_SCREENSHOTS) {
       const node = imageNodes.find(
-        (item) => item['@id'] === `https://studytree.org/press#image-${shot.id}`,
+        (item) => item['@id'] === `https://studytree.org/press/media#image-${shot.id}`,
       );
       expect(node, `missing ImageObject for ${shot.id}`).toEqual({
         '@type': 'ImageObject',
-        '@id': `https://studytree.org/press#image-${shot.id}`,
+        '@id': `https://studytree.org/press/media#image-${shot.id}`,
         name: shot.title,
         description: shot.altText,
         caption: shot.altText,
@@ -659,18 +756,18 @@ describe('SEO structured data (JSON-LD) builders', () => {
       expect(node?.url.startsWith('https://assets.studytree.org/')).toBe(true);
     }
 
-    const videoNodes = press['@graph'].filter(
+    const videoNodes = pressMedia['@graph'].filter(
       (node): node is VideoObjectNode => node['@type'] === 'VideoObject',
     );
     expect(videoNodes).toHaveLength(PRESS_VIDEO_LOOPS.length);
     for (const loop of PRESS_VIDEO_LOOPS) {
       const expectedSeconds = Number.parseInt(loop.durationLabel, 10);
       const node = videoNodes.find(
-        (item) => item['@id'] === `https://studytree.org/press#video-${loop.id}`,
+        (item) => item['@id'] === `https://studytree.org/press/media#video-${loop.id}`,
       );
       expect(node, `missing VideoObject for ${loop.id}`).toEqual({
         '@type': 'VideoObject',
-        '@id': `https://studytree.org/press#video-${loop.id}`,
+        '@id': `https://studytree.org/press/media#video-${loop.id}`,
         name: loop.title,
         description: loop.altText,
         thumbnailUrl: [loop.posterUrl],
@@ -686,9 +783,9 @@ describe('SEO structured data (JSON-LD) builders', () => {
       expect(node?.thumbnailUrl[0]?.startsWith('https://assets.studytree.org/')).toBe(true);
     }
 
-    const serialized = serializeJsonLd(press);
+    const serialized = serializeJsonLd(pressMedia);
     expect(serialized).not.toContain('<');
-    expect(JSON.parse(serialized)).toEqual(press);
+    expect(JSON.parse(serialized)).toEqual(pressMedia);
   });
 
   it('escapes HTML script-breakout characters and Unicode line separators in serializeJsonLd', () => {

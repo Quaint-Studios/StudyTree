@@ -47,6 +47,7 @@ const SMOKE_ROUTES: readonly SmokeRouteCheck[] = [
     requireSecurityHeaders: true,
   },
   { method: 'GET', path: '/press', expectedStatus: 200, requireSecurityHeaders: true },
+  { method: 'GET', path: '/press/media', expectedStatus: 200, requireSecurityHeaders: true },
   { method: 'GET', path: '/login', expectedStatus: 200, requireSecurityHeaders: true },
   { method: 'GET', path: '/signup', expectedStatus: 200, requireSecurityHeaders: true },
   { method: 'GET', path: '/sitemap.xml', expectedStatus: 200, requireSecurityHeaders: false },

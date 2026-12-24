@@ -33,6 +33,10 @@ import {
 import PressPage from './+page.svelte';
 
 const PRESS_PAGE_SOURCE = readFileSync(new URL('./+page.svelte', import.meta.url), 'utf8');
+const PRESS_SHELL_HEADER_SOURCE = readFileSync(
+  new URL('../../lib/components/organisms/press/PressShellHeader.svelte', import.meta.url),
+  'utf8',
+);
 const PRESS_BRAND_ASSETS_SOURCE = readFileSync(
   new URL('../../lib/components/organisms/press/PressBrandAssets.svelte', import.meta.url),
   'utf8',
@@ -53,7 +57,7 @@ const PRESS_MEDIA_FALLBACK_SOURCE = readFileSync(
 const NOOP = () => {};
 
 describe('press page SSR contracts', () => {
-  it('renders head metadata, hero CTAs, all 3 tab controls, and approved Press & Brand Kit content', () => {
+  it('renders head metadata, brand JSON-LD, tab navigation with /press/media link, and zero external stills or videos', () => {
     const { body, head } = render(PressPage);
 
     expect(head).toContain('<title>Press &amp; Media Kit | StudyTree</title>');
@@ -98,21 +102,15 @@ describe('press page SSR contracts', () => {
 
     const imageNodes = jsonLd['@graph'].filter((node) => node['@type'] === 'ImageObject');
     const videoNodes = jsonLd['@graph'].filter((node) => node['@type'] === 'VideoObject');
-    expect(imageNodes).toHaveLength(PRESS_SCREENSHOTS.length);
-    expect(videoNodes).toHaveLength(PRESS_VIDEO_LOOPS.length);
+    expect(imageNodes).toHaveLength(PRESS_BRAND_MARKS.length);
+    expect(videoNodes).toHaveLength(0);
     expect(imageNodes.map((node) => node['contentUrl'])).toEqual(
-      PRESS_SCREENSHOTS.map((shot) => shot.url),
+      PRESS_BRAND_MARKS.map((mark) => mark.pngUrl),
     );
-    expect(videoNodes.map((node) => node['contentUrl'])).toEqual(
-      PRESS_VIDEO_LOOPS.map((loop) => loop.url),
-    );
-    for (const videoNode of videoNodes) {
-      expect(videoNode['duration']).toMatch(/^PT\d+S$/);
-    }
 
-    // Strict nonce CSP: SSR output must never emit inline onload or onerror attributes
-    expect(body).not.toMatch(/\bon(?:error|load)\s*=/i);
-    expect(head).not.toMatch(/\bon(?:error|load)\s*=/i);
+    // Strict nonce CSP: SSR output must never emit inline event handler attributes
+    expect(body).not.toMatch(/\bon[a-z]+\s*=/i);
+    expect(head).not.toMatch(/\bon[a-z]+\s*=/i);
 
     // Hero heading, primary download CTA, open-source repository CTA, and metadata pills
     expect(body).toContain('Press and media kit');
@@ -122,49 +120,41 @@ describe('press page SSR contracts', () => {
     expect(body).toContain(`href="${OPEN_SOURCE_REPO_URL}"`);
     expect(body).toContain(PRESS_VERSION_TAG);
 
-    // Accessible 3-tab navigation bar with Press & Brand Kit active by default
-    expect(body).toContain('role="tablist"');
+    // Accessible 3-tab bar: kit and social are tab buttons inside role="tablist"; media links outside role="tablist"
+    const tablistBlock =
+      body.match(/<div\b[^>]*\brole="tablist"[^>]*>([\s\S]*?)<\/div>/)?.[1] ?? '';
+    expect(tablistBlock).toContain('id="press-tab-kit"');
+    expect(tablistBlock).toContain('id="press-tab-social"');
+    expect(tablistBlock).not.toContain('<a ');
+    expect(tablistBlock).not.toContain('press-tab-media');
     for (const tab of PRESS_TABS) {
       expect(body).toContain(`id="press-tab-${tab.id}"`);
-      expect(body).toContain(`aria-controls="press-panel-${tab.id}"`);
       expect(body).toContain(tab.label.replaceAll('&', '&amp;'));
     }
-    expect(body).toContain('id="press-panel-kit"');
-    expect(body).toContain('id="press-panel-media"');
-    expect(body).toContain('id="press-panel-social"');
-    expect(body).toContain('role="tabpanel"');
+    expect(body).toContain('aria-controls="press-panel-kit"');
+    expect(body).toContain('aria-controls="press-panel-social"');
+    const mediaTabLink = body.match(/<a\b[^>]*\bid="press-tab-media"[^>]*>/)?.[0] ?? '';
+    expect(mediaTabLink).toContain('href="/press/media"');
 
-    // All three tabpanels are emitted in SSR HTML with inactive panels marked hidden
+    // Kit and social panels render in SSR HTML with social hidden; media panel is absent on /press
     const kitPanelTag = body.match(/<div\b[^>]*\bid="press-panel-kit"[^>]*>/)?.[0] ?? '';
-    const mediaPanelTag = body.match(/<div\b[^>]*\bid="press-panel-media"[^>]*>/)?.[0] ?? '';
     const socialPanelTag = body.match(/<div\b[^>]*\bid="press-panel-social"[^>]*>/)?.[0] ?? '';
     expect(kitPanelTag).toContain('role="tabpanel"');
     expect(kitPanelTag).not.toMatch(/\bhidden(?:\s*=|\s|>)/);
-    expect(mediaPanelTag).toContain('role="tabpanel"');
-    expect(mediaPanelTag).toMatch(/\bhidden(?:\s*=|\s|>)/);
     expect(socialPanelTag).toContain('role="tabpanel"');
     expect(socialPanelTag).toMatch(/\bhidden(?:\s*=|\s|>)/);
+    expect(body).not.toContain('id="press-panel-media"');
     expect(PRESS_PAGE_SOURCE).toMatch(/\.press-panel\[hidden\]\s*\{\s*display:\s*none;\s*\}/);
 
-    // Default SSR output exposes all screenshots and silent video loops without preloading hidden videos
-    const pageImgTags = [...body.matchAll(/<img\b[^>]*>/g)].map((match) => match[0]);
-    for (const shot of PRESS_SCREENSHOTS) {
-      const imgTag = pageImgTags.find((tag) => tag.includes(`src="${shot.url}"`));
-      expect(imgTag).toBeDefined();
-      expect(imgTag).toContain('loading="lazy"');
-      expect(imgTag).toContain('width="2880"');
-      expect(imgTag).toContain('height="1800"');
-    }
-
-    const pageVideoTags = [...body.matchAll(/<video\b[^>]*>/g)].map((match) => match[0]);
-    expect(pageVideoTags).toHaveLength(PRESS_VIDEO_LOOPS.length);
-    for (const loop of PRESS_VIDEO_LOOPS) {
-      const videoTag = pageVideoTags.find((tag) => tag.includes(`src="${loop.url}"`));
-      expect(videoTag).toBeDefined();
-      expect(videoTag).toContain(`poster="${loop.posterUrl}"`);
-      expect(videoTag).toContain('preload="none"');
-      expect(videoTag).not.toMatch(/\bautoplay(?:\s*=|\s|>)/);
-    }
+    // Default /press emits zero <video> elements and zero press/stills/ <img> tags
+    const pageVideoTags = [...body.matchAll(/<video\b[^>]*>/g)];
+    expect(pageVideoTags).toHaveLength(0);
+    const stillImgTags = [...body.matchAll(/<img\b[^>]*>/g)].filter((match) =>
+      match[0].includes('press/stills/'),
+    );
+    expect(stillImgTags).toHaveLength(0);
+    expect(body).not.toContain('press/stills/');
+    expect(body).not.toContain('press/reels/');
 
     // Social, OG, and banners sections are present in SSR HTML inside the hidden social tabpanel
     expect(body).toContain('id="sec-og"');
@@ -225,6 +215,7 @@ describe('press page SSR contracts', () => {
     expect(body).not.toContain('Awaiting R2 Upload');
     expect(PRESS_PAGE_SOURCE).not.toContain('Awaiting R2 Upload');
     expect(PRESS_PAGE_SOURCE).not.toContain('{@html');
+    expect(PRESS_SHELL_HEADER_SOURCE).not.toContain('{@html');
 
     // Owned external links preserve origin referrer while blocking window.opener
     const renderedBlankLinks = [...body.matchAll(/<a\b[^>]*target="_blank"[^>]*>/g)];
@@ -234,8 +225,9 @@ describe('press page SSR contracts', () => {
       expect(match[0]).not.toContain('noreferrer');
     }
 
-    // Every target="_blank" link across all three tabs in source enforces rel="noopener"
+    // Every target="_blank" link in header and page source enforces rel="noopener"
     const sourceBlankTags = [
+      ...PRESS_SHELL_HEADER_SOURCE.matchAll(/<[A-Za-z][^>]*target="_blank"[^>]*>/gs),
       ...PRESS_PAGE_SOURCE.matchAll(/<[A-Za-z][^>]*target="_blank"[^>]*>/gs),
     ];
     expect(sourceBlankTags.length).toBeGreaterThan(0);
@@ -271,7 +263,7 @@ describe('press page SSR contracts', () => {
     expect(PRESS_SOCIAL_ICONS_SOURCE).toContain('PRESS_ALT_TEXTS.appIcons');
   });
 
-  it('renders all 15 screenshots and 8 video loops in PressMediaShowcase with dedicated fallbacks', () => {
+  it('renders all 15 responsive WebP screenshots and 8 viewport-gated videos in PressMediaShowcase with dedicated fallbacks', () => {
     expect(PRESS_SCREENSHOTS).toHaveLength(15);
     expect(PRESS_VIDEO_LOOPS).toHaveLength(8);
 
@@ -289,17 +281,24 @@ describe('press page SSR contracts', () => {
       },
     });
 
-    expect(liveRender.body).not.toMatch(/\bon(?:error|load)\s*=/i);
-    const liveImgTags = [...liveRender.body.matchAll(/<img\b[^>]*>/g)].map((match) => match[0]);
+    expect(liveRender.body).not.toMatch(/\bon[a-z]+\s*=/i);
+    const livePictureBlocks = [
+      ...liveRender.body.matchAll(/<picture\b[^>]*>[\s\S]*?<\/picture>/g),
+    ].map((match) => match[0]);
+    expect(livePictureBlocks).toHaveLength(PRESS_SCREENSHOTS.length);
     for (const shot of PRESS_SCREENSHOTS) {
       expect(liveRender.body).toContain(shot.title.replaceAll('&', '&amp;'));
-      expect(liveRender.body).toContain(`src="${shot.url}"`);
       expect(liveRender.body).toContain(`href="${shot.url}"`);
-      const imgTag = liveImgTags.find((tag) => tag.includes(`src="${shot.url}"`));
-      expect(imgTag).toContain('loading="lazy"');
-      expect(imgTag).toContain('width="2880"');
-      expect(imgTag).toContain('height="1800"');
+      const pictureBlock = livePictureBlocks.find((block) => block.includes(`src="${shot.url}"`));
+      expect(pictureBlock).toBeDefined();
+      expect(pictureBlock).toContain('type="image/webp"');
+      expect(pictureBlock).toContain(`srcset="${shot.previewWebpSrcset}"`);
+      expect(pictureBlock).toContain('sizes="(max-width: 780px) calc(100vw - 32px), 520px"');
+      expect(pictureBlock).toContain('loading="lazy"');
+      expect(pictureBlock).toContain('width="2880"');
+      expect(pictureBlock).toContain('height="1800"');
     }
+
     const liveVideoTags = [...liveRender.body.matchAll(/<video\b[^>]*>/g)].map((match) => match[0]);
     expect(liveVideoTags).toHaveLength(PRESS_VIDEO_LOOPS.length);
     for (const loop of PRESS_VIDEO_LOOPS) {
@@ -308,29 +307,6 @@ describe('press page SSR contracts', () => {
       expect(liveRender.body).toContain(`src="${loop.url}"`);
       expect(liveRender.body).toContain(`poster="${loop.posterUrl}"`);
       const videoTag = liveVideoTags.find((tag) => tag.includes(`src="${loop.url}"`));
-      expect(videoTag).toContain('preload="metadata"');
-      expect(videoTag).toMatch(/\bautoplay(?:\s*=|\s|>)/);
-    }
-
-    const inactiveRender = render(PressMediaShowcase, {
-      props: {
-        safeId: 'press-inactive',
-        isActive: false,
-        prefersReducedMotion: false,
-        copiedKey: null,
-        failedScreenshots: {},
-        failedVideos: {},
-        onScreenshotError: NOOP,
-        onVideoError: NOOP,
-        onCopy: NOOP,
-        onTrackDownload: NOOP,
-      },
-    });
-    const inactiveVideoTags = [...inactiveRender.body.matchAll(/<video\b[^>]*>/g)].map(
-      (match) => match[0],
-    );
-    expect(inactiveVideoTags).toHaveLength(PRESS_VIDEO_LOOPS.length);
-    for (const videoTag of inactiveVideoTags) {
       expect(videoTag).toContain('preload="none"');
       expect(videoTag).not.toMatch(/\bautoplay(?:\s*=|\s|>)/);
     }
@@ -441,6 +417,7 @@ describe('press page SSR contracts', () => {
       fallbackMediaHtml,
       socialHtml,
       PRESS_PAGE_SOURCE,
+      PRESS_SHELL_HEADER_SOURCE,
       PRESS_BRAND_ASSETS_SOURCE,
       PRESS_SOCIAL_ICONS_SOURCE,
       PRESS_MEDIA_SHOWCASE_SOURCE,

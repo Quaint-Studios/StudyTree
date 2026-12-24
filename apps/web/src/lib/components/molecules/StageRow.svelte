@@ -15,7 +15,7 @@
     {#each stages as stage (stage.stageNumber)}
       <li class="stage-item">
         <a
-          href={resolve(`/learn/math#stage-${stage.stageNumber}` as '/')}
+          href={resolve(`/learn/math?stage=${stage.stageNumber}` as '/')}
           class="stage-link"
           aria-label={`Explore ${stage.fullLabel} in Mathematics`}
         >

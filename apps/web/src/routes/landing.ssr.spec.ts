@@ -105,6 +105,10 @@ describe('landing page SSR contracts', () => {
     expect(body).toContain('Early Childhood');
     expect(body).toContain('Stage 6');
     expect(body).toContain('Graduate');
+    for (let stageNumber = 1; stageNumber <= 6; stageNumber += 1) {
+      expect(body).toContain(`href="/learn/math?stage=${stageNumber}"`);
+    }
+    expect(body).not.toContain('/learn/math#stage-');
 
     // FAQ accordion (first item expanded by default)
     expect(body).toContain('id="faq"');

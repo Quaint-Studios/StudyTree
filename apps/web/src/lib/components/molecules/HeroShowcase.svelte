@@ -1,22 +1,14 @@
 <script lang="ts">
   import type { Action } from 'svelte/action';
   import { resolve } from '$app/paths';
-  import {
-    ArrowLeft,
-    ArrowRight,
-    BookOpen,
-    Eye,
-    FlaskConical,
-    Pi,
-    RotateCcw,
-  } from '@lucide/svelte';
+  import { ArrowLeft, ArrowRight, BookOpen, FlaskConical, Pi, RotateCcw } from '@lucide/svelte';
   import Button from '#lib/components/atoms/Button.svelte';
   import CelebrationVfx from '#lib/components/atoms/CelebrationVfx.svelte';
   import { SUBITIZING_COURSE_HREF } from '#lib/domain/curriculum/catalog.ts';
   import { analytics } from '#lib/client/analytics.ts';
 
   type ShowcaseView = 'cards' | 'preview';
-  type PreviewPhase = 'ready' | 'flashing' | 'ask' | 'correct' | 'miss';
+  type PreviewPhase = 'flashing' | 'ask' | 'correct' | 'miss';
   type CardId = 'subitizing' | 'science' | 'reading';
   type TokenGroup = 'A' | 'B';
 
@@ -64,7 +56,7 @@
   const subitizingHref = resolve(SUBITIZING_COURSE_HREF as '/');
 
   let view = $state<ShowcaseView>('cards');
-  let miniPhase = $state<PreviewPhase>('ready');
+  let miniPhase = $state<PreviewPhase>('ask');
   let miniPicked = $state<number | null>(null);
   let burstTriggerKey = $state(0);
   let prefersReducedMotion = $state(false);
@@ -97,7 +89,6 @@
   const previewShowPartBars = $derived(miniPhase === 'correct' || miniPhase === 'miss');
 
   const previewPrompt = $derived.by(() => {
-    if (miniPhase === 'ready') return 'Ready to see how many?';
     if (miniPhase === 'flashing') return '';
     if (miniPhase === 'ask') return 'How many dots did you see?';
     if (miniPhase === 'correct') return 'Yes, 5! 3 and 2 make 5.';
@@ -194,21 +185,19 @@
   };
 
   function openPreview() {
-    clearFlashTimer();
-    miniPhase = 'ready';
     miniPicked = null;
     view = 'preview';
+    triggerMiniFlash();
     analytics.track('Hero Preview Started', { subject: 'math' });
   }
 
   function handleOpenFullLesson() {
     analytics.track('Hero CTA Click', { target: 'open_full_lesson' });
-    analytics.track('Lesson Launched', { lesson: 'subitizing', source: 'landing' });
   }
 
   function closePreview() {
     clearFlashTimer();
-    miniPhase = 'ready';
+    miniPhase = 'ask';
     miniPicked = null;
     view = 'cards';
   }
@@ -232,16 +221,15 @@
     if (choice === PREVIEW_ANSWER) {
       miniPhase = 'correct';
       burstTriggerKey += 1;
-      analytics.track('Hero Preview Completed', { subject: 'math' });
     } else {
       miniPhase = 'miss';
     }
+    analytics.track('Hero Preview Completed', { subject: 'math' });
   }
 
   function resetPreview() {
-    clearFlashTimer();
-    miniPhase = 'ready';
     miniPicked = null;
+    triggerMiniFlash();
   }
 
   $effect(() => {
@@ -823,13 +811,8 @@
             false,
           )}
 
-          <div class="mini-veil" class:is-open={previewShowsDots} aria-hidden={previewShowsDots}>
-            {#if miniPhase === 'ready'}
-              <Button variant="primary" size="lg" onclick={triggerMiniFlash}>
-                <Eye size={18} strokeWidth={2.2} aria-hidden="true" />
-                <span>Show Dots</span>
-              </Button>
-            {:else if !previewShowsDots}
+          <div class="mini-veil" class:is-open={previewShowsDots} aria-hidden="true">
+            {#if !previewShowsDots}
               <svg
                 class="mini-veil__mark"
                 width="40"

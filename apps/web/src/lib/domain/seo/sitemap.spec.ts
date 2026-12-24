@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { MATH_COURSES, getMathCourseHref } from '#lib/domain/curriculum/math-courses.ts';
 import {
+  PRESS_BRAND_MARKS,
+  PRESS_CHANNEL_BANNERS,
+  PRESS_OG_CARDS,
+  PRESS_SCREENSHOTS,
+  PRESS_VIDEO_LOOPS,
+} from '#lib/domain/press/press-kit-data.ts';
+import { OG_IMAGES } from '#lib/domain/seo/metadata.ts';
+import {
   CORE_PUBLIC_SITEMAP_ROUTES,
   DEFAULT_PUBLIC_ORIGIN,
   PUBLIC_AUTH_SCREENSHOT_ROUTES,
@@ -44,19 +52,31 @@ describe('SEO sitemap domain helpers', () => {
     expect(xml).not.toContain('/learn/math/subitizing/practice');
     expect(xml).not.toContain('/learn/math/subitizing/flash-and-five-frames/practice');
     expect(xml).not.toContain('/try');
-    expect(xml).not.toContain('/admin');
-    expect(xml).not.toContain('/account');
-    expect(xml).not.toContain('/family');
-    expect(xml).not.toContain('/feedback');
-    expect(xml).not.toContain('/logout');
-    expect(xml).not.toContain('/login');
-    expect(xml).not.toContain('/signup');
-    expect(xml).not.toContain('/verify-email');
-    expect(xml).not.toContain('/forgot-password');
-    expect(xml).not.toContain('/reset-password');
+    for (const forbiddenPrefix of [
+      '/try',
+      '/admin',
+      '/account',
+      '/family',
+      '/feedback',
+      '/logout',
+      '/login',
+      '/signup',
+      '/verify-email',
+      '/forgot-password',
+      '/reset-password',
+    ]) {
+      expect(xml, `forbidden <loc> prefix ${forbiddenPrefix}`).not.toContain(
+        `<loc>https://studytree.org${forbiddenPrefix}`,
+      );
+      expect(
+        paths.some((p) => p === forbiddenPrefix || p.startsWith(`${forbiddenPrefix}/`)),
+        `forbidden parsed path ${forbiddenPrefix}`,
+      ).toBe(false);
+    }
     expect(PUBLIC_AUTH_SCREENSHOT_ROUTES).toEqual(['/login', '/signup']);
     expect(PUBLIC_SITEMAP_ROUTES).toEqual(getPublicSitemapRoutes());
     expect(CORE_PUBLIC_SITEMAP_ROUTES).toHaveLength(6);
+    expect(CORE_PUBLIC_SITEMAP_ROUTES.find((r) => r.path === '/press')?.lastmod).toBe('2026-12-24');
     expect(CORE_PUBLIC_SITEMAP_ROUTES.find((r) => r.path === '/privacy')?.lastmod).toBe(
       '2026-12-20',
     );
@@ -79,12 +99,14 @@ describe('SEO sitemap domain helpers', () => {
       lastmod: '2026-12-20',
       changefreq: 'weekly',
       priority: '0.8',
+      images: [{ loc: OG_IMAGES.subitizing.url }],
     });
     expect(subitizingLesson).toEqual({
       path: '/learn/math/subitizing/flash-and-five-frames',
       lastmod: '2026-12-20',
       changefreq: 'weekly',
       priority: '0.8',
+      images: [{ loc: OG_IMAGES.subitizing.url }],
     });
     expect(algebraSyllabus).toEqual({
       path: '/learn/math/algebra-i',
@@ -170,6 +192,7 @@ describe('SEO sitemap domain helpers', () => {
     expect(parseSitemapPaths(xml, 'https://studytree.org')).toEqual(
       PUBLIC_SITEMAP_ROUTES.map((route) => route.path),
     );
+    expect(parseSitemapPaths(xml)).toEqual(PUBLIC_SITEMAP_ROUTES.map((route) => route.path));
 
     const mixedXml = [
       '<urlset>',
@@ -181,5 +204,186 @@ describe('SEO sitemap domain helpers', () => {
       '</urlset>',
     ].join('\n');
     expect(parseSitemapPaths(mixedXml, 'https://studytree.org')).toEqual(['/', '/learn']);
+  });
+
+  it('emits Google image and video sitemap namespaces and press media entries while keeping 84 page URLs', () => {
+    const xml = buildSitemapXml('https://studytree.org');
+
+    expect(xml).toContain(
+      '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1" xmlns:video="http://www.google.com/schemas/sitemap-video/1.1">',
+    );
+    expect(xml).not.toContain('<image:title>');
+    expect(xml).not.toContain('<image:caption>');
+    expect(xml).not.toContain('/try');
+
+    const urlBlocks = xml.match(/<url>[\s\S]*?<\/url>/g) ?? [];
+    expect(urlBlocks).toHaveLength(84);
+
+    const homeBlock = urlBlocks.find((block) =>
+      block.includes('<loc>https://studytree.org/</loc>'),
+    );
+    expect(homeBlock).toContain(`<image:loc>${OG_IMAGES.general.url}</image:loc>`);
+
+    const subitizingCourseBlock = urlBlocks.find((block) =>
+      block.includes('<loc>https://studytree.org/learn/math/subitizing</loc>'),
+    );
+    expect(subitizingCourseBlock).toContain(`<image:loc>${OG_IMAGES.subitizing.url}</image:loc>`);
+
+    const subitizingLessonBlock = urlBlocks.find((block) =>
+      block.includes(
+        '<loc>https://studytree.org/learn/math/subitizing/flash-and-five-frames</loc>',
+      ),
+    );
+    expect(subitizingLessonBlock).toContain(`<image:loc>${OG_IMAGES.subitizing.url}</image:loc>`);
+
+    const pressBlock = urlBlocks.find((block) =>
+      block.includes('<loc>https://studytree.org/press</loc>'),
+    );
+    expect(pressBlock).toBeDefined();
+    expect(pressBlock).toContain('<lastmod>2026-12-24</lastmod>');
+
+    const expectedPressImageUrls = [
+      ...PRESS_SCREENSHOTS.map((shot) => shot.url),
+      ...PRESS_OG_CARDS.map((card) => card.pngUrl),
+      ...PRESS_CHANNEL_BANNERS.flatMap((banner) => [banner.lightUrl, banner.darkUrl]),
+      ...PRESS_BRAND_MARKS.map((mark) => mark.pngUrl),
+    ];
+    expect(expectedPressImageUrls).toHaveLength(31);
+    expect(pressBlock?.match(/<image:image>/g)).toHaveLength(31);
+    for (const imageUrl of expectedPressImageUrls) {
+      expect(pressBlock, `missing press image ${imageUrl}`).toContain(
+        `<image:loc>${imageUrl}</image:loc>`,
+      );
+    }
+
+    expect(pressBlock?.match(/<video:video>/g)).toHaveLength(PRESS_VIDEO_LOOPS.length);
+    for (const loop of PRESS_VIDEO_LOOPS) {
+      expect(pressBlock, `missing video poster ${loop.posterUrl}`).toContain(
+        `<video:thumbnail_loc>${loop.posterUrl}</video:thumbnail_loc>`,
+      );
+      expect(pressBlock, `missing video content ${loop.url}`).toContain(
+        `<video:content_loc>${loop.url}</video:content_loc>`,
+      );
+      const expectedSeconds = Number.parseInt(loop.durationLabel, 10);
+      expect(pressBlock, `missing video duration for ${loop.id}`).toContain(
+        `<video:duration>${expectedSeconds}</video:duration>`,
+      );
+    }
+    expect(
+      pressBlock?.match(/<video:publication_date>2026-12-21<\/video:publication_date>/g),
+    ).toHaveLength(PRESS_VIDEO_LOOPS.length);
+    expect(pressBlock?.match(/<video:family_friendly>yes<\/video:family_friendly>/g)).toHaveLength(
+      PRESS_VIDEO_LOOPS.length,
+    );
+
+    expect(parseSitemapPaths(xml, 'https://studytree.org')).toHaveLength(84);
+    expect(parseSitemapPaths(xml)).toHaveLength(84);
+  });
+
+  it('omits media XML namespaces when no valid media entries are emitted and rejects hostile media URLs', () => {
+    const plainXml = buildSitemapXml('https://studytree.org', [
+      { path: '/', lastmod: '2026-12-20' },
+    ]);
+    expect(plainXml).toContain('<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">');
+    expect(plainXml).not.toContain('xmlns:image');
+    expect(plainXml).not.toContain('xmlns:video');
+
+    const hostileXml = buildSitemapXml('https://studytree.org', [
+      {
+        path: '/press',
+        images: [
+          { loc: 'http://assets.studytree.org/press/insecure.png' },
+          { loc: 'javascript:alert(1)' },
+          { loc: 'data:image/png;base64,AAAA' },
+          { loc: 'https://evil.example/press/phish.png' },
+          { loc: 'https://assets.studytree.org.evil.example/press/phish.png' },
+          { loc: 'https://user:pass@assets.studytree.org/press/creds.png' },
+          { loc: 'https://assets.studytree.org:8443/press/port.png' },
+          { loc: 'https://assets.studytree.org/press/bad\nline.png' },
+          { loc: 'https://assets.studytree.org/press/../secret.png' },
+          { loc: 'https://assets.studytree.org/try/preview.webp' },
+          { loc: 'https://assets.studytree.org/%74ry/preview.webp' },
+          { loc: 'https://studytree.org/learn/math/subitizing/practice/card.png' },
+        ],
+        videos: [
+          {
+            thumbnailLoc: 'https://evil.example/poster.webp',
+            title: 'Untrusted thumbnail',
+            description: 'Must be rejected.',
+            contentLoc: 'https://assets.studytree.org/press/reels/hover-waves.mp4',
+          },
+          {
+            thumbnailLoc: 'https://assets.studytree.org/press/reels/hover-waves-poster.webp',
+            title: 'Untrusted content',
+            description: 'Must be rejected.',
+            contentLoc: 'javascript:alert(1)',
+          },
+          {
+            thumbnailLoc: 'https://assets.studytree.org/try/poster.webp',
+            title: 'Try preview video',
+            description: 'Must be rejected.',
+            contentLoc: 'https://assets.studytree.org/try/preview.mp4',
+          },
+          {
+            thumbnailLoc: 'https://assets.studytree.org/press/reels/hover-waves-poster.webp',
+            title: '   ',
+            description: 'Empty title must be rejected.',
+            contentLoc: 'https://assets.studytree.org/press/reels/hover-waves.mp4',
+          },
+        ],
+      },
+    ]);
+
+    expect(hostileXml).toContain('<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">');
+    expect(hostileXml).not.toContain('<image:image>');
+    expect(hostileXml).not.toContain('<video:video>');
+    expect(hostileXml).not.toContain('javascript:');
+    expect(hostileXml).not.toContain('evil.example');
+    expect(hostileXml).not.toContain('/try');
+    expect(hostileXml).not.toContain('/practice');
+
+    const dedupAndEscapeXml = buildSitemapXml('https://studytree.org', [
+      {
+        path: '/press',
+        images: [
+          { loc: 'https://assets.studytree.org/press/stills/a&b.png', title: 'Ignored title' },
+          { loc: 'https://assets.studytree.org/press/stills/a&b.png' },
+        ],
+        videos: [
+          {
+            thumbnailLoc: 'https://assets.studytree.org/press/reels/poster.webp',
+            title: 'Flash & <Five-Frames>',
+            description: 'Says "Yes, 5!" & confirms 3 + 2.',
+            contentLoc: 'https://assets.studytree.org/press/reels/demo.mp4',
+            durationSeconds: 0,
+            publicationDate: '2025-02-29',
+          },
+          {
+            thumbnailLoc: 'https://assets.studytree.org/press/reels/poster.webp',
+            title: 'Duplicate video contentLoc',
+            description: 'Should be deduplicated.',
+            contentLoc: 'https://assets.studytree.org/press/reels/demo.mp4',
+            durationSeconds: 9,
+            publicationDate: '2026-12-21',
+          },
+        ],
+      },
+    ]);
+
+    expect(dedupAndEscapeXml.match(/<image:image>/g)).toHaveLength(1);
+    expect(dedupAndEscapeXml).toContain(
+      '<image:loc>https://assets.studytree.org/press/stills/a&amp;b.png</image:loc>',
+    );
+    expect(dedupAndEscapeXml).not.toContain('Ignored title');
+    expect(dedupAndEscapeXml.match(/<video:video>/g)).toHaveLength(1);
+    expect(dedupAndEscapeXml).toContain(
+      '<video:title>Flash &amp; &lt;Five-Frames&gt;</video:title>',
+    );
+    expect(dedupAndEscapeXml).toContain(
+      '<video:description>Says &quot;Yes, 5!&quot; &amp; confirms 3 + 2.</video:description>',
+    );
+    expect(dedupAndEscapeXml).not.toContain('<video:duration>');
+    expect(dedupAndEscapeXml).not.toContain('<video:publication_date>');
+    expect(dedupAndEscapeXml).toContain('<video:family_friendly>yes</video:family_friendly>');
   });
 });

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onMount } from 'svelte';
   import { Code, Download } from '@lucide/svelte';
   import { analytics } from '#lib/client/analytics.ts';
   import { themeState } from '#lib/client/theme.svelte.ts';
@@ -136,6 +137,39 @@
     failedVideos[id] = true;
   }
 
+  function resolveInitialPressTab(search: string, hash: string): PressTabId {
+    const tabParam = new URLSearchParams(search).get('tab')?.trim().toLowerCase();
+    if (tabParam !== undefined) {
+      if (tabParam === 'media' || tabParam === 'social') {
+        return tabParam;
+      }
+      return 'kit';
+    }
+
+    const normalizedHash = hash.trim().toLowerCase();
+    if (normalizedHash === '#sec-screenshots' || normalizedHash === '#sec-videos') {
+      return 'media';
+    }
+    if (
+      normalizedHash === '#sec-og' ||
+      normalizedHash === '#sec-icons' ||
+      normalizedHash === '#sec-social-icons' ||
+      normalizedHash === '#sec-banners'
+    ) {
+      return 'social';
+    }
+
+    return 'kit';
+  }
+
+  onMount(() => {
+    if (typeof window === 'undefined') return;
+    const initialTab = resolveInitialPressTab(window.location.search, window.location.hash);
+    if (initialTab !== 'kit') {
+      activeTab = initialTab;
+    }
+  });
+
   $effect(() => {
     if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
       return () => {
@@ -237,81 +271,83 @@
     <span class="pill pill--mono">SVG | 2x PNG | Silent MP4</span>
   </div>
 
-  {#if activeTab === 'kit'}
-    <div
-      id="press-panel-kit"
-      class="press-panel"
-      role="tabpanel"
-      aria-labelledby="press-tab-kit"
-      tabindex="0"
-    >
-      <PressOverviewSections {copiedKey} onCopy={copyToClipboard} />
-      <PressBrandAssets {copiedKey} onCopy={copyToClipboard} onTrackDownload={trackPressDownload} />
-      <PressContactSection />
-    </div>
-  {:else if activeTab === 'media'}
-    <div
-      id="press-panel-media"
-      class="press-panel"
-      role="tabpanel"
-      aria-labelledby="press-tab-media"
-      tabindex="0"
-    >
-      <PressMediaShowcase
-        {safeId}
-        {prefersReducedMotion}
-        {copiedKey}
-        {failedScreenshots}
-        {failedVideos}
-        onScreenshotError={markScreenshotFailed}
-        onVideoError={markVideoFailed}
-        onCopy={copyToClipboard}
-        onTrackDownload={trackPressDownload}
-      />
-    </div>
-  {:else}
-    <div
-      id="press-panel-social"
-      class="press-panel"
-      role="tabpanel"
-      aria-labelledby="press-tab-social"
-      tabindex="0"
-    >
-      <PressOgCardsSection
-        {safeId}
-        {assetThemeMode}
-        {resolvedAssetThemeClass}
-        {showGuides}
-        {showAvatarRing}
-        {copiedKey}
-        onThemeModeChange={(mode) => {
-          assetThemeMode = mode;
-        }}
-        onToggleGuides={() => {
-          showGuides = !showGuides;
-        }}
-        onToggleAvatarRing={() => {
-          showAvatarRing = !showAvatarRing;
-        }}
-        onCopy={copyToClipboard}
-        onTrackDownload={trackPressDownload}
-      />
-      <PressSocialIconsSection
-        {showAvatarRing}
-        {copiedKey}
-        onCopy={copyToClipboard}
-        onTrackDownload={trackPressDownload}
-      />
-      <PressBannersSection
-        {safeId}
-        {resolvedAssetThemeClass}
-        {showGuides}
-        {copiedKey}
-        onCopy={copyToClipboard}
-        onTrackDownload={trackPressDownload}
-      />
-    </div>
-  {/if}
+  <div
+    id="press-panel-kit"
+    class="press-panel"
+    role="tabpanel"
+    aria-labelledby="press-tab-kit"
+    tabindex="0"
+    hidden={activeTab !== 'kit'}
+  >
+    <PressOverviewSections {copiedKey} onCopy={copyToClipboard} />
+    <PressBrandAssets {copiedKey} onCopy={copyToClipboard} onTrackDownload={trackPressDownload} />
+    <PressContactSection />
+  </div>
+
+  <div
+    id="press-panel-media"
+    class="press-panel"
+    role="tabpanel"
+    aria-labelledby="press-tab-media"
+    tabindex="0"
+    hidden={activeTab !== 'media'}
+  >
+    <PressMediaShowcase
+      {safeId}
+      isActive={activeTab === 'media'}
+      {prefersReducedMotion}
+      {copiedKey}
+      {failedScreenshots}
+      {failedVideos}
+      onScreenshotError={markScreenshotFailed}
+      onVideoError={markVideoFailed}
+      onCopy={copyToClipboard}
+      onTrackDownload={trackPressDownload}
+    />
+  </div>
+
+  <div
+    id="press-panel-social"
+    class="press-panel"
+    role="tabpanel"
+    aria-labelledby="press-tab-social"
+    tabindex="0"
+    hidden={activeTab !== 'social'}
+  >
+    <PressOgCardsSection
+      {safeId}
+      {assetThemeMode}
+      {resolvedAssetThemeClass}
+      {showGuides}
+      {showAvatarRing}
+      {copiedKey}
+      onThemeModeChange={(mode) => {
+        assetThemeMode = mode;
+      }}
+      onToggleGuides={() => {
+        showGuides = !showGuides;
+      }}
+      onToggleAvatarRing={() => {
+        showAvatarRing = !showAvatarRing;
+      }}
+      onCopy={copyToClipboard}
+      onTrackDownload={trackPressDownload}
+    />
+    <PressSocialIconsSection
+      {showAvatarRing}
+      {copiedKey}
+      onCopy={copyToClipboard}
+      onTrackDownload={trackPressDownload}
+    />
+    <PressBannersSection
+      {safeId}
+      {resolvedAssetThemeClass}
+      {showGuides}
+      {copiedKey}
+      onCopy={copyToClipboard}
+      onTrackDownload={trackPressDownload}
+    />
+  </div>
 </div>
 
 <style>
@@ -598,6 +634,10 @@
     display: flex;
     flex-direction: column;
     gap: 40px;
+  }
+
+  .press-panel[hidden] {
+    display: none;
   }
 
   .press-panel:focus-visible {

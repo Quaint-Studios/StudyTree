@@ -96,6 +96,24 @@ describe('press page SSR contracts', () => {
     expect(webPage?.['url']).toBe('https://studytree.org/press');
     expect((breadcrumb?.['itemListElement'] as unknown[] | undefined)?.length).toBe(2);
 
+    const imageNodes = jsonLd['@graph'].filter((node) => node['@type'] === 'ImageObject');
+    const videoNodes = jsonLd['@graph'].filter((node) => node['@type'] === 'VideoObject');
+    expect(imageNodes).toHaveLength(PRESS_SCREENSHOTS.length);
+    expect(videoNodes).toHaveLength(PRESS_VIDEO_LOOPS.length);
+    expect(imageNodes.map((node) => node['contentUrl'])).toEqual(
+      PRESS_SCREENSHOTS.map((shot) => shot.url),
+    );
+    expect(videoNodes.map((node) => node['contentUrl'])).toEqual(
+      PRESS_VIDEO_LOOPS.map((loop) => loop.url),
+    );
+    for (const videoNode of videoNodes) {
+      expect(videoNode['duration']).toMatch(/^PT\d+S$/);
+    }
+
+    // Strict nonce CSP: SSR output must never emit inline onload or onerror attributes
+    expect(body).not.toMatch(/\bon(?:error|load)\s*=/i);
+    expect(head).not.toMatch(/\bon(?:error|load)\s*=/i);
+
     // Hero heading, primary download CTA, open-source repository CTA, and metadata pills
     expect(body).toContain('Press and media kit');
     expect(body).toContain('Download Press Kit (.zip)');
@@ -112,7 +130,47 @@ describe('press page SSR contracts', () => {
       expect(body).toContain(tab.label.replaceAll('&', '&amp;'));
     }
     expect(body).toContain('id="press-panel-kit"');
+    expect(body).toContain('id="press-panel-media"');
+    expect(body).toContain('id="press-panel-social"');
     expect(body).toContain('role="tabpanel"');
+
+    // All three tabpanels are emitted in SSR HTML with inactive panels marked hidden
+    const kitPanelTag = body.match(/<div\b[^>]*\bid="press-panel-kit"[^>]*>/)?.[0] ?? '';
+    const mediaPanelTag = body.match(/<div\b[^>]*\bid="press-panel-media"[^>]*>/)?.[0] ?? '';
+    const socialPanelTag = body.match(/<div\b[^>]*\bid="press-panel-social"[^>]*>/)?.[0] ?? '';
+    expect(kitPanelTag).toContain('role="tabpanel"');
+    expect(kitPanelTag).not.toMatch(/\bhidden(?:\s*=|\s|>)/);
+    expect(mediaPanelTag).toContain('role="tabpanel"');
+    expect(mediaPanelTag).toMatch(/\bhidden(?:\s*=|\s|>)/);
+    expect(socialPanelTag).toContain('role="tabpanel"');
+    expect(socialPanelTag).toMatch(/\bhidden(?:\s*=|\s|>)/);
+    expect(PRESS_PAGE_SOURCE).toMatch(/\.press-panel\[hidden\]\s*\{\s*display:\s*none;\s*\}/);
+
+    // Default SSR output exposes all screenshots and silent video loops without preloading hidden videos
+    const pageImgTags = [...body.matchAll(/<img\b[^>]*>/g)].map((match) => match[0]);
+    for (const shot of PRESS_SCREENSHOTS) {
+      const imgTag = pageImgTags.find((tag) => tag.includes(`src="${shot.url}"`));
+      expect(imgTag).toBeDefined();
+      expect(imgTag).toContain('loading="lazy"');
+      expect(imgTag).toContain('width="2880"');
+      expect(imgTag).toContain('height="1800"');
+    }
+
+    const pageVideoTags = [...body.matchAll(/<video\b[^>]*>/g)].map((match) => match[0]);
+    expect(pageVideoTags).toHaveLength(PRESS_VIDEO_LOOPS.length);
+    for (const loop of PRESS_VIDEO_LOOPS) {
+      const videoTag = pageVideoTags.find((tag) => tag.includes(`src="${loop.url}"`));
+      expect(videoTag).toBeDefined();
+      expect(videoTag).toContain(`poster="${loop.posterUrl}"`);
+      expect(videoTag).toContain('preload="none"');
+      expect(videoTag).not.toMatch(/\bautoplay(?:\s*=|\s|>)/);
+    }
+
+    // Social, OG, and banners sections are present in SSR HTML inside the hidden social tabpanel
+    expect(body).toContain('id="sec-og"');
+    expect(body).toContain('id="sec-icons"');
+    expect(body).toContain('id="sec-banners"');
+    expect(body).toContain(`href="${PRESS_SOCIAL_ICON_DOWNLOADS.faviconSvgUrl}"`);
 
     // Approved short and full boilerplates with dynamic word counts
     const shortWords = PRESS_BOILERPLATE_SHORT.trim().split(/\s+/).length;
@@ -231,16 +289,50 @@ describe('press page SSR contracts', () => {
       },
     });
 
+    expect(liveRender.body).not.toMatch(/\bon(?:error|load)\s*=/i);
+    const liveImgTags = [...liveRender.body.matchAll(/<img\b[^>]*>/g)].map((match) => match[0]);
     for (const shot of PRESS_SCREENSHOTS) {
       expect(liveRender.body).toContain(shot.title.replaceAll('&', '&amp;'));
       expect(liveRender.body).toContain(`src="${shot.url}"`);
       expect(liveRender.body).toContain(`href="${shot.url}"`);
+      const imgTag = liveImgTags.find((tag) => tag.includes(`src="${shot.url}"`));
+      expect(imgTag).toContain('loading="lazy"');
+      expect(imgTag).toContain('width="2880"');
+      expect(imgTag).toContain('height="1800"');
     }
+    const liveVideoTags = [...liveRender.body.matchAll(/<video\b[^>]*>/g)].map((match) => match[0]);
+    expect(liveVideoTags).toHaveLength(PRESS_VIDEO_LOOPS.length);
     for (const loop of PRESS_VIDEO_LOOPS) {
       expect(liveRender.body).toContain(loop.title.replaceAll('&', '&amp;'));
       expect(loop.title).toContain(`(${loop.durationLabel} Silent Loop)`);
       expect(liveRender.body).toContain(`src="${loop.url}"`);
       expect(liveRender.body).toContain(`poster="${loop.posterUrl}"`);
+      const videoTag = liveVideoTags.find((tag) => tag.includes(`src="${loop.url}"`));
+      expect(videoTag).toContain('preload="metadata"');
+      expect(videoTag).toMatch(/\bautoplay(?:\s*=|\s|>)/);
+    }
+
+    const inactiveRender = render(PressMediaShowcase, {
+      props: {
+        safeId: 'press-inactive',
+        isActive: false,
+        prefersReducedMotion: false,
+        copiedKey: null,
+        failedScreenshots: {},
+        failedVideos: {},
+        onScreenshotError: NOOP,
+        onVideoError: NOOP,
+        onCopy: NOOP,
+        onTrackDownload: NOOP,
+      },
+    });
+    const inactiveVideoTags = [...inactiveRender.body.matchAll(/<video\b[^>]*>/g)].map(
+      (match) => match[0],
+    );
+    expect(inactiveVideoTags).toHaveLength(PRESS_VIDEO_LOOPS.length);
+    for (const videoTag of inactiveVideoTags) {
+      expect(videoTag).toContain('preload="none"');
+      expect(videoTag).not.toMatch(/\bautoplay(?:\s*=|\s|>)/);
     }
 
     const expectedDurationBadges = PRESS_VIDEO_LOOPS.map(

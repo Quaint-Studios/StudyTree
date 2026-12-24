@@ -12,13 +12,74 @@ import {
   INDEXABLE_MATH_SYLLABUS_META,
   hasMathCourseSyllabus,
 } from '#lib/domain/curriculum/syllabi/index.ts';
+import {
+  PRESS_BRAND_MARKS,
+  PRESS_CHANNEL_BANNERS,
+  PRESS_OG_CARDS,
+  PRESS_SCREENSHOTS,
+  PRESS_VIDEO_LOOPS,
+  getSafeAssetUrl,
+} from '#lib/domain/press/press-kit-data.ts';
+
+export interface SitemapImageEntry {
+  readonly loc: string;
+  readonly title?: string;
+  readonly caption?: string;
+}
+
+export interface SitemapVideoEntry {
+  readonly thumbnailLoc: string;
+  readonly title: string;
+  readonly description: string;
+  readonly contentLoc: string;
+  readonly durationSeconds?: number;
+  readonly publicationDate?: string;
+}
 
 export interface SitemapRoute {
   readonly path: string;
   readonly lastmod?: string;
   readonly changefreq?: 'always' | 'hourly' | 'daily' | 'weekly' | 'monthly' | 'yearly' | 'never';
   readonly priority?: string;
+  readonly images?: readonly SitemapImageEntry[];
+  readonly videos?: readonly SitemapVideoEntry[];
 }
+
+const SITEMAP_NS = 'http://www.sitemaps.org/schemas/sitemap/0.9';
+const SITEMAP_IMAGE_NS = 'http://www.google.com/schemas/sitemap-image/1.1';
+const SITEMAP_VIDEO_NS = 'http://www.google.com/schemas/sitemap-video/1.1';
+const GENERAL_OG_IMAGE_URL = getSafeAssetUrl('social/og-general.png');
+const SUBITIZING_OG_IMAGE_URL = getSafeAssetUrl('social/og-subitizing.png');
+const PRESS_VIDEO_PUBLICATION_DATE = '2026-12-21';
+const DURATION_SECONDS_PATTERN = /^(\d+)s$/i;
+const ALLOWED_MEDIA_HOSTS = new Set<string>(['assets.studytree.org', 'studytree.org']);
+
+function parseDurationLabelSeconds(label: string): number | undefined {
+  const match = DURATION_SECONDS_PATTERN.exec(label.trim());
+  if (!match) return undefined;
+  const seconds = Number(match[1]);
+  return Number.isInteger(seconds) && seconds > 0 ? seconds : undefined;
+}
+
+const PRESS_SITEMAP_IMAGES: readonly SitemapImageEntry[] = [
+  ...PRESS_SCREENSHOTS.map((shot) => ({ loc: shot.url })),
+  ...PRESS_OG_CARDS.map((card) => ({ loc: card.pngUrl })),
+  ...PRESS_CHANNEL_BANNERS.flatMap((banner) => [{ loc: banner.lightUrl }, { loc: banner.darkUrl }]),
+  ...PRESS_BRAND_MARKS.map((mark) => ({ loc: mark.pngUrl })),
+];
+
+const PRESS_SITEMAP_VIDEOS: readonly SitemapVideoEntry[] = PRESS_VIDEO_LOOPS.map((loop) => ({
+  thumbnailLoc: loop.posterUrl,
+  title: loop.title,
+  description: loop.altText,
+  contentLoc: loop.url,
+  durationSeconds: parseDurationLabelSeconds(loop.durationLabel),
+  publicationDate: PRESS_VIDEO_PUBLICATION_DATE,
+}));
+
+const LIVE_MATH_COURSE_SITEMAP_IMAGES: Readonly<Record<string, readonly SitemapImageEntry[]>> = {
+  subitizing: [{ loc: SUBITIZING_OG_IMAGE_URL }],
+};
 
 /**
  * Core static public routes advertised to search engines via /sitemap.xml.
@@ -26,10 +87,23 @@ export interface SitemapRoute {
  * (/login, /signup), and unlisted research routes (/try) are excluded by construction.
  */
 export const CORE_PUBLIC_SITEMAP_ROUTES: readonly SitemapRoute[] = [
-  { path: '/', lastmod: '2026-12-20', changefreq: 'weekly', priority: '1.0' },
+  {
+    path: '/',
+    lastmod: '2026-12-20',
+    changefreq: 'weekly',
+    priority: '1.0',
+    images: [{ loc: GENERAL_OG_IMAGE_URL }],
+  },
   { path: '/learn', lastmod: '2026-12-20', changefreq: 'weekly', priority: '0.9' },
   { path: '/learn/math', lastmod: '2026-12-20', changefreq: 'weekly', priority: '0.85' },
-  { path: '/press', lastmod: '2026-12-16', changefreq: 'monthly', priority: '0.7' },
+  {
+    path: '/press',
+    lastmod: '2026-12-24',
+    changefreq: 'monthly',
+    priority: '0.7',
+    images: PRESS_SITEMAP_IMAGES,
+    videos: PRESS_SITEMAP_VIDEOS,
+  },
   { path: '/privacy', lastmod: '2026-12-20', changefreq: 'monthly', priority: '0.5' },
   { path: '/terms', lastmod: '2026-12-20', changefreq: 'monthly', priority: '0.5' },
 ];
@@ -98,6 +172,9 @@ export function buildCurriculumSitemapRoutes(): readonly SitemapRoute[] {
     }
 
     liveCourseSlugs.add(entry.courseSlug);
+    const courseImages = Object.hasOwn(LIVE_MATH_COURSE_SITEMAP_IMAGES, entry.courseSlug)
+      ? LIVE_MATH_COURSE_SITEMAP_IMAGES[entry.courseSlug]
+      : undefined;
     const coursePath = normalizeRoutePath(getMathCourseHref(entry.courseSlug));
     if (!isForbiddenSitemapPath(coursePath)) {
       routes.push({
@@ -105,6 +182,7 @@ export function buildCurriculumSitemapRoutes(): readonly SitemapRoute[] {
         lastmod: entry.updatedAt,
         changefreq: 'weekly',
         priority: '0.8',
+        ...(courseImages ? { images: courseImages } : {}),
       });
     }
 
@@ -116,6 +194,7 @@ export function buildCurriculumSitemapRoutes(): readonly SitemapRoute[] {
           lastmod: lesson.updatedAt,
           changefreq: 'weekly',
           priority: '0.8',
+          ...(courseImages ? { images: courseImages } : {}),
         });
       }
     }
@@ -243,6 +322,84 @@ export function normalizeRoutePath(rawPath: string): string {
   return collapsed.length > 1 && collapsed.endsWith('/') ? collapsed.slice(0, -1) : collapsed;
 }
 
+function hasControlChars(value: string): boolean {
+  for (let i = 0; i < value.length; i += 1) {
+    const code = value.charCodeAt(i);
+    if (code <= 0x1f || (code >= 0x7f && code <= 0x9f)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function sanitizeXmlText(value: string | undefined): string {
+  if (typeof value !== 'string') return '';
+  let out = '';
+  for (let i = 0; i < value.length; i += 1) {
+    const code = value.charCodeAt(i);
+    if (code <= 0x1f || (code >= 0x7f && code <= 0x9f)) {
+      out += ' ';
+    } else {
+      out += value[i];
+    }
+  }
+  return out.replace(/\s+/g, ' ').trim();
+}
+
+function hasForbiddenMediaPath(pathname: string): boolean {
+  let decoded: string;
+  try {
+    decoded = decodeURIComponent(pathname);
+  } catch {
+    return true;
+  }
+  if (hasControlChars(decoded) || decoded.includes('\\') || decoded.includes('..')) {
+    return true;
+  }
+  const normalizedLower = normalizeRoutePath(decoded).toLowerCase();
+  if (normalizedLower === '/') {
+    return true;
+  }
+  if (
+    matchesPathPrefix(normalizedLower, '/try') ||
+    normalizedLower.includes('/try/') ||
+    normalizedLower.endsWith('/try')
+  ) {
+    return true;
+  }
+  if (
+    matchesPathPrefix(normalizedLower, '/practice') ||
+    normalizedLower.includes('/practice/') ||
+    normalizedLower.endsWith('/practice')
+  ) {
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Validates sitemap image and video URLs fail-closed against allowlisted
+ * StudyTree HTTPS hosts and rejects control characters, traversal, and
+ * unlisted /try or /practice paths.
+ */
+function normalizeSitemapMediaUrl(rawUrl: string | undefined): string | null {
+  if (typeof rawUrl !== 'string' || hasControlChars(rawUrl)) return null;
+  const trimmed = rawUrl.trim();
+  if (trimmed.length === 0 || trimmed.includes('\\') || trimmed.includes('..')) {
+    return null;
+  }
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'https:') return null;
+    if (parsed.username !== '' || parsed.password !== '' || parsed.port !== '') return null;
+    if (!ALLOWED_MEDIA_HOSTS.has(parsed.hostname.toLowerCase())) return null;
+    if (hasForbiddenMediaPath(parsed.pathname)) return null;
+    return parsed.href;
+  } catch {
+    return null;
+  }
+}
+
 export function buildSitemapXml(
   rawOrigin: string | undefined,
   routes: readonly SitemapRoute[] = getPublicSitemapRoutes(),
@@ -250,6 +407,8 @@ export function buildSitemapXml(
   const origin = normalizeOrigin(rawOrigin);
   const seen = new Set<string>();
   const urlBlocks: string[] = [];
+  let hasAnyImage = false;
+  let hasAnyVideo = false;
 
   for (const route of routes) {
     const normalizedPath = normalizeRoutePath(route.path);
@@ -268,13 +427,76 @@ export function buildSitemapXml(
     if (route.priority) {
       lines.push(`    <priority>${escapeXml(route.priority)}</priority>`);
     }
+
+    if (route.images && route.images.length > 0) {
+      const seenImages = new Set<string>();
+      for (const image of route.images) {
+        const mediaLoc = normalizeSitemapMediaUrl(image?.loc);
+        if (!mediaLoc || seenImages.has(mediaLoc)) continue;
+        seenImages.add(mediaLoc);
+        hasAnyImage = true;
+        lines.push(
+          '    <image:image>',
+          `      <image:loc>${escapeXml(mediaLoc)}</image:loc>`,
+          '    </image:image>',
+        );
+      }
+    }
+
+    if (route.videos && route.videos.length > 0) {
+      const seenVideos = new Set<string>();
+      for (const video of route.videos) {
+        const thumbnailLoc = normalizeSitemapMediaUrl(video?.thumbnailLoc);
+        const contentLoc = normalizeSitemapMediaUrl(video?.contentLoc);
+        const title = sanitizeXmlText(video?.title);
+        const description = sanitizeXmlText(video?.description);
+        if (!thumbnailLoc || !contentLoc || !title || !description || seenVideos.has(contentLoc)) {
+          continue;
+        }
+        seenVideos.add(contentLoc);
+        hasAnyVideo = true;
+        lines.push(
+          '    <video:video>',
+          `      <video:thumbnail_loc>${escapeXml(thumbnailLoc)}</video:thumbnail_loc>`,
+          `      <video:title>${escapeXml(title)}</video:title>`,
+          `      <video:description>${escapeXml(description)}</video:description>`,
+          `      <video:content_loc>${escapeXml(contentLoc)}</video:content_loc>`,
+        );
+        if (
+          typeof video.durationSeconds === 'number' &&
+          Number.isInteger(video.durationSeconds) &&
+          video.durationSeconds > 0
+        ) {
+          lines.push(`      <video:duration>${String(video.durationSeconds)}</video:duration>`);
+        }
+        const publicationDate = normalizeLastmod(video.publicationDate);
+        if (publicationDate) {
+          lines.push(
+            `      <video:publication_date>${escapeXml(publicationDate)}</video:publication_date>`,
+          );
+        }
+        lines.push(
+          '      <video:family_friendly>yes</video:family_friendly>',
+          '    </video:video>',
+        );
+      }
+    }
+
     lines.push('  </url>');
     urlBlocks.push(lines.join('\n'));
   }
 
+  const urlsetAttrs = [`xmlns="${SITEMAP_NS}"`];
+  if (hasAnyImage) {
+    urlsetAttrs.push(`xmlns:image="${SITEMAP_IMAGE_NS}"`);
+  }
+  if (hasAnyVideo) {
+    urlsetAttrs.push(`xmlns:video="${SITEMAP_VIDEO_NS}"`);
+  }
+
   return [
     '<?xml version="1.0" encoding="UTF-8"?>',
-    '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
+    `<urlset ${urlsetAttrs.join(' ')}>`,
     ...urlBlocks,
     '</urlset>',
     '',

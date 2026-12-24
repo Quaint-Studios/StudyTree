@@ -330,12 +330,15 @@ describe('automated curriculum SEO evaluation suite', () => {
       expect(entry.path).toBe(manifest.courseHref);
       expect(entry.updatedAt).toBe(manifest.updatedAt);
 
+      const expectedImages =
+        manifest.ogImageKey === 'subitizing' ? { images: [{ loc: OG_IMAGES.subitizing.url }] } : {};
       const courseSitemap = sitemapByPath.get(manifest.courseHref);
       expect(courseSitemap, `missing sitemap entry for ${manifest.courseHref}`).toEqual({
         path: manifest.courseHref,
         lastmod: manifest.updatedAt,
         changefreq: 'weekly',
         priority: '0.8',
+        ...expectedImages,
       });
       expectedLivePaths.add(manifest.courseHref);
 
@@ -360,6 +363,7 @@ describe('automated curriculum SEO evaluation suite', () => {
           lastmod: lesson.updatedAt,
           changefreq: 'weekly',
           priority: '0.8',
+          ...expectedImages,
         });
         expectedLivePaths.add(expectedPath);
       }

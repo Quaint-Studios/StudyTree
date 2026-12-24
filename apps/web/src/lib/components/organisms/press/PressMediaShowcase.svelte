@@ -13,6 +13,7 @@
 
   type Props = {
     safeId: string;
+    isActive?: boolean;
     prefersReducedMotion: boolean;
     copiedKey: string | null;
     failedScreenshots: Record<string, boolean>;
@@ -30,6 +31,7 @@
 
   let {
     safeId,
+    isActive = true,
     prefersReducedMotion,
     copiedKey,
     failedScreenshots,
@@ -39,6 +41,78 @@
     onCopy,
     onTrackDownload,
   }: Props = $props();
+
+  let imgEls: (HTMLImageElement | undefined)[] = $state([]);
+  let videoEls: (HTMLVideoElement | undefined)[] = $state([]);
+
+  $effect(() => {
+    const cleanups: Array<() => void> = [];
+
+    for (let idx = 0; idx < PRESS_SCREENSHOTS.length; idx += 1) {
+      const img = imgEls[idx];
+      const shot = PRESS_SCREENSHOTS[idx];
+      if (!img || !shot) continue;
+
+      const handleError = () => {
+        onScreenshotError(shot.id);
+      };
+      img.addEventListener('error', handleError);
+      cleanups.push(() => {
+        img.removeEventListener('error', handleError);
+      });
+
+      if (
+        img.complete &&
+        img.naturalWidth === 0 &&
+        Boolean(img.currentSrc || img.getAttribute('src'))
+      ) {
+        handleError();
+      }
+    }
+
+    for (let idx = 0; idx < PRESS_VIDEO_LOOPS.length; idx += 1) {
+      const video = videoEls[idx];
+      const loop = PRESS_VIDEO_LOOPS[idx];
+      if (!video || !loop) continue;
+
+      const handleError = () => {
+        onVideoError(loop.id);
+      };
+      video.addEventListener('error', handleError);
+      cleanups.push(() => {
+        video.removeEventListener('error', handleError);
+      });
+
+      if (video.error) {
+        handleError();
+      }
+    }
+
+    return () => {
+      for (const cleanup of cleanups) {
+        cleanup();
+      }
+    };
+  });
+
+  $effect(() => {
+    const shouldAutoplay = isActive && !prefersReducedMotion;
+    for (const video of videoEls) {
+      if (!video) continue;
+      if (!shouldAutoplay) {
+        if (!video.paused) {
+          video.pause();
+        }
+      } else if (video.paused) {
+        const playResult = video.play?.();
+        if (playResult && typeof playResult.catch === 'function') {
+          playResult.catch(() => {
+            // Ignore browser autoplay policy rejections.
+          });
+        }
+      }
+    }
+  });
 </script>
 
 <PressSection
@@ -47,19 +121,21 @@
   description="Unedited desktop captures from live StudyTree routes in Light and Dark themes, paired with ready-to-copy accessibility alt text."
 >
   <div class="gallery-grid">
-    {#each PRESS_SCREENSHOTS as shot (shot.id)}
+    {#each PRESS_SCREENSHOTS as shot, idx (shot.id)}
       {@const shotAltKey = `shot-alt-${shot.id}`}
       {@const isFailed = Boolean(failedScreenshots[shot.id])}
       <article class="media-card">
         <div class="media-card__frame">
           {#if !isFailed}
             <img
+              bind:this={imgEls[idx]}
               class="media-card__img"
               src={shot.url}
               alt={shot.altText}
+              width="2880"
+              height="1800"
               loading="lazy"
               decoding="async"
-              onerror={() => onScreenshotError(shot.id)}
             />
           {:else}
             <PressMediaFallback
@@ -126,24 +202,24 @@
   description="Silent-first H.264 MP4 clips ready for press articles, Bluesky, X, LinkedIn, Reddit, and educator guides."
 >
   <div class="gallery-grid">
-    {#each PRESS_VIDEO_LOOPS as loop (loop.id)}
+    {#each PRESS_VIDEO_LOOPS as loop, idx (loop.id)}
       {@const loopAltKey = `loop-alt-${loop.id}`}
       {@const isFailed = Boolean(failedVideos[loop.id])}
       <article class="media-card">
         <div class="media-card__frame">
           {#if !isFailed}
             <video
+              bind:this={videoEls[idx]}
               class="media-card__video"
               src={loop.url}
               poster={loop.posterUrl}
-              autoplay={!prefersReducedMotion}
+              autoplay={isActive && !prefersReducedMotion}
               muted
               loop
               playsinline
               controls
-              preload="metadata"
+              preload={isActive ? 'metadata' : 'none'}
               aria-label={loop.title}
-              onerror={() => onVideoError(loop.id)}
             ></video>
           {:else}
             <PressMediaFallback kind={loop.previewKind} prefix="{safeId}-{loop.id}" />

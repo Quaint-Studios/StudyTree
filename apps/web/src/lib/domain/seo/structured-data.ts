@@ -1,3 +1,4 @@
+import { PRESS_SCREENSHOTS, PRESS_VIDEO_LOOPS } from '#lib/domain/press/press-kit-data.ts';
 import {
   ASSETS_ORIGIN,
   SITE_NAME,
@@ -25,9 +26,31 @@ export interface IdReference {
 
 export interface ImageObjectNode {
   readonly '@type': 'ImageObject';
+  readonly '@id'?: string;
+  readonly name?: string;
+  readonly description?: string;
+  readonly caption?: string;
+  readonly contentUrl?: string;
   readonly url: string;
+  readonly encodingFormat?: string;
   readonly width: number;
   readonly height: number;
+  readonly acquireLicensePage?: string;
+  readonly creator?: IdReference;
+}
+
+export interface VideoObjectNode {
+  readonly '@type': 'VideoObject';
+  readonly '@id': string;
+  readonly name: string;
+  readonly description: string;
+  readonly thumbnailUrl: readonly string[];
+  readonly contentUrl: string;
+  readonly encodingFormat: string;
+  readonly duration?: string;
+  readonly uploadDate: string;
+  readonly isAccessibleForFree: boolean;
+  readonly publisher: IdReference;
 }
 
 export interface ContactPointNode {
@@ -274,7 +297,9 @@ export type StructuredDataNode =
   | CollectionPageNode
   | CourseNode
   | LearningResourceNode
-  | WebPageNode;
+  | WebPageNode
+  | ImageObjectNode
+  | VideoObjectNode;
 
 export interface JsonLdGraph<TNode extends StructuredDataNode = StructuredDataNode> {
   readonly '@context': 'https://schema.org';
@@ -733,8 +758,20 @@ export function buildLegalPageJsonLd(
   };
 }
 
+const PRESS_SCREENSHOT_WIDTH = 2880;
+const PRESS_SCREENSHOT_HEIGHT = 1800;
+const PRESS_VIDEO_UPLOAD_DATE = '2026-12-21T00:00:00Z';
+const DURATION_SECONDS_PATTERN = /^(\d+)s$/i;
+
+function formatIsoDurationSeconds(label: string): string | undefined {
+  const match = DURATION_SECONDS_PATTERN.exec(label.trim());
+  if (!match) return undefined;
+  const seconds = Number(match[1]);
+  return Number.isInteger(seconds) && seconds > 0 ? `PT${seconds}S` : undefined;
+}
+
 export function buildPressJsonLd(): JsonLdGraph<
-  EducationalOrganizationNode | WebPageNode | BreadcrumbListNode
+  EducationalOrganizationNode | WebPageNode | BreadcrumbListNode | ImageObjectNode | VideoObjectNode
 > {
   const pressUrl = buildCanonicalUrl('/press');
   const webPage: WebPageNode = {
@@ -748,6 +785,38 @@ export function buildPressJsonLd(): JsonLdGraph<
     publisher: { '@id': STUDY_TREE_ORG_ID },
   };
 
+  const imageNodes: ImageObjectNode[] = PRESS_SCREENSHOTS.map((shot) => ({
+    '@type': 'ImageObject',
+    '@id': `${pressUrl}#image-${shot.id}`,
+    name: shot.title,
+    description: shot.altText,
+    caption: shot.altText,
+    contentUrl: shot.url,
+    url: shot.url,
+    encodingFormat: 'image/png',
+    width: PRESS_SCREENSHOT_WIDTH,
+    height: PRESS_SCREENSHOT_HEIGHT,
+    acquireLicensePage: pressUrl,
+    creator: { '@id': STUDY_TREE_ORG_ID },
+  }));
+
+  const videoNodes: VideoObjectNode[] = PRESS_VIDEO_LOOPS.map((loop) => {
+    const duration = formatIsoDurationSeconds(loop.durationLabel);
+    return {
+      '@type': 'VideoObject',
+      '@id': `${pressUrl}#video-${loop.id}`,
+      name: loop.title,
+      description: loop.altText,
+      thumbnailUrl: [loop.posterUrl],
+      contentUrl: loop.url,
+      encodingFormat: 'video/mp4',
+      ...(duration ? { duration } : {}),
+      uploadDate: PRESS_VIDEO_UPLOAD_DATE,
+      isAccessibleForFree: true,
+      publisher: { '@id': STUDY_TREE_ORG_ID },
+    };
+  });
+
   return {
     '@context': 'https://schema.org',
     '@graph': [
@@ -757,6 +826,8 @@ export function buildPressJsonLd(): JsonLdGraph<
         { name: 'Home', path: '/' },
         { name: 'Press', path: '/press' },
       ]),
+      ...imageNodes,
+      ...videoNodes,
     ],
   };
 }

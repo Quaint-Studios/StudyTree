@@ -29,6 +29,12 @@ export interface IdReference {
   readonly '@id': string;
 }
 
+export interface OrganizationCreatorNode {
+  readonly '@type': 'Organization';
+  readonly name: string;
+  readonly url?: string;
+}
+
 export interface ImageObjectNode {
   readonly '@type': 'ImageObject';
   readonly '@id'?: string;
@@ -40,8 +46,11 @@ export interface ImageObjectNode {
   readonly encodingFormat?: string;
   readonly width: number;
   readonly height: number;
+  readonly license?: string;
   readonly acquireLicensePage?: string;
-  readonly creator?: IdReference;
+  readonly creditText?: string;
+  readonly copyrightNotice?: string;
+  readonly creator?: OrganizationCreatorNode;
 }
 
 export interface VideoObjectNode {
@@ -772,6 +781,14 @@ const PRESS_WORDMARK_HEIGHT = 600;
 const PRESS_VIDEO_UPLOAD_DATE = '2026-12-21T00:00:00Z';
 const DURATION_SECONDS_PATTERN = /^(\d+)s$/i;
 
+const PRESS_IMAGE_CREATOR: OrganizationCreatorNode = {
+  '@type': 'Organization',
+  name: 'Quaint Studios LLC',
+  url: QUAINT_STUDIOS_URL,
+};
+const PRESS_IMAGE_CREDIT_TEXT = 'StudyTree (Quaint Studios LLC)';
+const PRESS_IMAGE_COPYRIGHT_NOTICE = 'Copyright Quaint Studios LLC';
+
 function formatIsoDurationSeconds(label: string): string | undefined {
   const match = DURATION_SECONDS_PATTERN.exec(label.trim());
   if (!match) return undefined;
@@ -811,8 +828,11 @@ export function buildPressJsonLd(): JsonLdGraph<
       encodingFormat: 'image/png',
       width: isTreeMark ? PRESS_TREE_MARK_WIDTH : PRESS_WORDMARK_WIDTH,
       height: isTreeMark ? PRESS_TREE_MARK_HEIGHT : PRESS_WORDMARK_HEIGHT,
+      license: pressUrl,
       acquireLicensePage: pressUrl,
-      creator: { '@id': STUDY_TREE_ORG_ID },
+      creditText: PRESS_IMAGE_CREDIT_TEXT,
+      copyrightNotice: PRESS_IMAGE_COPYRIGHT_NOTICE,
+      creator: PRESS_IMAGE_CREATOR,
     };
   });
 
@@ -857,8 +877,11 @@ export function buildPressMediaJsonLd(): JsonLdGraph<
     encodingFormat: 'image/png',
     width: PRESS_SCREENSHOT_WIDTH,
     height: PRESS_SCREENSHOT_HEIGHT,
+    license: pressUrl,
     acquireLicensePage: pressUrl,
-    creator: { '@id': STUDY_TREE_ORG_ID },
+    creditText: PRESS_IMAGE_CREDIT_TEXT,
+    copyrightNotice: PRESS_IMAGE_COPYRIGHT_NOTICE,
+    creator: PRESS_IMAGE_CREATOR,
   }));
 
   const videoNodes: VideoObjectNode[] = PRESS_VIDEO_LOOPS.map((loop) => {

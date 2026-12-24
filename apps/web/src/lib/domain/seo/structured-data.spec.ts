@@ -669,8 +669,15 @@ describe('SEO structured data (JSON-LD) builders', () => {
         encodingFormat: 'image/png',
         width: isTreeMark ? 1024 : 2400,
         height: isTreeMark ? 1024 : 600,
+        license: 'https://studytree.org/press',
         acquireLicensePage: 'https://studytree.org/press',
-        creator: { '@id': STUDY_TREE_ORG_ID },
+        creditText: 'StudyTree (Quaint Studios LLC)',
+        copyrightNotice: 'Copyright Quaint Studios LLC',
+        creator: {
+          '@type': 'Organization',
+          name: 'Quaint Studios LLC',
+          url: QUAINT_STUDIOS_URL,
+        },
       });
       expect(node?.url.startsWith('https://assets.studytree.org/')).toBe(true);
     }
@@ -750,8 +757,15 @@ describe('SEO structured data (JSON-LD) builders', () => {
         encodingFormat: 'image/png',
         width: 2880,
         height: 1800,
+        license: 'https://studytree.org/press',
         acquireLicensePage: 'https://studytree.org/press',
-        creator: { '@id': STUDY_TREE_ORG_ID },
+        creditText: 'StudyTree (Quaint Studios LLC)',
+        copyrightNotice: 'Copyright Quaint Studios LLC',
+        creator: {
+          '@type': 'Organization',
+          name: 'Quaint Studios LLC',
+          url: QUAINT_STUDIOS_URL,
+        },
       });
       expect(node?.url.startsWith('https://assets.studytree.org/')).toBe(true);
     }

@@ -38,6 +38,17 @@
     return trimmed;
   }
 
+  function splitInternalPath(path: string): { readonly pathname: string; readonly query: string } {
+    const queryIndex = path.indexOf('?');
+    if (queryIndex === -1) {
+      return { pathname: path, query: '' };
+    }
+    return {
+      pathname: path.slice(0, queryIndex),
+      query: path.slice(queryIndex),
+    };
+  }
+
   let {
     title,
     meta,
@@ -53,11 +64,17 @@
   }: Props = $props();
 
   const safeExitPath = $derived(normalizeSafeInternalPath(exitHref) ?? '/learn');
+  const exitParts = $derived(splitInternalPath(safeExitPath));
+  const exitPathname = $derived(exitParts.pathname);
+  const exitQuery = $derived(exitParts.query);
   const safeOverviewPath = $derived(normalizeSafeInternalPath(overviewHref));
-  const resolvedExitHref = $derived(resolve(safeExitPath as '/'));
-  const resolvedOverviewHref = $derived(safeOverviewPath ? resolve(safeOverviewPath as '/') : null);
-  const isLearnHomeExit = $derived(safeExitPath === '/learn' || safeExitPath === '/');
-  const isPlaytestExit = $derived(safeExitPath === '/try');
+  const overviewParts = $derived(safeOverviewPath ? splitInternalPath(safeOverviewPath) : null);
+  const resolvedExitHref = $derived(`${resolve(exitPathname as '/')}${exitQuery}`);
+  const resolvedOverviewHref = $derived(
+    overviewParts ? `${resolve(overviewParts.pathname as '/')}${overviewParts.query}` : null,
+  );
+  const isLearnHomeExit = $derived(exitPathname === '/learn' || exitPathname === '/');
+  const isPlaytestExit = $derived(exitPathname === '/try');
 
   const modeValue = $derived<DisplayMode>(steadyMode ? 'steady' : 'flash');
   const mobileModeLabel = $derived(steadyMode ? 'Steady view' : 'Quick flash');
@@ -68,7 +85,7 @@
     isPlaytestExit ? 'Back to Parent Guide' : isLearnHomeExit ? 'Back to Learn' : 'Lesson overview',
   );
   const showOverviewLink = $derived(
-    resolvedOverviewHref !== null && safeOverviewPath !== safeExitPath,
+    resolvedOverviewHref !== null && overviewParts?.pathname !== exitPathname,
   );
 
   function handleModeChange(next: DisplayMode) {
@@ -83,6 +100,7 @@
 <header class="lesson-header {className}">
   <div class="lesson-header__top">
     <div class="lesson-header__left">
+      <!-- eslint-disable svelte/no-navigation-without-resolve -->
       <a href={resolvedExitHref} class="exit-link" aria-label={exitAriaLabel}>
         <span class="exit-link__arrow" aria-hidden="true">
           <ArrowLeft size={16} strokeWidth={1.85} />
@@ -94,6 +112,7 @@
           Lesson overview
         </a>
       {/if}
+      <!-- eslint-enable svelte/no-navigation-without-resolve -->
     </div>
 
     <div class="lesson-header__center">

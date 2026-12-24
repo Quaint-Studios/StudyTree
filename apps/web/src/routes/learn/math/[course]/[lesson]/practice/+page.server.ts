@@ -35,7 +35,7 @@ export function _resolvePracticeExitHref(
     case 'course':
       return targets.courseHref;
     case 'try':
-      return '/try';
+      return '/try?returned=1';
     default:
       return targets.lessonHref;
   }

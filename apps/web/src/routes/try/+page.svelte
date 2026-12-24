@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { afterNavigate } from '$app/navigation';
   import { resolve } from '$app/paths';
   import { Check, Copy, Mail, Play } from '@lucide/svelte';
   import { themeState } from '#lib/client/theme.svelte.ts';
@@ -39,13 +40,17 @@
   const privacyHref = resolve('/privacy');
 
   let feedbackModalOpen = $state(false);
+  let returnedFromLesson = $state(false);
   let saveDataEnabled = $state(false);
   let userRequestedPreviews = $state(false);
   let failedPreviews = $state<Record<string, boolean>>({});
+  let stepThreeCard: HTMLDivElement | null = null;
 
   let emailCopied = $state(false);
   let emailLiveAnnouncement = $state('');
   let emailCopyTimerId: ReturnType<typeof setTimeout> | null = null;
+  let returnFocusTimerId: ReturnType<typeof setTimeout> | null = null;
+  let returnFocusRafId: number | null = null;
 
   const previewFallbackTheme = $derived<'light' | 'dark'>(
     themeState.resolved === 'dark' ? 'dark' : 'light',
@@ -64,6 +69,17 @@
     if (emailCopyTimerId !== null) {
       clearTimeout(emailCopyTimerId);
       emailCopyTimerId = null;
+    }
+  }
+
+  function clearReturnFocusSchedule() {
+    if (returnFocusTimerId !== null) {
+      clearTimeout(returnFocusTimerId);
+      returnFocusTimerId = null;
+    }
+    if (returnFocusRafId !== null && typeof cancelAnimationFrame === 'function') {
+      cancelAnimationFrame(returnFocusRafId);
+      returnFocusRafId = null;
     }
   }
 
@@ -172,6 +188,50 @@
     };
   }
 
+  afterNavigate(() => {
+    clearReturnFocusSchedule();
+
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('returned') !== '1') {
+      returnedFromLesson = false;
+      return;
+    }
+
+    returnedFromLesson = true;
+
+    const prefersReducedMotion =
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    const bringStepThreeIntoView = () => {
+      if (!stepThreeCard) {
+        return;
+      }
+      if (typeof stepThreeCard.scrollIntoView === 'function') {
+        stepThreeCard.scrollIntoView({
+          behavior: prefersReducedMotion ? 'auto' : 'smooth',
+          block: 'center',
+        });
+      }
+      if (typeof stepThreeCard.focus === 'function') {
+        stepThreeCard.focus({ preventScroll: true });
+      }
+    };
+
+    // Run after SvelteKit finishes post-navigation scroll restoration so Step 3 stays in view.
+    returnFocusTimerId = setTimeout(() => {
+      returnFocusTimerId = null;
+      if (typeof requestAnimationFrame === 'function') {
+        returnFocusRafId = requestAnimationFrame(() => {
+          returnFocusRafId = null;
+          bringStepThreeIntoView();
+        });
+      } else {
+        bringStepThreeIntoView();
+      }
+    }, 60);
+  });
+
   $effect(() => {
     if (typeof navigator !== 'undefined') {
       const connection = (navigator as NavigatorWithConnection).connection;
@@ -182,6 +242,7 @@
 
     return () => {
       clearEmailCopyTimer();
+      clearReturnFocusSchedule();
     };
   });
 </script>
@@ -334,11 +395,18 @@
         </div>
       </div>
 
-      <div class="step-card">
+      <div
+        id="step-send-notes"
+        class="step-card"
+        class:step-card--returned={returnedFromLesson}
+        tabindex="-1"
+        aria-labelledby="step-send-notes-heading"
+        bind:this={stepThreeCard}
+      >
         <div class="step-card__body">
           <div class="step-head">
             <span class="step-num" aria-hidden="true">3</span>
-            <h3>Send Kris your notes</h3>
+            <h3 id="step-send-notes-heading">Send Kris your notes</h3>
           </div>
           <p>
             Tell me what felt smooth or confusing so I can count you in this round ($0 volunteer or
@@ -695,6 +763,63 @@
     justify-content: space-between;
     gap: 12px;
     min-width: 0;
+    scroll-margin-top: 84px;
+  }
+
+  .step-card--returned {
+    background: var(--color-brand-subtle);
+    border-width: 2px;
+    border-color: var(--color-brand-border);
+    padding: 14px;
+    box-shadow:
+      0 0 0 4px var(--color-focus-ring),
+      0 10px 24px -8px rgba(85, 163, 51, 0.36);
+    animation: try-step-return-pulse 1.5s ease-out 1;
+  }
+
+  .step-card--returned .step-num {
+    background: var(--color-brand);
+    border-color: var(--color-brand-border);
+    color: var(--color-brand-fg);
+  }
+
+  @keyframes try-step-return-pulse {
+    0% {
+      box-shadow:
+        0 0 0 0 rgba(126, 207, 88, 0.65),
+        0 12px 28px -6px rgba(85, 163, 51, 0.45);
+    }
+    30% {
+      box-shadow:
+        0 0 0 11px rgba(126, 207, 88, 0.35),
+        0 12px 28px -6px rgba(85, 163, 51, 0.48);
+    }
+    55% {
+      box-shadow:
+        0 0 0 5px rgba(126, 207, 88, 0.48),
+        0 10px 24px -8px rgba(85, 163, 51, 0.4);
+    }
+    78% {
+      box-shadow:
+        0 0 0 9px rgba(126, 207, 88, 0.28),
+        0 10px 24px -8px rgba(85, 163, 51, 0.38);
+    }
+    100% {
+      box-shadow:
+        0 0 0 4px var(--color-focus-ring),
+        0 10px 24px -8px rgba(85, 163, 51, 0.36);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .step-card--returned {
+      animation: none;
+    }
+  }
+
+  .step-card:focus,
+  .step-card:focus-visible {
+    outline: none;
   }
 
   .step-card__body p {
@@ -1139,7 +1264,10 @@
       padding: 7px 9px !important;
       gap: 4px !important;
       background: #ffffff !important;
+      border-width: 1px !important;
       border-color: #d6d1c7 !important;
+      box-shadow: none !important;
+      animation: none !important;
     }
 
     .step-head h3 {

@@ -45,6 +45,17 @@
     return fallback;
   }
 
+  function splitInternalPath(path: string): { readonly pathname: string; readonly query: string } {
+    const queryIndex = path.indexOf('?');
+    if (queryIndex === -1) {
+      return { pathname: path, query: '' };
+    }
+    return {
+      pathname: path.slice(0, queryIndex),
+      query: path.slice(queryIndex),
+    };
+  }
+
   let {
     lessonId,
     isGuest = true,
@@ -56,9 +67,11 @@
   }: Props = $props();
 
   const safeExitPath = $derived(normalizeSafeInternalPath(exitHref, '/learn'));
-  const resolvedExitHref = $derived(resolve(safeExitPath as '/'));
-  const isLearnHomeExit = $derived(safeExitPath === '/learn' || safeExitPath === '/');
-  const isPlaytestExit = $derived(safeExitPath === '/try');
+  const exitParts = $derived(splitInternalPath(safeExitPath));
+  const exitPathname = $derived(exitParts.pathname);
+  const resolvedExitHref = $derived(`${resolve(exitPathname as '/')}${exitParts.query}`);
+  const isLearnHomeExit = $derived(exitPathname === '/learn' || exitPathname === '/');
+  const isPlaytestExit = $derived(exitPathname === '/try');
   const completionExitLabel = $derived(
     isPlaytestExit ? 'Back to Parent Guide' : isLearnHomeExit ? 'Back to Learn' : 'Lesson Overview',
   );

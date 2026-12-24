@@ -37,6 +37,7 @@ import {
   STUDY_TREE_ORG_ID,
 } from '#lib/domain/seo/structured-data.ts';
 import SeoHead from '#lib/components/atoms/SeoHead.svelte';
+import LessonHeader from '#lib/components/molecules/LessonHeader.svelte';
 import MathCourseCatalog from '#lib/components/organisms/MathCourseCatalog.svelte';
 import SubitizingLesson from '#lib/components/organisms/SubitizingLesson.svelte';
 import MathSubjectPage from './+page.svelte';
@@ -198,7 +199,7 @@ describe('4-level Mathematics dynamic route server 404 boundaries', () => {
     expect(_resolvePracticeExitHref('learn', { lessonHref, courseHref })).toBe('/learn');
     expect(_resolvePracticeExitHref('math', { lessonHref, courseHref })).toBe('/learn/math');
     expect(_resolvePracticeExitHref('course', { lessonHref, courseHref })).toBe(courseHref);
-    expect(_resolvePracticeExitHref('try', { lessonHref, courseHref })).toBe('/try');
+    expect(_resolvePracticeExitHref('try', { lessonHref, courseHref })).toBe('/try?returned=1');
     expect(_resolvePracticeExitHref(null, { lessonHref, courseHref })).toBe(lessonHref);
     expect(_resolvePracticeExitHref(undefined, { lessonHref, courseHref })).toBe(lessonHref);
 
@@ -209,6 +210,7 @@ describe('4-level Mathematics dynamic route server 404 boundaries', () => {
       'TRY',
       'try ',
       '/try',
+      'try?returned=1',
       'try/evil',
       'unknown',
       '//evil.example',
@@ -259,7 +261,7 @@ describe('4-level Mathematics dynamic route server 404 boundaries', () => {
         'https://studytree.org/learn/math/subitizing/flash-and-five-frames/practice?from=try',
       ),
     });
-    expect(fromTry.exitHref).toBe('/try');
+    expect(fromTry.exitHref).toBe('/try?returned=1');
 
     for (const badFrom of [
       '//evil.example',
@@ -993,15 +995,55 @@ describe('4-level Mathematics SSR contracts and bundle boundaries', () => {
           lesson: loaded.lesson,
           lessonHref: '/learn/math/subitizing/flash-and-five-frames',
           practiceHref: '/learn/math/subitizing/flash-and-five-frames/practice',
-          exitHref: '/try',
+          exitHref: '/try?returned=1',
         },
       },
     });
-    expect(fromTryRender.body).toContain('href="/try"');
+    expect(fromTryRender.body).toContain('href="/try?returned=1"');
     expect(fromTryRender.body).toContain('aria-label="Back to Parent Guide"');
     expect(fromTryRender.body).toContain('Parent Guide');
     expect(fromTryRender.body).toContain('href="/learn/math/subitizing/flash-and-five-frames"');
     expect(fromTryRender.body).toContain('aria-label="Lesson overview"');
+
+    const headerTryRender = render(LessonHeader, {
+      props: {
+        title: 'Subitizing',
+        meta: 'Ages 2-6',
+        current: 1,
+        total: 8,
+        steadyMode: false,
+        exitHref: '/try?returned=1',
+        overviewHref: '/learn/math/subitizing/flash-and-five-frames',
+      },
+    });
+    expect(headerTryRender.body).toContain('href="/try?returned=1"');
+    expect(headerTryRender.body).toContain('aria-label="Back to Parent Guide"');
+    expect(headerTryRender.body).toContain('Parent Guide');
+
+    const headerHostileRender = render(LessonHeader, {
+      props: {
+        title: 'Subitizing',
+        meta: 'Ages 2-6',
+        current: 1,
+        total: 8,
+        steadyMode: false,
+        exitHref: '//evil.example/try?returned=1',
+      },
+    });
+    expect(headerHostileRender.body).toContain('href="/learn"');
+    expect(headerHostileRender.body).not.toContain('evil.example');
+    expect(headerHostileRender.body).not.toContain('Parent Guide');
+
+    const lessonTryRender = render(SubitizingLesson, {
+      props: {
+        isGuest: true,
+        initialSeed: 7,
+        exitHref: '/try?returned=1',
+      },
+    });
+    expect(lessonTryRender.body).toContain('href="/try?returned=1"');
+    expect(lessonTryRender.body).toContain('aria-label="Back to Parent Guide"');
+    expect(lessonTryRender.body).toContain('Parent Guide');
 
     const miaChild: ChildProfileSummary = {
       id: 'chd_0123456789abcdef0123456789abcdef',

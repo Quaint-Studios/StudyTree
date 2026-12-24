@@ -86,6 +86,10 @@ describe('unlisted /try parent playtest route contracts', () => {
     expect(body).toContain('decoding="async"');
     expect(body).not.toContain('onerror=');
     expect(body).not.toContain('onload=');
+    expect(body).not.toMatch(/\son[a-z]+\s*=/i);
+    expect(body).toContain('id="step-send-notes"');
+    expect(body).toContain('tabindex="-1"');
+    expect(body).not.toContain('step-card--returned');
 
     for (const prompt of TRY_OBSERVATION_PROMPTS) {
       expect(body).toContain(prompt.title.replaceAll('&', '&amp;'));
@@ -120,13 +124,23 @@ describe('unlisted /try parent playtest route contracts', () => {
     expect(body).not.toContain('<form');
 
     expect(TRY_FEEDBACK_MODAL_SOURCE).not.toContain('localStorage');
+    expect(TRY_FEEDBACK_MODAL_SOURCE).not.toContain('sessionStorage');
+    expect(TRY_FEEDBACK_MODAL_SOURCE).not.toContain('document.cookie');
     expect(TRY_FEEDBACK_MODAL_SOURCE).not.toContain('fetch(');
     expect(TRY_FEEDBACK_MODAL_SOURCE).not.toContain('#lib/client/analytics');
     expect(TRY_FEEDBACK_MODAL_SOURCE).not.toContain('analytics.track');
+    expect(TRY_FEEDBACK_MODAL_SOURCE).not.toContain('plausible');
     expect(TRY_PAGE_SOURCE).not.toContain('localStorage');
+    expect(TRY_PAGE_SOURCE).not.toContain('sessionStorage');
+    expect(TRY_PAGE_SOURCE).not.toContain('document.cookie');
     expect(TRY_PAGE_SOURCE).not.toContain('fetch(');
     expect(TRY_PAGE_SOURCE).not.toContain('#lib/client/analytics');
     expect(TRY_PAGE_SOURCE).not.toContain('analytics.track');
+    expect(TRY_PAGE_SOURCE).not.toContain('plausible');
+    expect(TRY_PAGE_SOURCE).toContain("params.get('returned') !== '1'");
+    expect(TRY_PAGE_SOURCE).toContain('prefers-reduced-motion: reduce');
+    expect(TRY_PAGE_SOURCE).toContain('focus({ preventScroll: true })');
+    expect(TRY_PAGE_SOURCE).toContain('.step-card--returned');
   });
 
   it('defines desktop/mobile QR layout, fullscreen mobile modal, focus-visible, and single-page letter print rules', () => {

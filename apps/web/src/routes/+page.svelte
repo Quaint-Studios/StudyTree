@@ -30,7 +30,7 @@
 
 <SeoHead
   title="StudyTree - Free Interactive STEM, Languages, Music & Art"
-  description="Free, open-source interactive lessons from early childhood to graduate level, built to help you fill knowledge gaps through visual mastery."
+  description="Free, open-source interactive lessons from Pre-K to graduate level that fill knowledge gaps with clear prerequisite maps. Zero ads, paywalls, or login."
   path="/"
   robots="index, follow"
   image={OG_IMAGES.general}

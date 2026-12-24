@@ -28,7 +28,7 @@ describe('landing page SSR contracts', () => {
       '<title>StudyTree - Free Interactive STEM, Languages, Music &amp; Art</title>',
     );
     expect(head).toContain(
-      'Free, open-source interactive lessons from early childhood to graduate level, built to help you fill knowledge gaps through visual mastery.',
+      '<meta name="description" content="Free, open-source interactive lessons from Pre-K to graduate level that fill knowledge gaps with clear prerequisite maps. Zero ads, paywalls, or login."',
     );
     expect(head).toMatch(/<link\s+rel="canonical"\s+href="https:\/\/studytree\.org\/"\s*\/?>/);
     expect(head).toMatch(/<meta\s+name="robots"\s+content="index, follow"\s*\/?>/);

@@ -1602,8 +1602,21 @@ describe('site-wide SSR SEO, privacy, manifest, and structured data contracts', 
     }
 
     expect(mathRender.body).toContain('Mathematics');
+    expect(mathRender.body).toContain('structured open math courses');
+    expect(mathRender.body).not.toContain('planned courses');
     expect(mathRender.body).toContain('Stage 1: Early Childhood');
     expect(mathRender.body).toContain('Stage 6: Graduate &amp; Beyond');
+    expect(mathRender.body).toContain('Math Courses in Order');
+    for (let stageNumber = 1; stageNumber <= 6; stageNumber += 1) {
+      expect(mathRender.body).toContain(`href="/learn/math?stage=${stageNumber}"`);
+    }
+    expect(mathRender.body).toContain('Mathematics curriculum questions');
+    expect(mathRender.body).toContain('What order should I take StudyTree math courses in?');
+    expect(mathRender.body).toContain('How do prerequisites work across the 77 math courses?');
+    expect(mathRender.body).toContain('What comes after Geometry and Algebra II?');
+    expect(mathRender.body).toContain(
+      'Are the math courses free, and can I start without an account?',
+    );
     expect(mathRender.body).toContain('href="/learn"');
     expect(mathRender.body).toContain('href="/learn/math/subitizing"');
     expect(mathRender.body).toContain(
@@ -1621,6 +1634,8 @@ describe('site-wide SSR SEO, privacy, manifest, and structured data contracts', 
     expect(subitizingCourseRender.body).toContain('Start Lesson');
     expect(subitizingCourseRender.body).toContain('Back to Mathematics');
     expect(subitizingCourseRender.body).not.toContain('Open syllabus preview');
+    expect(subitizingCourseRender.body).not.toContain('Open course guide.');
+    expect(subitizingCourseRender.body).not.toContain('Try StudyTree or help shape this course');
     for (const milestone of SUBITIZING_MANIFEST.milestones ?? []) {
       expect(subitizingCourseRender.body).toContain(escapeSvelteText(milestone));
     }
@@ -1721,8 +1736,18 @@ describe('site-wide SSR SEO, privacy, manifest, and structured data contracts', 
       );
       expect(graph.some((node) => node['@type'] === 'Course')).toBe(false);
 
+      expect(body).toContain(
+        'Open course guide. Interactive practice lessons for this course are being authored.',
+      );
       expect(body).toContain('What you will be able to do');
       expect(body).toContain('Common misconceptions to watch for');
+      expect(body).toContain('Try StudyTree or help shape this course');
+      expect(body).toContain(
+        'href="/learn/math/subitizing/flash-and-five-frames/practice?from=learn"',
+      );
+      expect(body).toContain(
+        'href="https://github.com/Quaint-Studios/StudyTree/tree/main/curriculum"',
+      );
       expect(body).toContain('Back to Mathematics');
       expect(body).toContain('aria-label="Course navigation (top)"');
       expect(body).toContain('aria-label="Course navigation"');

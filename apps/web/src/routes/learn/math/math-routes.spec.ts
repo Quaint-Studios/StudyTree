@@ -52,6 +52,10 @@ import {
 import MathPracticePage from './[course]/[lesson]/practice/+page.svelte';
 
 const MATH_HUB_SOURCE = readFileSync(new URL('./+page.svelte', import.meta.url), 'utf8');
+const MATH_COURSE_PAGE_SOURCE = readFileSync(
+  new URL('./[course]/+page.svelte', import.meta.url),
+  'utf8',
+);
 const MATH_CATALOG_SOURCE = readFileSync(
   new URL('../../../lib/components/organisms/MathCourseCatalog.svelte', import.meta.url),
   'utf8',
@@ -356,6 +360,13 @@ describe('4-level Mathematics SSR contracts and bundle boundaries', () => {
       expect(isMathCourseIndexable(slug)).toBe(true);
     }
 
+    expect(body).toContain('structured open math courses');
+    expect(body).not.toContain('planned courses');
+    expect(body).toContain('Math Courses in Order');
+    for (let stageNumber = 1; stageNumber <= 6; stageNumber += 1) {
+      expect(body).toContain(`href="/learn/math?stage=${stageNumber}"`);
+    }
+    expect(body).toContain('Mathematics curriculum questions');
     expect(body).toContain('All 6 stages (77)');
     expect(body).toContain('1 live | 76 planned');
     expect(body).toContain('id="stage-1"');
@@ -515,6 +526,10 @@ describe('4-level Mathematics SSR contracts and bundle boundaries', () => {
     expect(body).toContain('aria-label="Course navigation (top)"');
     expect(body).toContain('aria-label="Course navigation"');
     expect(body).not.toContain('Open syllabus preview');
+    expect(body).not.toContain('Open course guide.');
+    expect(body).not.toContain('Try StudyTree or help shape this course');
+    expect(body).not.toContain('Try live practice (Subitizing)');
+    expect(MATH_COURSE_PAGE_SOURCE).not.toContain("course.slug === 'subitizing'");
 
     for (const milestone of manifest.milestones ?? []) {
       expect(body).toContain(escapeSvelteText(milestone));
@@ -646,18 +661,37 @@ describe('4-level Mathematics SSR contracts and bundle boundaries', () => {
 
       expect(body, slug).toContain('Planned');
       expect(body, slug).toContain(
-        'Open syllabus preview. Interactive exercises for this course are in development.',
+        'Open course guide. Interactive practice lessons for this course are being authored.',
       );
+      expect(body, slug).not.toContain('Open syllabus preview');
       expect(body, slug).toContain('What you will be able to do');
       expect(body, slug).toContain('Common misconceptions to watch for');
       expect(body, slug).toContain('Where this course fits');
       expect(body, slug).toContain('Common questions');
+      expect(body, slug).toContain('Try StudyTree or help shape this course');
+      expect(body, slug).toContain('Try live practice (Subitizing)');
+      expect(body, slug).toContain(
+        'href="/learn/math/subitizing/flash-and-five-frames/practice?from=learn"',
+      );
+      expect(body, slug).toContain('Review or co-author on GitHub');
+      expect(body, slug).toContain(
+        'href="https://github.com/Quaint-Studios/StudyTree/tree/main/curriculum"',
+      );
+      expect(body, slug).toContain('target="_blank"');
+      expect(body, slug).toContain('rel="noopener noreferrer"');
       expect(body, slug).toContain('Back to Mathematics');
       expect(body, slug).toContain('aria-label="Course navigation (top)"');
       expect(body, slug).toContain('aria-label="Course navigation"');
       expect(body, slug).not.toContain('Coming soon.');
       expect(body, slug).not.toContain('Start Lesson');
       expect(body, slug).not.toContain('Practice Again');
+
+      const faqHeadingIdx = body.indexOf('id="syllabus-faq-heading"');
+      const ctaHeadingIdx = body.indexOf('id="syllabus-cta-heading"');
+      const bottomPagerIdx = body.indexOf('aria-label="Course navigation"');
+      expect(faqHeadingIdx, slug).toBeGreaterThan(-1);
+      expect(ctaHeadingIdx, slug).toBeGreaterThan(faqHeadingIdx);
+      expect(bottomPagerIdx, slug).toBeGreaterThan(ctaHeadingIdx);
 
       const escapeSvelteText = (value: string): string =>
         value.replaceAll('&', '&amp;').replaceAll('<', '&lt;');
@@ -684,6 +718,9 @@ describe('4-level Mathematics SSR contracts and bundle boundaries', () => {
   });
 
   it('pre-renders inline KaTeX HTML+MathML across course guide prose while emitting plain-text FAQ JSON-LD with zero raw LaTeX', async () => {
+    expect(MATH_COURSE_PAGE_SOURCE).not.toContain('katex');
+    expect(MATH_COURSE_PAGE_SOURCE).not.toContain('math-renderer');
+
     const baseManifest = await loadMathCourseManifest('representation-theory');
     expect(baseManifest).not.toBeNull();
     if (!baseManifest) return;

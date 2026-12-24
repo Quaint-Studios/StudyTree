@@ -1,6 +1,6 @@
 <script lang="ts">
   import { resolve } from '$app/paths';
-  import { ArrowLeft, Play, RotateCcw } from '@lucide/svelte';
+  import { ArrowLeft, ArrowRight, Play, RotateCcw } from '@lucide/svelte';
   import { analytics } from '#lib/client/analytics.ts';
   import { readGuestProgress } from '#lib/client/guest-progress.ts';
   import { getSafeReviewUrl } from '#lib/domain/curriculum/catalog.ts';
@@ -203,7 +203,7 @@
     {#snippet actions()}
       {#if isRichSyllabus}
         <p class="syllabus-notice">
-          Open syllabus preview. Interactive exercises for this course are in development.
+          Open course guide. Interactive practice lessons for this course are being authored.
         </p>
       {/if}
       {#if !isRichSyllabus && firstReadyLesson && firstReadyLesson.practiceHref}
@@ -212,12 +212,10 @@
           size="lg"
           href={resolve(firstReadyLesson.practiceHref as '/')}
           onclick={() => {
-            if (course.slug === 'subitizing') {
-              analytics.track('Lesson Launched', {
-                lesson: 'subitizing',
-                source: 'learn_track',
-              });
-            }
+            analytics.track('Lesson Launched', {
+              lesson: course.slug,
+              source: 'learn_track',
+            });
           }}
         >
           {#if primaryProgress}
@@ -439,6 +437,47 @@
           defaultOpenId={courseFaqItems[0]?.id ?? null}
         />
       {/key}
+    </section>
+  {/if}
+
+  {#if isRichSyllabus}
+    <section class="syllabus-card syllabus-cta" aria-labelledby="syllabus-cta-heading">
+      <h2 class="syllabus-card__title" id="syllabus-cta-heading">
+        Try StudyTree or help shape this course
+      </h2>
+      <p class="syllabus-cta__body">
+        Experience how StudyTree&rsquo;s interactive lessons work in our live Stage 1 practice, or
+        review and co-author open curriculum drafts on GitHub.
+      </p>
+      <div class="syllabus-cta__actions">
+        <Button
+          variant="primary"
+          size="md"
+          href={`${resolve('/learn/math/subitizing/flash-and-five-frames/practice' as '/')}?from=learn`}
+          onclick={() => {
+            analytics.track('Lesson Launched', {
+              lesson: 'subitizing',
+              source: 'learn_track',
+            });
+          }}
+        >
+          <Play size={15} strokeWidth={1.85} aria-hidden="true" />
+          <span>Try live practice (Subitizing)</span>
+        </Button>
+        <Button
+          variant="outline"
+          size="md"
+          href="https://github.com/Quaint-Studios/StudyTree/tree/main/curriculum"
+          target="_blank"
+          rel="noopener noreferrer"
+          onclick={() => {
+            analytics.track('Outbound Link Click', { target: 'curriculum_review' });
+          }}
+        >
+          <span>Review or co-author on GitHub</span>
+          <ArrowRight size={15} strokeWidth={2} aria-hidden="true" />
+        </Button>
+      </div>
     </section>
   {/if}
 
@@ -712,6 +751,28 @@
     color: var(--color-text-secondary);
   }
 
+  .syllabus-cta {
+    padding: 20px 24px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .syllabus-cta__body {
+    font-size: 14.5px;
+    line-height: 1.58;
+    color: var(--color-text-secondary);
+    max-width: 64ch;
+  }
+
+  .syllabus-cta__actions {
+    margin-top: 4px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+
   @media (max-width: 640px) {
     .guide-page {
       padding: 0 0 24px;
@@ -722,7 +783,8 @@
     .unit-block,
     .syllabus-card__head,
     .milestone-item,
-    .misconception-item {
+    .misconception-item,
+    .syllabus-cta {
       padding-left: 18px;
       padding-right: 18px;
     }

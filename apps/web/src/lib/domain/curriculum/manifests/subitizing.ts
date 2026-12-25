@@ -3,6 +3,7 @@
  */
 
 import {
+  BUILDING_SIX_TO_TEN_OVERVIEW_CONTENT,
   SEEING_FIVE_AS_PARTS_OVERVIEW_CONTENT,
   SUBITIZING_OVERVIEW_CONTENT,
 } from '#lib/domain/curriculum/catalog.ts';
@@ -32,6 +33,7 @@ if (!subitizingCourse) {
 const COURSE_SLUG = subitizingCourse.slug;
 const FEATURED_LESSON_SLUG = 'flash-and-five-frames';
 const SEEING_FIVE_LESSON_SLUG = 'seeing-five-as-parts';
+const BUILDING_SIX_TO_TEN_LESSON_SLUG = 'building-six-to-ten-ten-frame';
 
 const SUBITIZING_UNITS: readonly CurriculumUnit[] = [
   {
@@ -131,18 +133,31 @@ const SUBITIZING_UNITS: readonly CurriculumUnit[] = [
       {
         id: 'math-s1-01-u2-building-six-to-ten-ten-frame',
         progressLessonId: 'math-s1-01-u2-building-six-to-ten-ten-frame',
-        slug: 'building-six-to-ten-ten-frame',
+        slug: BUILDING_SIX_TO_TEN_LESSON_SLUG,
         courseSlug: COURSE_SLUG,
         unitNumber: 2,
         lessonNumber: 2,
-        title: 'Building 6 to 10 on a ten-frame',
-        subtitle: 'Anchoring numbers around 5 and 10',
+        title: 'Building 6 to 10 on a Ten-Frame',
+        subtitle: '8 untimed rounds',
         description:
           'Use a full top row of 5 to recognize 6 through 10 at a glance and see how many spaces remain to 10.',
-        status: 'upcoming',
-        engine: null,
-        overviewHref: null,
-        practiceHref: null,
+        status: 'ready',
+        engine: 'subitizing',
+        specId: 'building-six-to-ten-ten-frame',
+        overviewHref: getMathLessonHref(COURSE_SLUG, BUILDING_SIX_TO_TEN_LESSON_SLUG),
+        practiceHref: getMathLessonPracticeHref(COURSE_SLUG, BUILDING_SIX_TO_TEN_LESSON_SLUG),
+        updatedAt: '2026-12-25',
+        ogImageKey: 'subitizing',
+        timeRequired: 'PT5M',
+        reviewStatus: mapReviewStatus(SUBITIZING_DEFAULT_SPEC.reviewStatus),
+        reviewUrl: SUBITIZING_DEFAULT_SPEC.reviewUrl,
+        educationalLevel: 'Pre-K to Grade 1',
+        teaches: [
+          'Anchoring 6 to 10 on a full top row of 5',
+          'Using empty ten-frame wells to spot 8 and 9 relative to 10',
+          'Recognizing 6 to 10 across uniform colors and shapes',
+        ],
+        overviewContent: BUILDING_SIX_TO_TEN_OVERVIEW_CONTENT,
       },
     ],
   },

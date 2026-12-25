@@ -72,6 +72,7 @@ export interface SubitizingRoundSpec {
   readonly wholeCount?: number;
   readonly givenPart?: number;
   readonly uniformStimulusColor?: boolean;
+  readonly emptyWellOutline?: boolean;
   readonly prompt?: string;
   readonly correctFeedback?: string;
   readonly missTitle?: string;

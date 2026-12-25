@@ -105,6 +105,7 @@ const ALLOWED_ROUND_KEYS = new Set([
   'wholeCount',
   'givenPart',
   'uniformStimulusColor',
+  'emptyWellOutline',
   'prompt',
   'correctFeedback',
   'missTitle',
@@ -351,6 +352,21 @@ function parseRoundSpec(
     uniformStimulusColor = raw.uniformStimulusColor;
   }
 
+  let emptyWellOutline: boolean | undefined;
+  if (raw.emptyWellOutline !== undefined) {
+    if (typeof raw.emptyWellOutline !== 'boolean') {
+      throw new Error(
+        `Invalid subitizing lesson spec: rounds[${index}].emptyWellOutline must be a boolean.`,
+      );
+    }
+    if (raw.emptyWellOutline && !VALID_CONSTRUCTIVE_LAYOUTS.has(layout)) {
+      throw new Error(
+        `Invalid subitizing lesson spec: rounds[${index}].emptyWellOutline is only supported on five-frame or ten-frame.`,
+      );
+    }
+    emptyWellOutline = raw.emptyWellOutline;
+  }
+
   const prompt =
     raw.prompt !== undefined
       ? assertNonEmptyString(raw.prompt, `rounds[${index}].prompt`)
@@ -496,6 +512,7 @@ function parseRoundSpec(
     ...(wholeCount !== undefined ? { wholeCount } : {}),
     ...(givenPart !== undefined ? { givenPart } : {}),
     ...(uniformStimulusColor !== undefined ? { uniformStimulusColor } : {}),
+    ...(emptyWellOutline !== undefined ? { emptyWellOutline } : {}),
     ...(prompt !== undefined ? { prompt } : {}),
     ...(correctFeedback !== undefined ? { correctFeedback } : {}),
     ...(missTitle !== undefined ? { missTitle } : {}),
@@ -643,16 +660,38 @@ export function parseSubitizingLessonSpec(raw: unknown): SubitizingLessonSpec {
 export const SUBITIZING_DEFAULT_SPEC: SubitizingLessonSpec =
   parseSubitizingLessonSpec(rawSubitizingLesson);
 
-export type SubitizingSpecId = 'flash-and-five-frames' | 'seeing-five-as-parts';
+export type SubitizingSpecId =
+  'flash-and-five-frames' | 'seeing-five-as-parts' | 'building-six-to-ten-ten-frame';
 
 const SUBITIZING_SPEC_LOADERS: Readonly<Record<SubitizingSpecId, () => Promise<unknown>>> = {
   'flash-and-five-frames': () =>
     import('@curriculum/mathematics/stage-1/01-subitizing/lesson.json'),
   'seeing-five-as-parts': () =>
     import('@curriculum/mathematics/stage-1/01-subitizing/u2-l1-seeing-five-as-parts.json'),
+  'building-six-to-ten-ten-frame': () =>
+    import('@curriculum/mathematics/stage-1/01-subitizing/u2-l2-building-six-to-ten-ten-frame.json'),
 };
 
+const SUBITIZING_SPEC_ALIASES: Readonly<Record<string, SubitizingSpecId>> = Object.freeze({
+  'math-s1-01-subitizing': 'flash-and-five-frames',
+  'math-s1-01-u2-seeing-five-as-parts': 'seeing-five-as-parts',
+  'math-s1-01-u2-building-six-to-ten-ten-frame': 'building-six-to-ten-ten-frame',
+});
+
 const validatedSpecCache = new Map<SubitizingSpecId, SubitizingLessonSpec>();
+
+function resolveSubitizingSpecId(value: string | undefined): SubitizingSpecId | null {
+  if (typeof value !== 'string') {
+    return null;
+  }
+  if (Object.hasOwn(SUBITIZING_SPEC_LOADERS, value)) {
+    return value as SubitizingSpecId;
+  }
+  if (Object.hasOwn(SUBITIZING_SPEC_ALIASES, value)) {
+    return SUBITIZING_SPEC_ALIASES[value];
+  }
+  return null;
+}
 
 /**
  * Returns true when `value` is a registered own-property subitizing spec identifier.
@@ -662,27 +701,28 @@ export function isSubitizingSpecId(value: string | undefined): value is Subitizi
 }
 
 /**
- * Lazily imports, validates, and caches a subitizing lesson spec by allowlisted ID.
+ * Lazily imports, validates, and caches a subitizing lesson spec by allowlisted slug or canonical lesson ID.
  * Fails closed to null for missing, unknown, traversal, or prototype-chain keys.
  */
 export async function loadSubitizingLessonSpec(
   specId?: string,
 ): Promise<SubitizingLessonSpec | null> {
-  if (!specId || !isSubitizingSpecId(specId)) {
+  const resolvedId = resolveSubitizingSpecId(specId);
+  if (!resolvedId) {
     return null;
   }
 
-  const cached = validatedSpecCache.get(specId);
+  const cached = validatedSpecCache.get(resolvedId);
   if (cached) {
     return cached;
   }
 
-  const mod = await SUBITIZING_SPEC_LOADERS[specId]();
+  const mod = await SUBITIZING_SPEC_LOADERS[resolvedId]();
   const raw =
     typeof mod === 'object' && mod !== null && 'default' in mod && mod.default !== undefined
       ? mod.default
       : mod;
   const validated = parseSubitizingLessonSpec(raw);
-  validatedSpecCache.set(specId, validated);
+  validatedSpecCache.set(resolvedId, validated);
   return validated;
 }

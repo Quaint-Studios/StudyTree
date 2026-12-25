@@ -106,6 +106,22 @@ describe('getAdjacentMathLessons', () => {
         statusLabel: null,
         badge: 'Unit 1',
       },
+      next: {
+        href: '/learn/math/subitizing/building-six-to-ten-ten-frame',
+        title: 'Building 6 to 10 on a Ten-Frame',
+        meta: 'Unit 2',
+        statusLabel: null,
+        badge: null,
+      },
+    });
+    expect(getAdjacentMathLessons(subitizing, 'building-six-to-ten-ten-frame')).toEqual({
+      prev: {
+        href: '/learn/math/subitizing/seeing-five-as-parts',
+        title: 'Seeing 5 as Parts',
+        meta: 'Unit 2',
+        statusLabel: null,
+        badge: null,
+      },
       next: null,
     });
 

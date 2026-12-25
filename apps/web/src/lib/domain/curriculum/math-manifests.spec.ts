@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  BUILDING_SIX_TO_TEN_OVERVIEW_CONTENT,
   SEEING_FIVE_AS_PARTS_OVERVIEW_CONTENT,
   SUBITIZING_OVERVIEW_CONTENT,
 } from '#lib/domain/curriculum/catalog.ts';
@@ -27,7 +28,7 @@ describe('lazy per-course Mathematics manifests', () => {
     expect(manifest?.courseHref).toBe('/learn/math/subitizing');
     expect(manifest?.featuredLessonSlug).toBe('flash-and-five-frames');
     expect(manifest?.units).toHaveLength(4);
-    expect(manifest?.readyLessonCount).toBe(2);
+    expect(manifest?.readyLessonCount).toBe(3);
     expect(manifest?.totalLessonCount).toBe(6);
     expect(manifest?.units[0]?.status).toBe('ready');
     expect(manifest?.units[1]?.status).toBe('ready');
@@ -75,7 +76,21 @@ describe('lazy per-course Mathematics manifests', () => {
     expect(seeingFive?.lesson.overviewContent).toEqual(SEEING_FIVE_AS_PARTS_OVERVIEW_CONTENT);
 
     const u2l2 = await loadMathLessonDetail('subitizing', 'building-six-to-ten-ten-frame');
-    expect(u2l2?.lesson.status).toBe('upcoming');
+    expect(u2l2).not.toBeNull();
+    expect(u2l2?.unit.unitNumber).toBe(2);
+    expect(u2l2?.lesson.id).toBe('math-s1-01-u2-building-six-to-ten-ten-frame');
+    expect(u2l2?.lesson.progressLessonId).toBe('math-s1-01-u2-building-six-to-ten-ten-frame');
+    expect(u2l2?.lesson.title).toBe('Building 6 to 10 on a Ten-Frame');
+    expect(u2l2?.lesson.subtitle).toBe('8 untimed rounds');
+    expect(u2l2?.lesson.engine).toBe('subitizing');
+    expect(u2l2?.lesson.specId).toBe('building-six-to-ten-ten-frame');
+    expect(u2l2?.lesson.status).toBe('ready');
+    expect(u2l2?.lesson.overviewHref).toBe('/learn/math/subitizing/building-six-to-ten-ten-frame');
+    expect(u2l2?.lesson.practiceHref).toBe(
+      '/learn/math/subitizing/building-six-to-ten-ten-frame/practice',
+    );
+    expect(u2l2?.lesson.overviewContent).toEqual(BUILDING_SIX_TO_TEN_OVERVIEW_CONTENT);
+
     const u4l1 = await loadMathLessonDetail('subitizing', 'parts-that-make-the-same-whole');
     expect(u4l1?.lesson.status).toBe('upcoming');
 
@@ -89,6 +104,17 @@ describe('lazy per-course Mathematics manifests', () => {
       meta: 'Unit 2',
       statusLabel: null,
       badge: 'Unit 2',
+    });
+
+    const adjacentFromU2L1 = manifest
+      ? getAdjacentMathLessons(manifest, 'seeing-five-as-parts')
+      : null;
+    expect(adjacentFromU2L1?.next).toEqual({
+      href: '/learn/math/subitizing/building-six-to-ten-ten-frame',
+      title: 'Building 6 to 10 on a Ten-Frame',
+      meta: 'Unit 2',
+      statusLabel: null,
+      badge: null,
     });
   });
 

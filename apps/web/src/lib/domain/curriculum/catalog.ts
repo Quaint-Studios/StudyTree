@@ -770,6 +770,73 @@ export const SEEING_FIVE_AS_PARTS_OVERVIEW_CONTENT: LessonOverviewContent = {
   ctaSubtitle: '8 untimed rounds, calm visual practice, jump right in.',
 };
 
+export const BUILDING_SIX_TO_TEN_OVERVIEW_CONTENT: LessonOverviewContent = {
+  seoTitle: 'Building 6 to 10 on a Ten-Frame: Math Lesson | StudyTree',
+  seoDescription:
+    'Use a full top row of 5 to recognize 6 through 10 at a glance across 8 calm interactive ten-frame rounds for ages 2 to 6.',
+  excerpt:
+    'Once learners recognize a full row of 5 without counting, a ten-frame lets them spot 6 through 10 at a glance. Seeing 5 on top plus extra counters on the bottom row, while noticing how many empty spots remain to 10, builds calm visual number sense for addition and place value.',
+  facts: [
+    { label: 'Length', value: '8 interactive rounds (~5 min)' },
+    { label: 'Range', value: 'Quantities 6 to 10' },
+    { label: 'Pacing', value: 'Untimed answers' },
+  ],
+  roundGroupsHeading: 'What happens in the 8 rounds',
+  roundGroups: [
+    {
+      tag: 'Rounds 1 to 2',
+      title: 'Anchoring 6 and 7 on a full top row of 5',
+      description:
+        'A full top row of 5 green counters anchors the eye while 1 or 2 blue counters on the bottom row show 6 and 7 at a glance.',
+    },
+    {
+      tag: 'Rounds 3 to 5',
+      title: 'Spotting 8, 9, and a full 10',
+      description:
+        'Empty bottom spaces make 8 and 9 stand out right away (just 2 or 1 away from 10), leading naturally to two full rows of 5 for 10.',
+    },
+    {
+      tag: 'Rounds 6 to 8',
+      title: 'Fading color cues and transferring shapes',
+      description:
+        'Single-color ten-frames for 6 and 9 plus hexagon counters for 8 confirm that the top row of 5 still anchors every total.',
+    },
+  ],
+  parentGuideHeading: 'For parents and instructors',
+  parentGuideParagraphs: [
+    'This lesson helps children move past counting from 1 by treating the full top row as 5. Answering stays completely untimed, and Peek Again or Steady view are always available with zero score penalty.',
+    'When 8 or 9 appears, notice the empty spaces on the bottom row together: seeing 9 as 5 and 4 (just 1 empty spot short of 10) gives learners an intuitive mental bridge to 10.',
+  ],
+  curriculumFitHeading: 'Where this fits in Mathematics',
+  curriculumFitNoPrereqsLead: 'Builds on Seeing 5 as Parts.',
+  curriculumFitNoPrereqsBody:
+    'Learners who see 5 as a complete row are ready to anchor 6 through 10 on a ten-frame without counting from 1.',
+  curriculumFitFooter: 'Part of Stage 1: Early Foundations in Mathematics',
+  faqHeading: 'Common questions about building 6 to 10',
+  faqs: [
+    {
+      id: 'ten-frame-faq-five-anchor',
+      question: 'Why does a ten-frame fill the top row of 5 before starting the bottom row?',
+      answer:
+        'Filling the top row first turns 5 into a reliable visual anchor. Instead of counting eight loose counters one by one, learners spot a full top row of 5 and 3 more on the bottom to recognize 8 right away.',
+    },
+    {
+      id: 'ten-frame-faq-empty-spaces',
+      question: 'How do empty spaces on the bottom row help children recognize 8 and 9?',
+      answer:
+        'A nearly full ten-frame makes the distance to 10 visible at a glance. Seeing 1 empty space on the bottom row shows that 9 is 1 away from 10, while 2 empty spaces show that 8 is 2 away from 10.',
+    },
+    {
+      id: 'ten-frame-faq-single-color',
+      question: 'Why do later ten-frame rounds switch to all green counters and hexagon shapes?',
+      answer:
+        'Two colors highlight the 5-and-more structure early on, while single-color frames and hexagon counters gently fade those visual cues so children recognize 6 through 10 by row structure alone.',
+    },
+  ],
+  ctaTitle: 'Ready to practice Building 6 to 10?',
+  ctaSubtitle: '8 untimed rounds, calm visual practice, jump right in.',
+};
+
 export const LEARN_LAYOUT_OPTIONS: readonly LearnLayoutOption[] = [
   {
     value: 'default',

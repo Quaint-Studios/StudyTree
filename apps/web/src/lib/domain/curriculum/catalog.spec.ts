@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { SUBITIZING_DEFAULT_SPEC } from '#lib/domain/exercises/subitizing/lesson-spec.ts';
 import {
+  BUILDING_SIX_TO_TEN_OVERVIEW_CONTENT,
   DEVELOPMENTAL_STAGES,
   DRAWER_CURRICULUM_ITEMS,
   LANDING_FAQS,
@@ -215,6 +216,26 @@ describe('curriculum catalog', () => {
       'Ready to practice Seeing 5 as Parts?',
     );
     expect(SEEING_FIVE_AS_PARTS_OVERVIEW_CONTENT.ctaSubtitle).toBe(
+      '8 untimed rounds, calm visual practice, jump right in.',
+    );
+
+    expect(BUILDING_SIX_TO_TEN_OVERVIEW_CONTENT.seoTitle).toBe(
+      'Building 6 to 10 on a Ten-Frame: Math Lesson | StudyTree',
+    );
+    expect(BUILDING_SIX_TO_TEN_OVERVIEW_CONTENT.seoTitle.length).toBeLessThanOrEqual(65);
+    expect(BUILDING_SIX_TO_TEN_OVERVIEW_CONTENT.seoDescription.length).toBeGreaterThanOrEqual(110);
+    expect(BUILDING_SIX_TO_TEN_OVERVIEW_CONTENT.seoDescription.length).toBeLessThanOrEqual(160);
+    expect(BUILDING_SIX_TO_TEN_OVERVIEW_CONTENT.facts).toHaveLength(3);
+    expect(BUILDING_SIX_TO_TEN_OVERVIEW_CONTENT.roundGroupsHeading).toBe(
+      'What happens in the 8 rounds',
+    );
+    expect(BUILDING_SIX_TO_TEN_OVERVIEW_CONTENT.roundGroups).toHaveLength(3);
+    expect(BUILDING_SIX_TO_TEN_OVERVIEW_CONTENT.parentGuideParagraphs).toHaveLength(2);
+    expect(BUILDING_SIX_TO_TEN_OVERVIEW_CONTENT.faqs).toHaveLength(3);
+    expect(BUILDING_SIX_TO_TEN_OVERVIEW_CONTENT.ctaTitle).toBe(
+      'Ready to practice Building 6 to 10?',
+    );
+    expect(BUILDING_SIX_TO_TEN_OVERVIEW_CONTENT.ctaSubtitle).toBe(
       '8 untimed rounds, calm visual practice, jump right in.',
     );
   });

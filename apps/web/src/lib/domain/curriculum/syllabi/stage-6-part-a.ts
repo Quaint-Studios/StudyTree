@@ -976,7 +976,7 @@ export const STAGE_6_SYLLABI_PART_A: Readonly<Record<string, MathCourseSyllabus>
     ],
     misconceptions: [
       {
-        title: 'Assuming the exponential map exp: g -> G is always globally surjective',
+        title: 'Assuming the exponential map from g to G is always globally surjective',
         explanation:
           'While $\\exp$ is always a local diffeomorphism near 0 and is surjective for connected compact Lie groups, it can miss elements in noncompact connected groups. In $\\operatorname{SL}(2, \\mathbb{R})$, matrices with negative trace and non-diagonalizable Jordan block such as $\\bigl(\\begin{smallmatrix} -1 & 1 \\\\ 0 & -1 \\end{smallmatrix}\\bigr)$ are not exponentials of any real traceless $2 \\times 2$ matrix.',
       },

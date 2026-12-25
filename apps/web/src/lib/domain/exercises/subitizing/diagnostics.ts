@@ -150,6 +150,7 @@ export function buildRemediationRound(
         flashMs: clampFlashMs(1000, timing),
         band: 'remediation',
         remediationFor: code,
+        ...(failedRound.emptyWellOutline ? { emptyWellOutline: true } : {}),
       };
     }
 

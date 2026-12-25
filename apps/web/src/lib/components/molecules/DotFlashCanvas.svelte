@@ -16,6 +16,7 @@
     cheerTokens?: boolean;
     showRevealBars?: boolean;
     partBrackets?: boolean;
+    highlightEmptyWells?: boolean;
     vfxMode?: VfxMode;
     reducedMotion?: boolean;
     vfxKey?: string | number;
@@ -36,6 +37,7 @@
     cheerTokens = false,
     showRevealBars,
     partBrackets = false,
+    highlightEmptyWells = false,
     vfxMode = 'none',
     reducedMotion = false,
     vfxKey = 'static',
@@ -148,6 +150,7 @@
         {showTokens}
         showRevealBars={effectiveRevealBars}
         partBrackets={partBrackets && effectiveRevealBars}
+        {highlightEmptyWells}
         vfxMode={effectiveVfxMode}
         {reducedMotion}
         {cheerTokens}

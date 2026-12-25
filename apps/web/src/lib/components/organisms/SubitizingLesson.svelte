@@ -119,8 +119,15 @@
   const resolvedExitHref = $derived(`${resolve(exitPathname as '/')}${exitParts.query}`);
   const isLearnHomeExit = $derived(exitPathname === '/learn' || exitPathname === '/');
   const isPlaytestExit = $derived(exitPathname === '/try');
+  const isSubitizingCourseExit = $derived(exitPathname === '/learn/math/subitizing');
   const completionExitLabel = $derived(
-    isPlaytestExit ? 'Back to Parent Guide' : isLearnHomeExit ? 'Back to Learn' : 'Lesson Overview',
+    isPlaytestExit
+      ? 'Back to Parent Guide'
+      : isLearnHomeExit
+        ? 'Back to Learn'
+        : isSubitizingCourseExit
+          ? 'Back to Subitizing'
+          : 'Lesson Overview',
   );
 
   const safeNextLessonPath = $derived(
@@ -133,7 +140,6 @@
     nextLessonParts ? `${resolve(nextLessonParts.pathname as '/')}${nextLessonParts.query}` : null,
   );
   const nextLessonTitle = $derived(nextLesson?.title.trim() ?? '');
-  const showNextLessonCta = $derived(resolvedNextLessonHref !== null);
 
   const IDLE_WELL_INITIAL_MS = 3500;
   const IDLE_WELL_FOLLOWUP_MS = 4500;
@@ -220,6 +226,14 @@
   );
 
   const showPartBrackets = $derived(isTeach || isFeedback);
+  const highlightEmptyWells = $derived(isFeedback && Boolean(currentRound.emptyWellOutline));
+  const completionTier = $derived(lessonState.completionTier ?? 'tricky');
+  const showNextLessonPrimary = $derived(
+    resolvedNextLessonHref !== null && completionTier === 'strong',
+  );
+  const showNextLessonSecondary = $derived(
+    resolvedNextLessonHref !== null && completionTier === 'growing',
+  );
   const canvasVfxMode = $derived<'none' | 'entry-snap' | 'reveal-sweep'>(
     lessonState.prefersReducedMotion
       ? 'none'
@@ -878,14 +892,17 @@
         <h2 id="complete-heading" class="complete-title">{completionView.title}</h2>
         <p class="complete-body">{completionView.body}</p>
 
-        <div class="complete-actions" class:complete-actions--with-next={showNextLessonCta}>
-          {#if showNextLessonCta && resolvedNextLessonHref}
+        <div
+          class="complete-actions"
+          class:complete-actions--with-next={showNextLessonPrimary || showNextLessonSecondary}
+        >
+          {#if showNextLessonPrimary && resolvedNextLessonHref}
             <Button
               variant="primary"
               size="lg"
               fullWidth
               href={resolvedNextLessonHref}
-              class="complete-actions__next"
+              class="complete-actions__primary complete-actions__next"
               aria-label={nextLessonTitle ? `Next Lesson: ${nextLessonTitle}` : undefined}
             >
               Next Lesson
@@ -893,19 +910,59 @@
             <Button variant="outline" size="md" fullWidth onclick={handleCompletionPrimary}>
               {completionView.primaryLabel}
             </Button>
-          {:else}
-            <Button variant="primary" size="md" fullWidth onclick={handleCompletionPrimary}>
-              {completionView.primaryLabel}
-            </Button>
-          {/if}
-          {#if completionView.secondaryKind === 'keep-steady'}
-            <Button variant="outline" size="md" fullWidth onclick={handleCompletionKeepSteady}>
-              Practice Again
-            </Button>
-          {:else}
             <Button variant="outline" size="md" fullWidth href={resolvedExitHref}>
               {completionExitLabel}
             </Button>
+          {:else if showNextLessonSecondary && resolvedNextLessonHref}
+            <Button
+              variant="primary"
+              size="lg"
+              fullWidth
+              class="complete-actions__primary"
+              onclick={handleCompletionPrimary}
+            >
+              {completionView.primaryLabel}
+            </Button>
+            <Button
+              variant="outline"
+              size="md"
+              fullWidth
+              href={resolvedNextLessonHref}
+              aria-label={nextLessonTitle ? `Next Lesson: ${nextLessonTitle}` : undefined}
+            >
+              Next Lesson
+            </Button>
+            <Button variant="outline" size="md" fullWidth href={resolvedExitHref}>
+              {completionExitLabel}
+            </Button>
+          {:else}
+            <Button
+              variant="primary"
+              size="lg"
+              fullWidth
+              class="complete-actions__primary"
+              onclick={handleCompletionPrimary}
+            >
+              {completionView.primaryLabel}
+            </Button>
+            {#if completionView.secondaryKind === 'keep-steady'}
+              <Button variant="outline" size="md" fullWidth onclick={handleCompletionKeepSteady}>
+                Practice Again
+              </Button>
+              <Button variant="outline" size="md" fullWidth href={resolvedExitHref}>
+                {completionExitLabel}
+              </Button>
+            {:else}
+              <Button
+                variant="outline"
+                size="md"
+                fullWidth
+                class="complete-actions__solo-secondary"
+                href={resolvedExitHref}
+              >
+                {completionExitLabel}
+              </Button>
+            {/if}
           {/if}
         </div>
 
@@ -974,6 +1031,7 @@
           cheerTokens={isFeedback && lessonState.feedback?.correct === true}
           showRevealBars={showPartBrackets}
           partBrackets={showPartBrackets}
+          {highlightEmptyWells}
           vfxMode={canvasVfxMode}
           reducedMotion={lessonState.prefersReducedMotion}
           vfxKey={canvasVfxKey}
@@ -1465,7 +1523,13 @@
     margin-top: 6px;
   }
 
-  .complete-actions :global(.complete-actions__next) {
+  .complete-actions :global(.complete-actions__primary) {
+    grid-column: 1 / -1;
+    min-height: 52px;
+    height: 52px;
+  }
+
+  .complete-actions :global(.complete-actions__solo-secondary) {
     grid-column: 1 / -1;
   }
 

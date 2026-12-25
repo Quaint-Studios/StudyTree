@@ -3,7 +3,10 @@ import { isHttpError, isRedirect } from '@sveltejs/kit';
 import { render } from 'svelte/server';
 import { describe, expect, it } from 'vitest';
 import type { Role } from '#lib/domain/auth/index.ts';
-import { SUBITIZING_OVERVIEW_CONTENT } from '#lib/domain/curriculum/catalog.ts';
+import {
+  BUILDING_SIX_TO_TEN_OVERVIEW_CONTENT,
+  SUBITIZING_OVERVIEW_CONTENT,
+} from '#lib/domain/curriculum/catalog.ts';
 import {
   MATH_COURSES,
   parseMathStageParam,
@@ -37,6 +40,7 @@ import {
   type LessonProgressSummary,
 } from '#lib/domain/progress/index.ts';
 import { OG_IMAGES } from '#lib/domain/seo/metadata.ts';
+import { buildSitemapXml } from '#lib/domain/seo/sitemap.ts';
 import {
   CC_BY_SA_4_URL,
   ORGANIZATION_EMAIL,
@@ -516,10 +520,11 @@ describe('4-level Mathematics SSR contracts and bundle boundaries', () => {
     ]);
     const hasPart = (courseNode?.['hasPart'] as Array<{ name?: string; url?: string }>) ?? [];
     const partsWithUrl = hasPart.filter((part) => typeof part.url === 'string');
-    expect(partsWithUrl).toHaveLength(2);
+    expect(partsWithUrl).toHaveLength(3);
     expect(partsWithUrl.map((part) => part.url)).toEqual([
       'https://studytree.org/learn/math/subitizing/flash-and-five-frames',
       'https://studytree.org/learn/math/subitizing/seeing-five-as-parts',
+      'https://studytree.org/learn/math/subitizing/building-six-to-ten-ten-frame',
     ]);
     expect((breadcrumb?.['itemListElement'] as unknown[] | undefined)?.length).toBe(4);
     expect(manifest.faqs).toHaveLength(4);
@@ -1379,7 +1384,29 @@ describe('4-level Mathematics SSR contracts and bundle boundaries', () => {
     expect(u2l1PracticeResult.lessonSpec).not.toBeNull();
     expect(u2l1PracticeResult.lessonSpec?.id).toBe('math-s1-01-u2-seeing-five-as-parts');
     expect(u2l1PracticeResult.lessonSpec?.rounds).toHaveLength(8);
-    expect(u2l1PracticeResult.nextLesson).toBeNull();
+    expect(u2l1PracticeResult.nextLesson).toEqual({
+      title: 'Building 6 to 10 on a Ten-Frame',
+      href: '/learn/math/subitizing/building-six-to-ten-ten-frame/practice',
+    });
+
+    const u2l1FromLearnResult = await practiceLoad({
+      params: { course: 'subitizing', lesson: 'seeing-five-as-parts' },
+      url: new URL(
+        'https://studytree.org/learn/math/subitizing/seeing-five-as-parts/practice?from=learn',
+      ),
+    });
+    expect(u2l1FromLearnResult.nextLesson).toEqual({
+      title: 'Building 6 to 10 on a Ten-Frame',
+      href: '/learn/math/subitizing/building-six-to-ten-ten-frame/practice?from=learn',
+    });
+
+    const u2l2PracticeResult = await practiceLoad({
+      params: { course: 'subitizing', lesson: 'building-six-to-ten-ten-frame' },
+    });
+    expect(u2l2PracticeResult.lessonSpec).not.toBeNull();
+    expect(u2l2PracticeResult.lessonSpec?.id).toBe('math-s1-01-u2-building-six-to-ten-ten-frame');
+    expect(u2l2PracticeResult.lessonSpec?.rounds).toHaveLength(8);
+    expect(u2l2PracticeResult.nextLesson).toBeNull();
 
     await expectHttp404(() =>
       practiceLoad({
@@ -1410,7 +1437,19 @@ describe('4-level Mathematics SSR contracts and bundle boundaries', () => {
       title: 'Seeing 5 as Parts',
       href: '/learn/math/subitizing/seeing-five-as-parts/practice?from=learn',
     });
-    expect(_resolveNextReadyPracticeLesson(loaded.manifest, 'seeing-five-as-parts')).toBeNull();
+    expect(_resolveNextReadyPracticeLesson(loaded.manifest, 'seeing-five-as-parts')).toEqual({
+      title: 'Building 6 to 10 on a Ten-Frame',
+      href: '/learn/math/subitizing/building-six-to-ten-ten-frame/practice',
+    });
+    expect(
+      _resolveNextReadyPracticeLesson(loaded.manifest, 'seeing-five-as-parts', 'learn'),
+    ).toEqual({
+      title: 'Building 6 to 10 on a Ten-Frame',
+      href: '/learn/math/subitizing/building-six-to-ten-ten-frame/practice?from=learn',
+    });
+    expect(
+      _resolveNextReadyPracticeLesson(loaded.manifest, 'building-six-to-ten-ten-frame'),
+    ).toBeNull();
     expect(_resolveNextReadyPracticeLesson(loaded.manifest, 'does-not-exist')).toBeNull();
 
     const plannedNextManifest: CurriculumCourseManifest = {
@@ -1594,8 +1633,78 @@ describe('4-level Mathematics SSR contracts and bundle boundaries', () => {
     });
     expect(withoutNextLesson.body).not.toContain('Next Lesson');
     expect(withoutNextLesson.body).toMatch(
-      /class="btn btn--primary btn--md btn--full[^"]*"[^>]*>(?:<!---->|\s)*Practice Again(?:<!---->|\s)*<\/button>/,
+      /class="btn btn--primary btn--lg btn--full complete-actions__primary[^"]*"[^>]*>(?:<!---->|\s)*Practice Again(?:<!---->|\s)*<\/button>/,
     );
+
+    const nextLessonTarget = {
+      title: 'Building 6 to 10 on a Ten-Frame',
+      href: '/learn/math/subitizing/building-six-to-ten-ten-frame/practice?from=learn',
+    };
+
+    const growingWithNext = render(SubitizingLesson, {
+      props: {
+        isGuest: true,
+        initialState: { ...completedState, completionTier: 'growing' },
+        exitHref: '/learn',
+        nextLesson: nextLessonTarget,
+      },
+    });
+    expect(growingWithNext.body).toMatch(
+      /class="btn btn--primary btn--lg btn--full complete-actions__primary[^"]*"[^>]*>(?:<!---->|\s)*Practice Again(?:<!---->|\s)*<\/button>/,
+    );
+    expect(growingWithNext.body).toMatch(
+      /class="btn btn--outline btn--md btn--full[^"]*"[^>]*href="\/learn\/math\/subitizing\/building-six-to-ten-ten-frame\/practice\?from=learn"[^>]*>(?:<!---->|\s)*Next Lesson(?:<!---->|\s)*<\/a>/,
+    );
+    expect(growingWithNext.body).toContain('Back to Learn');
+    expect(growingWithNext.body).not.toMatch(/\son[a-z]+\s*=/i);
+
+    const graduateWithNext = render(SubitizingLesson, {
+      props: {
+        isGuest: true,
+        initialState: { ...completedState, completionTier: 'graduate', steadyMode: true },
+        exitHref: '/learn/math/subitizing',
+        nextLesson: nextLessonTarget,
+      },
+    });
+    expect(graduateWithNext.body).toMatch(
+      /class="btn btn--primary btn--lg btn--full complete-actions__primary[^"]*"[^>]*>(?:<!---->|\s)*Try Quick Flash(?:<!---->|\s)*<\/button>/,
+    );
+    expect(graduateWithNext.body).toMatch(
+      /class="btn btn--outline btn--md btn--full[^"]*"[^>]*>(?:<!---->|\s)*Practice Again(?:<!---->|\s)*<\/button>/,
+    );
+    expect(graduateWithNext.body).toContain('Back to Subitizing');
+    expect(graduateWithNext.body).not.toContain('Next Lesson');
+    expect(graduateWithNext.body).not.toMatch(/\son[a-z]+\s*=/i);
+
+    const trickyFlashWithNext = render(SubitizingLesson, {
+      props: {
+        isGuest: true,
+        initialState: { ...completedState, completionTier: 'tricky', steadyMode: false },
+        exitHref: '/learn',
+        nextLesson: nextLessonTarget,
+      },
+    });
+    expect(trickyFlashWithNext.body).toMatch(
+      /class="btn btn--primary btn--lg btn--full complete-actions__primary[^"]*"[^>]*>(?:<!---->|\s)*Try Steady View(?:<!---->|\s)*<\/button>/,
+    );
+    expect(trickyFlashWithNext.body).toContain('Back to Learn');
+    expect(trickyFlashWithNext.body).not.toContain('Next Lesson');
+    expect(trickyFlashWithNext.body).not.toMatch(/\son[a-z]+\s*=/i);
+
+    const trickySteadyWithNext = render(SubitizingLesson, {
+      props: {
+        isGuest: true,
+        initialState: { ...completedState, completionTier: 'tricky', steadyMode: true },
+        exitHref: '/learn/math/subitizing',
+        nextLesson: nextLessonTarget,
+      },
+    });
+    expect(trickySteadyWithNext.body).toMatch(
+      /class="btn btn--primary btn--lg btn--full complete-actions__primary[^"]*"[^>]*>(?:<!---->|\s)*Try Again(?:<!---->|\s)*<\/button>/,
+    );
+    expect(trickySteadyWithNext.body).toContain('Back to Subitizing');
+    expect(trickySteadyWithNext.body).not.toContain('Next Lesson');
+    expect(trickySteadyWithNext.body).not.toMatch(/\son[a-z]+\s*=/i);
 
     const playtestWithNextLesson = render(SubitizingLesson, {
       props: {
@@ -1637,6 +1746,9 @@ describe('4-level Mathematics SSR contracts and bundle boundaries', () => {
       /\.peek-again-btn\),[\s\S]*?\.see-example-btn\)\s*\{[^}]*min-height:\s*44px;[^}]*min-width:\s*44px;/s,
     );
     expect(SUBITIZING_LESSON_SOURCE).toMatch(/\.teach-primary-btn\)\s*\{[^}]*min-height:\s*52px;/s);
+    expect(SUBITIZING_LESSON_SOURCE).toMatch(
+      /\.complete-actions__primary\)\s*\{[^}]*min-height:\s*52px;/s,
+    );
     expect(SUBITIZING_LESSON_SOURCE).toMatch(
       /\.nudge-dismiss\s*\{[^}]*min-width:\s*44px;[^}]*min-height:\s*44px;/s,
     );
@@ -2041,5 +2153,250 @@ describe('4-level Mathematics SSR contracts and bundle boundaries', () => {
     expect(TEN_FRAME_SVG_SOURCE).toMatch(
       /@media\s*\(prefers-reduced-motion:\s*reduce\)\s*\{[\s\S]*\.well-hit\.is-idle-nudge\s+\.well-idle-static-ring[\s\S]*opacity:\s*1;/s,
     );
+  });
+
+  it('renders /learn/math/subitizing/building-six-to-ten-ten-frame overview, practice, and empty bottom-well outlines with strict phase gating', async () => {
+    const u2l2Detail = await loadMathLessonDetail('subitizing', 'building-six-to-ten-ten-frame');
+    expect(u2l2Detail).not.toBeNull();
+    if (!u2l2Detail) return;
+
+    const overviewRender = render(MathLessonPage, {
+      props: {
+        data: {
+          ...guestPageData,
+          manifest: u2l2Detail.manifest,
+          unit: u2l2Detail.unit,
+          lesson: u2l2Detail.lesson,
+          lessonProgress: null,
+        },
+      },
+    });
+
+    expect(overviewRender.head).toMatch(
+      /<link\s+rel="canonical"\s+href="https:\/\/studytree\.org\/learn\/math\/subitizing\/building-six-to-ten-ten-frame"\s*\/?>/,
+    );
+    expect(overviewRender.head).toMatch(/<meta\s+name="robots"\s+content="index, follow"\s*\/?>/);
+    const jsonLdMatches = [
+      ...overviewRender.head.matchAll(
+        /<script\b[^>]*\btype="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/g,
+      ),
+    ];
+    expect(jsonLdMatches).toHaveLength(1);
+    const jsonLd = JSON.parse(jsonLdMatches[0][1]) as {
+      '@context': string;
+      '@graph': Record<string, unknown>[];
+    };
+    const learningResource = jsonLd['@graph'].find((node) => node['@type'] === 'LearningResource');
+    expect(learningResource?.['@id']).toBe(
+      'https://studytree.org/learn/math/subitizing/building-six-to-ten-ten-frame#learning-resource',
+    );
+    expect(learningResource?.['name']).toBe('Building 6 to 10 on a Ten-Frame');
+    expect(overviewRender.body).toContain('Building 6 to 10 on a Ten-Frame');
+    expect(overviewRender.body).toContain(BUILDING_SIX_TO_TEN_OVERVIEW_CONTENT.roundGroupsHeading);
+    expect(overviewRender.body).toContain(BUILDING_SIX_TO_TEN_OVERVIEW_CONTENT.faqHeading);
+    expect(overviewRender.body).toContain(
+      'href="/learn/math/subitizing/building-six-to-ten-ten-frame/practice"',
+    );
+    expect(overviewRender.body).toContain('href="/learn/math/subitizing/seeing-five-as-parts"');
+    expect(overviewRender.body).not.toContain('plausible.quaintstudios.com');
+    expect(overviewRender.body).not.toMatch(/\son[a-z]+\s*=/i);
+
+    const sitemapXml = buildSitemapXml('https://studytree.org');
+    expect(sitemapXml).toContain(
+      '<loc>https://studytree.org/learn/math/subitizing/building-six-to-ten-ten-frame</loc>',
+    );
+    expect(sitemapXml).not.toContain('/practice');
+
+    const u2l2Spec = await loadSubitizingLessonSpec('building-six-to-ten-ten-frame');
+    expect(u2l2Spec).not.toBeNull();
+    if (!u2l2Spec) return;
+
+    const practiceRender = render(MathPracticePage, {
+      props: {
+        data: {
+          ...guestPageData,
+          courseSlug: 'subitizing',
+          courseTitle: 'Subitizing',
+          lesson: u2l2Detail.lesson,
+          lessonSpec: u2l2Spec,
+          nextLesson: null,
+          lessonHref: '/learn/math/subitizing/building-six-to-ten-ten-frame',
+          practiceHref: '/learn/math/subitizing/building-six-to-ten-ten-frame/practice',
+          exitHref: '/learn/math/subitizing/building-six-to-ten-ten-frame',
+        },
+      },
+    });
+    expect(practiceRender.head).toMatch(
+      /<link\s+rel="canonical"\s+href="https:\/\/studytree\.org\/learn\/math\/subitizing\/building-six-to-ten-ten-frame\/practice"\s*\/?>/,
+    );
+    expect(practiceRender.head).toMatch(/<meta\s+name="robots"\s+content="noindex, follow"\s*\/?>/);
+    expect(practiceRender.head).not.toContain('application/ld+json');
+    expect(practiceRender.head).not.toContain('plausible.quaintstudios.com');
+    expect(practiceRender.body).not.toContain('plausible.quaintstudios.com');
+    expect(practiceRender.body).toContain('First, a full top row of 5.');
+    expect(practiceRender.body).not.toContain('well-empty-outline');
+    expect(practiceRender.body).not.toMatch(/\son[a-z]+\s*=/i);
+
+    // Teach Step 1 and Step 2 hide empty bottom-well outlines while part brackets label the top row of 5.
+    const teachStep1State = initSubitizing({ spec: u2l2Spec, seed: 7 }).state;
+    const teachStep2State = updateSubitizing(teachStep1State, { type: 'AdvanceTeach' }).state;
+    const teachStep2Render = render(SubitizingLesson, {
+      props: { isGuest: true, initialState: teachStep2State },
+    });
+    expect(teachStep2Render.body).toContain('A full top row is 5. One more on the bottom makes 6!');
+    expect(teachStep2Render.body).not.toContain('well-empty-outline');
+    expect(teachStep2Render.body).not.toMatch(/\son[a-z]+\s*=/i);
+
+    // Round 4 (9 = 5 + 4, emptyWellOutline): hidden on ready, flashing, awaiting-answer.
+    const round9 = u2l2Spec.rounds[3]!;
+    const stim9 = generateStimulus(round9, 7) as TenFrameStimulus;
+    for (const phase of ['ready', 'flashing', 'awaiting-answer'] as const) {
+      const hiddenRender = render(SubitizingLesson, {
+        props: {
+          isGuest: true,
+          initialState: {
+            ...teachStep2State,
+            roundIndex: 3,
+            phase,
+            stimulus: stim9,
+            feedback: null,
+          },
+        },
+      });
+      expect(hiddenRender.body, `phase ${phase} hides empty-well outline`).not.toContain(
+        'well-empty-outline',
+      );
+      expect(hiddenRender.body, `phase ${phase} has no inline handlers`).not.toMatch(
+        /\son[a-z]+\s*=/i,
+      );
+    }
+
+    // Round 4 feedback renders exactly 1 empty bottom-well outline.
+    const feedback9Render = render(SubitizingLesson, {
+      props: {
+        isGuest: true,
+        initialState: {
+          ...teachStep2State,
+          roundIndex: 3,
+          phase: 'feedback',
+          stimulus: stim9,
+          feedback: {
+            correct: true,
+            pickedAnswer: 9,
+            expectedAnswer: 9,
+            parts: [5, 4],
+            hintKind: 'parts-confirm',
+            diagnosticCode: null,
+            customSubtitle: round9.correctFeedback,
+          },
+        },
+      },
+    });
+    expect(feedback9Render.body.match(/well-empty-outline/g)).toHaveLength(1);
+    expect(feedback9Render.body).toContain('viewBox="0 -16 320 198"');
+    expect(feedback9Render.body).not.toMatch(/\son[a-z]+\s*=/i);
+
+    // Round 3 (8 = 5 + 3) feedback renders 2 empty bottom-well outlines; Round 5 (10) renders 0.
+    const round8 = u2l2Spec.rounds[2]!;
+    const stim8 = generateStimulus(round8, 7) as TenFrameStimulus;
+    const feedback8Render = render(SubitizingLesson, {
+      props: {
+        isGuest: true,
+        initialState: {
+          ...teachStep2State,
+          roundIndex: 2,
+          phase: 'feedback',
+          stimulus: stim8,
+          feedback: {
+            correct: true,
+            pickedAnswer: 8,
+            expectedAnswer: 8,
+            parts: [5, 3],
+            hintKind: 'parts-confirm',
+            diagnosticCode: null,
+          },
+        },
+      },
+    });
+    expect(feedback8Render.body.match(/well-empty-outline/g)).toHaveLength(2);
+
+    const round10 = u2l2Spec.rounds[4]!;
+    const stim10 = generateStimulus(round10, 7) as TenFrameStimulus;
+    const feedback10Render = render(SubitizingLesson, {
+      props: {
+        isGuest: true,
+        initialState: {
+          ...teachStep2State,
+          roundIndex: 4,
+          phase: 'feedback',
+          stimulus: stim10,
+          feedback: {
+            correct: true,
+            pickedAnswer: 10,
+            expectedAnswer: 10,
+            parts: [5, 5],
+            hintKind: 'parts-confirm',
+            diagnosticCode: null,
+          },
+        },
+      },
+    });
+    expect(feedback10Render.body).not.toContain('well-empty-outline');
+
+    // Complete phase renders custom U2 L2 strong body and no empty-well outlines.
+    const completeU2L2Render = render(SubitizingLesson, {
+      props: {
+        isGuest: true,
+        initialState: {
+          ...teachStep2State,
+          phase: 'complete',
+          completionTier: 'strong',
+        },
+      },
+    });
+    expect(completeU2L2Render.body).toContain(
+      'You used the top row of 5 to spot numbers up to 10.',
+    );
+    expect(completeU2L2Render.body).not.toContain('well-empty-outline');
+
+    // Standalone TenFrameSvg guardrails: five-frame ignores empty bottom-well outlines.
+    const partialTopTenFrame: TenFrameStimulus = {
+      ...stim9,
+      targetCount: 3,
+      parts: null,
+      cells: stim9.cells.map((cell) => ({
+        index: cell.index,
+        group: cell.index < 3 ? 'A' : null,
+      })),
+    };
+    const partialTopRender = render(TenFrameSvg, {
+      props: {
+        stimulus: partialTopTenFrame,
+        showTokens: true,
+        showRevealBars: true,
+        partBrackets: true,
+        highlightEmptyWells: true,
+        idPrefix: 'partial-top',
+      },
+    });
+    expect(partialTopRender.body).toContain('viewBox="0 -16 320 198"');
+    expect(partialTopRender.body.match(/well-empty-outline/g)).toHaveLength(5);
+    expect(partialTopRender.body).not.toMatch(/\son[a-z]+\s*=/i);
+
+    const fiveFrameStim = buildTeachStimulus(
+      SUBITIZING_DEFAULT_SPEC.teach!,
+      2,
+    ) as FiveFrameStimulus;
+    const fiveFrameGuardRender = render(TenFrameSvg, {
+      props: {
+        stimulus: fiveFrameStim,
+        showTokens: true,
+        showRevealBars: true,
+        highlightEmptyWells: true,
+        idPrefix: 'five-guard',
+      },
+    });
+    expect(fiveFrameGuardRender.body).toContain('viewBox="0 0 320 100"');
+    expect(fiveFrameGuardRender.body).not.toContain('well-empty-outline');
   });
 });

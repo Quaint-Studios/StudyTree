@@ -43,6 +43,14 @@ export const READY_MATH_LESSONS: readonly ReadyMathLessonEntry[] = Object.freeze
     overviewHref: '/learn/math/subitizing/seeing-five-as-parts',
     practiceHref: '/learn/math/subitizing/seeing-five-as-parts/practice',
   }),
+  Object.freeze({
+    id: 'math-s1-01-u2-building-six-to-ten-ten-frame',
+    courseSlug: 'subitizing',
+    lessonSlug: 'building-six-to-ten-ten-frame',
+    title: 'Building 6 to 10 on a Ten-Frame',
+    overviewHref: '/learn/math/subitizing/building-six-to-ten-ten-frame',
+    practiceHref: '/learn/math/subitizing/building-six-to-ten-ten-frame/practice',
+  }),
 ]);
 
 const EMPTY_READY_LESSONS: readonly ReadyMathLessonEntry[] = Object.freeze([]);

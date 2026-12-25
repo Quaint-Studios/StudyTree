@@ -33,6 +33,7 @@ import {
 const ALL_SUBITIZING_SPEC_IDS: readonly SubitizingSpecId[] = [
   'flash-and-five-frames',
   'seeing-five-as-parts',
+  'building-six-to-ten-ten-frame',
 ];
 
 const ALLOWED_ATTEMPT_KEYS = new Set<keyof AttemptRecord>([
@@ -274,8 +275,9 @@ describe('Subitizing Curriculum Eval: 100-seed MVU reachability and determinism'
       expect(reparsed.prerequisites).not.toContain(reparsed.id);
       loadedSpecs.push(spec);
     }
-    expect(loadedSpecs).toHaveLength(2);
+    expect(loadedSpecs).toHaveLength(3);
     expect(loadedSpecs[1]?.prerequisites).toEqual([SUBITIZING_DEFAULT_SPEC.id]);
+    expect(loadedSpecs[2]?.prerequisites).toEqual(['math-s1-01-u2-seeing-five-as-parts']);
   });
 
   it('completes without deadlock across 100 seeds for 6 personas across all specs with non-PII telemetry', async () => {
@@ -473,6 +475,63 @@ describe('Subitizing Curriculum Eval: 100-seed MVU reachability and determinism'
         expect(state.completionTier).toBe('strong');
         expect(state.attempts.every((a) => a.diagnosticCode === null)).toBe(true);
       }
+    }
+  });
+
+  it('verifies ten-frame 6-10 repair counterexamples and uniform-color masking across 100 seeds', async () => {
+    const spec = (await loadSubitizingLessonSpec('building-six-to-ten-ten-frame'))!;
+    expect(spec).not.toBeNull();
+
+    for (let seed = 1; seed <= 100; seed += 1) {
+      const roundIdx = (seed - 1) % spec.rounds.length;
+      const targetRound = spec.rounds[roundIdx]!;
+      const singleSpec: SubitizingLessonSpec = {
+        ...spec,
+        teach: undefined,
+        rounds: [targetRound],
+      };
+
+      let { state } = initSubitizing({ spec: singleSpec, seed });
+      ({ state } = updateSubitizing(state, { type: 'StartFlash' }));
+
+      if (targetRound.uniformStimulusColor) {
+        const masked = getVisibleStimulus(state);
+        expect(masked.kind).toBe('ten-frame');
+        if (masked.kind === 'ten-frame') {
+          expect(masked.cells.every((cell) => cell.group !== 'B')).toBe(true);
+        }
+      }
+
+      ({ state } = updateSubitizing(state, { type: 'FlashElapsed' }));
+      const wrongAnswer = targetRound.targetCount === 10 ? 9 : targetRound.targetCount + 1;
+      ({ state } = updateSubitizing(state, {
+        type: 'SubmitAnswer',
+        answer: wrongAnswer,
+        latencyMs: 1100,
+      }));
+
+      expect(state.phase).toBe('feedback');
+      expect(state.feedback?.correct).toBe(false);
+      expect(state.feedback?.diagnosticCode).toBe('grouping-blindness');
+      expect(state.feedback?.customSubtitle).toBe(targetRound.missFeedback);
+      expect(state.remediationCount).toBe(1);
+
+      const revealed = getVisibleStimulus(state);
+      expect(revealed.kind).toBe('ten-frame');
+      if (revealed.kind === 'ten-frame') {
+        expect(revealed.cells.filter((cell) => cell.group === 'A')).toHaveLength(5);
+        expect(revealed.cells.filter((cell) => cell.group === 'B')).toHaveLength(
+          targetRound.targetCount - 5,
+        );
+      }
+
+      const scaffold = state.rounds[1]!;
+      expect(scaffold.layout).toBe('ten-frame');
+      expect(scaffold.flashMs).toBe(1000);
+      expect(scaffold.shape).toBe('cushion');
+      expect(scaffold.uniformStimulusColor).toBeUndefined();
+      expect(scaffold.parts).toEqual([5, targetRound.targetCount - 5]);
+      expect(verifyStimulusGeometry(buildRoundStimulus(scaffold, seed * 17)).valid).toBe(true);
     }
   });
 });

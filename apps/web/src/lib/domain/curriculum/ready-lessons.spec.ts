@@ -76,13 +76,25 @@ describe('static ready Mathematics lesson registry', () => {
       practiceHref: '/learn/math/subitizing/seeing-five-as-parts/practice',
     });
 
+    const sixToTenLesson = getReadyMathLessonById('math-s1-01-u2-building-six-to-ten-ten-frame');
+    expect(sixToTenLesson).toEqual({
+      id: 'math-s1-01-u2-building-six-to-ten-ten-frame',
+      courseSlug: 'subitizing',
+      lessonSlug: 'building-six-to-ten-ten-frame',
+      title: 'Building 6 to 10 on a Ten-Frame',
+      overviewHref: '/learn/math/subitizing/building-six-to-ten-ten-frame',
+      practiceHref: '/learn/math/subitizing/building-six-to-ten-ten-frame/practice',
+    });
+
     expect(getReadyMathLessonsForCourse('subitizing')).toEqual([
       subitizingLesson,
       seeingFiveLesson,
+      sixToTenLesson,
     ]);
     expect(getReadyMathLessonIdsForCourse('subitizing')).toEqual([
       'math-s1-01-subitizing',
       'math-s1-01-u2-seeing-five-as-parts',
+      'math-s1-01-u2-building-six-to-ten-ten-frame',
     ]);
 
     for (const missingKey of [

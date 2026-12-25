@@ -442,6 +442,7 @@ describe('Subitizing lesson.json schema validation', () => {
   it('lazy-loads allowlisted specs and fails closed on invalid or prototype keys', async () => {
     expect(isSubitizingSpecId('flash-and-five-frames')).toBe(true);
     expect(isSubitizingSpecId('seeing-five-as-parts')).toBe(true);
+    expect(isSubitizingSpecId('building-six-to-ten-ten-frame')).toBe(true);
     for (const invalidId of [
       undefined,
       '',
@@ -511,6 +512,56 @@ describe('Subitizing lesson.json schema validation', () => {
     expect(seeingFive?.completion?.strongBody).toBe('You spotted the parts that fill 5 with ease.');
     expect(parseSubitizingLessonSpec(seeingFive)).toEqual(seeingFive);
     expect(await loadSubitizingLessonSpec('seeing-five-as-parts')).toBe(seeingFive);
+    expect(await loadSubitizingLessonSpec('math-s1-01-u2-seeing-five-as-parts')).toBe(seeingFive);
+
+    const sixToTen = await loadSubitizingLessonSpec('building-six-to-ten-ten-frame');
+    expect(sixToTen).not.toBeNull();
+    expect(sixToTen?.id).toBe('math-s1-01-u2-building-six-to-ten-ten-frame');
+    expect(sixToTen?.slug).toBe('building-six-to-ten-ten-frame');
+    expect(sixToTen?.title).toBe('Building 6 to 10 on a Ten-Frame');
+    expect(sixToTen?.meta).toBe('Stage 1 | Unit 2 | Lesson 2');
+    expect(sixToTen?.prerequisites).toEqual(['math-s1-01-u2-seeing-five-as-parts']);
+    expect(sixToTen?.teach).toEqual({
+      id: 'teach-u2-l2-ten-frame-anchor',
+      badge: 'See it first',
+      layout: 'ten-frame',
+      targetCount: 6,
+      parts: [5, 1],
+      shape: 'cushion',
+      step1Caption: 'First, a full top row of 5.',
+      caption: 'A full top row is 5. One more on the bottom makes 6!',
+      step1ButtonLabel: 'Show Next',
+      ctaLabel: 'Start Practice',
+    });
+    expect(sixToTen?.rounds).toHaveLength(8);
+    expect(sixToTen?.rounds.map((r) => r.targetCount)).toEqual([6, 7, 8, 9, 10, 6, 9, 8]);
+    expect(sixToTen?.rounds.map((r) => r.flashMs)).toEqual([
+      1000, 1000, 1000, 1000, 950, 750, 750, 750,
+    ]);
+    expect(sixToTen?.rounds.every((r) => r.layout === 'ten-frame')).toBe(true);
+    expect(sixToTen?.rounds.every((r) => r.taskMode === 'keypad')).toBe(true);
+    expect(sixToTen?.rounds.every((r) => r.maxKeys === 10)).toBe(true);
+    expect(sixToTen?.rounds.map((r) => Boolean(r.emptyWellOutline))).toEqual([
+      false,
+      false,
+      true,
+      true,
+      false,
+      false,
+      true,
+      true,
+    ]);
+    expect(sixToTen?.rounds[5]?.uniformStimulusColor).toBe(true);
+    expect(sixToTen?.rounds[6]?.uniformStimulusColor).toBe(true);
+    expect(sixToTen?.rounds[7]?.shape).toBe('hex');
+    expect(sixToTen?.completion?.strongBody).toBe(
+      'You used the top row of 5 to spot numbers up to 10.',
+    );
+    expect(parseSubitizingLessonSpec(sixToTen)).toEqual(sixToTen);
+    expect(await loadSubitizingLessonSpec('building-six-to-ten-ten-frame')).toBe(sixToTen);
+    expect(await loadSubitizingLessonSpec('math-s1-01-u2-building-six-to-ten-ten-frame')).toBe(
+      sixToTen,
+    );
   });
 
   it('rejects malformed fill-to-target, uniformStimulusColor, and completion copy fields', () => {
@@ -664,6 +715,43 @@ describe('Subitizing lesson.json schema validation', () => {
         ],
       }),
     ).toThrow(/uniformStimulusColor must be a boolean/i);
+
+    expect(() =>
+      parseSubitizingLessonSpec({
+        ...SUBITIZING_DEFAULT_SPEC,
+        rounds: [
+          {
+            id: 'bad-outline-type',
+            layout: 'ten-frame',
+            targetCount: 9,
+            parts: [5, 4],
+            maxKeys: 10,
+            shape: 'cushion',
+            flashMs: 1000,
+            band: 'conceptual',
+            emptyWellOutline: 'true',
+          },
+        ],
+      }),
+    ).toThrow(/emptyWellOutline must be a boolean/i);
+
+    expect(() =>
+      parseSubitizingLessonSpec({
+        ...SUBITIZING_DEFAULT_SPEC,
+        rounds: [
+          {
+            id: 'bad-outline-layout',
+            layout: 'irregular-scatter',
+            targetCount: 4,
+            maxKeys: 5,
+            shape: 'cushion',
+            flashMs: 1000,
+            band: 'perceptual',
+            emptyWellOutline: true,
+          },
+        ],
+      }),
+    ).toThrow(/emptyWellOutline is only supported on five-frame or ten-frame/i);
   });
 });
 
@@ -1746,5 +1834,207 @@ describe('Subitizing MVU engine transitions, safety guards, and completion tiers
     for (const round of spec.rounds) {
       expect(verifyStimulusGeometry(buildRoundStimulus(round, 13)).valid).toBe(true);
     }
+  });
+
+  it('runs ten-frame 6-10 progression, empty-well repair copy, uniform-color reveal, hex 8, and grouping-blindness scaffolding', async () => {
+    const spec = (await loadSubitizingLessonSpec('building-six-to-ten-ten-frame'))!;
+    expect(spec).not.toBeNull();
+
+    // Teach step 1 shows full top row of 5; step 2 reveals [5, 1] = 6 on ten-frame.
+    const teachStep1 = buildTeachStimulus(spec.teach!, 1);
+    const teachStep2 = buildTeachStimulus(spec.teach!, 2);
+    expect(teachStep1.kind).toBe('ten-frame');
+    if (teachStep1.kind === 'ten-frame') {
+      expect(teachStep1.cells.map((c) => c.group)).toEqual([
+        'A',
+        'A',
+        'A',
+        'A',
+        'A',
+        null,
+        null,
+        null,
+        null,
+        null,
+      ]);
+    }
+    expect(teachStep2.kind).toBe('ten-frame');
+    if (teachStep2.kind === 'ten-frame') {
+      expect(teachStep2.parts).toEqual([5, 1]);
+      expect(teachStep2.cells.map((c) => c.group)).toEqual([
+        'A',
+        'A',
+        'A',
+        'A',
+        'A',
+        'B',
+        null,
+        null,
+        null,
+        null,
+      ]);
+    }
+
+    // Play a clean session verifying verbatim positive feedback, keypad 10, uniform-color masking, and hex 8.
+    let { state } = initSubitizing({ spec, seed: 29 });
+    expect(state.phase).toBe('teach');
+
+    // R1 (6)
+    ({ state } = playCurrentRound(state, 6));
+    expect(state.feedback?.correct).toBe(true);
+    expect(state.feedback?.customSubtitle).toBe('5 and 1 make 6.');
+    ({ state } = updateSubitizing(state, { type: 'AdvanceRound' }));
+
+    // R2 (7)
+    ({ state } = playCurrentRound(state, 7));
+    expect(state.feedback?.customSubtitle).toBe('5 and 2 make 7.');
+    ({ state } = updateSubitizing(state, { type: 'AdvanceRound' }));
+
+    // R3 (8)
+    expect(getCurrentRound(state).emptyWellOutline).toBe(true);
+    ({ state } = playCurrentRound(state, 8));
+    expect(state.feedback?.customSubtitle).toBe('5 and 3 make 8.');
+    ({ state } = updateSubitizing(state, { type: 'AdvanceRound' }));
+
+    // R4 (9)
+    expect(getCurrentRound(state).emptyWellOutline).toBe(true);
+    ({ state } = playCurrentRound(state, 9));
+    expect(state.feedback?.customSubtitle).toBe('5 and 4 make 9. Just 1 away from 10.');
+    ({ state } = updateSubitizing(state, { type: 'AdvanceRound' }));
+
+    // R5 (10, parts [5, 5])
+    expect(getCurrentRound(state).parts).toEqual([5, 5]);
+    expect(state.stimulus.kind).toBe('ten-frame');
+    if (state.stimulus.kind === 'ten-frame') {
+      expect(state.stimulus.cells.map((c) => c.group)).toEqual([
+        'A',
+        'A',
+        'A',
+        'A',
+        'A',
+        'B',
+        'B',
+        'B',
+        'B',
+        'B',
+      ]);
+    }
+    ({ state } = playCurrentRound(state, 10));
+    expect(state.feedback?.correct).toBe(true);
+    expect(state.feedback?.customSubtitle).toBe('5 and 5 make 10. Both rows are full!');
+    ({ state } = updateSubitizing(state, { type: 'AdvanceRound' }));
+
+    // R6 (uniform 6): Group B masked to Group A during flashing and awaiting-answer, revealed [5, 1] on feedback.
+    expect(state.phase).toBe('flashing');
+    const r6Flash = getVisibleStimulus(state);
+    if (r6Flash.kind === 'ten-frame') {
+      expect(r6Flash.cells.slice(0, 6).map((c) => c.group)).toEqual(['A', 'A', 'A', 'A', 'A', 'A']);
+    }
+    ({ state } = updateSubitizing(state, { type: 'FlashElapsed' }));
+    const r6Ask = getVisibleStimulus(state);
+    if (r6Ask.kind === 'ten-frame') {
+      expect(r6Ask.cells.slice(0, 6).map((c) => c.group)).toEqual(['A', 'A', 'A', 'A', 'A', 'A']);
+    }
+    ({ state } = updateSubitizing(state, { type: 'SubmitAnswer', answer: 6, latencyMs: 800 }));
+    const r6Feedback = getVisibleStimulus(state);
+    if (r6Feedback.kind === 'ten-frame') {
+      expect(r6Feedback.cells.slice(0, 6).map((c) => c.group)).toEqual([
+        'A',
+        'A',
+        'A',
+        'A',
+        'A',
+        'B',
+      ]);
+    }
+    expect(state.feedback?.customSubtitle).toBe('5 and 1 make 6.');
+    ({ state } = updateSubitizing(state, { type: 'AdvanceRound' }));
+
+    // R7 (uniform 9): Group B masked during flash/ask, revealed [5, 4] on feedback.
+    const r7Flash = getVisibleStimulus(state);
+    if (r7Flash.kind === 'ten-frame') {
+      expect(r7Flash.cells.slice(0, 9).every((c) => c.group === 'A')).toBe(true);
+      expect(r7Flash.cells[9]?.group).toBeNull();
+    }
+    ({ state } = updateSubitizing(state, { type: 'FlashElapsed' }));
+    ({ state } = updateSubitizing(state, { type: 'SubmitAnswer', answer: 9, latencyMs: 850 }));
+    const r7Feedback = getVisibleStimulus(state);
+    if (r7Feedback.kind === 'ten-frame') {
+      expect(r7Feedback.cells.map((c) => c.group)).toEqual([
+        'A',
+        'A',
+        'A',
+        'A',
+        'A',
+        'B',
+        'B',
+        'B',
+        'B',
+        null,
+      ]);
+    }
+    expect(state.feedback?.customSubtitle).toBe('5 and 4 make 9. Just 1 away from 10.');
+    ({ state } = updateSubitizing(state, { type: 'AdvanceRound' }));
+
+    // R8 (hex 8): verifies shape: 'hex', parts [5, 3], emptyWellOutline, and transfer feedback.
+    expect(getCurrentRound(state).shape).toBe('hex');
+    expect(state.stimulus.kind).toBe('ten-frame');
+    if (state.stimulus.kind === 'ten-frame') {
+      expect(state.stimulus.shape).toBe('hex');
+      expect(state.stimulus.parts).toEqual([5, 3]);
+    }
+    ({ state } = playCurrentRound(state, 8));
+    expect(state.feedback?.customSubtitle).toBe('Different layout, still 8.');
+    ({ state } = updateSubitizing(state, { type: 'AdvanceRound' }));
+    expect(state.phase).toBe('complete');
+    expect(state.completionTier).toBe('strong');
+
+    // Verify grouping-blindness misses on 9 and 10 queue calm 1000ms two-color ten-frame scaffolds with verbatim repair copy.
+    const nineAndTenSpec: SubitizingLessonSpec = {
+      ...spec,
+      teach: undefined,
+      rounds: [spec.rounds[3]!, spec.rounds[4]!],
+    };
+    let repairState = initSubitizing({ spec: nineAndTenSpec, seed: 31 }).state;
+    ({ state: repairState } = playCurrentRound(repairState, 8));
+    expect(repairState.feedback?.correct).toBe(false);
+    expect(repairState.feedback?.diagnosticCode).toBe('grouping-blindness');
+    expect(repairState.feedback?.customSubtitle).toBe(
+      "5 on top and 4 on bottom leaves 1 empty spot. That's 9.",
+    );
+    expect(repairState.remediationCount).toBe(1);
+    const queuedNineScaffold = repairState.rounds[1];
+    expect(queuedNineScaffold).toMatchObject({
+      layout: 'ten-frame',
+      targetCount: 9,
+      parts: [5, 4],
+      maxKeys: 10,
+      shape: 'cushion',
+      flashMs: 1000,
+      band: 'remediation',
+      remediationFor: 'grouping-blindness',
+      emptyWellOutline: true,
+    });
+    expect(queuedNineScaffold?.uniformStimulusColor).toBeUndefined();
+
+    ({ state: repairState } = updateSubitizing(repairState, { type: 'AdvanceRound' }));
+    ({ state: repairState } = playCurrentRound(repairState, 9));
+    ({ state: repairState } = updateSubitizing(repairState, { type: 'AdvanceRound' }));
+
+    // Miss on 10 triggers verbatim full-frame repair copy and queues 1000ms [5, 5] ten-frame scaffold.
+    ({ state: repairState } = playCurrentRound(repairState, 9));
+    expect(repairState.feedback?.diagnosticCode).toBe('grouping-blindness');
+    expect(repairState.feedback?.customSubtitle).toBe('Both rows are full: 5 and 5 make 10.');
+    expect(repairState.remediationCount).toBe(2);
+    expect(repairState.rounds[3]).toMatchObject({
+      layout: 'ten-frame',
+      targetCount: 10,
+      parts: [5, 5],
+      maxKeys: 10,
+      shape: 'cushion',
+      flashMs: 1000,
+      band: 'remediation',
+      remediationFor: 'grouping-blindness',
+    });
   });
 });

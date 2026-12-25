@@ -14,6 +14,7 @@
     showTokens: boolean;
     showRevealBars: boolean;
     partBrackets?: boolean;
+    highlightEmptyWells?: boolean;
     vfxMode?: VfxMode;
     reducedMotion?: boolean;
     cheerTokens?: boolean;
@@ -49,6 +50,7 @@
     showTokens,
     showRevealBars,
     partBrackets = false,
+    highlightEmptyWells = false,
     vfxMode = 'none',
     reducedMotion = false,
     cheerTokens = false,
@@ -271,6 +273,7 @@
   });
 
   const shape: ManipulativeShape = $derived(stimulus.shape);
+  const renderEmptyWellOutlines = $derived(highlightEmptyWells && isTenFrame && showTokens);
 </script>
 
 {#snippet shapeEl(
@@ -488,6 +491,19 @@
     {:else}
       <g>
         {@render wellBody(slot, wellStroke, wellStrokeWidth)}
+        {#if renderEmptyWellOutlines && !slot.filled && slot.index >= 5}
+          {@render shapeEl(
+            slot.cx,
+            slot.cy,
+            CELL_SIZE - 8,
+            'none',
+            'var(--av-sky-fg)',
+            1.6,
+            0.82,
+            '4 3.5',
+            'well-empty-outline',
+          )}
+        {/if}
       </g>
     {/if}
   {/each}
@@ -666,6 +682,10 @@
     font-family: var(--font-display);
     font-size: 12px;
     font-weight: 700;
+  }
+
+  .well-empty-outline {
+    pointer-events: none;
   }
 
   .well-hit {

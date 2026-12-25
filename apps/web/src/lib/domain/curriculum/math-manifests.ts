@@ -133,6 +133,11 @@ export const LIVE_MATH_SEO_ENTRIES: readonly LiveMathCourseSeoEntry[] = [
         path: '/learn/math/subitizing/seeing-five-as-parts',
         updatedAt: '2026-12-25',
       },
+      {
+        lessonSlug: 'building-six-to-ten-ten-frame',
+        path: '/learn/math/subitizing/building-six-to-ten-ten-frame',
+        updatedAt: '2026-12-25',
+      },
     ],
   },
 ];

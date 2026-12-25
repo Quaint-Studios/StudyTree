@@ -1023,7 +1023,7 @@ describe('auth and workspace route SSR privacy and UI contracts', () => {
     expect(activeDashboard.body).toContain('Parental consent confirmed');
     expect(activeDashboard.body).toContain('Practice as Mia');
     expect(activeDashboard.body).toContain('Practice as Leo');
-    expect(activeDashboard.body).toContain('1 of 2 lessons completed');
+    expect(activeDashboard.body).toContain('1 of 3 lessons completed');
     expect(activeDashboard.body).toContain('Not started yet');
     expect(activeDashboard.body).toContain('Export JSON');
     expect(activeDashboard.body).toContain('Preview behavior');
@@ -1313,6 +1313,8 @@ describe('site-wide SSR SEO, privacy, manifest, and structured data contracts', 
 
     const subitizingUnit = SUBITIZING_MANIFEST.units[0];
     const subitizingLesson = subitizingUnit.lessons[0];
+    const unit2 = SUBITIZING_MANIFEST.units[1];
+    const u2l2Lesson = unit2.lessons[1];
 
     const mathRender = render(MathSubjectPage, {
       props: {
@@ -1354,6 +1356,29 @@ describe('site-wide SSR SEO, privacy, manifest, and structured data contracts', 
         },
       },
     });
+    const u2l2LessonRender = render(MathLessonPage, {
+      props: {
+        data: {
+          ...guestLayoutData,
+          manifest: SUBITIZING_MANIFEST,
+          unit: unit2,
+          lesson: u2l2Lesson,
+          lessonProgress: null,
+        },
+      },
+    });
+    const u2l2PracticeRender = render(MathPracticePage, {
+      props: {
+        data: {
+          ...guestLayoutData,
+          courseSlug: SUBITIZING_MANIFEST.course.slug,
+          courseTitle: SUBITIZING_MANIFEST.course.title,
+          lesson: u2l2Lesson,
+          lessonHref: '/learn/math/subitizing/building-six-to-ten-ten-frame',
+          practiceHref: '/learn/math/subitizing/building-six-to-ten-ten-frame/practice',
+        },
+      },
+    });
 
     const routeRenders = {
       landing: render(LandingPage).head,
@@ -1371,6 +1396,8 @@ describe('site-wide SSR SEO, privacy, manifest, and structured data contracts', 
       subitizingCourse: subitizingCourseRender.head,
       subitizingLesson: subitizingLessonRender.head,
       subitizingPractice: subitizingPracticeRender.head,
+      u2l2Lesson: u2l2LessonRender.head,
+      u2l2Practice: u2l2PracticeRender.head,
       press: render(PressPage).head,
       privacy: render(PrivacyPage).head,
       terms: render(TermsPage).head,
@@ -1427,6 +1454,17 @@ describe('site-wide SSR SEO, privacy, manifest, and structured data contracts', 
     });
     assertUniqueHeadMetadata(routeRenders.subitizingPractice, {
       canonical: 'https://studytree.org/learn/math/subitizing/flash-and-five-frames/practice',
+      robots: 'noindex, follow',
+      imageUrl: OG_IMAGES.subitizing.url,
+    });
+    assertUniqueHeadMetadata(routeRenders.u2l2Lesson, {
+      canonical: 'https://studytree.org/learn/math/subitizing/building-six-to-ten-ten-frame',
+      robots: 'index, follow',
+      imageUrl: OG_IMAGES.subitizing.url,
+    });
+    assertUniqueHeadMetadata(routeRenders.u2l2Practice, {
+      canonical:
+        'https://studytree.org/learn/math/subitizing/building-six-to-ten-ten-frame/practice',
       robots: 'noindex, follow',
       imageUrl: OG_IMAGES.subitizing.url,
     });
@@ -1677,6 +1715,14 @@ describe('site-wide SSR SEO, privacy, manifest, and structured data contracts', 
     expect(subitizingPracticeRender.body).not.toContain('In Review');
     expect(subitizingPracticeRender.body).not.toContain('plausible.quaintstudios.com');
     expect(extractJsonLdScripts(routeRenders.subitizingPractice)).toHaveLength(0);
+
+    expect(u2l2LessonRender.body).toContain('Building 6 to 10 on a Ten-Frame');
+    expect(u2l2LessonRender.body).toContain(
+      'href="/learn/math/subitizing/building-six-to-ten-ten-frame/practice"',
+    );
+    expect(u2l2LessonRender.body).not.toContain('plausible.quaintstudios.com');
+    expect(u2l2PracticeRender.body).not.toContain('plausible.quaintstudios.com');
+    expect(extractJsonLdScripts(routeRenders.u2l2Practice)).toHaveLength(0);
 
     const pressGraph = parseSingleJsonLdGraph(routeRenders.press)['@graph'];
     assertEducationalOrganizationNode(pressGraph, { expectPressContact: true });

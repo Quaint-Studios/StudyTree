@@ -633,15 +633,15 @@ export const STAGE_1_MATH_LESSONS: readonly CurriculumLesson[] = MATH_CURRICULUM
 export const SUBITIZING_OVERVIEW_CONTENT: LessonOverviewContent = {
   seoTitle: 'What Is Subitizing? Flash & Five-Frames Lesson | StudyTree',
   seoDescription:
-    'Learn what subitizing is and practice instant dot recognition across 8 calm interactive rounds with five-frames and parent tips for ages 2 to 6.',
+    'Learn what subitizing is and practice instant dot recognition across 9 calm interactive rounds with five-frames, ten-frames, and parent tips for ages 2 to 6.',
   excerpt:
     'Before children count one by one, they can often tell at a glance when there are two, three, or four objects in front of them. That direct recognition is called subitizing, and it anchors early number sense in something learners already perceive.',
   facts: [
-    { label: 'Length', value: '8 interactive rounds (~5 min)' },
+    { label: 'Length', value: '9 interactive rounds (~5 min)' },
     { label: 'Range', value: 'Quantities 1 to 8' },
     { label: 'Pacing', value: 'Untimed answers' },
   ],
-  roundGroupsHeading: 'What happens in the 8 rounds',
+  roundGroupsHeading: 'What happens in the 9 rounds',
   roundGroups: [
     {
       tag: 'Rounds 1 to 3',
@@ -656,10 +656,10 @@ export const SUBITIZING_OVERVIEW_CONTENT: LessonOverviewContent = {
         'Two-color counters sit inside a five-frame so learners notice how smaller groups combine to make 5 (like 3 and 2).',
     },
     {
-      tag: 'Rounds 6 to 8',
-      title: 'Building up to 7 and 8 with ten-frames',
+      tag: 'Rounds 6 to 9',
+      title: 'Building 6, 7, and 8 with ten-frames',
       description:
-        'A full top row of 5 anchors the eye while the second row adds 2 or 3 more, laying calm visual groundwork for addition and place value.',
+        'A full top row of 5 anchors the eye while the second row adds 1, 2, or 3 more, laying calm visual groundwork for addition and place value.',
     },
   ],
   parentGuideHeading: 'For parents and instructors',
@@ -700,7 +700,7 @@ export const SUBITIZING_OVERVIEW_CONTENT: LessonOverviewContent = {
     },
   ],
   ctaTitle: 'Ready to try Subitizing?',
-  ctaSubtitle: '8 untimed rounds, calm visual practice, jump right in.',
+  ctaSubtitle: '9 untimed rounds, calm visual practice, jump right in.',
 };
 
 export const LEARN_LAYOUT_OPTIONS: readonly LearnLayoutOption[] = [

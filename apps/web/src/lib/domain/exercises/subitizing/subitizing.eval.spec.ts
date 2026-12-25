@@ -9,6 +9,7 @@
 
 import { describe, expect, it } from 'vitest';
 import {
+  buildTeachStimulus,
   DOT_CANVAS,
   generateStimulus,
   getCurrentRound,
@@ -171,6 +172,28 @@ describe('Subitizing Curriculum Eval: 1,000-seed geometric invariants', () => {
     expect(checked).toBe(25);
   });
 
+  it('holds non-overlap across 1,000 seeds for all 9 canonical lesson rounds and teach steps', () => {
+    const teachSpec = SUBITIZING_DEFAULT_SPEC.teach!;
+    expect(verifyStimulusGeometry(buildTeachStimulus(teachSpec, 1)).valid).toBe(true);
+    expect(verifyStimulusGeometry(buildTeachStimulus(teachSpec, 2)).valid).toBe(true);
+
+    let totalChecked = 0;
+    for (let seed = 1; seed <= 1000; seed += 1) {
+      const round =
+        SUBITIZING_DEFAULT_SPEC.rounds[(seed - 1) % SUBITIZING_DEFAULT_SPEC.rounds.length];
+      const stimulus = generateStimulus(round, seed * 4999);
+      const check = verifyStimulusGeometry(stimulus);
+      if (!check.valid) {
+        throw new Error(
+          `Canonical round ${round.id} seed ${seed} failed: ${check.errors.join('; ')}`,
+        );
+      }
+      totalChecked += 1;
+    }
+
+    expect(totalChecked).toBe(1000);
+  });
+
   it('verifies verifyStimulusGeometry rejects overlaps, bounds, r <= 0, NaN, and bad frames', () => {
     const overlapping: DotStimulus = {
       kind: 'dots',
@@ -257,8 +280,28 @@ describe('Subitizing Curriculum Eval: 100-seed MVU reachability and determinism'
 
         expect(verifyStimulusGeometry(state.stimulus).valid).toBe(true);
 
+        if (state.phase === 'teach') {
+          if (state.teachStep === 1) {
+            ({ state } = updateSubitizing(state, { type: 'AdvanceTeach' }));
+          }
+          const started = updateSubitizing(state, { type: 'StartPractice' });
+          state = started.state;
+          if (state.steadyMode) {
+            expect(state.phase).toBe('awaiting-answer');
+            expect(started.effects).toEqual([]);
+          } else {
+            expect(state.phase).toBe('flashing');
+            expect(started.effects).toEqual([
+              { type: 'ScheduleFlashTimer', durationMs: getCurrentRound(state).flashMs },
+            ]);
+          }
+        }
+
         if (state.phase === 'ready') {
           ({ state } = updateSubitizing(state, { type: 'StartFlash' }));
+        }
+
+        if (state.phase === 'flashing') {
           ({ state } = updateSubitizing(state, { type: 'FlashElapsed' }));
         }
 
@@ -286,8 +329,8 @@ describe('Subitizing Curriculum Eval: 100-seed MVU reachability and determinism'
         ({ state } = updateSubitizing(state, { type: 'AdvanceRound' }));
       }
 
-      expect(state.rounds.length).toBeGreaterThanOrEqual(8);
-      expect(state.rounds.length).toBeLessThanOrEqual(10);
+      expect(state.rounds.length).toBeGreaterThanOrEqual(9);
+      expect(state.rounds.length).toBeLessThanOrEqual(11);
       expect(state.completionTier).not.toBeNull();
 
       for (const attempt of state.attempts) {
@@ -325,8 +368,18 @@ describe('Subitizing Curriculum Eval: 100-seed MVU reachability and determinism'
           throw new Error(`Unexpected step count on slow-motor seed ${seed}`);
         }
 
+        if (state.phase === 'teach') {
+          if (state.teachStep === 1) {
+            ({ state } = updateSubitizing(state, { type: 'AdvanceTeach' }));
+          }
+          ({ state } = updateSubitizing(state, { type: 'StartPractice' }));
+        }
+
         if (state.phase === 'ready') {
           ({ state } = updateSubitizing(state, { type: 'StartFlash' }));
+        }
+
+        if (state.phase === 'flashing') {
           ({ state } = updateSubitizing(state, { type: 'FlashElapsed' }));
         }
 
@@ -340,7 +393,7 @@ describe('Subitizing Curriculum Eval: 100-seed MVU reachability and determinism'
       }
 
       expect(state.remediationCount).toBe(0);
-      expect(state.rounds).toHaveLength(8);
+      expect(state.rounds).toHaveLength(9);
       expect(state.completionTier).toBe('strong');
       expect(state.attempts.every((a) => a.diagnosticCode === null)).toBe(true);
     }

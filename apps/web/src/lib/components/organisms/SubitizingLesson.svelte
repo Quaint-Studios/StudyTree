@@ -4,6 +4,7 @@
   import { Check, RotateCcw, X } from '@lucide/svelte';
   import { SUBITIZING_OVERVIEW_HREF } from '#lib/domain/curriculum/catalog.ts';
   import {
+    buildTeachStimulus,
     getCurrentRound,
     initSubitizing,
     updateSubitizing,
@@ -144,6 +145,7 @@
   let completionStarPoolIndex = $state(0);
   let completionVfxKey = $state(0);
   let highlightControlKey = $state(0);
+  let teachVisitCount = $state(0);
   let progressSyncStatus = $state<ProgressSyncStatus>('idle');
 
   let flashTimerId: ReturnType<typeof setTimeout> | null = null;
@@ -154,8 +156,16 @@
   let pendingSyncPayload: RecordLessonCompletionInput | null = null;
 
   const currentRound = $derived(getCurrentRound(lessonState));
+  const activeTeach = $derived(lessonState.spec.teach ?? null);
+  const isTeach = $derived(lessonState.phase === 'teach' && activeTeach !== null);
   const isFeedback = $derived(lessonState.phase === 'feedback' && lessonState.feedback !== null);
   const isComplete = $derived(lessonState.phase === 'complete');
+
+  const activeStimulus = $derived(
+    isTeach && activeTeach
+      ? buildTeachStimulus(activeTeach, lessonState.teachStep)
+      : lessonState.stimulus,
+  );
 
   const progressCurrent = $derived(
     isComplete ? lessonState.rounds.length : lessonState.roundIndex + 1,
@@ -170,8 +180,16 @@
   const showPeekButton = $derived(
     !lessonState.steadyMode && lessonState.phase === 'awaiting-answer',
   );
+  const showSeeExampleButton = $derived(
+    activeTeach !== null &&
+      (lessonState.phase === 'ready' || lessonState.phase === 'awaiting-answer'),
+  );
   const showSteadyNudge = $derived(
-    lessonState.showSteadyNudge && !lessonState.steadyMode && !isFeedback && !isComplete,
+    lessonState.showSteadyNudge &&
+      !lessonState.steadyMode &&
+      !isTeach &&
+      !isFeedback &&
+      !isComplete,
   );
   const isKeypadDisabled = $derived(lessonState.phase !== 'awaiting-answer');
   const keypadOutcome = $derived<'idle' | 'correct' | 'miss'>(
@@ -182,7 +200,28 @@
       : 'idle',
   );
 
+  const showPartBrackets = $derived(isTeach || isFeedback);
+  const canvasVfxMode = $derived<'none' | 'entry-snap' | 'reveal-sweep'>(
+    lessonState.prefersReducedMotion
+      ? 'none'
+      : isFeedback
+        ? 'reveal-sweep'
+        : isTeach ||
+            lessonState.phase === 'flashing' ||
+            (lessonState.steadyMode && lessonState.phase === 'awaiting-answer')
+          ? 'entry-snap'
+          : 'none',
+  );
+  const canvasVfxKey = $derived(
+    isTeach
+      ? `teach-${lessonState.sessionNumber}-${teachVisitCount}-${lessonState.teachStep}`
+      : `s${lessonState.sessionNumber}-r${lessonState.roundIndex}-pk${lessonState.peekCount}-${lessonState.steadyMode ? 'st' : 'fl'}-${isFeedback ? 'fb' : 'stim'}`,
+  );
+
   const promptText = $derived.by(() => {
+    if (isTeach && activeTeach) {
+      return lessonState.teachStep === 1 ? activeTeach.step1Caption : activeTeach.caption;
+    }
     if (!lessonState.steadyMode && lessonState.phase === 'ready') {
       return 'Ready to see how many?';
     }
@@ -463,6 +502,19 @@
     }
   }
 
+  function handleAdvanceTeach() {
+    dispatch({ type: 'AdvanceTeach' });
+  }
+
+  function handleStartPractice() {
+    dispatch({ type: 'StartPractice' });
+  }
+
+  function handleOpenTeach() {
+    teachVisitCount += 1;
+    dispatch({ type: 'OpenTeach' });
+  }
+
   function handleStartFlash() {
     dispatch({ type: 'StartFlash' });
   }
@@ -527,6 +579,17 @@
 
     if (event.key === ' ' || event.key === 'r' || event.key === 'R') {
       if (event.key === ' ' && activeControl) return;
+      if (lessonState.phase === 'teach') {
+        if (event.key === ' ') {
+          event.preventDefault();
+          if (lessonState.teachStep === 1) {
+            handleAdvanceTeach();
+          } else {
+            handleStartPractice();
+          }
+        }
+        return;
+      }
       if (!lessonState.steadyMode && lessonState.phase === 'ready') {
         event.preventDefault();
         handleStartFlash();
@@ -539,6 +602,15 @@
 
     if (event.key === 'Enter') {
       if (activeControl) return;
+      if (lessonState.phase === 'teach') {
+        event.preventDefault();
+        if (lessonState.teachStep === 1) {
+          handleAdvanceTeach();
+        } else {
+          handleStartPractice();
+        }
+        return;
+      }
       if (lessonState.phase === 'feedback') {
         event.preventDefault();
         handleAdvanceRound();
@@ -572,7 +644,8 @@
           if (
             lessonState.attempts.length === 0 &&
             lessonState.roundIndex === 0 &&
-            !lessonState.steadyMode
+            !lessonState.steadyMode &&
+            (lessonState.phase === 'teach' || lessonState.phase === 'ready')
           ) {
             clearFlashTimer();
             lessonState = initSubitizing({
@@ -581,7 +654,7 @@
               prefersReducedMotion: true,
               sessionNumber: lessonState.sessionNumber,
             }).state;
-            awaitingStartedAt = nowMs();
+            awaitingStartedAt = lessonState.phase === 'awaiting-answer' ? nowMs() : null;
           } else if (!lessonState.prefersReducedMotion) {
             lessonState = { ...lessonState, prefersReducedMotion: true };
             dispatch({ type: 'SetSteadyMode', enabled: true, origin: 'reduced-motion' });
@@ -738,8 +811,20 @@
     {:else}
       <main class="lesson-main" aria-label={lessonState.spec.title}>
         <div class="prompt-bar">
-          <p class="prompt-text" aria-live="polite">{promptText}</p>
+          <div class="prompt-left">
+            {#if isTeach && activeTeach}
+              <span class="teach-pill">{activeTeach.badge}</span>
+            {/if}
+            <p class="prompt-text" class:prompt-text--teach={isTeach} aria-live="polite">
+              {promptText}
+            </p>
+          </div>
           <div class="prompt-bar__action">
+            {#if showSeeExampleButton}
+              <Button variant="outline" size="sm" class="see-example-btn" onclick={handleOpenTeach}>
+                <span>See Example</span>
+              </Button>
+            {/if}
             {#if showPeekButton}
               <Button variant="outline" size="sm" class="peek-again-btn" onclick={handlePeekAgain}>
                 <RotateCcw size={14} strokeWidth={2} aria-hidden="true" />
@@ -750,26 +835,54 @@
         </div>
 
         <DotFlashCanvas
-          stimulus={lessonState.stimulus}
+          stimulus={activeStimulus}
           phase={lessonState.phase}
           steadyMode={lessonState.steadyMode}
           cheerTokens={isFeedback && lessonState.feedback?.correct === true}
-          showRevealBars={isFeedback}
+          showRevealBars={showPartBrackets}
+          partBrackets={showPartBrackets}
+          vfxMode={canvasVfxMode}
+          reducedMotion={lessonState.prefersReducedMotion}
+          vfxKey={canvasVfxKey}
           onStartFlash={handleStartFlash}
           class="lesson-canvas"
         />
 
         <div class="answer-slot" class:answer-slot--feedback={isFeedback}>
           <div class="keypad-slot">
-            <NumberKeyPad
-              max={currentRound.maxKeys}
-              disabled={isKeypadDisabled}
-              pickedAnswer={lessonState.feedback?.pickedAnswer ?? null}
-              expectedAnswer={lessonState.feedback?.expectedAnswer ?? null}
-              outcome={keypadOutcome}
-              {burstTriggerKey}
-              onSelect={handleSelectAnswer}
-            />
+            {#if isTeach && activeTeach}
+              <div class="teach-answer-zone">
+                {#if lessonState.teachStep === 1}
+                  <Button
+                    variant="primary"
+                    size="lg"
+                    class="teach-primary-btn"
+                    onclick={handleAdvanceTeach}
+                  >
+                    {activeTeach.step1ButtonLabel}
+                  </Button>
+                {:else}
+                  <Button
+                    variant="primary"
+                    size="lg"
+                    class="teach-primary-btn"
+                    onclick={handleStartPractice}
+                  >
+                    {activeTeach.ctaLabel}
+                  </Button>
+                {/if}
+              </div>
+            {:else}
+              <NumberKeyPad
+                max={currentRound.maxKeys}
+                disabled={isKeypadDisabled}
+                pickedAnswer={lessonState.feedback?.pickedAnswer ?? null}
+                expectedAnswer={lessonState.feedback?.expectedAnswer ?? null}
+                outcome={keypadOutcome}
+                {burstTriggerKey}
+                onSelect={handleSelectAnswer}
+              />
+            {/if}
           </div>
 
           {#if isFeedback}
@@ -874,7 +987,30 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 12px;
+    gap: 10px;
+    flex-shrink: 0;
+  }
+
+  .prompt-left {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    flex: 1 1 auto;
+  }
+
+  .teach-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 3px 10px;
+    border-radius: var(--radius-full);
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 1.25;
+    background-color: var(--av-sage-bg);
+    border: 1px solid var(--av-sage-bd);
+    color: var(--av-sage-fg);
+    white-space: nowrap;
     flex-shrink: 0;
   }
 
@@ -887,17 +1023,26 @@
     color: var(--color-text);
   }
 
+  .prompt-text--teach {
+    font-size: 16px;
+    font-weight: 600;
+    line-height: 1.25;
+    letter-spacing: -0.01em;
+  }
+
   .prompt-bar__action {
     display: inline-flex;
     align-items: center;
+    gap: 8px;
     flex-shrink: 0;
   }
 
-  .prompt-bar__action :global(.peek-again-btn) {
+  .prompt-bar__action :global(.peek-again-btn),
+  .prompt-bar__action :global(.see-example-btn) {
     min-height: 44px;
     min-width: 44px;
     height: 44px;
-    padding: 0 14px 2px;
+    padding: 0 12px 2px;
   }
 
   .lesson-main :global(.lesson-canvas) {
@@ -911,6 +1056,27 @@
 
   .keypad-slot {
     width: 100%;
+  }
+
+  .teach-answer-zone {
+    width: 100%;
+    height: 126px;
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .teach-answer-zone :global(.teach-primary-btn) {
+    min-height: 52px;
+    height: 52px;
+    min-width: 196px;
+    padding: 0 26px 2px;
+    border-radius: 14px;
+    font-family: var(--font-display);
+    font-size: 16.5px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
   }
 
   .landscape-feedback {
@@ -1099,10 +1265,31 @@
     .prompt-bar {
       height: 44px;
       margin-bottom: 8px;
+      gap: 6px;
     }
 
     .prompt-text {
-      font-size: 18px;
+      font-size: 15.5px;
+      line-height: 1.18;
+    }
+
+    .prompt-text--teach {
+      font-size: 14px;
+      line-height: 1.2;
+    }
+
+    .prompt-bar__action {
+      gap: 6px;
+    }
+
+    .prompt-bar__action :global(.peek-again-btn),
+    .prompt-bar__action :global(.see-example-btn) {
+      padding: 0 10px 2px;
+      font-size: 12.5px;
+    }
+
+    .teach-answer-zone {
+      height: 120px;
     }
 
     .lesson-main :global(.lesson-canvas) {
@@ -1143,6 +1330,10 @@
       font-size: 16px;
     }
 
+    .prompt-text--teach {
+      font-size: 15px;
+    }
+
     .lesson-main :global(.lesson-canvas) {
       margin-bottom: 0;
     }
@@ -1151,6 +1342,10 @@
       height: 100%;
       display: flex;
       align-items: center;
+    }
+
+    .teach-answer-zone {
+      height: 100%;
     }
 
     .answer-slot--feedback .keypad-slot {

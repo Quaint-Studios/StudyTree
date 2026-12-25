@@ -7,10 +7,15 @@
     TokenGroup,
   } from '#lib/domain/exercises/subitizing/types.ts';
 
+  type VfxMode = 'none' | 'entry-snap' | 'reveal-sweep';
+
   type Props = {
     stimulus: FiveFrameStimulus | TenFrameStimulus;
     showTokens: boolean;
     showRevealBars: boolean;
+    partBrackets?: boolean;
+    vfxMode?: VfxMode;
+    reducedMotion?: boolean;
     cheerTokens?: boolean;
     idPrefix?: string;
     class?: string;
@@ -22,6 +27,9 @@
     readonly y: number;
     readonly width: number;
     readonly group: TokenGroup;
+    readonly count: number;
+    readonly position: 'top' | 'bottom';
+    readonly orderIndex: number;
   }
 
   const CELL_SIZE = 50;
@@ -35,6 +43,9 @@
     stimulus,
     showTokens,
     showRevealBars,
+    partBrackets = false,
+    vfxMode = 'none',
+    reducedMotion = false,
     cheerTokens = false,
     idPrefix,
     class: className = '',
@@ -43,7 +54,11 @@
   const fallbackId = $props.id();
   const safePrefix = $derived((idPrefix ?? fallbackId).replace(/[^a-zA-Z0-9_-]/g, ''));
   const isTenFrame = $derived(stimulus.kind === 'ten-frame');
-  const viewBox = $derived(isTenFrame ? '0 0 320 164' : '0 0 320 100');
+  const showPartBrackets = $derived(partBrackets && showRevealBars && showTokens);
+  const effectiveVfxMode = $derived<VfxMode>(reducedMotion ? 'none' : vfxMode);
+  const padTop = $derived(partBrackets && isTenFrame ? 16 : 0);
+  const padBot = $derived(partBrackets ? 18 : 0);
+  const viewBox = $derived(`0 ${-padTop} 320 ${(isTenFrame ? 164 : 100) + padTop + padBot}`);
   const titleText = $derived(isTenFrame ? 'Ten-frame display' : 'Five-frame display');
   const cellY0 = $derived(isTenFrame ? 26 : 24);
   const trayY = $derived(isTenFrame ? 16 : 14);
@@ -86,7 +101,13 @@
     return `M ${x1} ${y1} Q ${qx} ${qy} ${x2} ${y1}`;
   }
 
-  function buildRowBars(rowCells: readonly FrameCell[], y: number, rowKey: string): RevealBar[] {
+  function buildRowBars(
+    rowCells: readonly FrameCell[],
+    y: number,
+    rowKey: string,
+    position: 'top' | 'bottom',
+    startOrder: number,
+  ): RevealBar[] {
     const bars: RevealBar[] = [];
     let col = 0;
     while (col < rowCells.length) {
@@ -106,13 +127,51 @@
         y,
         width: len * CELL_SIZE + (len - 1) * CELL_GAP,
         group,
+        count: len,
+        position,
+        orderIndex: startOrder + bars.length,
       });
     }
     return bars;
   }
 
+  function buildBracketGeometry(bar: RevealBar) {
+    const isB = bar.group === 'B';
+    const x1 = bar.x + 1.5;
+    const x2 = bar.x + bar.width - 1.5;
+    const midX = (x1 + x2) / 2;
+    const isTop = bar.position === 'top';
+    const yEdge = isTop ? bar.y + 5 : bar.y - 3;
+    const yTip = isTop ? bar.y - 2.5 : bar.y + 4.5;
+    const pathD = `M ${x1.toFixed(1)} ${yEdge.toFixed(1)} L ${x1.toFixed(1)} ${yTip.toFixed(1)} L ${x2.toFixed(1)} ${yTip.toFixed(1)} L ${x2.toFixed(1)} ${yEdge.toFixed(1)}`;
+    const pillW = isB ? 34 : 26;
+    const pillH = 20;
+    const pillY = isTop ? yTip - pillH / 2 - 1 : yTip - pillH / 2 + 1;
+    const textX = isB ? midX - 4 : midX;
+    const miniSmileD = isB
+      ? `M ${(midX + 4.5).toFixed(1)} ${(pillY + 10.2).toFixed(1)} Q ${(midX + 7.5).toFixed(1)} ${(pillY + 13.4).toFixed(1)} ${(midX + 10.5).toFixed(1)} ${(pillY + 10.2).toFixed(1)}`
+      : '';
+    return {
+      isB,
+      pathD,
+      pillX: (midX - pillW / 2).toFixed(1),
+      pillY: pillY.toFixed(1),
+      pillW,
+      pillH,
+      textX: textX.toFixed(1),
+      textY: (pillY + 14).toFixed(1),
+      miniSmileD,
+      strokeColor: isB ? 'var(--manip-b-bot)' : 'var(--manip-a-bot)',
+      pillBg: isB ? 'var(--av-sky-bg)' : 'var(--color-brand-subtle)',
+      pillFg: isB ? 'var(--av-sky-fg)' : 'var(--color-brand-subtle-fg)',
+      pillBd: isB ? 'var(--manip-b-rim)' : 'var(--manip-a-rim)',
+    };
+  }
+
   const cellSlots = $derived.by(() => {
     let hopOrder = 0;
+    let groupAOrder = 0;
+    let groupBOrder = 0;
     return stimulus.cells.map((cell) => {
       const col = cell.index % 5;
       const row = Math.floor(cell.index / 5);
@@ -122,8 +181,10 @@
       const cy = wy + CELL_SIZE / 2;
       const filled = showTokens && cell.group !== null;
       const currentHopIndex = filled ? hopOrder : -1;
+      let sweepGroupIndex = -1;
       if (filled) {
         hopOrder += 1;
+        sweepGroupIndex = cell.group === 'B' ? groupBOrder++ : groupAOrder++;
       }
       return {
         index: cell.index,
@@ -133,6 +194,7 @@
         tokenY: cy - 1,
         filled,
         hopIndex: currentHopIndex,
+        sweepGroupIndex,
         clipId: `${safePrefix}-well-${cell.index}`,
       };
     });
@@ -141,12 +203,29 @@
   const revealBars = $derived.by<RevealBar[]>(() => {
     if (!showRevealBars || !showTokens) return [];
     if (!isTenFrame) {
-      return buildRowBars(stimulus.cells.slice(0, 5), 85, 'f5');
+      return buildRowBars(
+        stimulus.cells.slice(0, 5),
+        showPartBrackets ? 88 : 85,
+        'f5',
+        'bottom',
+        0,
+      );
     }
-    return [
-      ...buildRowBars(stimulus.cells.slice(0, 5), 11.5, 'top'),
-      ...buildRowBars(stimulus.cells.slice(5, 10), 145, 'bot'),
-    ];
+    const topBars = buildRowBars(
+      stimulus.cells.slice(0, 5),
+      showPartBrackets ? 9.5 : 11.5,
+      'top',
+      'top',
+      0,
+    );
+    const botBars = buildRowBars(
+      stimulus.cells.slice(5, 10),
+      showPartBrackets ? 147 : 145,
+      'bot',
+      'bottom',
+      topBars.length,
+    );
+    return [...topBars, ...botBars];
   });
 
   const shape: ManipulativeShape = $derived(stimulus.shape);
@@ -247,6 +326,13 @@
   />
 
   {#each cellSlots as slot (slot.index)}
+    {@const wellStroke =
+      showPartBrackets && slot.filled && slot.group !== null
+        ? slot.group === 'B'
+          ? 'var(--manip-b-rim)'
+          : 'var(--manip-a-rim)'
+        : 'var(--well-border)'}
+    {@const wellStrokeWidth = showPartBrackets && slot.filled ? 1.9 : 1.25}
     <g>
       {@render shapeEl(
         slot.cx,
@@ -264,9 +350,20 @@
           4.2,
         )}
       </g>
-      {@render shapeEl(slot.cx, slot.cy, CELL_SIZE - 1, 'none', 'var(--well-border)', 1.25)}
+      {@render shapeEl(slot.cx, slot.cy, CELL_SIZE - 1, 'none', wellStroke, wellStrokeWidth)}
       {#if !slot.filled}
         {@render shapeEl(slot.cx, slot.cy, 7.5, 'var(--well-socket)', undefined, undefined, 0.72)}
+      {:else if effectiveVfxMode === 'entry-snap' && slot.group !== null}
+        <g class="well-snap-ripple" style:animation-delay="{slot.hopIndex * 30 + 70}ms">
+          {@render shapeEl(
+            slot.cx,
+            slot.cy,
+            CELL_SIZE - 5,
+            'none',
+            slot.group === 'B' ? 'var(--manip-b-bot)' : 'var(--manip-a-bot)',
+            2,
+          )}
+        </g>
       {/if}
     </g>
   {/each}
@@ -277,10 +374,23 @@
       {@const gx = Number((slot.cx - TOKEN_RADIUS * 0.2).toFixed(1))}
       {@const gy = Number((slot.tokenY - TOKEN_RADIUS * 0.48).toFixed(1))}
       {@const smilePath = isB ? buildSmilePath(slot.cx, slot.tokenY, TOKEN_RADIUS) : ''}
-      <g
-        class={cheerTokens ? 'token-hop' : ''}
-        style:animation-delay={cheerTokens ? `${slot.hopIndex * 32}ms` : undefined}
-      >
+      {@const tokenAnimClass =
+        effectiveVfxMode === 'reveal-sweep'
+          ? 'token-sweep-wave'
+          : effectiveVfxMode === 'entry-snap'
+            ? 'token-snap-settle'
+            : !reducedMotion && cheerTokens
+              ? 'token-hop'
+              : ''}
+      {@const tokenAnimDelay =
+        effectiveVfxMode === 'reveal-sweep'
+          ? `${isB ? 240 + slot.sweepGroupIndex * 45 : slot.sweepGroupIndex * 38}ms`
+          : effectiveVfxMode === 'entry-snap'
+            ? `${slot.hopIndex * 30}ms`
+            : !reducedMotion && cheerTokens
+              ? `${slot.hopIndex * 32}ms`
+              : undefined}
+      <g class={tokenAnimClass} style:animation-delay={tokenAnimDelay}>
         {@render shapeEl(
           slot.cx,
           slot.tokenY + 5.5 * TOKEN_SCALE,
@@ -331,14 +441,68 @@
   {/each}
 
   {#each revealBars as bar (bar.id)}
-    <rect
-      x={bar.x}
-      y={bar.y}
-      width={bar.width}
-      height="4"
-      rx="2"
-      fill={bar.group === 'B' ? 'var(--manip-b-bot)' : 'var(--manip-a-bot)'}
-    />
+    {@const doSweep = effectiveVfxMode === 'reveal-sweep'}
+    {@const sweepDelay = bar.orderIndex * 220}
+    {#if showPartBrackets}
+      {@const geo = buildBracketGeometry(bar)}
+      <g class="part-bracket" data-part-group={bar.group}>
+        <path
+          class={doSweep ? 'bracket-sweep' : ''}
+          style:animation-delay={doSweep ? `${sweepDelay}ms` : undefined}
+          d={geo.pathD}
+          fill="none"
+          stroke={geo.strokeColor}
+          stroke-width="2.5"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        />
+        <g
+          class={doSweep ? 'bracket-pill-fade' : ''}
+          style:animation-delay={doSweep ? `${sweepDelay + 170}ms` : undefined}
+        >
+          <rect
+            x={geo.pillX}
+            y={geo.pillY}
+            width={geo.pillW}
+            height={geo.pillH}
+            rx="10"
+            fill={geo.pillBg}
+            stroke={geo.pillBd}
+            stroke-width="1.4"
+          />
+          <text
+            x={geo.textX}
+            y={geo.textY}
+            text-anchor="middle"
+            fill={geo.pillFg}
+            class="part-bracket__count"
+          >
+            {bar.count}
+          </text>
+          {#if geo.isB}
+            <path
+              class="part-bracket__smile"
+              d={geo.miniSmileD}
+              fill="none"
+              stroke={geo.pillFg}
+              stroke-width="1.5"
+              stroke-linecap="round"
+            />
+          {/if}
+        </g>
+      </g>
+    {:else}
+      <rect
+        class={doSweep ? 'bracket-sweep' : ''}
+        style:animation-delay={doSweep ? `${sweepDelay}ms` : undefined}
+        x={bar.x}
+        y={bar.y}
+        width={bar.width}
+        height="4"
+        rx="2"
+        fill={bar.group === 'B' ? 'var(--manip-b-bot)' : 'var(--manip-a-bot)'}
+      />
+    {/if}
   {/each}
 </svg>
 
@@ -349,6 +513,7 @@
     height: auto;
     max-height: 100%;
     display: block;
+    overflow: visible;
   }
 
   .stop-a-top {
@@ -365,6 +530,12 @@
 
   .stop-b-bot {
     stop-color: var(--manip-b-bot);
+  }
+
+  .part-bracket__count {
+    font-family: var(--font-display);
+    font-size: 12px;
+    font-weight: 700;
   }
 
   .token-hop {
@@ -385,9 +556,109 @@
     }
   }
 
+  .token-snap-settle {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: token-snap 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+
+  @keyframes token-snap {
+    0% {
+      transform: translateY(-10px) scale(1.12);
+      opacity: 0.45;
+    }
+    72% {
+      transform: translateY(1.2px) scale(0.97);
+      opacity: 1;
+    }
+    100% {
+      transform: translateY(0) scale(1);
+      opacity: 1;
+    }
+  }
+
+  .well-snap-ripple {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: well-seat-ripple 280ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+
+  @keyframes well-seat-ripple {
+    0% {
+      transform: scale(0.76);
+      opacity: 0.85;
+    }
+    100% {
+      transform: scale(1.06);
+      opacity: 0;
+    }
+  }
+
+  .token-sweep-wave {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: token-sweep 340ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+
+  @keyframes token-sweep {
+    0% {
+      transform: scale(1);
+      filter: brightness(1);
+    }
+    42% {
+      transform: scale(1.11) translateY(-2.5px);
+      filter: brightness(1.14);
+    }
+    100% {
+      transform: scale(1);
+      filter: brightness(1);
+    }
+  }
+
+  .bracket-sweep {
+    transform-box: fill-box;
+    transform-origin: left center;
+    animation: sweep-x 280ms cubic-bezier(0.2, 0, 0, 1) both;
+  }
+
+  @keyframes sweep-x {
+    0% {
+      transform: scaleX(0);
+      opacity: 0.2;
+    }
+    100% {
+      transform: scaleX(1);
+      opacity: 1;
+    }
+  }
+
+  .bracket-pill-fade {
+    animation: pill-fade-in 180ms ease both;
+  }
+
+  @keyframes pill-fade-in {
+    0% {
+      opacity: 0;
+      transform: translateY(3px) scale(0.92);
+    }
+    100% {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
+  }
+
   @media (prefers-reduced-motion: reduce) {
-    .token-hop {
+    .token-hop,
+    .token-snap-settle,
+    .token-sweep-wave,
+    .bracket-sweep,
+    .bracket-pill-fade {
       animation: none;
+    }
+
+    .well-snap-ripple {
+      animation: none;
+      opacity: 0;
     }
   }
 </style>

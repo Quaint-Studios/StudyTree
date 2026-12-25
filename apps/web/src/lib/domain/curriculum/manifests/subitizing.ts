@@ -47,7 +47,7 @@ const SUBITIZING_UNITS: readonly CurriculumUnit[] = [
         unitNumber: 1,
         lessonNumber: 1,
         title: 'Flash & Five-Frames (1 to 8)',
-        subtitle: '8 untimed rounds',
+        subtitle: '9 untimed rounds',
         description:
           'Recognize small quantities of 1 to 8 at a glance using quick visual flashes, five-frames, and ten-frames.',
         status: 'ready',

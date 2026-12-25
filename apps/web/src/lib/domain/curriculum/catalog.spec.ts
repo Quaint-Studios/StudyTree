@@ -171,10 +171,21 @@ describe('curriculum catalog', () => {
     );
     expect(SUBITIZING_OVERVIEW_CONTENT.seoTitle.length).toBeLessThanOrEqual(65);
     expect(SUBITIZING_OVERVIEW_CONTENT.seoDescription).toBe(
-      'Learn what subitizing is and practice instant dot recognition across 8 calm interactive rounds with five-frames and parent tips for ages 2 to 6.',
+      'Learn what subitizing is and practice instant dot recognition across 9 calm interactive rounds with five-frames, ten-frames, and parent tips for ages 2 to 6.',
     );
     expect(SUBITIZING_OVERVIEW_CONTENT.facts).toHaveLength(3);
+    expect(SUBITIZING_OVERVIEW_CONTENT.facts[0]).toEqual({
+      label: 'Length',
+      value: '9 interactive rounds (~5 min)',
+    });
+    expect(SUBITIZING_OVERVIEW_CONTENT.roundGroupsHeading).toBe('What happens in the 9 rounds');
     expect(SUBITIZING_OVERVIEW_CONTENT.roundGroups).toHaveLength(3);
+    expect(SUBITIZING_OVERVIEW_CONTENT.roundGroups[2]).toEqual({
+      tag: 'Rounds 6 to 9',
+      title: 'Building 6, 7, and 8 with ten-frames',
+      description:
+        'A full top row of 5 anchors the eye while the second row adds 1, 2, or 3 more, laying calm visual groundwork for addition and place value.',
+    });
     expect(SUBITIZING_OVERVIEW_CONTENT.parentGuideParagraphs).toHaveLength(2);
     expect(SUBITIZING_OVERVIEW_CONTENT.faqs).toHaveLength(4);
     expect(
@@ -183,6 +194,9 @@ describe('curriculum catalog', () => {
       ),
     ).toBe(false);
     expect(SUBITIZING_OVERVIEW_CONTENT.ctaTitle).toBe('Ready to try Subitizing?');
+    expect(SUBITIZING_OVERVIEW_CONTENT.ctaSubtitle).toBe(
+      '9 untimed rounds, calm visual practice, jump right in.',
+    );
   });
 
   it('validates https review URLs strictly and rejects unsafe schemes or control chars', () => {

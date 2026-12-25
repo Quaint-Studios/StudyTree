@@ -1653,7 +1653,7 @@ describe('site-wide SSR SEO, privacy, manifest, and structured data contracts', 
     );
     expect(subitizingCourseRender.body).not.toContain('plausible.quaintstudios.com');
 
-    expect(subitizingLessonRender.body).toContain('What happens in the 8 rounds');
+    expect(subitizingLessonRender.body).toContain('What happens in the 9 rounds');
     expect(subitizingLessonRender.body).toContain('For parents and instructors');
     expect(subitizingLessonRender.body).toContain('Where this fits in Mathematics');
     expect(subitizingLessonRender.body).toContain('Before this');
@@ -1668,8 +1668,9 @@ describe('site-wide SSR SEO, privacy, manifest, and structured data contracts', 
     expect(subitizingLessonRender.body).toContain('href="/learn/math/subitizing"');
     expect(subitizingLessonRender.body).not.toContain('plausible.quaintstudios.com');
 
-    expect(subitizingPracticeRender.body).toContain('Ready to see how many?');
-    expect(subitizingPracticeRender.body).toContain('Show Dots');
+    expect(subitizingPracticeRender.body).toContain('See it first');
+    expect(subitizingPracticeRender.body).toContain('First, 3 green counters.');
+    expect(subitizingPracticeRender.body).toContain('Show Next');
     expect(subitizingPracticeRender.body).toContain(
       'href="/learn/math/subitizing/flash-and-five-frames"',
     );

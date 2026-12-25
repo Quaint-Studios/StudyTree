@@ -10,6 +10,7 @@ import type {
   SubitizingLessonSpec,
   SubitizingReviewStatus,
   SubitizingRoundSpec,
+  SubitizingTeachSpec,
   SubitizingTimingConfig,
 } from '#lib/domain/exercises/subitizing/types.ts';
 
@@ -52,8 +53,22 @@ const ALLOWED_ROOT_KEYS = new Set([
   'transferPreset',
   'maxRemediationRounds',
   'timing',
+  'teach',
   'rounds',
   'provenance',
+]);
+
+const ALLOWED_TEACH_KEYS = new Set([
+  'id',
+  'badge',
+  'layout',
+  'targetCount',
+  'parts',
+  'shape',
+  'step1Caption',
+  'caption',
+  'step1ButtonLabel',
+  'ctaLabel',
 ]);
 
 const ALLOWED_TIMING_KEYS = new Set([
@@ -191,6 +206,53 @@ function assertIntInRange(value: unknown, min: number, max: number, field: strin
     );
   }
   return value;
+}
+
+function parseTeachSpec(raw: unknown): SubitizingTeachSpec {
+  if (!isPlainObject(raw)) {
+    throw new Error('Invalid subitizing lesson spec: teach must be an object.');
+  }
+  assertAllowedKeys(raw, ALLOWED_TEACH_KEYS, 'teach');
+
+  const id = assertCleanIdentifier(raw.id, 'teach.id');
+  const badge = assertNonEmptyString(raw.badge, 'teach.badge');
+  const layout = raw.layout as StimulusLayoutKind;
+  if (!VALID_LAYOUTS.has(layout)) {
+    throw new Error('Invalid subitizing lesson spec: teach.layout is unsupported.');
+  }
+
+  const maxAllowedCount = layout === 'five-frame' ? 5 : 10;
+  const targetCount = assertIntInRange(raw.targetCount, 2, maxAllowedCount, 'teach.targetCount');
+
+  if (!Array.isArray(raw.parts) || raw.parts.length !== 2) {
+    throw new Error('Invalid subitizing lesson spec: teach.parts must be a [partA, partB] tuple.');
+  }
+  const maxPart = layout === 'grouped-clusters' ? 6 : 9;
+  const partA = assertIntInRange(raw.parts[0], 1, maxPart, 'teach.parts[0]');
+  const partB = assertIntInRange(raw.parts[1], 1, maxPart, 'teach.parts[1]');
+  if (partA + partB !== targetCount) {
+    throw new Error(
+      `Invalid subitizing lesson spec: teach.parts sum (${partA + partB}) must equal targetCount (${targetCount}).`,
+    );
+  }
+
+  const shape = raw.shape as ManipulativeShape;
+  if (!VALID_SHAPES.has(shape)) {
+    throw new Error('Invalid subitizing lesson spec: teach.shape is unsupported.');
+  }
+
+  return {
+    id,
+    badge,
+    layout,
+    targetCount,
+    parts: [partA, partB] as const,
+    shape,
+    step1Caption: assertNonEmptyString(raw.step1Caption, 'teach.step1Caption'),
+    caption: assertNonEmptyString(raw.caption, 'teach.caption'),
+    step1ButtonLabel: assertNonEmptyString(raw.step1ButtonLabel, 'teach.step1ButtonLabel'),
+    ctaLabel: assertNonEmptyString(raw.ctaLabel, 'teach.ctaLabel'),
+  };
 }
 
 function parseRoundSpec(
@@ -361,7 +423,9 @@ export function parseSubitizingLessonSpec(raw: unknown): SubitizingLessonSpec {
     );
   }
 
-  return {
+  const teach = raw.teach !== undefined ? parseTeachSpec(raw.teach) : undefined;
+
+  const baseSpec: SubitizingLessonSpec = {
     schemaVersion: 1,
     id,
     slug,
@@ -393,6 +457,8 @@ export function parseSubitizingLessonSpec(raw: unknown): SubitizingLessonSpec {
       ),
     },
   };
+
+  return teach !== undefined ? { ...baseSpec, teach } : baseSpec;
 }
 
 export const SUBITIZING_DEFAULT_SPEC: SubitizingLessonSpec =

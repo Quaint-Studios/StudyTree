@@ -15,11 +15,23 @@
   "transferPreset": "F5",
   "maxRemediationRounds": 2,
   "timing": {
-    "warmupMs": 1200,
-    "standardMs": 850,
-    "briskMs": 600,
+    "warmupMs": 1400,
+    "standardMs": 950,
+    "briskMs": 650,
     "minFlashMs": 250,
     "maxFlashMs": 2000
+  },
+  "teach": {
+    "id": "teach-l1-five-frame",
+    "badge": "See it first",
+    "layout": "five-frame",
+    "targetCount": 5,
+    "parts": [3, 2],
+    "shape": "cushion",
+    "step1Caption": "First, 3 green counters.",
+    "caption": "Spot small groups at a glance. Look: 3 and 2 make 5.",
+    "step1ButtonLabel": "Show Next",
+    "ctaLabel": "Start Practice"
   },
   "rounds": [
     {
@@ -28,7 +40,7 @@
       "targetCount": 2,
       "maxKeys": 5,
       "shape": "cushion",
-      "flashMs": 1200,
+      "flashMs": 1400,
       "band": "perceptual"
     },
     {
@@ -37,7 +49,7 @@
       "targetCount": 3,
       "maxKeys": 5,
       "shape": "cushion",
-      "flashMs": 1000,
+      "flashMs": 1200,
       "band": "perceptual"
     },
     {
@@ -46,7 +58,7 @@
       "targetCount": 4,
       "maxKeys": 5,
       "shape": "cushion",
-      "flashMs": 900,
+      "flashMs": 1000,
       "band": "perceptual"
     },
     {
@@ -55,7 +67,7 @@
       "targetCount": 4,
       "maxKeys": 5,
       "shape": "cushion",
-      "flashMs": 850,
+      "flashMs": 950,
       "band": "perceptual"
     },
     {
@@ -65,11 +77,21 @@
       "parts": [3, 2],
       "maxKeys": 5,
       "shape": "cushion",
-      "flashMs": 900,
+      "flashMs": 1100,
       "band": "conceptual"
     },
     {
-      "id": "r6-ten-frame-5-2",
+      "id": "r6-ten-frame-5-1",
+      "layout": "ten-frame",
+      "targetCount": 6,
+      "parts": [5, 1],
+      "maxKeys": 10,
+      "shape": "cushion",
+      "flashMs": 1050,
+      "band": "conceptual"
+    },
+    {
+      "id": "r7-ten-frame-5-2",
       "layout": "ten-frame",
       "targetCount": 7,
       "parts": [5, 2],
@@ -79,7 +101,7 @@
       "band": "conceptual"
     },
     {
-      "id": "r7-ten-frame-5-3",
+      "id": "r8-ten-frame-5-3",
       "layout": "ten-frame",
       "targetCount": 8,
       "parts": [5, 3],
@@ -89,7 +111,7 @@
       "band": "conceptual"
     },
     {
-      "id": "r8-hex-transfer-4",
+      "id": "r9-hex-transfer-4",
       "layout": "irregular-scatter",
       "targetCount": 4,
       "maxKeys": 5,

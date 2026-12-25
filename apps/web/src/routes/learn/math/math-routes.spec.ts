@@ -16,10 +16,15 @@ import {
   type CurriculumCourseManifest,
 } from '#lib/domain/curriculum/math-manifests.ts';
 import {
+  buildTeachStimulus,
+  generateStimulus,
   initSubitizing,
   SUBITIZING_DEFAULT_SPEC,
+  updateSubitizing,
+  type FiveFrameStimulus,
   type SubitizingLessonSpec,
   type SubitizingState,
+  type TenFrameStimulus,
 } from '#lib/domain/exercises/subitizing/index.ts';
 import {
   DEFAULT_FAMILY_SETTINGS,
@@ -40,6 +45,7 @@ import {
 } from '#lib/domain/seo/structured-data.ts';
 import SeoHead from '#lib/components/atoms/SeoHead.svelte';
 import LessonHeader from '#lib/components/molecules/LessonHeader.svelte';
+import TenFrameSvg from '#lib/components/molecules/TenFrameSvg.svelte';
 import MathCourseCatalog from '#lib/components/organisms/MathCourseCatalog.svelte';
 import SubitizingLesson from '#lib/components/organisms/SubitizingLesson.svelte';
 import MathSubjectPage from './+page.svelte';
@@ -66,6 +72,10 @@ const MATH_CATALOG_SOURCE = readFileSync(
 );
 const SUBITIZING_LESSON_SOURCE = readFileSync(
   new URL('../../../lib/components/organisms/SubitizingLesson.svelte', import.meta.url),
+  'utf8',
+);
+const TEN_FRAME_SVG_SOURCE = readFileSync(
+  new URL('../../../lib/components/molecules/TenFrameSvg.svelte', import.meta.url),
   'utf8',
 );
 
@@ -876,7 +886,7 @@ describe('4-level Mathematics SSR contracts and bundle boundaries', () => {
     expect(body).toContain(`href="${SUBITIZING_DEFAULT_SPEC.reviewUrl}"`);
     expect(body).toContain('rel="noopener"');
     expect(body).not.toContain('noreferrer');
-    expect(body).toContain('What happens in the 8 rounds');
+    expect(body).toContain('What happens in the 9 rounds');
     expect(body).toContain('For parents and instructors');
     expect(body).toContain('Where this fits in Mathematics');
     expect(body).toContain('Common questions about subitizing');
@@ -955,8 +965,9 @@ describe('4-level Mathematics SSR contracts and bundle boundaries', () => {
     expect(body).toContain('aria-label="Lesson overview"');
     expect(body).not.toContain('In Review');
     expect(body).not.toContain(`href="${SUBITIZING_DEFAULT_SPEC.reviewUrl}"`);
-    expect(body).toContain('Ready to see how many?');
-    expect(body).toContain('Show Dots');
+    expect(body).toContain('See it first');
+    expect(body).toContain('First, 3 green counters.');
+    expect(body).toContain('Show Next');
     expect(body).toContain(`1 of ${SUBITIZING_DEFAULT_SPEC.rounds.length}`);
 
     const fromLearnRender = render(MathPracticePage, {
@@ -1084,7 +1095,8 @@ describe('4-level Mathematics SSR contracts and bundle boundaries', () => {
         },
       },
     });
-    expect(childRender.body).toContain('Ready to see how many?');
+    expect(childRender.body).toContain('See it first');
+    expect(childRender.body).toContain('Show Next');
     expect(childRender.body).not.toContain('Child profile notice');
     expect(childRender.body).not.toContain('plausible.quaintstudios.com');
 
@@ -1566,11 +1578,213 @@ describe('4-level Mathematics SSR contracts and bundle boundaries', () => {
     }
 
     expect(SUBITIZING_LESSON_SOURCE).toMatch(
-      /\.peek-again-btn\)\s*\{[^}]*min-height:\s*44px;[^}]*min-width:\s*44px;/s,
+      /\.peek-again-btn\),[\s\S]*?\.see-example-btn\)\s*\{[^}]*min-height:\s*44px;[^}]*min-width:\s*44px;/s,
     );
+    expect(SUBITIZING_LESSON_SOURCE).toMatch(/\.teach-primary-btn\)\s*\{[^}]*min-height:\s*52px;/s);
     expect(SUBITIZING_LESSON_SOURCE).toMatch(
       /\.nudge-dismiss\s*\{[^}]*min-width:\s*44px;[^}]*min-height:\s*44px;/s,
     );
     expect(SUBITIZING_LESSON_SOURCE).toMatch(/case\s+'PlayAudioCue':\s*\{\s*break;\s*\}/s);
+  });
+
+  it('renders tap-to-step teach phase, See Example revisit control, part-bracket accents, snap/sweep VFX, and static reduced-motion fallbacks', () => {
+    const initialTeachRender = render(SubitizingLesson, {
+      props: {
+        isGuest: true,
+        initialSeed: 7,
+      },
+    });
+    expect(initialTeachRender.body).toContain('See it first');
+    expect(initialTeachRender.body).toContain('First, 3 green counters.');
+    expect(initialTeachRender.body).toContain('Show Next');
+    expect(initialTeachRender.body).not.toContain('Start Practice');
+    expect(initialTeachRender.body).not.toContain('Show Dots');
+    expect(initialTeachRender.body).not.toContain('See Example');
+    expect(initialTeachRender.body).toContain('part-bracket');
+    expect(initialTeachRender.body).toContain('token-snap-settle');
+    expect(initialTeachRender.body).toContain('well-snap-ripple');
+
+    const step2State = updateSubitizing(
+      initSubitizing({ spec: SUBITIZING_DEFAULT_SPEC, seed: 7 }).state,
+      { type: 'AdvanceTeach' },
+    ).state;
+    const step2Render = render(SubitizingLesson, {
+      props: {
+        isGuest: true,
+        initialState: step2State,
+      },
+    });
+    expect(step2Render.body).toContain('See it first');
+    expect(step2Render.body).toContain('Spot small groups at a glance. Look: 3 and 2 make 5.');
+    expect(step2Render.body).toContain('Start Practice');
+    expect(step2Render.body).toContain('data-part-group="A"');
+    expect(step2Render.body).toContain('data-part-group="B"');
+    expect(step2Render.body).toContain('part-bracket__smile');
+
+    const reducedTeachState = initSubitizing({
+      spec: SUBITIZING_DEFAULT_SPEC,
+      seed: 7,
+      prefersReducedMotion: true,
+    }).state;
+    const reducedTeachRender = render(SubitizingLesson, {
+      props: {
+        isGuest: true,
+        initialState: reducedTeachState,
+      },
+    });
+    expect(reducedTeachRender.body).toContain('Start Practice');
+    expect(reducedTeachRender.body).toContain('part-bracket');
+    expect(reducedTeachRender.body).not.toContain('token-snap-settle');
+    expect(reducedTeachRender.body).not.toContain('well-snap-ripple');
+    expect(reducedTeachRender.body).not.toContain('token-sweep-wave');
+
+    const repeatReadyState = initSubitizing({
+      spec: SUBITIZING_DEFAULT_SPEC,
+      seed: 7,
+      sessionNumber: 2,
+    }).state;
+    const repeatReadyRender = render(SubitizingLesson, {
+      props: {
+        isGuest: true,
+        initialState: repeatReadyState,
+      },
+    });
+    expect(repeatReadyRender.body).toContain('Ready to see how many?');
+    expect(repeatReadyRender.body).toContain('Show Dots');
+    expect(repeatReadyRender.body).toContain('See Example');
+
+    const specWithoutTeach: SubitizingLessonSpec = {
+      ...SUBITIZING_DEFAULT_SPEC,
+      teach: undefined,
+    };
+    const noTeachRender = render(SubitizingLesson, {
+      props: {
+        isGuest: true,
+        initialSeed: 7,
+        spec: specWithoutTeach,
+      },
+    });
+    expect(noTeachRender.body).toContain('Ready to see how many?');
+    expect(noTeachRender.body).toContain('Show Dots');
+    expect(noTeachRender.body).not.toContain('See Example');
+
+    const flashingState = updateSubitizing(step2State, { type: 'StartPractice' }).state;
+    const awaitingFlashState = updateSubitizing(flashingState, { type: 'FlashElapsed' }).state;
+    const awaitingFlashRender = render(SubitizingLesson, {
+      props: {
+        isGuest: true,
+        initialState: awaitingFlashState,
+      },
+    });
+    expect(awaitingFlashRender.body).toContain('Peek Again');
+    expect(awaitingFlashRender.body).toContain('See Example');
+    expect(awaitingFlashRender.body).not.toContain('part-bracket');
+
+    const tenFrameRound = SUBITIZING_DEFAULT_SPEC.rounds[5]!;
+    const tenFrameStimulus = generateStimulus(tenFrameRound, 7) as TenFrameStimulus;
+    const tenFrameFeedbackState: SubitizingState = {
+      ...awaitingFlashState,
+      roundIndex: 5,
+      phase: 'feedback',
+      stimulus: tenFrameStimulus,
+      feedback: {
+        correct: true,
+        pickedAnswer: 6,
+        expectedAnswer: 6,
+        parts: [5, 1],
+        hintKind: 'parts-confirm',
+        diagnosticCode: null,
+      },
+    };
+    const feedbackRender = render(SubitizingLesson, {
+      props: {
+        isGuest: true,
+        initialState: tenFrameFeedbackState,
+      },
+    });
+    expect(feedbackRender.body).toContain('part-bracket');
+    expect(feedbackRender.body).toContain('part-bracket__smile');
+    expect(feedbackRender.body).toContain('token-sweep-wave');
+    expect(feedbackRender.body).toContain('bracket-sweep');
+    expect(feedbackRender.body).toContain('bracket-pill-fade');
+    expect(feedbackRender.body).not.toContain('See Example');
+
+    const reducedFeedbackRender = render(SubitizingLesson, {
+      props: {
+        isGuest: true,
+        initialState: { ...tenFrameFeedbackState, prefersReducedMotion: true },
+      },
+    });
+    expect(reducedFeedbackRender.body).toContain('part-bracket');
+    expect(reducedFeedbackRender.body).not.toContain('token-sweep-wave');
+    expect(reducedFeedbackRender.body).not.toContain('bracket-sweep');
+    expect(reducedFeedbackRender.body).not.toContain('bracket-pill-fade');
+
+    const fiveFrameTeachStimulus = buildTeachStimulus(
+      SUBITIZING_DEFAULT_SPEC.teach!,
+      2,
+    ) as FiveFrameStimulus;
+    const defaultTenFrameRender = render(TenFrameSvg, {
+      props: {
+        stimulus: fiveFrameTeachStimulus,
+        showTokens: true,
+        showRevealBars: true,
+        idPrefix: 'standalone-a',
+      },
+    });
+    expect(defaultTenFrameRender.body).toContain('viewBox="0 0 320 100"');
+    expect(defaultTenFrameRender.body).not.toContain('part-bracket');
+    expect(defaultTenFrameRender.body).not.toContain('token-snap-settle');
+    expect(defaultTenFrameRender.body).not.toContain('token-sweep-wave');
+
+    const hiddenBracketsRender = render(TenFrameSvg, {
+      props: {
+        stimulus: fiveFrameTeachStimulus,
+        showTokens: true,
+        showRevealBars: false,
+        partBrackets: true,
+        vfxMode: 'entry-snap',
+        idPrefix: 'flash-hidden',
+      },
+    });
+    expect(hiddenBracketsRender.body).not.toContain('part-bracket');
+    expect(hiddenBracketsRender.body).toContain('token-snap-settle');
+    expect(hiddenBracketsRender.body).toContain('well-snap-ripple');
+
+    const firstFrame = render(TenFrameSvg, {
+      props: {
+        stimulus: tenFrameStimulus,
+        showTokens: true,
+        showRevealBars: true,
+        partBrackets: true,
+        vfxMode: 'reveal-sweep',
+        idPrefix: 'frame-alpha',
+      },
+    });
+    const secondFrame = render(TenFrameSvg, {
+      props: {
+        stimulus: tenFrameStimulus,
+        showTokens: true,
+        showRevealBars: true,
+        partBrackets: true,
+        vfxMode: 'reveal-sweep',
+        reducedMotion: true,
+        idPrefix: 'frame-beta',
+      },
+    });
+    expect(firstFrame.body).toContain('viewBox="0 -16 320 198"');
+    expect(firstFrame.body).toContain('token-sweep-wave');
+    expect(firstFrame.body).toContain('bracket-sweep');
+    expect(secondFrame.body).not.toContain('token-sweep-wave');
+    expect(secondFrame.body).not.toContain('bracket-sweep');
+
+    const combinedIds = [
+      ...`${firstFrame.body}${secondFrame.body}`.matchAll(/\bid="([^"]+)"/g),
+    ].map((match) => match[1]);
+    expect(combinedIds.length).toBeGreaterThanOrEqual(24);
+    expect(new Set(combinedIds).size).toBe(combinedIds.length);
+    expect(TEN_FRAME_SVG_SOURCE).toMatch(
+      /@media\s*\(prefers-reduced-motion:\s*reduce\)\s*\{[\s\S]*\.token-snap-settle[\s\S]*\.token-sweep-wave[\s\S]*\.bracket-sweep[\s\S]*animation:\s*none;/s,
+    );
   });
 });

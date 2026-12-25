@@ -7,12 +7,18 @@
     SubitizingPhase,
   } from '#lib/domain/exercises/subitizing/types.ts';
 
+  type VfxMode = 'none' | 'entry-snap' | 'reveal-sweep';
+
   type Props = {
     stimulus: StimulusSpec;
     phase: SubitizingPhase;
     steadyMode: boolean;
     cheerTokens?: boolean;
     showRevealBars?: boolean;
+    partBrackets?: boolean;
+    vfxMode?: VfxMode;
+    reducedMotion?: boolean;
+    vfxKey?: string | number;
     idPrefix?: string;
     onStartFlash?: () => void;
     class?: string;
@@ -24,6 +30,10 @@
     steadyMode,
     cheerTokens = false,
     showRevealBars,
+    partBrackets = false,
+    vfxMode = 'none',
+    reducedMotion = false,
+    vfxKey = 'static',
     idPrefix,
     onStartFlash,
     class: className = '',
@@ -32,9 +42,24 @@
   const fallbackId = $props.id();
   const safePrefix = $derived((idPrefix ?? fallbackId).replace(/[^a-zA-Z0-9_-]/g, ''));
 
-  const showTokens = $derived(steadyMode || phase === 'flashing' || phase === 'feedback');
+  const showTokens = $derived(
+    phase === 'teach' || steadyMode || phase === 'flashing' || phase === 'feedback',
+  );
   const veilClosed = $derived(!steadyMode && (phase === 'ready' || phase === 'awaiting-answer'));
-  const effectiveRevealBars = $derived(showRevealBars ?? phase === 'feedback');
+  const effectiveRevealBars = $derived(
+    showRevealBars ?? (phase === 'feedback' || phase === 'teach'),
+  );
+  const effectiveVfxMode = $derived<VfxMode>(reducedMotion ? 'none' : vfxMode);
+
+  const dotTokenSlots = $derived.by(() => {
+    if (stimulus.kind !== 'dots') return [];
+    let groupAOrder = 0;
+    let groupBOrder = 0;
+    return stimulus.tokens.map((token, idx) => {
+      const sweepIndex = token.group === 'B' ? groupBOrder++ : groupAOrder++;
+      return { token, idx, sweepIndex };
+    });
+  });
 
   function buildHexPath(cx: number, cy: number, radius: number): string {
     const pts: [number, number][] = [];
@@ -101,98 +126,119 @@
 
 <div class="study-frame {className}">
   {#if stimulus.kind === 'five-frame' || stimulus.kind === 'ten-frame'}
-    <TenFrameSvg
-      {stimulus}
-      {showTokens}
-      showRevealBars={effectiveRevealBars}
-      {cheerTokens}
-      idPrefix="{safePrefix}-frame"
-    />
+    {#key vfxKey}
+      <TenFrameSvg
+        {stimulus}
+        {showTokens}
+        showRevealBars={effectiveRevealBars}
+        partBrackets={partBrackets && effectiveRevealBars}
+        vfxMode={effectiveVfxMode}
+        {reducedMotion}
+        {cheerTokens}
+        idPrefix="{safePrefix}-frame"
+      />
+    {/key}
   {:else}
-    <svg
-      class="dot-canvas-svg"
-      viewBox="0 0 320 200"
-      role="img"
-      aria-label="Dot flash display"
-      xmlns="http://www.w3.org/2000/svg"
-    >
-      <title>Dot flash display</title>
-      <defs>
-        <linearGradient id="{safePrefix}-grad-a" x1="0%" y1="0%" x2="0%" y2="100%">
-          <stop offset="0%" class="stop-a-top" />
-          <stop offset="100%" class="stop-a-bot" />
-        </linearGradient>
-        <linearGradient id="{safePrefix}-grad-b" x1="0%" y1="0%" x2="0%" y2="100%">
-          <stop offset="0%" class="stop-b-top" />
-          <stop offset="100%" class="stop-b-bot" />
-        </linearGradient>
-      </defs>
+    {#key vfxKey}
+      <svg
+        class="dot-canvas-svg"
+        viewBox="0 0 320 200"
+        role="img"
+        aria-label="Dot flash display"
+        xmlns="http://www.w3.org/2000/svg"
+      >
+        <title>Dot flash display</title>
+        <defs>
+          <linearGradient id="{safePrefix}-grad-a" x1="0%" y1="0%" x2="0%" y2="100%">
+            <stop offset="0%" class="stop-a-top" />
+            <stop offset="100%" class="stop-a-bot" />
+          </linearGradient>
+          <linearGradient id="{safePrefix}-grad-b" x1="0%" y1="0%" x2="0%" y2="100%">
+            <stop offset="0%" class="stop-b-top" />
+            <stop offset="100%" class="stop-b-bot" />
+          </linearGradient>
+        </defs>
 
-      {#if showTokens}
-        {#each stimulus.tokens as token, idx (token.id)}
-          {@const isB = token.group === 'B'}
-          {@const size = token.r * 2}
-          {@const scale = size / 34}
-          {@const r = token.r}
-          {@const gx = Number((token.x - r * 0.2).toFixed(1))}
-          {@const gy = Number((token.y - r * 0.48).toFixed(1))}
-          {@const smilePath = isB ? buildSmilePath(token.x, token.y, r) : ''}
-          <g
-            class={cheerTokens ? 'token-hop' : ''}
-            style:animation-delay={cheerTokens ? `${idx * 32}ms` : undefined}
-          >
-            {@render tokenShape(
-              token.shape,
-              token.x,
-              token.y + 5.5 * scale,
-              size * 0.94,
-              'var(--manip-shadow)',
-            )}
-            {@render tokenShape(
-              token.shape,
-              token.x,
-              token.y + 3.9 * scale,
-              size,
-              isB ? 'var(--manip-b-lip)' : 'var(--manip-a-lip)',
-            )}
-            {@render tokenShape(
-              token.shape,
-              token.x,
-              token.y,
-              size,
-              `url(#${safePrefix}-grad-${isB ? 'b' : 'a'})`,
-              isB ? 'var(--manip-b-rim)' : 'var(--manip-a-rim)',
-              1.35,
-            )}
-            <ellipse
-              cx={gx}
-              cy={gy}
-              rx={(r * 0.42).toFixed(1)}
-              ry={(r * 0.16).toFixed(1)}
-              fill="var(--manip-gloss)"
-              transform="rotate(-12 {gx} {gy})"
-            />
-            {#if isB}
-              <path
-                d={smilePath}
-                fill="none"
-                stroke="rgba(10, 25, 60, 0.28)"
-                stroke-width={(3.1 * scale).toFixed(1)}
-                stroke-linecap="round"
-                transform="translate(0 {(0.9 * scale).toFixed(1)})"
+        {#if showTokens}
+          {#each dotTokenSlots as slot (slot.token.id)}
+            {@const token = slot.token}
+            {@const isB = token.group === 'B'}
+            {@const size = token.r * 2}
+            {@const scale = size / 34}
+            {@const r = token.r}
+            {@const gx = Number((token.x - r * 0.2).toFixed(1))}
+            {@const gy = Number((token.y - r * 0.48).toFixed(1))}
+            {@const smilePath = isB ? buildSmilePath(token.x, token.y, r) : ''}
+            {@const tokenAnimClass =
+              effectiveVfxMode === 'reveal-sweep'
+                ? 'token-sweep-wave'
+                : effectiveVfxMode === 'entry-snap'
+                  ? 'token-snap-settle'
+                  : !reducedMotion && cheerTokens
+                    ? 'token-hop'
+                    : ''}
+            {@const tokenAnimDelay =
+              effectiveVfxMode === 'reveal-sweep'
+                ? `${isB ? 240 + slot.sweepIndex * 35 : slot.sweepIndex * 40}ms`
+                : effectiveVfxMode === 'entry-snap'
+                  ? `${slot.idx * 30}ms`
+                  : !reducedMotion && cheerTokens
+                    ? `${slot.idx * 32}ms`
+                    : undefined}
+            <g class={tokenAnimClass} style:animation-delay={tokenAnimDelay}>
+              {@render tokenShape(
+                token.shape,
+                token.x,
+                token.y + 5.5 * scale,
+                size * 0.94,
+                'var(--manip-shadow)',
+              )}
+              {@render tokenShape(
+                token.shape,
+                token.x,
+                token.y + 3.9 * scale,
+                size,
+                isB ? 'var(--manip-b-lip)' : 'var(--manip-a-lip)',
+              )}
+              {@render tokenShape(
+                token.shape,
+                token.x,
+                token.y,
+                size,
+                `url(#${safePrefix}-grad-${isB ? 'b' : 'a'})`,
+                isB ? 'var(--manip-b-rim)' : 'var(--manip-a-rim)',
+                1.35,
+              )}
+              <ellipse
+                cx={gx}
+                cy={gy}
+                rx={(r * 0.42).toFixed(1)}
+                ry={(r * 0.16).toFixed(1)}
+                fill="var(--manip-gloss)"
+                transform="rotate(-12 {gx} {gy})"
               />
-              <path
-                d={smilePath}
-                fill="none"
-                stroke="rgba(255, 255, 255, 0.92)"
-                stroke-width={(2.4 * scale).toFixed(1)}
-                stroke-linecap="round"
-              />
-            {/if}
-          </g>
-        {/each}
-      {/if}
-    </svg>
+              {#if isB}
+                <path
+                  d={smilePath}
+                  fill="none"
+                  stroke="rgba(10, 25, 60, 0.28)"
+                  stroke-width={(3.1 * scale).toFixed(1)}
+                  stroke-linecap="round"
+                  transform="translate(0 {(0.9 * scale).toFixed(1)})"
+                />
+                <path
+                  d={smilePath}
+                  fill="none"
+                  stroke="rgba(255, 255, 255, 0.92)"
+                  stroke-width={(2.4 * scale).toFixed(1)}
+                  stroke-linecap="round"
+                />
+              {/if}
+            </g>
+          {/each}
+        {/if}
+      </svg>
+    {/key}
   {/if}
 
   <div class="veil-layer {veilClosed ? '' : 'veil-layer--open'}" aria-hidden={!veilClosed}>
@@ -280,6 +326,48 @@
     }
     100% {
       transform: translateY(0) scale(1);
+    }
+  }
+
+  .token-snap-settle {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: token-snap 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+
+  @keyframes token-snap {
+    0% {
+      transform: translateY(-10px) scale(1.12);
+      opacity: 0.45;
+    }
+    72% {
+      transform: translateY(1.2px) scale(0.97);
+      opacity: 1;
+    }
+    100% {
+      transform: translateY(0) scale(1);
+      opacity: 1;
+    }
+  }
+
+  .token-sweep-wave {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: token-sweep 340ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+
+  @keyframes token-sweep {
+    0% {
+      transform: scale(1);
+      filter: brightness(1);
+    }
+    42% {
+      transform: scale(1.11) translateY(-2.5px);
+      filter: brightness(1.14);
+    }
+    100% {
+      transform: scale(1);
+      filter: brightness(1);
     }
   }
 
@@ -374,7 +462,9 @@
       transform: none;
     }
 
-    .token-hop {
+    .token-hop,
+    .token-snap-settle,
+    .token-sweep-wave {
       animation: none;
     }
   }

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildRemediationRound,
+  buildTeachStimulus,
   classifyAttempt,
   computeCompletionTier,
   generateStimulus,
@@ -39,8 +40,18 @@ function playCurrentRound(
 ) {
   let current = state;
 
+  if (current.phase === 'teach') {
+    if (current.teachStep === 1) {
+      ({ state: current } = updateSubitizing(current, { type: 'AdvanceTeach' }));
+    }
+    ({ state: current } = updateSubitizing(current, { type: 'StartPractice' }));
+  }
+
   if (current.phase === 'ready') {
     ({ state: current } = updateSubitizing(current, { type: 'StartFlash' }));
+  }
+
+  if (current.phase === 'flashing') {
     ({ state: current } = updateSubitizing(current, { type: 'FlashElapsed' }));
   }
 
@@ -73,17 +84,97 @@ function makeAttempt(overrides: Partial<AttemptRecord> = {}): AttemptRecord {
 }
 
 describe('Subitizing lesson.json schema validation', () => {
-  it('validates the canonical CC BY-SA 4.0 8-round lesson spec with round-trip idempotence', () => {
+  it('validates the canonical CC BY-SA 4.0 9-round lesson spec with declarative teach and round-trip idempotence', () => {
     expect(SUBITIZING_DEFAULT_SPEC.id).toBe('math-s1-01-subitizing');
     expect(SUBITIZING_DEFAULT_SPEC.license).toBe('CC-BY-SA-4.0');
     expect(SUBITIZING_DEFAULT_SPEC.reviewStatus).toBe('in-review');
     expect(SUBITIZING_DEFAULT_SPEC.manipulativePreset).toBe('F3');
     expect(SUBITIZING_DEFAULT_SPEC.transferPreset).toBe('F5');
     expect(SUBITIZING_DEFAULT_SPEC.maxRemediationRounds).toBe(2);
-    expect(SUBITIZING_DEFAULT_SPEC.rounds).toHaveLength(8);
-    expect(SUBITIZING_DEFAULT_SPEC.rounds[7].shape).toBe('hex');
-    expect(SUBITIZING_DEFAULT_SPEC.rounds[7].band).toBe('transfer');
+    expect(SUBITIZING_DEFAULT_SPEC.teach).toEqual({
+      id: 'teach-l1-five-frame',
+      badge: 'See it first',
+      layout: 'five-frame',
+      targetCount: 5,
+      parts: [3, 2],
+      shape: 'cushion',
+      step1Caption: 'First, 3 green counters.',
+      caption: 'Spot small groups at a glance. Look: 3 and 2 make 5.',
+      step1ButtonLabel: 'Show Next',
+      ctaLabel: 'Start Practice',
+    });
+    expect(SUBITIZING_DEFAULT_SPEC.rounds).toHaveLength(9);
+    expect(SUBITIZING_DEFAULT_SPEC.rounds.map((r) => r.flashMs)).toEqual([
+      1400, 1200, 1000, 950, 1100, 1050, 850, 750, 650,
+    ]);
+    expect(SUBITIZING_DEFAULT_SPEC.rounds[5]).toEqual({
+      id: 'r6-ten-frame-5-1',
+      layout: 'ten-frame',
+      targetCount: 6,
+      parts: [5, 1],
+      maxKeys: 10,
+      shape: 'cushion',
+      flashMs: 1050,
+      band: 'conceptual',
+    });
+    expect(SUBITIZING_DEFAULT_SPEC.rounds[8].shape).toBe('hex');
+    expect(SUBITIZING_DEFAULT_SPEC.rounds[8].band).toBe('transfer');
     expect(parseSubitizingLessonSpec(SUBITIZING_DEFAULT_SPEC)).toEqual(SUBITIZING_DEFAULT_SPEC);
+
+    const specWithoutTeach: Record<string, unknown> = { ...SUBITIZING_DEFAULT_SPEC };
+    delete specWithoutTeach.teach;
+    const parsedWithoutTeach = parseSubitizingLessonSpec(specWithoutTeach);
+    expect(parsedWithoutTeach.teach).toBeUndefined();
+    expect(parsedWithoutTeach).toEqual(specWithoutTeach);
+  });
+
+  it('rejects malformed, unknown-key, and prototype-polluted teach specs', () => {
+    expect(() =>
+      parseSubitizingLessonSpec({ ...SUBITIZING_DEFAULT_SPEC, teach: new Date() }),
+    ).toThrow(/teach must be an object/i);
+    expect(() =>
+      parseSubitizingLessonSpec({
+        ...SUBITIZING_DEFAULT_SPEC,
+        teach: { ...SUBITIZING_DEFAULT_SPEC.teach!, extra: true },
+      }),
+    ).toThrow(/unknown key/i);
+
+    const teachJson = JSON.stringify(SUBITIZING_DEFAULT_SPEC.teach).slice(1);
+    const pollutedTeach = JSON.parse(`{"__proto__":{"polluted":true},${teachJson}`);
+    expect(() =>
+      parseSubitizingLessonSpec({ ...SUBITIZING_DEFAULT_SPEC, teach: pollutedTeach }),
+    ).toThrow(/forbidden key "__proto__"/i);
+
+    expect(() =>
+      parseSubitizingLessonSpec({
+        ...SUBITIZING_DEFAULT_SPEC,
+        teach: { ...SUBITIZING_DEFAULT_SPEC.teach!, layout: 'invalid-layout' },
+      }),
+    ).toThrow(/teach\.layout/i);
+    expect(() =>
+      parseSubitizingLessonSpec({
+        ...SUBITIZING_DEFAULT_SPEC,
+        teach: { ...SUBITIZING_DEFAULT_SPEC.teach!, shape: 'triangle' },
+      }),
+    ).toThrow(/teach\.shape/i);
+    expect(() =>
+      parseSubitizingLessonSpec({
+        ...SUBITIZING_DEFAULT_SPEC,
+        teach: { ...SUBITIZING_DEFAULT_SPEC.teach!, targetCount: 6, parts: [3, 3] },
+      }),
+    ).toThrow(/teach\.targetCount/i);
+    expect(() =>
+      parseSubitizingLessonSpec({
+        ...SUBITIZING_DEFAULT_SPEC,
+        teach: { ...SUBITIZING_DEFAULT_SPEC.teach!, parts: [2, 2] },
+      }),
+    ).toThrow(/teach\.parts/i);
+    expect(() =>
+      parseSubitizingLessonSpec({
+        ...SUBITIZING_DEFAULT_SPEC,
+        teach: { ...SUBITIZING_DEFAULT_SPEC.teach!, caption: 'Line\nBreak' },
+      }),
+    ).toThrow(/control characters/i);
   });
 
   it('rejects non-plain objects, unknown keys, and prototype-pollution keys', () => {
@@ -530,7 +621,7 @@ describe('Subitizing misconception diagnostics', () => {
     ).toBe('canonical-rigidity');
 
     // Missing late hex transfer after passing scatter 4 must not report canonical rigidity.
-    const hexTransferFour = SUBITIZING_DEFAULT_SPEC.rounds[7];
+    const hexTransferFour = SUBITIZING_DEFAULT_SPEC.rounds[8];
     const scatterFourSuccess = makeAttempt({
       roundId: 'r4-scatter-4',
       layout: 'irregular-scatter',
@@ -552,7 +643,18 @@ describe('Subitizing misconception diagnostics', () => {
 
   it('classifies grouping-blindness, suppresses repeat boundary slips, and clamps remediation', () => {
     const fiveFrame = SUBITIZING_DEFAULT_SPEC.rounds[4];
-    const tenFrameEight = SUBITIZING_DEFAULT_SPEC.rounds[6];
+    const tenFrameSix = SUBITIZING_DEFAULT_SPEC.rounds[5];
+    const tenFrameEight = SUBITIZING_DEFAULT_SPEC.rounds[7];
+    expect(
+      classifyAttempt({
+        round: tenFrameSix,
+        answeredCount: 5,
+        peekCount: 0,
+        latencyMs: 1400,
+        usedSteadyMode: false,
+        priorAttempts: [],
+      }),
+    ).toBe('grouping-blindness');
     expect(
       classifyAttempt({
         round: tenFrameEight,
@@ -615,7 +717,14 @@ describe('Subitizing misconception diagnostics', () => {
     expect(remFive.flashMs).toBe(800);
     expect(verifyStimulusGeometry(generateStimulus(remFive, 7)).valid).toBe(true);
 
-    const remEight = buildRemediationRound('grouping-blindness', tenFrameEight, 2, tightTiming);
+    const remSix = buildRemediationRound('grouping-blindness', tenFrameSix, 2, tightTiming);
+    expect(remSix.layout).toBe('ten-frame');
+    expect(remSix.parts).toEqual([5, 1]);
+    expect(remSix.maxKeys).toBe(10);
+    expect(remSix.flashMs).toBe(800);
+    expect(verifyStimulusGeometry(generateStimulus(remSix, 10)).valid).toBe(true);
+
+    const remEight = buildRemediationRound('grouping-blindness', tenFrameEight, 3, tightTiming);
     expect(remEight.layout).toBe('ten-frame');
     expect(remEight.parts).toEqual([5, 3]);
     expect(remEight.maxKeys).toBe(10);
@@ -718,16 +827,142 @@ describe('Subitizing MVU engine transitions, safety guards, and completion tiers
     ).toBe('strong');
   });
 
-  it('completes Strong sessions with zero PII keys and cycles star pool across restarts', () => {
+  it('runs declarative teach, auto-flashes after StartPractice and AdvanceRound, auto-skips on Restart, and supports OpenTeach', () => {
+    const teachSpec = SUBITIZING_DEFAULT_SPEC.teach!;
+    const step1Stimulus = buildTeachStimulus(teachSpec, 1);
+    const step2Stimulus = buildTeachStimulus(teachSpec, 2);
+    expect(step1Stimulus.kind).toBe('five-frame');
+    expect(step1Stimulus.targetCount).toBe(3);
+    expect(step1Stimulus.parts).toBeNull();
+    expect(verifyStimulusGeometry(step1Stimulus).valid).toBe(true);
+    expect(step2Stimulus.kind).toBe('five-frame');
+    expect(step2Stimulus.targetCount).toBe(5);
+    expect(step2Stimulus.parts).toEqual([3, 2]);
+    expect(verifyStimulusGeometry(step2Stimulus).valid).toBe(true);
+
+    // Session 1 with declarative teach opens in teach step 1.
+    let { state } = initSubitizing({ seed: 42 });
+    expect(state.phase).toBe('teach');
+    expect(state.teachStep).toBe(1);
+
+    // AdvanceTeach reveals step 2 and is idempotent.
+    const stepped = updateSubitizing(state, { type: 'AdvanceTeach' });
+    expect(stepped.state.phase).toBe('teach');
+    expect(stepped.state.teachStep).toBe(2);
+    expect(stepped.effects).toEqual([]);
+    expect(updateSubitizing(stepped.state, { type: 'AdvanceTeach' }).state).toBe(stepped.state);
+
+    // StartPractice auto-flashes Round 1 directly in Flash mode without an intermediate ready veil.
+    const started = updateSubitizing(stepped.state, { type: 'StartPractice' });
+    expect(started.state.phase).toBe('flashing');
+    expect(started.state.roundIndex).toBe(0);
+    expect(started.effects).toEqual([
+      { type: 'ScheduleFlashTimer', durationMs: SUBITIZING_DEFAULT_SPEC.rounds[0].flashMs },
+    ]);
+
+    // OpenTeach mid-flash cancels the active flash timer without resetting round progress.
+    const reopenedMidFlash = updateSubitizing(started.state, { type: 'OpenTeach' });
+    expect(reopenedMidFlash.state.phase).toBe('teach');
+    expect(reopenedMidFlash.state.teachStep).toBe(1);
+    expect(reopenedMidFlash.state.roundIndex).toBe(0);
+    expect(reopenedMidFlash.effects).toEqual([{ type: 'CancelFlashTimer' }]);
+
+    // Toggling Steady mode during teach shows step 2 statically while remaining in teach.
+    const steadyInTeach = updateSubitizing(reopenedMidFlash.state, {
+      type: 'SetSteadyMode',
+      enabled: true,
+      origin: 'manual',
+    });
+    expect(steadyInTeach.state.phase).toBe('teach');
+    expect(steadyInTeach.state.steadyMode).toBe(true);
+    expect(steadyInTeach.state.teachStep).toBe(2);
+
+    // Toggling back to Flash during teach keeps teach active cleanly.
+    const flashInTeach = updateSubitizing(steadyInTeach.state, {
+      type: 'SetSteadyMode',
+      enabled: false,
+      origin: 'manual',
+    });
+    expect(flashInTeach.state.phase).toBe('teach');
+    expect(flashInTeach.state.steadyMode).toBe(false);
+
+    // Leaving teach in Flash mode auto-flashes, and AdvanceRound auto-flashes Round 2.
+    ({ state } = updateSubitizing(flashInTeach.state, { type: 'StartPractice' }));
+    ({ state } = updateSubitizing(state, { type: 'FlashElapsed' }));
+    ({ state } = updateSubitizing(state, {
+      type: 'SubmitAnswer',
+      answer: getCurrentRound(state).targetCount,
+      latencyMs: 900,
+    }));
+    expect(state.phase).toBe('feedback');
+
+    // OpenTeach from feedback returns cleanly to feedback without resetting attempts.
+    const reopenedFromFeedback = updateSubitizing(state, { type: 'OpenTeach' });
+    expect(reopenedFromFeedback.state.phase).toBe('teach');
+    expect(reopenedFromFeedback.state.attempts).toHaveLength(1);
+    const returnedToFeedback = updateSubitizing(reopenedFromFeedback.state, {
+      type: 'StartPractice',
+    });
+    expect(returnedToFeedback.state.phase).toBe('feedback');
+    expect(returnedToFeedback.state.attempts).toHaveLength(1);
+    expect(returnedToFeedback.effects).toEqual([]);
+
+    // AdvanceRound transitions directly to flashing for Round 2 in Flash mode.
+    const nextRoundRes = updateSubitizing(returnedToFeedback.state, { type: 'AdvanceRound' });
+    expect(nextRoundRes.state.roundIndex).toBe(1);
+    expect(nextRoundRes.state.phase).toBe('flashing');
+    expect(nextRoundRes.effects).toEqual([
+      { type: 'ScheduleFlashTimer', durationMs: SUBITIZING_DEFAULT_SPEC.rounds[1].flashMs },
+    ]);
+
+    // Specs without teach skip teach on session 1 and start cold Round 1 in ready.
+    const noTeachRaw: Record<string, unknown> = { ...SUBITIZING_DEFAULT_SPEC };
+    delete noTeachRaw.teach;
+    const noTeachSpec = parseSubitizingLessonSpec(noTeachRaw);
+    const coldNoTeach = initSubitizing({ spec: noTeachSpec, seed: 42 });
+    expect(coldNoTeach.state.phase).toBe('ready');
+    expect(updateSubitizing(coldNoTeach.state, { type: 'OpenTeach' }).state).toBe(
+      coldNoTeach.state,
+    );
+
+    // Reduced-motion initial load opens teach directly at static step 2, and StartPractice enters awaiting-answer.
+    const reducedTeach = initSubitizing({ seed: 42, prefersReducedMotion: true });
+    expect(reducedTeach.state.phase).toBe('teach');
+    expect(reducedTeach.state.teachStep).toBe(2);
+    const reducedStart = updateSubitizing(reducedTeach.state, { type: 'StartPractice' });
+    expect(reducedStart.state.phase).toBe('awaiting-answer');
+    expect(reducedStart.effects).toEqual([]);
+
+    // Late reduced-motion detection while in teach updates teachStep to 2 and origin to reduced-motion.
+    const lateReduced = updateSubitizing(initSubitizing({ seed: 42 }).state, {
+      type: 'SetSteadyMode',
+      enabled: true,
+      origin: 'reduced-motion',
+    });
+    expect(lateReduced.state.phase).toBe('teach');
+    expect(lateReduced.state.teachStep).toBe(2);
+    expect(lateReduced.state.prefersReducedMotion).toBe(true);
+    expect(lateReduced.state.steadyOrigin).toBe('reduced-motion');
+  });
+
+  it('completes Strong 9-round sessions with zero PII keys and cycles star pool across restarts', () => {
     let { state } = initSubitizing({ seed: 77 });
-    expect(state.phase).toBe('ready');
-    expect(state.rounds).toHaveLength(8);
+    expect(state.phase).toBe('teach');
+    expect(state.teachStep).toBe(1);
+    expect(state.rounds).toHaveLength(9);
 
     const seenPoolIndices: number[] = [];
 
     for (let run = 0; run < 6; run += 1) {
+      if (run === 0) {
+        expect(state.phase).toBe('teach');
+      } else {
+        // Repeat runs auto-skip teach and start cold Round 1 veiled in ready.
+        expect(state.phase).toBe('ready');
+      }
+
       let lastEffects = [] as ReturnType<typeof updateSubitizing>['effects'];
-      for (let i = 0; i < 8; i += 1) {
+      for (let i = 0; i < 9; i += 1) {
         const target = getCurrentRound(state).targetCount;
         const submitRes = playCurrentRound(state, target, { latencyMs: 1000 });
         state = submitRes.state;
@@ -738,11 +973,20 @@ describe('Subitizing MVU engine transitions, safety guards, and completion tiers
         ]);
 
         ({ state, effects: lastEffects } = updateSubitizing(state, { type: 'AdvanceRound' }));
+        if (i < 8) {
+          expect(state.phase).toBe('flashing');
+          expect(lastEffects).toEqual([
+            {
+              type: 'ScheduleFlashTimer',
+              durationMs: SUBITIZING_DEFAULT_SPEC.rounds[i + 1].flashMs,
+            },
+          ]);
+        }
       }
 
       expect(state.phase).toBe('complete');
       expect(state.completionTier).toBe('strong');
-      expect(state.correctCount).toBe(8);
+      expect(state.correctCount).toBe(9);
       expect(lastEffects).toHaveLength(1);
       expect(lastEffects[0].type).toBe('TriggerCompletionStars');
       if (lastEffects[0].type === 'TriggerCompletionStars') {
@@ -754,6 +998,9 @@ describe('Subitizing MVU engine transitions, safety guards, and completion tiers
           expect(ALLOWED_ATTEMPT_KEYS.has(key as keyof AttemptRecord)).toBe(true);
         }
       }
+
+      // OpenTeach is ignored on the completion screen.
+      expect(updateSubitizing(state, { type: 'OpenTeach' }).state).toBe(state);
 
       const restarted = updateSubitizing(state, { type: 'Restart' });
       expect(restarted.effects).toEqual([{ type: 'CancelFlashTimer' }]);
@@ -773,9 +1020,28 @@ describe('Subitizing MVU engine transitions, safety guards, and completion tiers
     expect(sanitizeLatencyMs(Number.POSITIVE_INFINITY)).toBe(0);
     expect(sanitizeLatencyMs(9_999_999)).toBe(600_000);
 
-    let { state } = initSubitizing({ seed: 11 });
-    // Invalid actions in ready phase return exact same state with no effects.
+    // Invalid actions in teach phase return exact same state with no effects.
+    const teachInit = initSubitizing({ seed: 11 }).state;
+    expect(teachInit.phase).toBe('teach');
+    for (const invalidTeachMsg of [
+      { type: 'StartFlash' as const },
+      { type: 'FlashElapsed' as const },
+      { type: 'PeekAgain' as const },
+      { type: 'SubmitAnswer' as const, answer: 2 },
+      { type: 'AdvanceRound' as const },
+      { type: 'OpenTeach' as const },
+    ]) {
+      const res = updateSubitizing(teachInit, invalidTeachMsg);
+      expect(res.state).toBe(teachInit);
+      expect(res.effects).toEqual([]);
+    }
+
+    // Session 2 starts cold Round 1 in ready phase; invalid actions return exact same state.
+    let { state } = initSubitizing({ seed: 11, sessionNumber: 2 });
+    expect(state.phase).toBe('ready');
     for (const invalidMsg of [
+      { type: 'AdvanceTeach' as const },
+      { type: 'StartPractice' as const },
       { type: 'FlashElapsed' as const },
       { type: 'PeekAgain' as const },
       { type: 'SubmitAnswer' as const, answer: 2 },
@@ -845,7 +1111,7 @@ describe('Subitizing MVU engine transitions, safety guards, and completion tiers
 
     // layout-confirm on transfer round
     const transferHit = playCurrentRound(
-      initSubitizing({ spec: singleRoundSpec(SUBITIZING_DEFAULT_SPEC.rounds[7]), seed: 1 }).state,
+      initSubitizing({ spec: singleRoundSpec(SUBITIZING_DEFAULT_SPEC.rounds[8]), seed: 1 }).state,
       4,
     );
     expect(transferHit.state.feedback?.hintKind).toBe('layout-confirm');
@@ -900,13 +1166,13 @@ describe('Subitizing MVU engine transitions, safety guards, and completion tiers
       ({ state, effects: lastEffects } = updateSubitizing(state, { type: 'AdvanceRound' }));
     }
 
-    expect(state.rounds.length).toBeLessThanOrEqual(10);
+    expect(state.rounds.length).toBeLessThanOrEqual(11);
     expect(state.remediationCount).toBe(2);
     expect(state.completionTier).toBe('tricky');
     expect(state.correctCount).toBe(0);
     expect(lastEffects).toEqual([]);
 
-    // Learner chooses Try Steady View (scaffold origin).
+    // Learner chooses Try Steady View (scaffold origin), auto-skipping teach on repeat run.
     const steadyRes = updateSubitizing(state, { type: 'TrySteadyAndRestart' });
     state = steadyRes.state;
     expect(state.steadyMode).toBe(true);
@@ -917,7 +1183,7 @@ describe('Subitizing MVU engine transitions, safety guards, and completion tiers
       { type: 'HighlightSteadyControl' },
     ]);
 
-    // Succeeding across all 8 rounds in scaffold Steady view earns graduate invite to Quick Flash.
+    // Succeeding across all 9 rounds in scaffold Steady view earns graduate invite to Quick Flash.
     while (state.phase !== 'complete') {
       const target = getCurrentRound(state).targetCount;
       ({ state } = playCurrentRound(state, target, { latencyMs: 2500 }));
@@ -992,7 +1258,8 @@ describe('Subitizing MVU engine transitions, safety guards, and completion tiers
 
   it('handles mid-flash Steady toggle, Flash no-ops, tier sync, and one-time nudge dismissal', () => {
     let { state } = initSubitizing({ seed: 99 });
-    ({ state } = updateSubitizing(state, { type: 'StartFlash' }));
+    ({ state } = updateSubitizing(state, { type: 'StartPractice' }));
+    expect(state.phase).toBe('flashing');
 
     // Clicking Flash while already in Flash mode mid-flash is a pure no-op.
     const noopWhileFlashing = updateSubitizing(state, {

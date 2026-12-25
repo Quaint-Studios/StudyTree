@@ -27,9 +27,12 @@ import type {
   SubitizingEffect,
   SubitizingLessonSpec,
   SubitizingMsg,
+  SubitizingPhase,
   SubitizingRoundSpec,
   SubitizingState,
+  SubitizingTeachSpec,
   SubitizingTransition,
+  TeachStep,
 } from '#lib/domain/exercises/subitizing/types.ts';
 
 const MAX_SANITY_LATENCY_MS = 600_000;
@@ -115,6 +118,37 @@ export interface InitSubitizingOptions {
   readonly sessionNumber?: number;
 }
 
+export function buildTeachStimulus(teach: SubitizingTeachSpec, step: TeachStep): StimulusSpec {
+  const maxKeys: 5 | 10 = teach.layout === 'five-frame' ? 5 : 10;
+  if (step === 1) {
+    return generateStimulus(
+      {
+        id: `${teach.id}-step-1`,
+        layout: teach.layout,
+        targetCount: teach.parts[0],
+        maxKeys,
+        shape: teach.shape,
+        flashMs: 1000,
+        band: 'conceptual',
+      },
+      1,
+    );
+  }
+  return generateStimulus(
+    {
+      id: `${teach.id}-step-2`,
+      layout: teach.layout,
+      targetCount: teach.targetCount,
+      parts: teach.parts,
+      maxKeys,
+      shape: teach.shape,
+      flashMs: 1000,
+      band: 'conceptual',
+    },
+    1,
+  );
+}
+
 export function initSubitizing(options: InitSubitizingOptions = {}): SubitizingTransition {
   const spec = options.spec ?? SUBITIZING_DEFAULT_SPEC;
   if (!Array.isArray(spec.rounds) || spec.rounds.length === 0) {
@@ -151,6 +185,9 @@ export function initSubitizing(options: InitSubitizingOptions = {}): SubitizingT
   const rounds = [...spec.rounds];
   const firstRound = rounds[0];
   const stimulus = generateStimulus(firstRound, deriveRoundSeed(baseSeed, 0, sessionNumber));
+  const startInTeach = spec.teach !== undefined && sessionNumber === 1;
+  const teachStep: TeachStep = prefersReducedMotion || steadyMode ? 2 : 1;
+  const phase: SubitizingPhase = startInTeach ? 'teach' : steadyMode ? 'awaiting-answer' : 'ready';
 
   const state: SubitizingState = {
     spec,
@@ -159,7 +196,8 @@ export function initSubitizing(options: InitSubitizingOptions = {}): SubitizingT
     rounds,
     roundIndex: 0,
     remediationCount: 0,
-    phase: steadyMode ? 'awaiting-answer' : 'ready',
+    phase,
+    teachStep,
     stimulus,
     steadyMode,
     steadyOrigin,
@@ -182,6 +220,56 @@ export function getCurrentRound(state: SubitizingState): SubitizingRoundSpec {
 
 export function updateSubitizing(state: SubitizingState, msg: SubitizingMsg): SubitizingTransition {
   switch (msg.type) {
+    case 'AdvanceTeach': {
+      if (state.phase !== 'teach' || state.teachStep === 2) {
+        return { state, effects: [] };
+      }
+      return {
+        state: { ...state, teachStep: 2 },
+        effects: [],
+      };
+    }
+
+    case 'StartPractice': {
+      if (state.phase !== 'teach') {
+        return { state, effects: [] };
+      }
+      if (state.feedback !== null) {
+        return {
+          state: { ...state, phase: 'feedback' },
+          effects: [],
+        };
+      }
+      if (state.steadyMode) {
+        return {
+          state: { ...state, phase: 'awaiting-answer' },
+          effects: [],
+        };
+      }
+      const round = getCurrentRound(state);
+      return {
+        state: { ...state, phase: 'flashing' },
+        effects: [{ type: 'ScheduleFlashTimer', durationMs: round.flashMs }],
+      };
+    }
+
+    case 'OpenTeach': {
+      if (state.spec.teach === undefined || state.phase === 'teach' || state.phase === 'complete') {
+        return { state, effects: [] };
+      }
+      const effects: SubitizingEffect[] =
+        state.phase === 'flashing' ? [{ type: 'CancelFlashTimer' }] : [];
+      return {
+        state: {
+          ...state,
+          phase: 'teach',
+          teachStep: state.prefersReducedMotion || state.steadyMode ? 2 : 1,
+          showSteadyNudge: false,
+        },
+        effects,
+      };
+    }
+
     case 'StartFlash': {
       if (state.phase !== 'ready' || state.steadyMode) {
         return { state, effects: [] };
@@ -364,29 +452,47 @@ export function updateSubitizing(state: SubitizingState, msg: SubitizingMsg): Su
         deriveRoundSeed(state.baseSeed, nextIndex, state.sessionNumber),
       );
 
+      if (state.steadyMode) {
+        return {
+          state: {
+            ...state,
+            roundIndex: nextIndex,
+            phase: 'awaiting-answer',
+            stimulus: nextStimulus,
+            peekCount: 0,
+            showSteadyNudge: false,
+            feedback: null,
+          },
+          effects: [],
+        };
+      }
+
       return {
         state: {
           ...state,
           roundIndex: nextIndex,
-          phase: state.steadyMode ? 'awaiting-answer' : 'ready',
+          phase: 'flashing',
           stimulus: nextStimulus,
           peekCount: 0,
           showSteadyNudge: false,
           feedback: null,
         },
-        effects: [],
+        effects: [{ type: 'ScheduleFlashTimer', durationMs: nextRound.flashMs }],
       };
     }
 
     case 'SetSteadyMode': {
       if (msg.enabled) {
-        const nextOrigin: SteadyOrigin = state.prefersReducedMotion
+        const nextPrefersReducedMotion =
+          state.prefersReducedMotion || msg.origin === 'reduced-motion';
+        const nextOrigin: SteadyOrigin = nextPrefersReducedMotion
           ? 'reduced-motion'
           : state.steadyMode && state.steadyOrigin === 'manual' && msg.origin === 'scaffold'
             ? 'manual'
             : msg.origin;
         const nextPhase =
           state.phase === 'ready' || state.phase === 'flashing' ? 'awaiting-answer' : state.phase;
+        const nextTeachStep: TeachStep = state.phase === 'teach' ? 2 : state.teachStep;
         const nextCompletionTier =
           state.phase === 'complete'
             ? computeCompletionTier({
@@ -400,14 +506,16 @@ export function updateSubitizing(state: SubitizingState, msg: SubitizingMsg): Su
         if (state.phase === 'flashing') {
           effects.push({ type: 'CancelFlashTimer' });
         }
-        if (!state.steadyMode && !state.prefersReducedMotion && nextOrigin === 'scaffold') {
+        if (!state.steadyMode && !nextPrefersReducedMotion && nextOrigin === 'scaffold') {
           effects.push({ type: 'HighlightSteadyControl' });
         }
 
         if (
           state.steadyMode &&
           state.steadyOrigin === nextOrigin &&
+          state.prefersReducedMotion === nextPrefersReducedMotion &&
           state.phase === nextPhase &&
+          state.teachStep === nextTeachStep &&
           !state.showSteadyNudge &&
           state.completionTier === nextCompletionTier &&
           effects.length === 0
@@ -420,8 +528,10 @@ export function updateSubitizing(state: SubitizingState, msg: SubitizingMsg): Su
             ...state,
             steadyMode: true,
             steadyOrigin: nextOrigin,
+            prefersReducedMotion: nextPrefersReducedMotion,
             showSteadyNudge: false,
             phase: nextPhase,
+            teachStep: nextTeachStep,
             completionTier: nextCompletionTier,
           },
           effects,

@@ -33,6 +33,21 @@ export interface SubitizingTimingConfig {
   readonly maxFlashMs: number;
 }
 
+export type TeachStep = 1 | 2;
+
+export interface SubitizingTeachSpec {
+  readonly id: string;
+  readonly badge: string;
+  readonly layout: StimulusLayoutKind;
+  readonly targetCount: number;
+  readonly parts: readonly [number, number];
+  readonly shape: ManipulativeShape;
+  readonly step1Caption: string;
+  readonly caption: string;
+  readonly step1ButtonLabel: string;
+  readonly ctaLabel: string;
+}
+
 export interface SubitizingRoundSpec {
   readonly id: string;
   readonly layout: StimulusLayoutKind;
@@ -68,6 +83,7 @@ export interface SubitizingLessonSpec {
   readonly transferPreset: 'F5';
   readonly maxRemediationRounds: number;
   readonly timing: SubitizingTimingConfig;
+  readonly teach?: SubitizingTeachSpec;
   readonly rounds: readonly SubitizingRoundSpec[];
   readonly provenance: SubitizingLessonProvenance;
 }
@@ -117,7 +133,8 @@ export interface TenFrameStimulus {
 
 export type StimulusSpec = DotStimulus | FiveFrameStimulus | TenFrameStimulus;
 
-export type SubitizingPhase = 'ready' | 'flashing' | 'awaiting-answer' | 'feedback' | 'complete';
+export type SubitizingPhase =
+  'teach' | 'ready' | 'flashing' | 'awaiting-answer' | 'feedback' | 'complete';
 
 export type FeedbackHintKind =
   'small-confirm' | 'parts-confirm' | 'layout-confirm' | 'miss-reveal' | 'miss-parts' | 'step-down';
@@ -155,6 +172,7 @@ export interface SubitizingState {
   readonly roundIndex: number;
   readonly remediationCount: number;
   readonly phase: SubitizingPhase;
+  readonly teachStep: TeachStep;
   readonly stimulus: StimulusSpec;
   readonly steadyMode: boolean;
   readonly steadyOrigin: SteadyOrigin;
@@ -169,6 +187,9 @@ export interface SubitizingState {
 }
 
 export type SubitizingMsg =
+  | { readonly type: 'AdvanceTeach' }
+  | { readonly type: 'StartPractice' }
+  | { readonly type: 'OpenTeach' }
   | { readonly type: 'StartFlash' }
   | { readonly type: 'FlashElapsed' }
   | { readonly type: 'PeekAgain' }

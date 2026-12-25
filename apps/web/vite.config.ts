@@ -28,6 +28,9 @@ export default defineConfig({
       project: './project.inlang',
       outdir: './src/lib/paraglide',
       emitTsDeclarations: true,
+      // Single base locale today: keep locale resolution in memory so Paraglide never
+      // writes an undeclared passive cookie on guest or child-directed practice routes.
+      strategy: ['globalVariable', 'baseLocale'],
     }),
   ],
   resolve: {

@@ -31,6 +31,7 @@ import {
   applyBaselineSecurityHeaders,
   handle,
   isBlockedAuthApiRequest,
+  isNonProductionPreviewHost,
   resolveBaseLocaleRedirectLocation,
   resolveReferrerPolicy,
 } from './hooks.server.ts';
@@ -821,5 +822,70 @@ describe('hooks.server per-request tenant DB cache isolation and cleanup', () =>
     // Even if a caller leaked a reference to getParentalConsent, the cache Map was cleared.
     await capturedGetConsent!(mockUser.id);
     expect(consentSpy).toHaveBeenCalledTimes(3);
+  });
+});
+
+describe('isNonProductionPreviewHost and preview X-Robots-Tag header', () => {
+  it('identifies beta.studytree.org, its subdomains, and workers.dev hosts as non-production', () => {
+    for (const host of [
+      'beta.studytree.org',
+      'BETA.STUDYTREE.ORG.',
+      'pr-42.beta.studytree.org',
+      'web.studytree.workers.dev',
+      'abc123-web.studytree.workers.dev',
+    ]) {
+      expect(isNonProductionPreviewHost(host), host).toBe(true);
+    }
+
+    for (const host of [
+      '',
+      'studytree.org',
+      'www.studytree.org',
+      'notbeta.studytree.org',
+      'localhost',
+      '127.0.0.1',
+    ]) {
+      expect(isNonProductionPreviewHost(host), host).toBe(false);
+    }
+  });
+
+  it('adds X-Robots-Tag noindex, nofollow on preview hosts without overriding stricter headers', () => {
+    const previewResponse = applyBaselineSecurityHeaders(
+      new Response('<html>preview</html>', {
+        status: 200,
+        headers: { 'content-type': 'text/html' },
+      }),
+      'https:',
+      '/learn/math',
+      'beta.studytree.org',
+    );
+    expect(previewResponse.headers.get('x-robots-tag')).toBe('noindex, nofollow');
+
+    const stricterResponse = applyBaselineSecurityHeaders(
+      new Response('<html>unlisted</html>', {
+        status: 200,
+        headers: {
+          'content-type': 'text/html',
+          'x-robots-tag': 'noindex, nofollow, noarchive, nosnippet',
+        },
+      }),
+      'https:',
+      '/try',
+      'pr-42.beta.studytree.org',
+    );
+    expect(stricterResponse.headers.get('x-robots-tag')).toBe(
+      'noindex, nofollow, noarchive, nosnippet',
+    );
+
+    const productionResponse = applyBaselineSecurityHeaders(
+      new Response('<html>prod</html>', {
+        status: 200,
+        headers: { 'content-type': 'text/html' },
+      }),
+      'https:',
+      '/learn/math',
+      'studytree.org',
+    );
+    expect(productionResponse.headers.get('x-robots-tag')).toBeNull();
   });
 });

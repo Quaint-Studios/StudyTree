@@ -294,13 +294,14 @@
     <p>
       When your browser requests any page or static asset (such as images from
       assets.studytree.org), standard internet routing passes your IP address and HTTP headers
-      transiently through Cloudflare&rsquo;s edge network. Cloudflare operational logs retain brief
-      request and sanitized error metadata for up to 3 days strictly to keep the site available,
-      debug errors, and defend against abuse (consistent with COPPA Support for Internal Operations,
-      16 CFR &sect;&sect; 312.5(c)(7) and 312.4(d)(3)). Application code minimizes error logs down
-      to short non-identifying error names and codes so emails, tokens, database parameters, and IP
-      addresses are never logged by StudyTree, and StudyTree never uses operational logs to profile
-      visitors, advertise, or contact anyone.
+      transiently through Cloudflare&rsquo;s edge network. Cloudflare operational logs and automated
+      error grouping retain brief request metadata (with URL query strings stripped) and sanitized
+      error metadata for up to 7 days strictly to keep the site available, debug errors, and defend
+      against abuse (consistent with COPPA Support for Internal Operations, 16 CFR &sect;&sect;
+      312.5(c)(7) and 312.4(d)(3)). Application code minimizes error logs down to short
+      non-identifying error names and codes so emails, tokens, database parameters, and IP addresses
+      are never logged by StudyTree, and StudyTree never uses operational logs to profile visitors,
+      advertise, or contact anyone.
     </p>
     <p>
       All web fonts (Outfit and Plus Jakarta Sans) are self-hosted on StudyTree infrastructure. Your
@@ -658,12 +659,13 @@
             <td>Cloudflare, Inc.</td>
             <td>
               Global edge DNS, Cloudflare Workers web and scheduled-retention runtime, Cloudflare R2
-              static media (assets.studytree.org), and 3-day operational logs
+              static media (assets.studytree.org), and up to 7-day operational logs and error
+              grouping
             </td>
             <td>
-              Transient HTTP routing metadata, static brand/press assets, and 3-day operational logs
-              with minimized application error codes (used strictly for availability, debugging, and
-              abuse prevention).
+              Transient HTTP routing metadata (with URL query strings stripped), static brand/press
+              assets, and up to 7-day operational logs and error grouping with minimized application
+              error codes (used strictly for availability, debugging, and abuse prevention).
             </td>
             <td>
               Global edge / United States. Cloudflare Customer DPA (v6.4, incorporated into terms),
@@ -796,9 +798,9 @@
       If a learner or parent explicitly turns on local device saving, only non-identifying lesson completion
       facts (with no user or device identifier) are stored locally in the browser and are never sent to
       StudyTree servers without a parent or 13+ account sign-in and explicit confirmation. Transient Cloudflare
-      edge routing and 3-day operational logs operate solely for internal operations (site security, uptime,
-      and error debugging under 16 CFR &sect;&sect; 312.5(c)(7) and 312.4(d)(3)) and are never used to
-      profile, advertise to, or contact any individual.
+      edge routing and up to 7-day operational logs operate solely for internal operations (site security,
+      uptime, and error debugging under 16 CFR &sect;&sect; 312.5(c)(7) and 312.4(d)(3)) and are never
+      used to profile, advertise to, or contact any individual.
     </p>
     <p>
       StudyTree does not allow children under 13 to create standalone accounts. If someone selects
@@ -1174,13 +1176,16 @@
             </td>
           </tr>
           <tr>
-            <td>Cloudflare operational logs</td>
+            <td>Cloudflare operational logs and error grouping</td>
             <td>
               Edge availability, error debugging, and abuse prevention (16 CFR &sect; 312.5(c)(7)
               SIO).
             </td>
-            <td><strong>3 days</strong> rolling.</td>
-            <td>Expire automatically; contain no application-emitted PII.</td>
+            <td><strong>Up to 7 days</strong> rolling for log and error occurrences.</td>
+            <td>
+              Expire automatically; URL query strings are stripped and logs contain no
+              application-emitted PII.
+            </td>
           </tr>
           <tr>
             <td>Self-Hosted Plausible CE (OVHcloud Germany)</td>

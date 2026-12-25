@@ -7,10 +7,14 @@
     "binding": "ASSETS",
     "directory": ".svelte-kit/cloudflare",
   },
-  "workers_dev": true,
-  "preview_urls": true,
+  "workers_dev": false,
+  "preview_urls": false,
   "observability": {
     "enabled": true,
+    "redact_query_string": true,
+    "issues": {
+      "enabled": true,
+    },
   },
   "triggers": {
     "crons": ["0 3 * * *"],

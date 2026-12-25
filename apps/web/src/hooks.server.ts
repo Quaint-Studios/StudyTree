@@ -57,6 +57,24 @@ const SAME_ORIGIN_REFERRER_ROUTE_PREFIXES: readonly string[] = [
 ];
 
 const HSTS_HEADER_VALUE = 'max-age=31536000; includeSubDomains';
+const PREVIEW_ROBOTS_HEADER_VALUE = 'noindex, nofollow';
+
+/**
+ * Returns true when an incoming request targets a non-production preview or
+ * staging host (such as beta.studytree.org, *.beta.studytree.org, or
+ * *.workers.dev) that should never be indexed alongside studytree.org.
+ */
+export function isNonProductionPreviewHost(hostname: string): boolean {
+  const normalized = hostname.trim().toLowerCase().replace(/\.$/, '');
+  if (!normalized) {
+    return false;
+  }
+  return (
+    normalized === 'beta.studytree.org' ||
+    normalized.endsWith('.beta.studytree.org') ||
+    normalized.endsWith('.workers.dev')
+  );
+}
 
 // eslint-disable-next-line no-control-regex
 const CONTROL_CHAR_PATTERN = /[\u0000-\u001f\u007f]/;
@@ -190,6 +208,7 @@ export function applyBaselineSecurityHeaders(
   response: Response,
   protocol: string,
   pathname = '/',
+  hostname = '',
 ): Response {
   const additions: Array<readonly [string, string]> = [];
 
@@ -205,6 +224,10 @@ export function applyBaselineSecurityHeaders(
 
   if (!response.headers.has('Referrer-Policy')) {
     additions.push(['Referrer-Policy', resolveReferrerPolicy(pathname)]);
+  }
+
+  if (!response.headers.has('X-Robots-Tag') && isNonProductionPreviewHost(hostname)) {
+    additions.push(['X-Robots-Tag', PREVIEW_ROBOTS_HEADER_VALUE]);
   }
 
   if (protocol.toLowerCase() === 'https:' && !response.headers.has('Strict-Transport-Security')) {
@@ -246,6 +269,7 @@ const handleBaseLocaleRedirect: Handle = ({ event, resolve }) => {
       }),
       event.url.protocol,
       canonicalPathname,
+      event.url.hostname,
     );
   }
   return resolve(event);
@@ -306,6 +330,7 @@ const handleBetterAuth: Handle = async ({ event, resolve }) => {
       ),
       event.url.protocol,
       event.url.pathname,
+      event.url.hostname,
     );
   }
 
@@ -417,7 +442,12 @@ const handleBetterAuth: Handle = async ({ event, resolve }) => {
     }
 
     const response = await svelteKitHandler({ event, resolve, auth, building });
-    return applyBaselineSecurityHeaders(response, event.url.protocol, event.url.pathname);
+    return applyBaselineSecurityHeaders(
+      response,
+      event.url.protocol,
+      event.url.pathname,
+      event.url.hostname,
+    );
   } finally {
     tenantDbCache.clear();
     userProfileCache.clear();

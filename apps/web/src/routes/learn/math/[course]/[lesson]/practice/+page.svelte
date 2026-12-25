@@ -1,11 +1,19 @@
 <script lang="ts">
   import SeoHead from '#lib/components/atoms/SeoHead.svelte';
   import PracticeShell from '#lib/components/organisms/PracticeShell.svelte';
+  import type { SubitizingLessonSpec } from '#lib/domain/exercises/subitizing/index.ts';
   import { resolveOgImageByKey } from '#lib/domain/seo/metadata.ts';
   import type { PageData } from './$types';
 
-  type PracticePageData = Omit<PageData, 'exitHref'> & {
+  type NextLessonLink = {
+    readonly title: string;
+    readonly href: string;
+  };
+
+  type PracticePageData = Omit<PageData, 'exitHref' | 'lessonSpec' | 'nextLesson'> & {
     readonly exitHref?: string;
+    readonly lessonSpec?: SubitizingLessonSpec | null;
+    readonly nextLesson?: NextLessonLink | null;
   };
 
   type Props = {
@@ -38,4 +46,6 @@
   exitHref={data.exitHref ?? data.lessonHref}
   isGuest={!data.user}
   {activeChildName}
+  spec={data.lessonSpec ?? undefined}
+  nextLesson={data.nextLesson ?? null}
 />

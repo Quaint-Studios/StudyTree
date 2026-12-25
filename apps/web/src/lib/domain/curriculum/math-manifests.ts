@@ -38,6 +38,7 @@ export interface CurriculumLessonDetail {
   readonly description: string;
   readonly status: 'ready' | 'upcoming';
   readonly engine: CurriculumPracticeEngine;
+  readonly specId?: string;
   readonly overviewHref: string | null;
   readonly practiceHref: string | null;
   readonly updatedAt?: string;

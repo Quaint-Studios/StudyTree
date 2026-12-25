@@ -189,7 +189,8 @@ export type SubitizingEffect =
   | { readonly type: 'CancelFlashTimer' }
   | { readonly type: 'TriggerBurstVfx'; readonly answer: number; readonly triggerCount: number }
   | { readonly type: 'TriggerCompletionStars'; readonly poolIndex: number }
-  | { readonly type: 'HighlightSteadyControl' };
+  | { readonly type: 'HighlightSteadyControl' }
+  | { readonly type: 'PlayAudioCue'; readonly cueId: string };
 
 export interface SubitizingTransition {
   readonly state: SubitizingState;

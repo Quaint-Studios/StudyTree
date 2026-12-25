@@ -52,6 +52,7 @@ const SUBITIZING_UNITS: readonly CurriculumUnit[] = [
           'Recognize small quantities of 1 to 8 at a glance using quick visual flashes, five-frames, and ten-frames.',
         status: 'ready',
         engine: 'subitizing',
+        specId: 'flash-and-five-frames',
         overviewHref: getMathLessonHref(COURSE_SLUG, FEATURED_LESSON_SLUG),
         practiceHref: getMathLessonPracticeHref(COURSE_SLUG, FEATURED_LESSON_SLUG),
         updatedAt: '2026-12-20',

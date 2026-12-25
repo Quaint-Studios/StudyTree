@@ -397,3 +397,45 @@ export function parseSubitizingLessonSpec(raw: unknown): SubitizingLessonSpec {
 
 export const SUBITIZING_DEFAULT_SPEC: SubitizingLessonSpec =
   parseSubitizingLessonSpec(rawSubitizingLesson);
+
+export type SubitizingSpecId = 'flash-and-five-frames';
+
+const SUBITIZING_SPEC_LOADERS: Readonly<Record<SubitizingSpecId, () => Promise<unknown>>> = {
+  'flash-and-five-frames': () =>
+    import('@curriculum/mathematics/stage-1/01-subitizing/lesson.json'),
+};
+
+const validatedSpecCache = new Map<SubitizingSpecId, SubitizingLessonSpec>();
+
+/**
+ * Returns true when `value` is a registered own-property subitizing spec identifier.
+ */
+export function isSubitizingSpecId(value: string | undefined): value is SubitizingSpecId {
+  return typeof value === 'string' && Object.hasOwn(SUBITIZING_SPEC_LOADERS, value);
+}
+
+/**
+ * Lazily imports, validates, and caches a subitizing lesson spec by allowlisted ID.
+ * Fails closed to null for missing, unknown, traversal, or prototype-chain keys.
+ */
+export async function loadSubitizingLessonSpec(
+  specId?: string,
+): Promise<SubitizingLessonSpec | null> {
+  if (!specId || !isSubitizingSpecId(specId)) {
+    return null;
+  }
+
+  const cached = validatedSpecCache.get(specId);
+  if (cached) {
+    return cached;
+  }
+
+  const mod = await SUBITIZING_SPEC_LOADERS[specId]();
+  const raw =
+    typeof mod === 'object' && mod !== null && 'default' in mod && mod.default !== undefined
+      ? mod.default
+      : mod;
+  const validated = parseSubitizingLessonSpec(raw);
+  validatedSpecCache.set(specId, validated);
+  return validated;
+}

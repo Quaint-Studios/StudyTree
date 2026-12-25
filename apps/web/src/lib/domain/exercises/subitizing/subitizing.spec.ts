@@ -6,6 +6,8 @@ import {
   generateStimulus,
   getCurrentRound,
   initSubitizing,
+  isSubitizingSpecId,
+  loadSubitizingLessonSpec,
   parseSubitizingLessonSpec,
   sanitizeLatencyMs,
   SUBITIZING_DEFAULT_SPEC,
@@ -341,6 +343,33 @@ describe('Subitizing lesson.json schema validation', () => {
         }),
       ).toThrow(/parts/i);
     }
+  });
+
+  it('lazy-loads allowlisted specs and fails closed on invalid or prototype keys', async () => {
+    expect(isSubitizingSpecId('flash-and-five-frames')).toBe(true);
+    for (const invalidId of [
+      undefined,
+      '',
+      ' ',
+      ' flash-and-five-frames ',
+      'unknown',
+      '../lesson.json',
+      '__proto__',
+      'constructor',
+      'prototype',
+      'toString',
+      'valueOf',
+    ]) {
+      expect(isSubitizingSpecId(invalidId), String(invalidId)).toBe(false);
+      expect(await loadSubitizingLessonSpec(invalidId), String(invalidId)).toBeNull();
+    }
+
+    const loaded = await loadSubitizingLessonSpec('flash-and-five-frames');
+    expect(loaded).not.toBeNull();
+    expect(loaded).toEqual(SUBITIZING_DEFAULT_SPEC);
+
+    const cached = await loadSubitizingLessonSpec('flash-and-five-frames');
+    expect(cached).toBe(loaded);
   });
 });
 

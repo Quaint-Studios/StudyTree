@@ -27,15 +27,32 @@
 
   type ProgressSyncStatus = 'idle' | 'saving' | 'saved' | 'error';
 
+  type NextLessonLink = {
+    readonly title: string;
+    readonly href: string;
+  };
+
   type Props = {
     lessonId?: string;
     isGuest?: boolean;
     activeChildName?: string | null;
     initialSeed?: number;
     spec?: SubitizingLessonSpec;
+    initialState?: SubitizingState;
+    nextLesson?: NextLessonLink | null;
     exitHref?: string;
     overviewHref?: string | null;
   };
+
+  function hasControlOrWhitespaceChar(value: string): boolean {
+    for (let i = 0; i < value.length; i += 1) {
+      const code = value.charCodeAt(i);
+      if (code <= 0x20 || (code >= 0x7f && code <= 0x9f)) {
+        return true;
+      }
+    }
+    return false;
+  }
 
   function normalizeSafeInternalPath(href: string, fallback: string): string {
     const trimmed = href.trim();
@@ -56,12 +73,40 @@
     };
   }
 
+  const SAFE_MATH_PRACTICE_PATH_PATTERN = /^\/learn\/math\/[a-z0-9-]+\/[a-z0-9-]+\/practice$/;
+
+  function normalizeSafeNextLessonHref(href: string | null | undefined): string | null {
+    if (typeof href !== 'string') {
+      return null;
+    }
+    const trimmed = href.trim();
+    if (
+      !trimmed.startsWith('/learn/math/') ||
+      trimmed.startsWith('//') ||
+      trimmed.includes('\\') ||
+      trimmed.includes('..') ||
+      hasControlOrWhitespaceChar(trimmed)
+    ) {
+      return null;
+    }
+    const { pathname, query } = splitInternalPath(trimmed);
+    if (!SAFE_MATH_PRACTICE_PATH_PATTERN.test(pathname)) {
+      return null;
+    }
+    if (query.length > 0 && query !== '?from=learn') {
+      return null;
+    }
+    return `${pathname}${query}`;
+  }
+
   let {
     lessonId,
     isGuest = true,
     activeChildName = null,
     initialSeed,
     spec,
+    initialState,
+    nextLesson = null,
     exitHref = '/learn',
     overviewHref = SUBITIZING_OVERVIEW_HREF,
   }: Props = $props();
@@ -76,8 +121,20 @@
     isPlaytestExit ? 'Back to Parent Guide' : isLearnHomeExit ? 'Back to Learn' : 'Lesson Overview',
   );
 
+  const safeNextLessonPath = $derived(
+    nextLesson && !isPlaytestExit ? normalizeSafeNextLessonHref(nextLesson.href) : null,
+  );
+  const nextLessonParts = $derived(
+    safeNextLessonPath ? splitInternalPath(safeNextLessonPath) : null,
+  );
+  const resolvedNextLessonHref = $derived(
+    nextLessonParts ? `${resolve(nextLessonParts.pathname as '/')}${nextLessonParts.query}` : null,
+  );
+  const nextLessonTitle = $derived(nextLesson?.title.trim() ?? '');
+  const showNextLessonCta = $derived(resolvedNextLessonHref !== null);
+
   let lessonState = $state<SubitizingState>(
-    untrack(() => initSubitizing({ spec, seed: initialSeed }).state),
+    untrack(() => initialState ?? initSubitizing({ spec, seed: initialSeed }).state),
   );
   const effectiveLessonId = $derived.by(() => {
     const trimmed = lessonId?.trim();
@@ -399,6 +456,9 @@
           highlightControlKey += 1;
           break;
         }
+        case 'PlayAudioCue': {
+          break;
+        }
       }
     }
   }
@@ -612,10 +672,26 @@
         <h2 id="complete-heading" class="complete-title">{completionView.title}</h2>
         <p class="complete-body">{completionView.body}</p>
 
-        <div class="complete-actions">
-          <Button variant="primary" size="md" fullWidth onclick={handleCompletionPrimary}>
-            {completionView.primaryLabel}
-          </Button>
+        <div class="complete-actions" class:complete-actions--with-next={showNextLessonCta}>
+          {#if showNextLessonCta && resolvedNextLessonHref}
+            <Button
+              variant="primary"
+              size="lg"
+              fullWidth
+              href={resolvedNextLessonHref}
+              class="complete-actions__next"
+              aria-label={nextLessonTitle ? `Next Lesson: ${nextLessonTitle}` : undefined}
+            >
+              Next Lesson
+            </Button>
+            <Button variant="outline" size="md" fullWidth onclick={handleCompletionPrimary}>
+              {completionView.primaryLabel}
+            </Button>
+          {:else}
+            <Button variant="primary" size="md" fullWidth onclick={handleCompletionPrimary}>
+              {completionView.primaryLabel}
+            </Button>
+          {/if}
           {#if completionView.secondaryKind === 'keep-steady'}
             <Button variant="outline" size="md" fullWidth onclick={handleCompletionKeepSteady}>
               Practice Again
@@ -665,7 +741,7 @@
           <p class="prompt-text" aria-live="polite">{promptText}</p>
           <div class="prompt-bar__action">
             {#if showPeekButton}
-              <Button variant="outline" size="sm" onclick={handlePeekAgain}>
+              <Button variant="outline" size="sm" class="peek-again-btn" onclick={handlePeekAgain}>
                 <RotateCcw size={14} strokeWidth={2} aria-hidden="true" />
                 <span>Peek Again</span>
               </Button>
@@ -793,8 +869,8 @@
 
   .prompt-bar {
     width: 100%;
-    height: 40px;
-    margin-bottom: 12px;
+    height: 44px;
+    margin-bottom: 8px;
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -815,6 +891,13 @@
     display: inline-flex;
     align-items: center;
     flex-shrink: 0;
+  }
+
+  .prompt-bar__action :global(.peek-again-btn) {
+    min-height: 44px;
+    min-width: 44px;
+    height: 44px;
+    padding: 0 14px 2px;
   }
 
   .lesson-main :global(.lesson-canvas) {
@@ -854,9 +937,11 @@
   }
 
   .nudge-dismiss {
-    width: 28px;
-    height: 28px;
-    border-radius: 7px;
+    min-width: 44px;
+    min-height: 44px;
+    width: 44px;
+    height: 44px;
+    border-radius: var(--radius-sm);
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -955,6 +1040,10 @@
     margin-top: 6px;
   }
 
+  .complete-actions :global(.complete-actions__next) {
+    grid-column: 1 / -1;
+  }
+
   .complete-sync {
     min-height: 22px;
     margin-top: 4px;
@@ -1008,8 +1097,8 @@
     }
 
     .prompt-bar {
-      height: 38px;
-      margin-bottom: 10px;
+      height: 44px;
+      margin-bottom: 8px;
     }
 
     .prompt-text {
@@ -1034,19 +1123,19 @@
   @media (max-height: 480px) and (min-width: 560px) {
     .lesson-main {
       max-width: 790px;
-      padding: 8px 18px 12px;
+      padding: 6px 18px 10px;
       display: grid;
-      grid-template-rows: 36px 240px;
+      grid-template-rows: 44px 240px;
       grid-template-columns: 1.15fr 0.85fr;
       align-content: center;
       align-items: center;
       column-gap: 22px;
-      row-gap: 10px;
+      row-gap: 8px;
     }
 
     .prompt-bar {
       grid-column: 1 / -1;
-      height: 36px;
+      height: 44px;
       margin-bottom: 0;
     }
 

@@ -16,8 +16,10 @@ import {
   type CurriculumCourseManifest,
 } from '#lib/domain/curriculum/math-manifests.ts';
 import {
+  initSubitizing,
   SUBITIZING_DEFAULT_SPEC,
   type SubitizingLessonSpec,
+  type SubitizingState,
 } from '#lib/domain/exercises/subitizing/index.ts';
 import {
   DEFAULT_FAMILY_SETTINGS,
@@ -48,6 +50,7 @@ import { _createMathLessonLoad } from './[course]/[lesson]/+page.server.ts';
 import MathLessonPage from './[course]/[lesson]/+page.svelte';
 import {
   _createMathPracticeLoad,
+  _resolveNextReadyPracticeLesson,
   _resolvePracticeExitHref,
 } from './[course]/[lesson]/practice/+page.server.ts';
 import MathPracticePage from './[course]/[lesson]/practice/+page.svelte';
@@ -59,6 +62,10 @@ const MATH_COURSE_PAGE_SOURCE = readFileSync(
 );
 const MATH_CATALOG_SOURCE = readFileSync(
   new URL('../../../lib/components/organisms/MathCourseCatalog.svelte', import.meta.url),
+  'utf8',
+);
+const SUBITIZING_LESSON_SOURCE = readFileSync(
+  new URL('../../../lib/components/organisms/SubitizingLesson.svelte', import.meta.url),
   'utf8',
 );
 
@@ -1300,5 +1307,270 @@ describe('4-level Mathematics SSR contracts and bundle boundaries', () => {
     expect(masteredRender.body).toContain('course-row--done');
     expect(masteredRender.body).toContain('area-card--done');
     expect(masteredRender.body).not.toContain('1 of 2 completed');
+  });
+
+  it('loads lessonSpec and nextLesson cleanly on practice routes and fails closed when specs or successors are unavailable', async () => {
+    const practiceLoad = _createMathPracticeLoad();
+
+    const liveResult = await practiceLoad({
+      params: { course: 'subitizing', lesson: 'flash-and-five-frames' },
+    });
+    expect(liveResult.lessonSpec).not.toBeNull();
+    expect(liveResult.lessonSpec?.id).toBe(SUBITIZING_DEFAULT_SPEC.id);
+    expect(liveResult.lessonSpec?.rounds).toHaveLength(SUBITIZING_DEFAULT_SPEC.rounds.length);
+    expect(liveResult.nextLesson).toBeNull();
+
+    await expectHttp404(() =>
+      practiceLoad({
+        params: { course: 'subitizing', lesson: 'unknown-lesson' },
+      }),
+    );
+
+    const missingSpecLoad = _createMathPracticeLoad({
+      loadSpec: async () => null,
+    });
+    await expectHttp404(() =>
+      missingSpecLoad({
+        params: { course: 'subitizing', lesson: 'flash-and-five-frames' },
+      }),
+    );
+
+    const loaded = await loadMathLessonDetail('subitizing', 'flash-and-five-frames');
+    expect(loaded).not.toBeNull();
+    if (!loaded) return;
+
+    expect(_resolveNextReadyPracticeLesson(loaded.manifest, 'flash-and-five-frames')).toBeNull();
+    expect(
+      _resolveNextReadyPracticeLesson(loaded.manifest, 'flash-and-five-frames', 'learn'),
+    ).toBeNull();
+    expect(_resolveNextReadyPracticeLesson(loaded.manifest, 'does-not-exist')).toBeNull();
+
+    const plannedNextManifest: CurriculumCourseManifest = {
+      ...loaded.manifest,
+      units: [
+        {
+          ...loaded.unit,
+          lessons: [
+            loaded.lesson,
+            {
+              ...loaded.lesson,
+              id: 'math-s1-01-u1-scattered-vs-dice-patterns',
+              progressLessonId: 'math-s1-01-u1-scattered-vs-dice-patterns',
+              slug: 'scattered-vs-dice-patterns',
+              lessonNumber: 2,
+              title: 'Scattered vs. dice patterns (1 to 4)',
+              status: 'upcoming',
+              engine: null,
+              overviewHref: '/learn/math/subitizing/scattered-vs-dice-patterns',
+              practiceHref: null,
+            },
+          ],
+        },
+      ],
+    };
+    expect(
+      _resolveNextReadyPracticeLesson(plannedNextManifest, 'flash-and-five-frames'),
+    ).toBeNull();
+
+    const readyNextManifest: CurriculumCourseManifest = {
+      ...loaded.manifest,
+      readyLessonCount: 2,
+      units: [
+        {
+          ...loaded.unit,
+          lessons: [
+            loaded.lesson,
+            {
+              ...loaded.lesson,
+              id: 'math-s1-01-u1-scattered-vs-dice-patterns',
+              progressLessonId: 'math-s1-01-u1-scattered-vs-dice-patterns',
+              slug: 'scattered-vs-dice-patterns',
+              lessonNumber: 2,
+              title: 'Scattered vs. dice patterns (1 to 4)',
+              status: 'ready',
+              engine: 'subitizing',
+              overviewHref: '/learn/math/subitizing/scattered-vs-dice-patterns',
+              practiceHref: '/learn/math/subitizing/scattered-vs-dice-patterns/practice',
+            },
+          ],
+        },
+      ],
+    };
+
+    expect(_resolveNextReadyPracticeLesson(readyNextManifest, 'flash-and-five-frames')).toEqual({
+      title: 'Scattered vs. dice patterns (1 to 4)',
+      href: '/learn/math/subitizing/scattered-vs-dice-patterns/practice',
+    });
+    expect(
+      _resolveNextReadyPracticeLesson(readyNextManifest, 'flash-and-five-frames', 'learn'),
+    ).toEqual({
+      title: 'Scattered vs. dice patterns (1 to 4)',
+      href: '/learn/math/subitizing/scattered-vs-dice-patterns/practice?from=learn',
+    });
+    expect(
+      _resolveNextReadyPracticeLesson(readyNextManifest, 'flash-and-five-frames', 'try'),
+    ).toEqual({
+      title: 'Scattered vs. dice patterns (1 to 4)',
+      href: '/learn/math/subitizing/scattered-vs-dice-patterns/practice',
+    });
+    expect(
+      _resolveNextReadyPracticeLesson(readyNextManifest, 'flash-and-five-frames', '//evil.example'),
+    ).toEqual({
+      title: 'Scattered vs. dice patterns (1 to 4)',
+      href: '/learn/math/subitizing/scattered-vs-dice-patterns/practice',
+    });
+    expect(
+      _resolveNextReadyPracticeLesson(readyNextManifest, 'scattered-vs-dice-patterns'),
+    ).toBeNull();
+
+    for (const unsafePracticeHref of [
+      null,
+      '',
+      'https://evil.example/learn/math/subitizing/next/practice',
+      '//evil.example/learn/math/subitizing/next/practice',
+      '/admin',
+      '/learn/math/subitizing/../admin/practice',
+      '/learn/math/subitizing/practice',
+      '/learn/math/subitizing/__proto__/practice',
+      '/learn/math/subitizing/scattered-vs-dice-patterns/practice?evil=1',
+      '/learn/math/subitizing/scattered-vs-dice-patterns',
+    ]) {
+      const hostileManifest: CurriculumCourseManifest = {
+        ...readyNextManifest,
+        units: [
+          {
+            ...loaded.unit,
+            lessons: [
+              loaded.lesson,
+              {
+                ...readyNextManifest.units[0]!.lessons[1]!,
+                practiceHref: unsafePracticeHref,
+              },
+            ],
+          },
+        ],
+      };
+      expect(
+        _resolveNextReadyPracticeLesson(hostileManifest, 'flash-and-five-frames'),
+        String(unsafePracticeHref),
+      ).toBeNull();
+    }
+  });
+
+  it('passes lessonSpec and nextLesson through PracticeShell and renders completion Next Lesson CTA, touch target floors, and PlayAudioCue no-op', async () => {
+    const loaded = await loadMathLessonDetail('subitizing', 'flash-and-five-frames');
+    expect(loaded).not.toBeNull();
+    if (!loaded) return;
+
+    const customSpec: SubitizingLessonSpec = {
+      ...SUBITIZING_DEFAULT_SPEC,
+      title: 'Custom Passed Spec Title',
+      rounds: [SUBITIZING_DEFAULT_SPEC.rounds[0]!],
+    };
+
+    const practicePageWithSpec = render(MathPracticePage, {
+      props: {
+        data: {
+          ...guestPageData,
+          courseSlug: 'subitizing',
+          courseTitle: 'Subitizing',
+          lesson: loaded.lesson,
+          lessonSpec: customSpec,
+          nextLesson: null,
+          lessonHref: '/learn/math/subitizing/flash-and-five-frames',
+          practiceHref: '/learn/math/subitizing/flash-and-five-frames/practice',
+          exitHref: '/learn/math/subitizing/flash-and-five-frames',
+        },
+      },
+    });
+    expect(practicePageWithSpec.body).toContain('Custom Passed Spec Title');
+    expect(practicePageWithSpec.body).toContain('1 of 1');
+
+    const baseState = initSubitizing({ spec: SUBITIZING_DEFAULT_SPEC, seed: 7 }).state;
+    const completedState: SubitizingState = {
+      ...baseState,
+      phase: 'complete',
+      completionTier: 'strong',
+    };
+
+    const withNextLesson = render(SubitizingLesson, {
+      props: {
+        isGuest: true,
+        initialState: completedState,
+        exitHref: '/learn/math/subitizing/flash-and-five-frames',
+        nextLesson: {
+          title: 'Scattered vs. dice patterns (1 to 4)',
+          href: '/learn/math/subitizing/scattered-vs-dice-patterns/practice?from=learn',
+        },
+      },
+    });
+    expect(withNextLesson.body).toContain('Next Lesson');
+    expect(withNextLesson.body).toContain(
+      'href="/learn/math/subitizing/scattered-vs-dice-patterns/practice?from=learn"',
+    );
+    expect(withNextLesson.body).toContain('btn--primary btn--lg');
+    expect(withNextLesson.body).toContain(
+      'aria-label="Next Lesson: Scattered vs. dice patterns (1 to 4)"',
+    );
+    expect(withNextLesson.body).toMatch(
+      /class="btn btn--outline btn--md btn--full[^"]*"[^>]*>(?:<!---->|\s)*Practice Again(?:<!---->|\s)*<\/button>/,
+    );
+
+    const withoutNextLesson = render(SubitizingLesson, {
+      props: {
+        isGuest: true,
+        initialState: completedState,
+        exitHref: '/learn/math/subitizing/flash-and-five-frames',
+        nextLesson: null,
+      },
+    });
+    expect(withoutNextLesson.body).not.toContain('Next Lesson');
+    expect(withoutNextLesson.body).toMatch(
+      /class="btn btn--primary btn--md btn--full[^"]*"[^>]*>(?:<!---->|\s)*Practice Again(?:<!---->|\s)*<\/button>/,
+    );
+
+    const playtestWithNextLesson = render(SubitizingLesson, {
+      props: {
+        isGuest: true,
+        initialState: completedState,
+        exitHref: '/try?returned=1',
+        nextLesson: {
+          title: 'Scattered vs. dice patterns (1 to 4)',
+          href: '/learn/math/subitizing/scattered-vs-dice-patterns/practice',
+        },
+      },
+    });
+    expect(playtestWithNextLesson.body).not.toContain('Next Lesson');
+    expect(playtestWithNextLesson.body).toContain('Back to Parent Guide');
+
+    for (const unsafeHref of [
+      'https://evil.example/learn/math/subitizing/next/practice',
+      '//evil.example/learn/math/subitizing/next/practice',
+      '/admin',
+      '/learn/math/subitizing/../admin/practice',
+      '/learn/math/subitizing/next/practice?from=evil',
+    ]) {
+      const unsafeNextRender = render(SubitizingLesson, {
+        props: {
+          isGuest: true,
+          initialState: completedState,
+          exitHref: '/learn/math/subitizing/flash-and-five-frames',
+          nextLesson: {
+            title: 'Untrusted Target',
+            href: unsafeHref,
+          },
+        },
+      });
+      expect(unsafeNextRender.body, unsafeHref).not.toContain('Next Lesson');
+      expect(unsafeNextRender.body, unsafeHref).not.toContain('evil.example');
+    }
+
+    expect(SUBITIZING_LESSON_SOURCE).toMatch(
+      /\.peek-again-btn\)\s*\{[^}]*min-height:\s*44px;[^}]*min-width:\s*44px;/s,
+    );
+    expect(SUBITIZING_LESSON_SOURCE).toMatch(
+      /\.nudge-dismiss\s*\{[^}]*min-width:\s*44px;[^}]*min-height:\s*44px;/s,
+    );
+    expect(SUBITIZING_LESSON_SOURCE).toMatch(/case\s+'PlayAudioCue':\s*\{\s*break;\s*\}/s);
   });
 });

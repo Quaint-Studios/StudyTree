@@ -10,10 +10,12 @@ import SubitizingLesson from '#lib/components/organisms/SubitizingLesson.svelte'
 
 function makeFastSpec(
   rounds: readonly SubitizingRoundSpec[],
-  maxRemediationRounds = 0,
+  options: { readonly maxRemediationRounds?: number; readonly includeTeach?: boolean } = {},
 ): SubitizingLessonSpec {
+  const { maxRemediationRounds = 0, includeTeach = true } = options;
   return {
     ...SUBITIZING_DEFAULT_SPEC,
+    teach: includeTeach ? SUBITIZING_DEFAULT_SPEC.teach : undefined,
     maxRemediationRounds,
     timing: {
       warmupMs: 250,
@@ -48,24 +50,30 @@ const TWO_ROUND_SPEC = makeFastSpec([
   },
 ]);
 
+const NO_TEACH_SPEC = makeFastSpec(TWO_ROUND_SPEC.rounds, { includeTeach: false });
+
 describe('SubitizingLesson organism', () => {
-  it('runs Show Dots flash, grades a correct tap, and advances via Next', async () => {
+  it('runs the two-step Teach intro, auto-flashes Round 1, grades a correct tap, and auto-flashes via Next', async () => {
     await page.viewport(1280, 800);
     render(SubitizingLesson, { spec: TWO_ROUND_SPEC, initialSeed: 42, isGuest: true });
 
-    await expect.element(page.getByText('Ready to see how many?')).toBeVisible();
+    await expect.element(page.getByText('See it first')).toBeVisible();
+    await expect.element(page.getByText('First, 3 green counters.')).toBeVisible();
     await expect.element(page.getByText('1 of 2')).toBeVisible();
     await expect.element(page.getByText('In Review')).not.toBeInTheDocument();
 
-    const keyTwo = page.getByRole('button', { name: 'Choose 2' });
-    await expect.element(keyTwo).toBeDisabled();
+    await page.getByRole('button', { name: 'Show Next' }).click();
+    await expect
+      .element(page.getByText('Spot small groups at a glance. Look: 3 and 2 make 5.'))
+      .toBeVisible();
 
-    await page.getByRole('button', { name: 'Show Dots' }).click();
+    await page.getByRole('button', { name: 'Start Practice' }).click();
 
     await expect.element(page.getByText('How many dots did you see?')).toBeVisible();
     await expect.element(page.getByRole('button', { name: 'Peek Again' })).toBeVisible();
-    await expect.element(keyTwo).toBeEnabled();
 
+    const keyTwo = page.getByRole('button', { name: 'Choose 2' });
+    await expect.element(keyTwo).toBeEnabled();
     await keyTwo.click();
 
     const status = page.getByRole('status');
@@ -76,7 +84,22 @@ describe('SubitizingLesson organism', () => {
     await page.getByRole('button', { name: 'Next' }).click();
 
     await expect.element(page.getByText('2 of 2')).toBeVisible();
+    await expect.element(page.getByText('How many dots did you see?')).toBeVisible();
+    await expect.element(page.getByRole('button', { name: 'Show Dots' })).not.toBeInTheDocument();
+  });
+
+  it('keeps the Show Dots entry veil when a lesson spec omits Teach', async () => {
+    await page.viewport(1280, 800);
+    render(SubitizingLesson, { spec: NO_TEACH_SPEC, initialSeed: 42, isGuest: true });
+
     await expect.element(page.getByText('Ready to see how many?')).toBeVisible();
+    const keyTwo = page.getByRole('button', { name: 'Choose 2' });
+    await expect.element(keyTwo).toBeDisabled();
+
+    await page.getByRole('button', { name: 'Show Dots' }).click();
+
+    await expect.element(page.getByText('How many dots did you see?')).toBeVisible();
+    await expect.element(keyTwo).toBeEnabled();
   });
 
   it('toggles Steady view and reveals two-part decomposition on a gentle miss', async () => {
@@ -86,8 +109,10 @@ describe('SubitizingLesson organism', () => {
 
     const steadyRadio = page.getByRole('radio', { name: 'Steady' });
     await steadyRadio.click();
-
     await expect.element(steadyRadio).toHaveAttribute('aria-checked', 'true');
+
+    await page.getByRole('button', { name: 'Start Practice' }).click();
+
     await expect.element(page.getByText('How many dots did you see?')).toBeVisible();
     await expect.element(page.getByRole('button', { name: 'Show Dots' })).not.toBeInTheDocument();
     await expect.element(page.getByRole('button', { name: 'Peek Again' })).not.toBeInTheDocument();
@@ -103,7 +128,7 @@ describe('SubitizingLesson organism', () => {
 
   it('offers the moment-of-need Steady view tip after two Peek Again taps', async () => {
     await page.viewport(1280, 800);
-    render(SubitizingLesson, { spec: TWO_ROUND_SPEC, initialSeed: 9, isGuest: true });
+    render(SubitizingLesson, { spec: NO_TEACH_SPEC, initialSeed: 9, isGuest: true });
 
     await page.getByRole('button', { name: 'Show Dots' }).click();
     const peekBtn = page.getByRole('button', { name: 'Peek Again' });
@@ -137,6 +162,9 @@ describe('SubitizingLesson organism', () => {
     render(SubitizingLesson, { spec: TWO_ROUND_SPEC, initialSeed: 101, isGuest: true });
 
     await userEvent.keyboard(' ');
+    await expect.element(page.getByRole('button', { name: 'Start Practice' })).toBeVisible();
+
+    await userEvent.keyboard(' ');
     await expect.element(page.getByText('How many dots did you see?')).toBeVisible();
 
     await userEvent.keyboard('2');
@@ -144,8 +172,6 @@ describe('SubitizingLesson organism', () => {
 
     await userEvent.keyboard('{Enter}');
     await expect.element(page.getByText('2 of 2')).toBeVisible();
-
-    await userEvent.keyboard('r');
     await expect.element(page.getByText('How many dots did you see?')).toBeVisible();
 
     await userEvent.keyboard('5');
@@ -179,12 +205,13 @@ describe('SubitizingLesson organism', () => {
     await page.viewport(1280, 800);
     render(SubitizingLesson, { spec: TWO_ROUND_SPEC, initialSeed: 55, isGuest: false });
 
-    await page.getByRole('button', { name: 'Show Dots' }).click();
+    await page.getByRole('button', { name: 'Show Next' }).click();
+    await page.getByRole('button', { name: 'Start Practice' }).click();
     await expect.element(page.getByRole('button', { name: 'Choose 1' })).toBeEnabled();
     await page.getByRole('button', { name: 'Choose 1' }).click();
     await page.getByRole('button', { name: 'Next' }).click();
 
-    await page.getByRole('button', { name: 'Show Dots' }).click();
+    await expect.element(page.getByText('2 of 2')).toBeVisible();
     await expect.element(page.getByRole('button', { name: 'Choose 1' })).toBeEnabled();
     await page.getByRole('button', { name: 'Choose 1' }).click();
     await page.getByRole('button', { name: 'Next' }).click();

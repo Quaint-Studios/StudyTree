@@ -51,6 +51,14 @@ export const READY_MATH_LESSONS: readonly ReadyMathLessonEntry[] = Object.freeze
     overviewHref: '/learn/math/subitizing/building-six-to-ten-ten-frame',
     practiceHref: '/learn/math/subitizing/building-six-to-ten-ten-frame/practice',
   }),
+  Object.freeze({
+    id: 'math-s1-01-u4-parts-that-make-the-same-whole',
+    courseSlug: 'subitizing',
+    lessonSlug: 'parts-that-make-the-same-whole',
+    title: 'Parts That Make the Same Whole',
+    overviewHref: '/learn/math/subitizing/parts-that-make-the-same-whole',
+    practiceHref: '/learn/math/subitizing/parts-that-make-the-same-whole/practice',
+  }),
 ]);
 
 const EMPTY_READY_LESSONS: readonly ReadyMathLessonEntry[] = Object.freeze([]);

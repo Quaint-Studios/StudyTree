@@ -1023,7 +1023,7 @@ describe('auth and workspace route SSR privacy and UI contracts', () => {
     expect(activeDashboard.body).toContain('Parental consent confirmed');
     expect(activeDashboard.body).toContain('Practice as Mia');
     expect(activeDashboard.body).toContain('Practice as Leo');
-    expect(activeDashboard.body).toContain('1 of 3 lessons completed');
+    expect(activeDashboard.body).toContain('1 of 4 lessons completed');
     expect(activeDashboard.body).toContain('Not started yet');
     expect(activeDashboard.body).toContain('Export JSON');
     expect(activeDashboard.body).toContain('Preview behavior');
@@ -1315,6 +1315,8 @@ describe('site-wide SSR SEO, privacy, manifest, and structured data contracts', 
     const subitizingLesson = subitizingUnit.lessons[0];
     const unit2 = SUBITIZING_MANIFEST.units[1];
     const u2l2Lesson = unit2.lessons[1];
+    const unit4 = SUBITIZING_MANIFEST.units[3];
+    const u4l1Lesson = unit4.lessons[0];
 
     const mathRender = render(MathSubjectPage, {
       props: {
@@ -1379,6 +1381,29 @@ describe('site-wide SSR SEO, privacy, manifest, and structured data contracts', 
         },
       },
     });
+    const u4l1LessonRender = render(MathLessonPage, {
+      props: {
+        data: {
+          ...guestLayoutData,
+          manifest: SUBITIZING_MANIFEST,
+          unit: unit4,
+          lesson: u4l1Lesson,
+          lessonProgress: null,
+        },
+      },
+    });
+    const u4l1PracticeRender = render(MathPracticePage, {
+      props: {
+        data: {
+          ...guestLayoutData,
+          courseSlug: SUBITIZING_MANIFEST.course.slug,
+          courseTitle: SUBITIZING_MANIFEST.course.title,
+          lesson: u4l1Lesson,
+          lessonHref: '/learn/math/subitizing/parts-that-make-the-same-whole',
+          practiceHref: '/learn/math/subitizing/parts-that-make-the-same-whole/practice',
+        },
+      },
+    });
 
     const routeRenders = {
       landing: render(LandingPage).head,
@@ -1398,6 +1423,8 @@ describe('site-wide SSR SEO, privacy, manifest, and structured data contracts', 
       subitizingPractice: subitizingPracticeRender.head,
       u2l2Lesson: u2l2LessonRender.head,
       u2l2Practice: u2l2PracticeRender.head,
+      u4l1Lesson: u4l1LessonRender.head,
+      u4l1Practice: u4l1PracticeRender.head,
       press: render(PressPage).head,
       privacy: render(PrivacyPage).head,
       terms: render(TermsPage).head,
@@ -1465,6 +1492,17 @@ describe('site-wide SSR SEO, privacy, manifest, and structured data contracts', 
     assertUniqueHeadMetadata(routeRenders.u2l2Practice, {
       canonical:
         'https://studytree.org/learn/math/subitizing/building-six-to-ten-ten-frame/practice',
+      robots: 'noindex, follow',
+      imageUrl: OG_IMAGES.subitizing.url,
+    });
+    assertUniqueHeadMetadata(routeRenders.u4l1Lesson, {
+      canonical: 'https://studytree.org/learn/math/subitizing/parts-that-make-the-same-whole',
+      robots: 'index, follow',
+      imageUrl: OG_IMAGES.subitizing.url,
+    });
+    assertUniqueHeadMetadata(routeRenders.u4l1Practice, {
+      canonical:
+        'https://studytree.org/learn/math/subitizing/parts-that-make-the-same-whole/practice',
       robots: 'noindex, follow',
       imageUrl: OG_IMAGES.subitizing.url,
     });
@@ -1723,6 +1761,16 @@ describe('site-wide SSR SEO, privacy, manifest, and structured data contracts', 
     expect(u2l2LessonRender.body).not.toContain('plausible.quaintstudios.com');
     expect(u2l2PracticeRender.body).not.toContain('plausible.quaintstudios.com');
     expect(extractJsonLdScripts(routeRenders.u2l2Practice)).toHaveLength(0);
+
+    expect(u4l1LessonRender.body).toContain('Parts That Make the Same Whole');
+    expect(u4l1LessonRender.body).toContain(
+      'href="/learn/math/subitizing/parts-that-make-the-same-whole/practice"',
+    );
+    expect(u4l1LessonRender.body).not.toContain('plausible.quaintstudios.com');
+    expect(u4l1LessonRender.body).not.toMatch(/\son[a-z]+\s*=/i);
+    expect(u4l1PracticeRender.body).not.toContain('plausible.quaintstudios.com');
+    expect(u4l1PracticeRender.body).not.toMatch(/\son[a-z]+\s*=/i);
+    expect(extractJsonLdScripts(routeRenders.u4l1Practice)).toHaveLength(0);
 
     const pressGraph = parseSingleJsonLdGraph(routeRenders.press)['@graph'];
     assertEducationalOrganizationNode(pressGraph, { expectPressContact: true });

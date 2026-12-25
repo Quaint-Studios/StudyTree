@@ -148,6 +148,7 @@ describe('77-course Mathematics subject index', () => {
       'math-s1-01-subitizing',
       'math-s1-01-u2-seeing-five-as-parts',
       'math-s1-01-u2-building-six-to-ten-ten-frame',
+      'math-s1-01-u4-parts-that-make-the-same-whole',
     ]);
     expect(subitizing?.readyLessonIds).toEqual(getReadyMathLessonIdsForCourse('subitizing'));
     expect(getMathCourseBySlug('algebra-i')?.readyLessonIds).toBeUndefined();

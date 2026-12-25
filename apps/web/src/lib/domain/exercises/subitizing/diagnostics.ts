@@ -49,6 +49,11 @@ export function classifyAttempt(input: ClassifyAttemptInput): DiagnosticCode | n
     return null;
   }
 
+  // Twin-frame visual-match and build-other-way rounds provide inline side-by-side proof on miss.
+  if (round.layout === 'twin-frame') {
+    return null;
+  }
+
   // Misses on conceptual sets (n = 5..10) indicate difficulty grouping parts.
   if (target >= 5) {
     return 'grouping-blindness';
@@ -88,6 +93,24 @@ function buildConceptualSplit(targetCount: number): readonly [number, number] {
     return [a, targetCount - a] as const;
   }
   return [5, targetCount - 5] as const;
+}
+
+function resolveGroupingScaffoldParts(
+  failedRound: SubitizingRoundSpec,
+  targetCount: number,
+): readonly [number, number] {
+  const parts = failedRound.parts;
+  if (
+    parts !== undefined &&
+    Number.isInteger(parts[0]) &&
+    Number.isInteger(parts[1]) &&
+    parts[0] >= 1 &&
+    parts[1] >= 1 &&
+    parts[0] + parts[1] === targetCount
+  ) {
+    return [parts[0], parts[1]] as const;
+  }
+  return buildConceptualSplit(targetCount);
 }
 
 function clampFlashMs(
@@ -144,7 +167,7 @@ export function buildRemediationRound(
         id: `${suffix}-parts-scaffold-${target}`,
         layout: isFiveFrame ? 'five-frame' : 'ten-frame',
         targetCount: target,
-        parts: buildConceptualSplit(target),
+        parts: resolveGroupingScaffoldParts(failedRound, target),
         maxKeys: isFiveFrame ? 5 : 10,
         shape: 'cushion',
         flashMs: clampFlashMs(1000, timing),

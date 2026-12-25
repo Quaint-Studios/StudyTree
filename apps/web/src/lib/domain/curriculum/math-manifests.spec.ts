@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   BUILDING_SIX_TO_TEN_OVERVIEW_CONTENT,
+  PARTS_SAME_WHOLE_OVERVIEW_CONTENT,
   SEEING_FIVE_AS_PARTS_OVERVIEW_CONTENT,
   SUBITIZING_OVERVIEW_CONTENT,
 } from '#lib/domain/curriculum/catalog.ts';
@@ -28,12 +29,12 @@ describe('lazy per-course Mathematics manifests', () => {
     expect(manifest?.courseHref).toBe('/learn/math/subitizing');
     expect(manifest?.featuredLessonSlug).toBe('flash-and-five-frames');
     expect(manifest?.units).toHaveLength(4);
-    expect(manifest?.readyLessonCount).toBe(3);
+    expect(manifest?.readyLessonCount).toBe(4);
     expect(manifest?.totalLessonCount).toBe(6);
     expect(manifest?.units[0]?.status).toBe('ready');
     expect(manifest?.units[1]?.status).toBe('ready');
     expect(manifest?.units[2]?.status).toBe('upcoming');
-    expect(manifest?.units[3]?.status).toBe('upcoming');
+    expect(manifest?.units[3]?.status).toBe('ready');
 
     const seenLessonSlugs = new Set<string>();
     const seenLessonIds = new Set<string>();
@@ -92,7 +93,20 @@ describe('lazy per-course Mathematics manifests', () => {
     expect(u2l2?.lesson.overviewContent).toEqual(BUILDING_SIX_TO_TEN_OVERVIEW_CONTENT);
 
     const u4l1 = await loadMathLessonDetail('subitizing', 'parts-that-make-the-same-whole');
-    expect(u4l1?.lesson.status).toBe('upcoming');
+    expect(u4l1).not.toBeNull();
+    expect(u4l1?.unit.unitNumber).toBe(4);
+    expect(u4l1?.lesson.id).toBe('math-s1-01-u4-parts-that-make-the-same-whole');
+    expect(u4l1?.lesson.progressLessonId).toBe('math-s1-01-u4-parts-that-make-the-same-whole');
+    expect(u4l1?.lesson.title).toBe('Parts That Make the Same Whole');
+    expect(u4l1?.lesson.subtitle).toBe('8 untimed rounds');
+    expect(u4l1?.lesson.engine).toBe('subitizing');
+    expect(u4l1?.lesson.specId).toBe('parts-that-make-the-same-whole');
+    expect(u4l1?.lesson.status).toBe('ready');
+    expect(u4l1?.lesson.overviewHref).toBe('/learn/math/subitizing/parts-that-make-the-same-whole');
+    expect(u4l1?.lesson.practiceHref).toBe(
+      '/learn/math/subitizing/parts-that-make-the-same-whole/practice',
+    );
+    expect(u4l1?.lesson.overviewContent).toEqual(PARTS_SAME_WHOLE_OVERVIEW_CONTENT);
 
     const adjacentFromL1 = manifest
       ? getAdjacentMathLessons(manifest, 'flash-and-five-frames')
@@ -115,6 +129,17 @@ describe('lazy per-course Mathematics manifests', () => {
       meta: 'Unit 2',
       statusLabel: null,
       badge: null,
+    });
+
+    const adjacentFromU2L2 = manifest
+      ? getAdjacentMathLessons(manifest, 'building-six-to-ten-ten-frame')
+      : null;
+    expect(adjacentFromU2L2?.next).toEqual({
+      href: '/learn/math/subitizing/parts-that-make-the-same-whole',
+      title: 'Parts That Make the Same Whole',
+      meta: 'Unit 4',
+      statusLabel: null,
+      badge: 'Unit 4',
     });
   });
 

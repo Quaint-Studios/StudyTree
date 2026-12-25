@@ -4,6 +4,7 @@
 
 import {
   BUILDING_SIX_TO_TEN_OVERVIEW_CONTENT,
+  PARTS_SAME_WHOLE_OVERVIEW_CONTENT,
   SEEING_FIVE_AS_PARTS_OVERVIEW_CONTENT,
   SUBITIZING_OVERVIEW_CONTENT,
 } from '#lib/domain/curriculum/catalog.ts';
@@ -34,6 +35,7 @@ const COURSE_SLUG = subitizingCourse.slug;
 const FEATURED_LESSON_SLUG = 'flash-and-five-frames';
 const SEEING_FIVE_LESSON_SLUG = 'seeing-five-as-parts';
 const BUILDING_SIX_TO_TEN_LESSON_SLUG = 'building-six-to-ten-ten-frame';
+const PARTS_SAME_WHOLE_LESSON_SLUG = 'parts-that-make-the-same-whole';
 
 const SUBITIZING_UNITS: readonly CurriculumUnit[] = [
   {
@@ -195,23 +197,36 @@ const SUBITIZING_UNITS: readonly CurriculumUnit[] = [
     title: 'Breaking groups apart (early addition)',
     description:
       'See how one quantity splits into different partner pairs, laying intuitive groundwork for addition.',
-    status: 'upcoming',
+    status: 'ready',
     lessons: [
       {
         id: 'math-s1-01-u4-parts-that-make-the-same-whole',
         progressLessonId: 'math-s1-01-u4-parts-that-make-the-same-whole',
-        slug: 'parts-that-make-the-same-whole',
+        slug: PARTS_SAME_WHOLE_LESSON_SLUG,
         courseSlug: COURSE_SLUG,
         unitNumber: 4,
         lessonNumber: 1,
-        title: 'Parts that make the same whole',
-        subtitle: '2 and 2 make 4; 3 and 1 make 4',
+        title: 'Parts That Make the Same Whole',
+        subtitle: '8 untimed rounds',
         description:
-          'Compare different visual decompositions that form the same total quantity before formal symbols.',
-        status: 'upcoming',
-        engine: null,
-        overviewHref: null,
-        practiceHref: null,
+          'Compare two trays with different parts that make the same total, then build the same whole a new way.',
+        status: 'ready',
+        engine: 'subitizing',
+        specId: 'parts-that-make-the-same-whole',
+        overviewHref: getMathLessonHref(COURSE_SLUG, PARTS_SAME_WHOLE_LESSON_SLUG),
+        practiceHref: getMathLessonPracticeHref(COURSE_SLUG, PARTS_SAME_WHOLE_LESSON_SLUG),
+        updatedAt: '2026-12-25',
+        ogImageKey: 'subitizing',
+        timeRequired: 'PT5M',
+        reviewStatus: mapReviewStatus(SUBITIZING_DEFAULT_SPEC.reviewStatus),
+        reviewUrl: SUBITIZING_DEFAULT_SPEC.reviewUrl,
+        educationalLevel: 'Pre-K to Grade 1',
+        teaches: [
+          'Comparing different part-part-whole decompositions for the same total',
+          'Building 4, 5, and 6 a new way inside five-frames and ten-frames',
+          'Combining novel two-color parts across ten-frames and grouped clusters',
+        ],
+        overviewContent: PARTS_SAME_WHOLE_OVERVIEW_CONTENT,
       },
     ],
   },

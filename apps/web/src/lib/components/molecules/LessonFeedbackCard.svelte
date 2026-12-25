@@ -226,17 +226,21 @@
 
   @media (max-width: 640px) {
     .reserved-footer-dock {
-      height: 126px;
+      height: 136px;
     }
 
     .fb-sheet {
-      padding: 12px 16px;
+      padding: 10px 16px;
     }
 
     .fb-sheet__inner {
       flex-direction: column;
       align-items: stretch;
-      gap: 10px;
+      gap: 8px;
+    }
+
+    .fb-sub {
+      line-height: 1.3;
     }
 
     .fb-sheet__action :global(.fb-next-btn) {

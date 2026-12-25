@@ -7,12 +7,16 @@
     getCurrentRound,
     getVisibleStimulus,
     initSubitizing,
-    isFillToTargetRound,
+    isBuildOtherWayRound,
+    isConstructiveRound,
+    isSteadyTaskRound,
+    isVisualMatchRound,
     updateSubitizing,
     type FeedbackSummary,
     type SubitizingLessonSpec,
     type SubitizingMsg,
     type SubitizingState,
+    type VisualMatchChoiceId,
   } from '#lib/domain/exercises/subitizing/index.ts';
   import type {
     LessonPracticeMode,
@@ -26,6 +30,7 @@
   import LessonFeedbackCard from '#lib/components/molecules/LessonFeedbackCard.svelte';
   import LessonHeader from '#lib/components/molecules/LessonHeader.svelte';
   import NumberKeyPad from '#lib/components/molecules/NumberKeyPad.svelte';
+  import TenFrameSvg from '#lib/components/molecules/TenFrameSvg.svelte';
 
   type ProgressSyncStatus = 'idle' | 'saving' | 'saved' | 'error';
 
@@ -120,15 +125,7 @@
   const isLearnHomeExit = $derived(exitPathname === '/learn' || exitPathname === '/');
   const isPlaytestExit = $derived(exitPathname === '/try');
   const isSubitizingCourseExit = $derived(exitPathname === '/learn/math/subitizing');
-  const completionExitLabel = $derived(
-    isPlaytestExit
-      ? 'Back to Parent Guide'
-      : isLearnHomeExit
-        ? 'Back to Learn'
-        : isSubitizingCourseExit
-          ? 'Back to Subitizing'
-          : 'Lesson Overview',
-  );
+  const isSubitizingLessonExit = $derived(exitPathname.startsWith('/learn/math/subitizing/'));
 
   const safeNextLessonPath = $derived(
     nextLesson && !isPlaytestExit ? normalizeSafeNextLessonHref(nextLesson.href) : null,
@@ -140,6 +137,25 @@
     nextLessonParts ? `${resolve(nextLessonParts.pathname as '/')}${nextLessonParts.query}` : null,
   );
   const nextLessonTitle = $derived(nextLesson?.title.trim() ?? '');
+
+  const useSubitizingCourseCompletionExit = $derived(
+    isSubitizingCourseExit || (resolvedNextLessonHref === null && isSubitizingLessonExit),
+  );
+  const completionExitHref = $derived(
+    useSubitizingCourseCompletionExit ? resolve('/learn/math/subitizing' as '/') : resolvedExitHref,
+  );
+  const completionExitLabel = $derived(
+    isPlaytestExit
+      ? 'Back to Parent Guide'
+      : isLearnHomeExit
+        ? 'Back to Learn'
+        : useSubitizingCourseCompletionExit
+          ? 'Back to Subitizing'
+          : 'Lesson Overview',
+  );
+
+  const componentId = $props.id();
+  const safePrefix = $derived(componentId.replace(/[^a-zA-Z0-9_-]/g, ''));
 
   const IDLE_WELL_INITIAL_MS = 3500;
   const IDLE_WELL_FOLLOWUP_MS = 4500;
@@ -166,18 +182,22 @@
   let syncAbortController: AbortController | null = null;
   let lastSyncedSessionNumber: number | null = null;
   let pendingSyncPayload: RecordLessonCompletionInput | null = null;
+  const matchCardButtons: Array<HTMLButtonElement | null> = [];
 
   const currentRound = $derived(getCurrentRound(lessonState));
   const activeTeach = $derived(lessonState.spec.teach ?? null);
   const isTeach = $derived(lessonState.phase === 'teach' && activeTeach !== null);
   const isFeedback = $derived(lessonState.phase === 'feedback' && lessonState.feedback !== null);
   const isComplete = $derived(lessonState.phase === 'complete');
-  const isFillToTarget = $derived(!isTeach && !isComplete && isFillToTargetRound(currentRound));
-  const interactiveWells = $derived(isFillToTarget && lessonState.phase === 'awaiting-answer');
-  const lockedWellCount = $derived(isFillToTarget ? (currentRound.givenPart ?? 0) : 0);
+  const isConstructive = $derived(!isTeach && !isComplete && isConstructiveRound(currentRound));
+  const isBuildOtherWay = $derived(!isTeach && !isComplete && isBuildOtherWayRound(currentRound));
+  const isVisualMatch = $derived(!isTeach && !isComplete && isVisualMatchRound(currentRound));
+  const isSteadyTask = $derived(!isTeach && !isComplete && isSteadyTaskRound(currentRound));
+  const interactiveWells = $derived(isConstructive && lessonState.phase === 'awaiting-answer');
+  const lockedWellCount = $derived(isConstructive ? (currentRound.givenPart ?? 0) : 0);
   const placedCount = $derived(lessonState.placedWellIndices.length);
-  const unlockedCapacity = $derived(
-    isFillToTarget && currentRound.wholeCount !== undefined && currentRound.givenPart !== undefined
+  const neededToReachWhole = $derived(
+    isConstructive && currentRound.wholeCount !== undefined && currentRound.givenPart !== undefined
       ? Math.max(0, currentRound.wholeCount - currentRound.givenPart)
       : 0,
   );
@@ -190,6 +210,9 @@
   );
 
   const activeStimulus = $derived(getVisibleStimulus(lessonState));
+  const matchChoices = $derived(
+    activeStimulus.kind === 'twin-frame' ? (activeStimulus.matchChoices ?? null) : null,
+  );
 
   const progressCurrent = $derived(
     isComplete ? lessonState.rounds.length : lessonState.roundIndex + 1,
@@ -202,7 +225,7 @@
   );
 
   const showPeekButton = $derived(
-    !lessonState.steadyMode && !isFillToTarget && lessonState.phase === 'awaiting-answer',
+    !lessonState.steadyMode && !isSteadyTask && lessonState.phase === 'awaiting-answer',
   );
   const showSeeExampleButton = $derived(
     activeTeach !== null &&
@@ -211,7 +234,7 @@
   const showSteadyNudge = $derived(
     lessonState.showSteadyNudge &&
       !lessonState.steadyMode &&
-      !isFillToTarget &&
+      !isSteadyTask &&
       !isTeach &&
       !isFeedback &&
       !isComplete,
@@ -241,7 +264,7 @@
         ? 'reveal-sweep'
         : isTeach ||
             lessonState.phase === 'flashing' ||
-            ((lessonState.steadyMode || isFillToTarget) && lessonState.phase === 'awaiting-answer')
+            ((lessonState.steadyMode || isSteadyTask) && lessonState.phase === 'awaiting-answer')
           ? 'entry-snap'
           : 'none',
   );
@@ -255,16 +278,17 @@
     if (isTeach && activeTeach) {
       return lessonState.teachStep === 1 ? activeTeach.step1Caption : activeTeach.caption;
     }
-    if (!lessonState.steadyMode && !isFillToTarget && lessonState.phase === 'ready') {
+    if (!lessonState.steadyMode && !isSteadyTask && lessonState.phase === 'ready') {
       return 'Ready to see how many?';
     }
-    if (!lessonState.steadyMode && !isFillToTarget && lessonState.phase === 'flashing') {
+    if (!lessonState.steadyMode && !isSteadyTask && lessonState.phase === 'flashing') {
       return '';
     }
     if (lessonState.phase === 'feedback') {
       if (
         lessonState.stimulus.kind === 'five-frame' ||
         lessonState.stimulus.kind === 'ten-frame' ||
+        lessonState.stimulus.kind === 'twin-frame' ||
         lessonState.stimulus.parts !== null
       ) {
         return 'Take a look at the parts';
@@ -274,7 +298,13 @@
     if (currentRound.prompt !== undefined) {
       return currentRound.prompt;
     }
-    if (isFillToTarget) {
+    if (isBuildOtherWay) {
+      return `Add blue counters to make ${currentRound.wholeCount ?? currentRound.targetCount} a new way.`;
+    }
+    if (isVisualMatch) {
+      return `Which tray also makes ${currentRound.wholeCount ?? currentRound.targetCount}?`;
+    }
+    if (isConstructive) {
       return 'How many more to fill 5?';
     }
     return 'How many dots did you see?';
@@ -604,6 +634,25 @@
     dispatch({ type: 'CheckConstructive', nowMs: Date.now(), latencyMs });
   }
 
+  function handleSelectMatchChoice(choiceId: VisualMatchChoiceId) {
+    if (lessonState.phase !== 'awaiting-answer') return;
+    const latencyMs =
+      awaitingStartedAt !== null ? Math.max(0, Math.round(nowMs() - awaitingStartedAt)) : 0;
+    dispatch({ type: 'SelectMatchChoice', choiceId, latencyMs });
+  }
+
+  function focusMatchChoice(index: number) {
+    matchCardButtons[index]?.focus();
+  }
+
+  function handleMatchCardKeydown(event: KeyboardEvent, index: number) {
+    if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+      event.preventDefault();
+      event.stopPropagation();
+      focusMatchChoice((index + 1) % 2);
+    }
+  }
+
   function handleSelectAnswer(answer: number) {
     const latencyMs =
       awaitingStartedAt !== null ? Math.max(0, Math.round(nowMs() - awaitingStartedAt)) : 0;
@@ -673,12 +722,12 @@
         }
         return;
       }
-      if (!lessonState.steadyMode && !isFillToTarget && lessonState.phase === 'ready') {
+      if (!lessonState.steadyMode && !isSteadyTask && lessonState.phase === 'ready') {
         event.preventDefault();
         handleStartFlash();
       } else if (
         !lessonState.steadyMode &&
-        !isFillToTarget &&
+        !isSteadyTask &&
         lessonState.phase === 'awaiting-answer'
       ) {
         event.preventDefault();
@@ -698,7 +747,7 @@
         }
         return;
       }
-      if (isFillToTarget && lessonState.phase === 'awaiting-answer' && placedCount > 0) {
+      if (isConstructive && lessonState.phase === 'awaiting-answer' && placedCount > 0) {
         event.preventDefault();
         handleCheckConstructive();
         return;
@@ -710,7 +759,24 @@
       return;
     }
 
-    if (isFillToTarget && lessonState.phase === 'awaiting-answer') {
+    if (isVisualMatch && lessonState.phase === 'awaiting-answer') {
+      if (event.key === '1' || event.key === '2') {
+        const choice = matchChoices?.[event.key === '1' ? 0 : 1];
+        if (choice) {
+          event.preventDefault();
+          handleSelectMatchChoice(choice.id);
+        }
+        return;
+      }
+      if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+        event.preventDefault();
+        focusMatchChoice(event.key === 'ArrowLeft' ? 0 : 1);
+        return;
+      }
+      return;
+    }
+
+    if (isConstructive && lessonState.phase === 'awaiting-answer') {
       if ((event.key === 'Backspace' || event.key === 'Delete') && placedCount > 0) {
         event.preventDefault();
         const lastPlaced = lessonState.placedWellIndices[lessonState.placedWellIndices.length - 1];
@@ -739,7 +805,7 @@
   // Schedule a gentle idle highlight on empty interactive wells and clean up on any change.
   $effect(() => {
     const canPulse =
-      isFillToTarget && lessonState.phase === 'awaiting-answer' && placedCount < unlockedCapacity;
+      isConstructive && lessonState.phase === 'awaiting-answer' && placedCount < neededToReachWhole;
     const roundIdx = lessonState.roundIndex;
     const sessionNum = lessonState.sessionNumber;
     const placedKey = lessonState.placedWellIndices.join(',');
@@ -756,12 +822,12 @@
     idleWellTimerId = setTimeout(() => {
       idleWellTimerId = null;
       if (
-        isFillToTarget &&
+        isConstructive &&
         lessonState.phase === 'awaiting-answer' &&
         lessonState.roundIndex === roundIdx &&
         lessonState.sessionNumber === sessionNum &&
         lessonState.placedWellIndices.join(',') === placedKey &&
-        placedCount < unlockedCapacity
+        placedCount < neededToReachWhole
       ) {
         idleWellPulse = true;
       }
@@ -910,7 +976,7 @@
             <Button variant="outline" size="md" fullWidth onclick={handleCompletionPrimary}>
               {completionView.primaryLabel}
             </Button>
-            <Button variant="outline" size="md" fullWidth href={resolvedExitHref}>
+            <Button variant="outline" size="md" fullWidth href={completionExitHref}>
               {completionExitLabel}
             </Button>
           {:else if showNextLessonSecondary && resolvedNextLessonHref}
@@ -932,7 +998,7 @@
             >
               Next Lesson
             </Button>
-            <Button variant="outline" size="md" fullWidth href={resolvedExitHref}>
+            <Button variant="outline" size="md" fullWidth href={completionExitHref}>
               {completionExitLabel}
             </Button>
           {:else}
@@ -949,7 +1015,7 @@
               <Button variant="outline" size="md" fullWidth onclick={handleCompletionKeepSteady}>
                 Practice Again
               </Button>
-              <Button variant="outline" size="md" fullWidth href={resolvedExitHref}>
+              <Button variant="outline" size="md" fullWidth href={completionExitHref}>
                 {completionExitLabel}
               </Button>
             {:else}
@@ -958,7 +1024,7 @@
                 size="md"
                 fullWidth
                 class="complete-actions__solo-secondary"
-                href={resolvedExitHref}
+                href={completionExitHref}
               >
                 {completionExitLabel}
               </Button>
@@ -1028,6 +1094,7 @@
           stimulus={activeStimulus}
           phase={lessonState.phase}
           steadyMode={lessonState.steadyMode}
+          steadyTask={isSteadyTask}
           cheerTokens={isFeedback && lessonState.feedback?.correct === true}
           showRevealBars={showPartBrackets}
           partBrackets={showPartBrackets}
@@ -1040,6 +1107,7 @@
           placedWellIndices={interactiveWells ? lessonState.placedWellIndices : undefined}
           idlePulse={interactiveWells && idleWellPulse}
           onToggleWell={interactiveWells ? handleToggleWell : undefined}
+          idPrefix="{safePrefix}-stage"
           onStartFlash={handleStartFlash}
           class="lesson-canvas"
         />
@@ -1068,7 +1136,59 @@
                   </Button>
                 {/if}
               </div>
-            {:else if isFillToTarget}
+            {:else if isVisualMatch && matchChoices}
+              <div
+                class="match-answer-zone"
+                data-reduced-motion={lessonState.prefersReducedMotion ? 'true' : undefined}
+              >
+                <div class="match-cards-grid" role="group" aria-label="Tray choices">
+                  {#each matchChoices as choice, idx (choice.id)}
+                    {@const isCorrectCard = isFeedback && choice.isMatch}
+                    {@const isPickedCorrect =
+                      isCorrectCard && lessonState.feedback?.correct === true}
+                    {@const isPickedMiss =
+                      isFeedback && !choice.isMatch && lessonState.selectedChoiceId === choice.id}
+                    {@const isDimmed = isFeedback && !isCorrectCard && !isPickedMiss}
+                    <button
+                      type="button"
+                      class="match-card-btn"
+                      class:match-card-btn--correct={isCorrectCard}
+                      class:match-card-btn--pop={isPickedCorrect &&
+                        !lessonState.prefersReducedMotion}
+                      class:match-card-btn--miss={isPickedMiss}
+                      class:match-card-btn--dimmed={isDimmed}
+                      disabled={lessonState.phase !== 'awaiting-answer'}
+                      aria-label="Tray with {choice.parts[0]} green and {choice
+                        .parts[1]} blue counters"
+                      aria-pressed={lessonState.selectedChoiceId === choice.id}
+                      data-choice-id={choice.id}
+                      data-choice-index={idx}
+                      bind:this={matchCardButtons[idx]}
+                      onclick={() => handleSelectMatchChoice(choice.id)}
+                      onkeydown={(event) => handleMatchCardKeydown(event, idx)}
+                    >
+                      <span class="match-card-keyhint" aria-hidden="true">{idx + 1}</span>
+                      <TenFrameSvg
+                        stimulus={choice.frame}
+                        showTokens={true}
+                        showRevealBars={false}
+                        partBrackets={false}
+                        reducedMotion={lessonState.prefersReducedMotion}
+                        idPrefix="{safePrefix}-match-{idx}"
+                        class="match-card-svg"
+                      />
+                      {#if isPickedCorrect}
+                        <CelebrationVfx
+                          kind="burst"
+                          spreadMode="even"
+                          triggerKey={burstTriggerKey}
+                        />
+                      {/if}
+                    </button>
+                  {/each}
+                </div>
+              </div>
+            {:else if isConstructive}
               <div class="builder-answer-zone">
                 <div class="well-tap-check-bar">
                   <div class="sky-count-badge" role="status" aria-live="polite">
@@ -1338,6 +1458,150 @@
     display: flex;
     align-items: center;
     justify-content: center;
+  }
+
+  .match-answer-zone {
+    width: 100%;
+    height: 126px;
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .match-cards-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    width: 100%;
+    height: 118px;
+  }
+
+  .match-card-btn {
+    position: relative;
+    min-height: 56px;
+    height: 100%;
+    padding: 8px 12px;
+    border-radius: var(--radius-lg);
+    background-color: var(--color-btn-outline-bg);
+    border: 1px solid var(--color-btn-outline-border);
+    box-shadow:
+      inset 0 1px 0 var(--color-btn-sheen),
+      inset 0 -3px 0 var(--color-btn-outline-lip),
+      var(--color-btn-outline-shadow);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    user-select: none;
+    transition:
+      transform 80ms cubic-bezier(0.2, 0, 0, 1),
+      box-shadow 80ms ease,
+      background-color 120ms ease,
+      border-color 120ms ease,
+      opacity 160ms ease;
+  }
+
+  .match-card-btn:hover:not(:disabled) {
+    background-color: var(--color-btn-outline-hover);
+  }
+
+  .match-card-btn:active:not(:disabled) {
+    transform: translateY(1.5px);
+    box-shadow: inset 0 1.5px 2px rgba(0, 0, 0, 0.22);
+  }
+
+  .match-card-btn:focus-visible {
+    outline: 2px solid var(--color-brand);
+    outline-offset: 2px;
+  }
+
+  .match-card-btn:disabled {
+    cursor: default;
+  }
+
+  .match-card-btn--correct {
+    background-color: var(--color-brand-subtle);
+    border-color: var(--color-btn-primary-border);
+    box-shadow:
+      inset 0 1px 0 var(--color-btn-selected-sheen),
+      inset 0 -3px 0 var(--color-brand-lip),
+      0 0 0 3px var(--color-focus-ring);
+    z-index: 4;
+  }
+
+  .match-card-btn--pop {
+    animation: match-card-pop 380ms cubic-bezier(0.175, 0.885, 0.32, 1.35) 1;
+  }
+
+  @keyframes match-card-pop {
+    0% {
+      transform: scale(1);
+    }
+    38% {
+      transform: scale(1.04);
+    }
+    70% {
+      transform: scale(0.99);
+    }
+    100% {
+      transform: scale(1);
+    }
+  }
+
+  .match-card-btn--miss {
+    background-color: var(--color-miss-bg);
+    border-color: var(--color-miss-border);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.35),
+      inset 0 -3px 0 var(--color-miss-lip);
+    animation: match-card-wiggle 240ms ease-in-out 1;
+  }
+
+  @keyframes match-card-wiggle {
+    0%,
+    100% {
+      transform: translateX(0);
+    }
+    25% {
+      transform: translateX(-3px);
+    }
+    75% {
+      transform: translateX(3px);
+    }
+  }
+
+  .match-card-btn--dimmed {
+    opacity: 0.45;
+  }
+
+  .match-answer-zone[data-reduced-motion='true'] .match-card-btn {
+    transition: none;
+  }
+
+  .match-answer-zone[data-reduced-motion='true'] .match-card-btn--pop,
+  .match-answer-zone[data-reduced-motion='true'] .match-card-btn--miss {
+    animation: none;
+  }
+
+  .match-card-btn :global(.match-card-svg) {
+    width: 100%;
+    max-width: 215px;
+    height: auto;
+    display: block;
+    pointer-events: none;
+  }
+
+  .match-card-keyhint {
+    position: absolute;
+    top: 7px;
+    left: 9px;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 1;
+    color: var(--color-text-secondary);
   }
 
   .well-tap-check-bar {
@@ -1612,8 +1876,24 @@
     }
 
     .teach-answer-zone,
-    .builder-answer-zone {
+    .builder-answer-zone,
+    .match-answer-zone {
       height: 120px;
+    }
+
+    .match-cards-grid {
+      gap: 10px;
+      height: 108px;
+    }
+
+    .match-card-btn {
+      padding: 6px 8px;
+    }
+
+    .match-card-keyhint {
+      top: 5px;
+      left: 7px;
+      font-size: 10.5px;
     }
 
     .well-tap-check-bar {
@@ -1687,8 +1967,18 @@
     }
 
     .teach-answer-zone,
-    .builder-answer-zone {
+    .builder-answer-zone,
+    .match-answer-zone {
       height: 100%;
+    }
+
+    .match-cards-grid {
+      gap: 8px;
+      height: 108px;
+    }
+
+    .match-card-btn {
+      padding: 6px 8px;
     }
 
     .well-tap-check-bar {
@@ -1709,8 +1999,18 @@
 
   @media (prefers-reduced-motion: reduce) {
     .nudge-dismiss,
-    .complete-sync__retry {
+    .complete-sync__retry,
+    .match-card-btn {
       transition: none;
+    }
+
+    .match-card-btn:active:not(:disabled) {
+      transform: none;
+    }
+
+    .match-card-btn--pop,
+    .match-card-btn--miss {
+      animation: none;
     }
 
     .complete-check-icon :global(svg path) {

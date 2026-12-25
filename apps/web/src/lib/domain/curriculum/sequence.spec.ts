@@ -122,6 +122,22 @@ describe('getAdjacentMathLessons', () => {
         statusLabel: null,
         badge: null,
       },
+      next: {
+        href: '/learn/math/subitizing/parts-that-make-the-same-whole',
+        title: 'Parts That Make the Same Whole',
+        meta: 'Unit 4',
+        statusLabel: null,
+        badge: 'Unit 4',
+      },
+    });
+    expect(getAdjacentMathLessons(subitizing, 'parts-that-make-the-same-whole')).toEqual({
+      prev: {
+        href: '/learn/math/subitizing/building-six-to-ten-ten-frame',
+        title: 'Building 6 to 10 on a Ten-Frame',
+        meta: 'Unit 2',
+        statusLabel: null,
+        badge: 'Unit 2',
+      },
       next: null,
     });
 

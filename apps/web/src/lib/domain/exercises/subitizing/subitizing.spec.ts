@@ -9,8 +9,12 @@ import {
   getCurrentRound,
   getVisibleStimulus,
   initSubitizing,
+  isBuildOtherWayRound,
+  isConstructiveRound,
   isFillToTargetRound,
+  isSteadyTaskRound,
   isSubitizingSpecId,
+  isVisualMatchRound,
   loadSubitizingLessonSpec,
   parseSubitizingLessonSpec,
   sanitizeLatencyMs,
@@ -443,6 +447,7 @@ describe('Subitizing lesson.json schema validation', () => {
     expect(isSubitizingSpecId('flash-and-five-frames')).toBe(true);
     expect(isSubitizingSpecId('seeing-five-as-parts')).toBe(true);
     expect(isSubitizingSpecId('building-six-to-ten-ten-frame')).toBe(true);
+    expect(isSubitizingSpecId('parts-that-make-the-same-whole')).toBe(true);
     for (const invalidId of [
       undefined,
       '',
@@ -561,6 +566,50 @@ describe('Subitizing lesson.json schema validation', () => {
     expect(await loadSubitizingLessonSpec('building-six-to-ten-ten-frame')).toBe(sixToTen);
     expect(await loadSubitizingLessonSpec('math-s1-01-u2-building-six-to-ten-ten-frame')).toBe(
       sixToTen,
+    );
+
+    const sameWhole = await loadSubitizingLessonSpec('parts-that-make-the-same-whole');
+    expect(sameWhole).not.toBeNull();
+    expect(sameWhole?.id).toBe('math-s1-01-u4-parts-that-make-the-same-whole');
+    expect(sameWhole?.slug).toBe('parts-that-make-the-same-whole');
+    expect(sameWhole?.lessonNumber).toBe(1);
+    expect(sameWhole?.title).toBe('Parts That Make the Same Whole');
+    expect(sameWhole?.meta).toBe('Stage 1 | Unit 4 | Lesson 1');
+    expect(sameWhole?.prerequisites).toEqual(['math-s1-01-u2-building-six-to-ten-ten-frame']);
+    expect(sameWhole?.teach).toEqual({
+      id: 'teach-u4-l1-twin-trays',
+      badge: 'See it first',
+      layout: 'twin-frame',
+      targetCount: 4,
+      referenceParts: [2, 2],
+      parts: [3, 1],
+      shape: 'cushion',
+      step1Caption: 'First, 2 and 2 make 4.',
+      caption: 'Different parts, same total: 2 and 2 is 4, and 3 and 1 is 4.',
+      step1ButtonLabel: 'Show Next',
+      ctaLabel: 'Start Practice',
+    });
+    expect(sameWhole?.rounds).toHaveLength(8);
+    expect(sameWhole?.rounds.map((r) => r.taskMode)).toEqual([
+      'visual-match',
+      'visual-match',
+      'build-other-way',
+      'build-other-way',
+      'build-other-way',
+      'keypad',
+      'keypad',
+      'keypad',
+    ]);
+    expect(sameWhole?.rounds.map((r) => r.flashMs)).toEqual([0, 0, 0, 0, 0, 850, 850, 800]);
+    expect(sameWhole?.rounds[7]?.layout).toBe('grouped-clusters');
+    expect(sameWhole?.rounds[7]?.shape).toBe('hex');
+    expect(sameWhole?.completion?.strongBody).toBe(
+      'You spotted different parts that make the same whole.',
+    );
+    expect(parseSubitizingLessonSpec(sameWhole)).toEqual(sameWhole);
+    expect(await loadSubitizingLessonSpec('parts-that-make-the-same-whole')).toBe(sameWhole);
+    expect(await loadSubitizingLessonSpec('math-s1-01-u4-parts-that-make-the-same-whole')).toBe(
+      sameWhole,
     );
   });
 
@@ -752,6 +801,281 @@ describe('Subitizing lesson.json schema validation', () => {
         ],
       }),
     ).toThrow(/emptyWellOutline is only supported on five-frame or ten-frame/i);
+
+    // Rejects malformed twin-frame teach and visual-match / build-other-way round invariants.
+    expect(() =>
+      parseSubitizingLessonSpec({
+        ...SUBITIZING_DEFAULT_SPEC,
+        teach: {
+          ...SUBITIZING_DEFAULT_SPEC.teach!,
+          layout: 'twin-frame',
+          targetCount: 4,
+          parts: [3, 1],
+        },
+      }),
+    ).toThrow(/teach\.referenceParts is required for twin-frame/i);
+
+    expect(() =>
+      parseSubitizingLessonSpec({
+        ...SUBITIZING_DEFAULT_SPEC,
+        teach: {
+          ...SUBITIZING_DEFAULT_SPEC.teach!,
+          referenceParts: [4, 1],
+        },
+      }),
+    ).toThrow(/teach\.referenceParts is only supported for twin-frame/i);
+
+    expect(() =>
+      parseSubitizingLessonSpec({
+        ...SUBITIZING_DEFAULT_SPEC,
+        teach: {
+          ...SUBITIZING_DEFAULT_SPEC.teach!,
+          layout: 'twin-frame',
+          targetCount: 4,
+          referenceParts: [3, 2],
+          parts: [3, 1],
+        },
+      }),
+    ).toThrow(/teach\.referenceParts sum/i);
+
+    expect(() =>
+      parseSubitizingLessonSpec({
+        ...SUBITIZING_DEFAULT_SPEC,
+        rounds: [
+          {
+            id: 'twin-keypad',
+            layout: 'twin-frame',
+            taskMode: 'keypad',
+            targetCount: 5,
+            parts: [4, 1],
+            referenceParts: [3, 2],
+            maxKeys: 5,
+            shape: 'cushion',
+            flashMs: 850,
+            band: 'conceptual',
+          },
+        ],
+      }),
+    ).toThrow(/twin-frame requires visual-match or build-other-way/i);
+
+    expect(() =>
+      parseSubitizingLessonSpec({
+        ...SUBITIZING_DEFAULT_SPEC,
+        rounds: [
+          {
+            id: 'match-wrong-layout',
+            layout: 'five-frame',
+            taskMode: 'visual-match',
+            targetCount: 5,
+            wholeCount: 5,
+            referenceParts: [3, 2],
+            parts: [4, 1],
+            distractorParts: [3, 1],
+            maxKeys: 5,
+            shape: 'cushion',
+            flashMs: 0,
+            band: 'conceptual',
+          },
+        ],
+      }),
+    ).toThrow(/layout must be twin-frame for visual-match/i);
+
+    expect(() =>
+      parseSubitizingLessonSpec({
+        ...SUBITIZING_DEFAULT_SPEC,
+        rounds: [
+          {
+            id: 'match-nonzero-flash',
+            layout: 'twin-frame',
+            taskMode: 'visual-match',
+            targetCount: 5,
+            wholeCount: 5,
+            referenceParts: [3, 2],
+            parts: [4, 1],
+            distractorParts: [3, 1],
+            maxKeys: 5,
+            shape: 'cushion',
+            flashMs: 850,
+            band: 'conceptual',
+          },
+        ],
+      }),
+    ).toThrow(/flashMs must be 0/i);
+
+    expect(() =>
+      parseSubitizingLessonSpec({
+        ...SUBITIZING_DEFAULT_SPEC,
+        rounds: [
+          {
+            id: 'build-nonzero-flash',
+            layout: 'twin-frame',
+            taskMode: 'build-other-way',
+            targetCount: 1,
+            wholeCount: 4,
+            givenPart: 3,
+            referenceParts: [2, 2],
+            parts: [3, 1],
+            maxKeys: 5,
+            shape: 'cushion',
+            flashMs: 850,
+            band: 'conceptual',
+          },
+        ],
+      }),
+    ).toThrow(/flashMs must be 0/i);
+
+    expect(() =>
+      parseSubitizingLessonSpec({
+        ...SUBITIZING_DEFAULT_SPEC,
+        rounds: [
+          {
+            id: 'match-equal-distractor',
+            layout: 'twin-frame',
+            taskMode: 'visual-match',
+            targetCount: 5,
+            wholeCount: 5,
+            referenceParts: [3, 2],
+            parts: [4, 1],
+            distractorParts: [2, 3],
+            maxKeys: 5,
+            shape: 'cushion',
+            flashMs: 0,
+            band: 'conceptual',
+          },
+        ],
+      }),
+    ).toThrow(/distractorParts sum .* must not equal wholeCount/i);
+
+    expect(() =>
+      parseSubitizingLessonSpec({
+        ...SUBITIZING_DEFAULT_SPEC,
+        rounds: [
+          {
+            id: 'match-overflow-distractor',
+            layout: 'twin-frame',
+            taskMode: 'visual-match',
+            targetCount: 4,
+            wholeCount: 4,
+            referenceParts: [2, 2],
+            parts: [3, 1],
+            distractorParts: [4, 2],
+            maxKeys: 5,
+            shape: 'cushion',
+            flashMs: 0,
+            band: 'conceptual',
+          },
+        ],
+      }),
+    ).toThrow(/distractorParts sum .* exceeds frame capacity/i);
+
+    expect(() =>
+      parseSubitizingLessonSpec({
+        ...SUBITIZING_DEFAULT_SPEC,
+        rounds: [
+          {
+            id: 'match-bad-ref-sum',
+            layout: 'twin-frame',
+            taskMode: 'visual-match',
+            targetCount: 5,
+            wholeCount: 5,
+            referenceParts: [2, 2],
+            parts: [4, 1],
+            distractorParts: [3, 1],
+            maxKeys: 5,
+            shape: 'cushion',
+            flashMs: 0,
+            band: 'conceptual',
+          },
+        ],
+      }),
+    ).toThrow(/referenceParts sum/i);
+
+    expect(() =>
+      parseSubitizingLessonSpec({
+        ...SUBITIZING_DEFAULT_SPEC,
+        rounds: [
+          {
+            id: 'match-with-given',
+            layout: 'twin-frame',
+            taskMode: 'visual-match',
+            targetCount: 5,
+            wholeCount: 5,
+            givenPart: 4,
+            referenceParts: [3, 2],
+            parts: [4, 1],
+            distractorParts: [3, 1],
+            maxKeys: 5,
+            shape: 'cushion',
+            flashMs: 0,
+            band: 'conceptual',
+          },
+        ],
+      }),
+    ).toThrow(/givenPart is only supported/i);
+
+    expect(() =>
+      parseSubitizingLessonSpec({
+        ...SUBITIZING_DEFAULT_SPEC,
+        rounds: [
+          {
+            id: 'build-sum-mismatch',
+            layout: 'twin-frame',
+            taskMode: 'build-other-way',
+            targetCount: 2,
+            wholeCount: 4,
+            givenPart: 3,
+            referenceParts: [2, 2],
+            parts: [3, 1],
+            maxKeys: 5,
+            shape: 'cushion',
+            flashMs: 0,
+            band: 'conceptual',
+          },
+        ],
+      }),
+    ).toThrow(/must equal wholeCount/i);
+
+    expect(() =>
+      parseSubitizingLessonSpec({
+        ...SUBITIZING_DEFAULT_SPEC,
+        rounds: [
+          {
+            id: 'build-with-distractor',
+            layout: 'twin-frame',
+            taskMode: 'build-other-way',
+            targetCount: 1,
+            wholeCount: 4,
+            givenPart: 3,
+            referenceParts: [2, 2],
+            parts: [3, 1],
+            distractorParts: [3, 2],
+            maxKeys: 5,
+            shape: 'cushion',
+            flashMs: 0,
+            band: 'conceptual',
+          },
+        ],
+      }),
+    ).toThrow(/distractorParts is only supported on visual-match/i);
+
+    expect(() =>
+      parseSubitizingLessonSpec({
+        ...SUBITIZING_DEFAULT_SPEC,
+        rounds: [
+          {
+            id: 'keypad-with-ref',
+            layout: 'five-frame',
+            targetCount: 5,
+            parts: [3, 2],
+            referenceParts: [4, 1],
+            maxKeys: 5,
+            shape: 'cushion',
+            flashMs: 850,
+            band: 'conceptual',
+          },
+        ],
+      }),
+    ).toThrow(/referenceParts is only supported on twin-frame/i);
   });
 });
 
@@ -2031,6 +2355,287 @@ describe('Subitizing MVU engine transitions, safety guards, and completion tiers
       targetCount: 10,
       parts: [5, 5],
       maxKeys: 10,
+      shape: 'cushion',
+      flashMs: 1000,
+      band: 'remediation',
+      remediationFor: 'grouping-blindness',
+    });
+  });
+
+  it('runs twin-frame teach, visual-match, build-other-way (5-frame & 10-frame), and transfer grouping scaffolds', async () => {
+    const spec = (await loadSubitizingLessonSpec('parts-that-make-the-same-whole'))!;
+    expect(spec).not.toBeNull();
+
+    // Teach Step 1 shows left reference tray (2+2) with target tray hidden; Step 2 reveals right tray (3+1) with lit equals.
+    const teachStep1 = buildTeachStimulus(spec.teach!, 1);
+    const teachStep2 = buildTeachStimulus(spec.teach!, 2);
+    expect(teachStep1.kind).toBe('twin-frame');
+    expect(verifyStimulusGeometry(teachStep1).valid).toBe(true);
+    if (teachStep1.kind === 'twin-frame') {
+      expect(teachStep1.wholeCount).toBe(4);
+      expect(teachStep1.referenceParts).toEqual([2, 2]);
+      expect(teachStep1.targetParts).toEqual([3, 1]);
+      expect(teachStep1.referenceFrame.kind).toBe('five-frame');
+      expect(teachStep1.targetFrame.kind).toBe('five-frame');
+      expect(teachStep1.showTargetTray).toBe(false);
+      expect(teachStep1.equalsLit).toBe(false);
+    }
+    expect(teachStep2.kind).toBe('twin-frame');
+    expect(verifyStimulusGeometry(teachStep2).valid).toBe(true);
+    if (teachStep2.kind === 'twin-frame') {
+      expect(teachStep2.showTargetTray).toBe(true);
+      expect(teachStep2.equalsLit).toBe(true);
+    }
+
+    // Session 1 opens in teach; StartPractice enters R1 (visual-match) directly in awaiting-answer with zero flash timer.
+    let { state } = initSubitizing({ spec, seed: 42 });
+    expect(state.phase).toBe('teach');
+    expect(state.selectedChoiceId).toBeNull();
+    ({ state } = updateSubitizing(state, { type: 'AdvanceTeach' }));
+    const startR1 = updateSubitizing(state, { type: 'StartPractice' });
+    state = startR1.state;
+    expect(state.phase).toBe('awaiting-answer');
+    expect(startR1.effects).toEqual([]);
+    expect(isVisualMatchRound(getCurrentRound(state))).toBe(true);
+    expect(isSteadyTaskRound(getCurrentRound(state))).toBe(true);
+    expect(isConstructiveRound(getCurrentRound(state))).toBe(false);
+
+    // During R1 awaiting-answer, target comparison tray stays hidden and two valid match choices are exposed.
+    const r1Visible = getVisibleStimulus(state);
+    expect(r1Visible.kind).toBe('twin-frame');
+    if (r1Visible.kind === 'twin-frame') {
+      expect(r1Visible.showTargetTray).toBe(false);
+      expect(r1Visible.equalsLit).toBe(false);
+      expect(r1Visible.matchChoices).toHaveLength(2);
+      expect(
+        r1Visible.matchChoices?.some((c) => c.id === 'match' && c.isMatch && c.total === 5),
+      ).toBe(true);
+      expect(
+        r1Visible.matchChoices?.some((c) => c.id === 'distractor' && !c.isMatch && c.total === 4),
+      ).toBe(true);
+    }
+
+    // Keypad SubmitAnswer, ToggleWell, StartFlash, PeekAgain, and invalid choiceId are no-ops on visual-match.
+    expect(updateSubitizing(state, { type: 'SubmitAnswer', answer: 5 }).state).toBe(state);
+    expect(updateSubitizing(state, { type: 'ToggleWell', wellIndex: 3 }).state).toBe(state);
+    expect(updateSubitizing(state, { type: 'StartFlash' }).state).toBe(state);
+    expect(updateSubitizing(state, { type: 'PeekAgain' }).state).toBe(state);
+    expect(
+      updateSubitizing(state, {
+        type: 'SelectMatchChoice',
+        choiceId: 'invalid' as 'match',
+        latencyMs: 900,
+      }).state,
+    ).toBe(state);
+
+    // Selecting distractor on R1 records miss, shows both trays with lit equals, and queues zero remediation.
+    const r1Miss = updateSubitizing(state, {
+      type: 'SelectMatchChoice',
+      choiceId: 'distractor',
+      latencyMs: 1300,
+    });
+    state = r1Miss.state;
+    expect(state.phase).toBe('feedback');
+    expect(state.selectedChoiceId).toBe('distractor');
+    expect(state.feedback?.correct).toBe(false);
+    expect(state.feedback?.pickedAnswer).toBe(4);
+    expect(state.feedback?.expectedAnswer).toBe(5);
+    expect(state.feedback?.selectedChoiceId).toBe('distractor');
+    expect(state.feedback?.customTitle).toBe('That tray made 4.');
+    expect(state.feedback?.customSubtitle).toBe(
+      'Both trays make 5: 3 and 2 is 5, and 4 and 1 is 5.',
+    );
+    expect(state.feedback?.diagnosticCode).toBeNull();
+    expect(state.remediationCount).toBe(0);
+    expect(r1Miss.effects).toEqual([]);
+
+    const r1FeedbackStim = getVisibleStimulus(state);
+    expect(r1FeedbackStim.kind).toBe('twin-frame');
+    if (r1FeedbackStim.kind === 'twin-frame') {
+      expect(r1FeedbackStim.showTargetTray).toBe(true);
+      expect(r1FeedbackStim.equalsLit).toBe(true);
+    }
+
+    // Advance to R2 (visual-match 4): selecting match succeeds with TriggerBurstVfx and lit twin trays.
+    const toR2 = updateSubitizing(state, { type: 'AdvanceRound' });
+    state = toR2.state;
+    expect(state.phase).toBe('awaiting-answer');
+    expect(state.selectedChoiceId).toBeNull();
+    expect(toR2.effects).toEqual([]);
+    const r2Hit = updateSubitizing(state, {
+      type: 'SelectMatchChoice',
+      choiceId: 'match',
+      latencyMs: 950,
+    });
+    state = r2Hit.state;
+    expect(state.feedback?.correct).toBe(true);
+    expect(state.feedback?.pickedAnswer).toBe(4);
+    expect(state.feedback?.expectedAnswer).toBe(4);
+    expect(state.feedback?.selectedChoiceId).toBe('match');
+    expect(state.feedback?.customSubtitle).toBe('2 and 2 is 4, and 3 and 1 is 4.');
+    expect(r2Hit.effects).toEqual([
+      { type: 'TriggerBurstVfx', answer: 4, triggerCount: state.vfxTriggerCount },
+    ]);
+
+    // Advance to R3 (build-other-way 4, givenPart 3 on five-frame).
+    ({ state } = updateSubitizing(state, { type: 'AdvanceRound' }));
+    expect(state.phase).toBe('awaiting-answer');
+    expect(isBuildOtherWayRound(getCurrentRound(state))).toBe(true);
+    expect(isConstructiveRound(getCurrentRound(state))).toBe(true);
+
+    // Locked wells 0..2 and out-of-range wells are ignored; unlocked wells 3 and 4 toggle cleanly.
+    for (const badWell of [-1, 0, 1, 2, 5, 3.5, Number.NaN]) {
+      expect(updateSubitizing(state, { type: 'ToggleWell', wellIndex: badWell }).state).toBe(state);
+    }
+    const r3BeforePlace = getVisibleStimulus(state);
+    if (r3BeforePlace.kind === 'twin-frame') {
+      expect(r3BeforePlace.showTargetTray).toBe(true);
+      expect(r3BeforePlace.equalsLit).toBe(false);
+      expect(r3BeforePlace.targetFrame.cells.map((c) => c.group)).toEqual([
+        'A',
+        'A',
+        'A',
+        null,
+        null,
+      ]);
+    }
+
+    // Placing 1 blue counter lights equalsLit; placing a 2nd turns equalsLit off and produces a build miss.
+    ({ state } = updateSubitizing(state, { type: 'ToggleWell', wellIndex: 3 }));
+    const r3Matched = getVisibleStimulus(state);
+    if (r3Matched.kind === 'twin-frame') {
+      expect(r3Matched.equalsLit).toBe(true);
+      expect(r3Matched.targetFrame.cells.map((c) => c.group)).toEqual(['A', 'A', 'A', 'B', null]);
+    }
+    ({ state } = updateSubitizing(state, { type: 'ToggleWell', wellIndex: 4 }));
+    const r3Over = getVisibleStimulus(state);
+    if (r3Over.kind === 'twin-frame') {
+      expect(r3Over.equalsLit).toBe(false);
+    }
+    const r3Miss = updateSubitizing(state, { type: 'CheckConstructive', latencyMs: 1600 });
+    state = r3Miss.state;
+    expect(state.phase).toBe('feedback');
+    expect(state.feedback?.correct).toBe(false);
+    expect(state.feedback?.pickedAnswer).toBe(2);
+    expect(state.feedback?.expectedAnswer).toBe(1);
+    expect(state.feedback?.customTitle).toBe('You needed 1 blue.');
+    expect(state.feedback?.customSubtitle).toBe(
+      '3 green and 1 blue make 4, the same total as 2 and 2.',
+    );
+    expect(state.feedback?.diagnosticCode).toBeNull();
+    // Feedback settles canonical [3, 1] proof with equalsLit: true.
+    const r3FeedbackStim = getVisibleStimulus(state);
+    if (r3FeedbackStim.kind === 'twin-frame') {
+      expect(r3FeedbackStim.equalsLit).toBe(true);
+      expect(r3FeedbackStim.targetFrame.parts).toEqual([3, 1]);
+      expect(r3FeedbackStim.targetFrame.cells.map((c) => c.group)).toEqual([
+        'A',
+        'A',
+        'A',
+        'B',
+        null,
+      ]);
+    }
+
+    // Advance to R4 (build-other-way 5, givenPart 4 on five-frame).
+    ({ state } = updateSubitizing(state, { type: 'AdvanceRound' }));
+    expect(state.phase).toBe('awaiting-answer');
+    ({ state } = updateSubitizing(state, { type: 'ToggleWell', wellIndex: 4 }));
+    ({ state } = updateSubitizing(state, { type: 'ClearPlaced' }));
+    expect(state.placedWellIndices).toEqual([]);
+    ({ state } = updateSubitizing(state, { type: 'ToggleWell', wellIndex: 4 }));
+    ({ state } = updateSubitizing(state, { type: 'CheckConstructive', latencyMs: 1100 }));
+    expect(state.feedback?.correct).toBe(true);
+    expect(state.feedback?.customSubtitle).toBe('3 and 2 is 5, and 4 and 1 is 5.');
+
+    // Advance to R5 (build-other-way 6, givenPart 3 on ten-frame for both trays).
+    ({ state } = updateSubitizing(state, { type: 'AdvanceRound' }));
+    expect(state.phase).toBe('awaiting-answer');
+    const r5Start = getVisibleStimulus(state);
+    expect(r5Start.kind).toBe('twin-frame');
+    if (r5Start.kind === 'twin-frame') {
+      expect(r5Start.referenceFrame.kind).toBe('ten-frame');
+      expect(r5Start.targetFrame.kind).toBe('ten-frame');
+      expect(r5Start.referenceFrame.parts).toEqual([4, 2]);
+      expect(r5Start.referenceFrame.cells.map((c) => c.group)).toEqual([
+        'A',
+        'A',
+        'A',
+        'A',
+        null,
+        'B',
+        'B',
+        null,
+        null,
+        null,
+      ]);
+      expect(r5Start.referenceFrame.cells.filter((c) => c.group === 'A')).toHaveLength(4);
+      expect(r5Start.referenceFrame.cells.filter((c) => c.group === 'B')).toHaveLength(2);
+      expect(r5Start.equalsLit).toBe(false);
+    }
+    ({ state } = updateSubitizing(state, { type: 'ToggleWell', wellIndex: 3 }));
+    ({ state } = updateSubitizing(state, { type: 'ToggleWell', wellIndex: 4 }));
+    ({ state } = updateSubitizing(state, { type: 'ToggleWell', wellIndex: 5 }));
+    const r5Matched = getVisibleStimulus(state);
+    if (r5Matched.kind === 'twin-frame') {
+      expect(r5Matched.equalsLit).toBe(true);
+      expect(r5Matched.targetFrame.cells.filter((c) => c.group === 'A')).toHaveLength(3);
+      expect(r5Matched.targetFrame.cells.filter((c) => c.group === 'B')).toHaveLength(3);
+    }
+    ({ state } = updateSubitizing(state, { type: 'CheckConstructive', latencyMs: 1200 }));
+    expect(state.feedback?.correct).toBe(true);
+    expect(state.feedback?.customSubtitle).toBe('4 and 2 is 6, and 3 and 3 is 6.');
+
+    // Advancing from R5 (steady build-other-way) into R6 (flash keypad ten-frame [3, 3]) auto-flashes.
+    const toR6 = updateSubitizing(state, { type: 'AdvanceRound' });
+    state = toR6.state;
+    expect(state.phase).toBe('flashing');
+    expect(toR6.effects).toEqual([{ type: 'ScheduleFlashTimer', durationMs: 850 }]);
+
+    // Missing R6 by answering only one part (3) triggers grouping-blindness and queues a 1000ms [3, 3] scaffold.
+    ({ state } = updateSubitizing(state, { type: 'FlashElapsed' }));
+    ({ state } = updateSubitizing(state, { type: 'SubmitAnswer', answer: 3, latencyMs: 900 }));
+    expect(state.feedback?.correct).toBe(false);
+    expect(state.feedback?.diagnosticCode).toBe('grouping-blindness');
+    expect(state.feedback?.customSubtitle).toBe(
+      '3 green and 3 blue together make 6. Both parts count.',
+    );
+    expect(state.remediationCount).toBe(1);
+    expect(state.rounds[state.roundIndex + 1]).toMatchObject({
+      layout: 'ten-frame',
+      targetCount: 6,
+      parts: [3, 3],
+      maxKeys: 10,
+      shape: 'cushion',
+      flashMs: 1000,
+      band: 'remediation',
+      remediationFor: 'grouping-blindness',
+    });
+
+    // Pass the queued R6 scaffold, then verify R7 ([4, 3]) and R8 (hex clusters [4, 1]).
+    ({ state } = updateSubitizing(state, { type: 'AdvanceRound' }));
+    ({ state } = playCurrentRound(state, 6));
+    ({ state } = updateSubitizing(state, { type: 'AdvanceRound' }));
+    ({ state } = playCurrentRound(state, 7));
+    expect(state.feedback?.customSubtitle).toBe('4 and 3 make 7.');
+    ({ state } = updateSubitizing(state, { type: 'AdvanceRound' }));
+
+    // Miss R8 (hex grouped-clusters [4, 1]) by answering 4 alone -> grouping-blindness scaffold preserves [4, 1] on five-frame.
+    expect(getCurrentRound(state).layout).toBe('grouped-clusters');
+    expect(getCurrentRound(state).shape).toBe('hex');
+    ({ state } = updateSubitizing(state, { type: 'FlashElapsed' }));
+    ({ state } = updateSubitizing(state, { type: 'SubmitAnswer', answer: 4, latencyMs: 850 }));
+    expect(state.feedback?.correct).toBe(false);
+    expect(state.feedback?.diagnosticCode).toBe('grouping-blindness');
+    expect(state.feedback?.customSubtitle).toBe(
+      '4 green and 1 blue together make 5. Both parts count.',
+    );
+    expect(state.remediationCount).toBe(2);
+    expect(state.rounds[state.roundIndex + 1]).toMatchObject({
+      layout: 'five-frame',
+      targetCount: 5,
+      parts: [4, 1],
+      maxKeys: 5,
       shape: 'cushion',
       flashMs: 1000,
       band: 'remediation',

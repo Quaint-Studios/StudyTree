@@ -22,6 +22,7 @@ const VALID_LAYOUTS = new Set<StimulusLayoutKind>([
   'grouped-clusters',
   'five-frame',
   'ten-frame',
+  'twin-frame',
 ]);
 
 const VALID_SHAPES = new Set<ManipulativeShape>(['cushion', 'hex']);
@@ -35,7 +36,12 @@ const VALID_REVIEW_STATUSES = new Set<SubitizingReviewStatus>([
   'human-reviewed',
   'released',
 ]);
-const VALID_TASK_MODES = new Set<SubitizingTaskMode>(['keypad', 'fill-to-target']);
+const VALID_TASK_MODES = new Set<SubitizingTaskMode>([
+  'keypad',
+  'fill-to-target',
+  'visual-match',
+  'build-other-way',
+]);
 const VALID_CONSTRUCTIVE_LAYOUTS = new Set<StimulusLayoutKind>(['five-frame', 'ten-frame']);
 
 const FORBIDDEN_OBJECT_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
@@ -76,6 +82,7 @@ const ALLOWED_TEACH_KEYS = new Set([
   'badge',
   'layout',
   'targetCount',
+  'referenceParts',
   'parts',
   'shape',
   'step1Caption',
@@ -97,6 +104,8 @@ const ALLOWED_ROUND_KEYS = new Set([
   'layout',
   'targetCount',
   'parts',
+  'referenceParts',
+  'distractorParts',
   'maxKeys',
   'shape',
   'flashMs',
@@ -230,6 +239,15 @@ function assertIntInRange(value: unknown, min: number, max: number, field: strin
   return value;
 }
 
+function parsePartsTuple(raw: unknown, maxPart: number, field: string): readonly [number, number] {
+  if (!Array.isArray(raw) || raw.length !== 2) {
+    throw new Error(`Invalid subitizing lesson spec: ${field} must be a [partA, partB] tuple.`);
+  }
+  const partA = assertIntInRange(raw[0], 1, maxPart, `${field}[0]`);
+  const partB = assertIntInRange(raw[1], 1, maxPart, `${field}[1]`);
+  return [partA, partB] as const;
+}
+
 function parseTeachSpec(raw: unknown): SubitizingTeachSpec {
   if (!isPlainObject(raw)) {
     throw new Error('Invalid subitizing lesson spec: teach must be an object.');
@@ -246,15 +264,30 @@ function parseTeachSpec(raw: unknown): SubitizingTeachSpec {
   const maxAllowedCount = layout === 'five-frame' ? 5 : 10;
   const targetCount = assertIntInRange(raw.targetCount, 2, maxAllowedCount, 'teach.targetCount');
 
-  if (!Array.isArray(raw.parts) || raw.parts.length !== 2) {
-    throw new Error('Invalid subitizing lesson spec: teach.parts must be a [partA, partB] tuple.');
-  }
   const maxPart = layout === 'grouped-clusters' ? 6 : 9;
-  const partA = assertIntInRange(raw.parts[0], 1, maxPart, 'teach.parts[0]');
-  const partB = assertIntInRange(raw.parts[1], 1, maxPart, 'teach.parts[1]');
-  if (partA + partB !== targetCount) {
+  const parts = parsePartsTuple(raw.parts, maxPart, 'teach.parts');
+  if (parts[0] + parts[1] !== targetCount) {
     throw new Error(
-      `Invalid subitizing lesson spec: teach.parts sum (${partA + partB}) must equal targetCount (${targetCount}).`,
+      `Invalid subitizing lesson spec: teach.parts sum (${parts[0] + parts[1]}) must equal targetCount (${targetCount}).`,
+    );
+  }
+
+  let referenceParts: readonly [number, number] | undefined;
+  if (layout === 'twin-frame') {
+    if (raw.referenceParts === undefined) {
+      throw new Error(
+        'Invalid subitizing lesson spec: teach.referenceParts is required for twin-frame.',
+      );
+    }
+    referenceParts = parsePartsTuple(raw.referenceParts, 9, 'teach.referenceParts');
+    if (referenceParts[0] + referenceParts[1] !== targetCount) {
+      throw new Error(
+        `Invalid subitizing lesson spec: teach.referenceParts sum (${referenceParts[0] + referenceParts[1]}) must equal targetCount (${targetCount}).`,
+      );
+    }
+  } else if (raw.referenceParts !== undefined) {
+    throw new Error(
+      'Invalid subitizing lesson spec: teach.referenceParts is only supported for twin-frame.',
     );
   }
 
@@ -268,7 +301,8 @@ function parseTeachSpec(raw: unknown): SubitizingTeachSpec {
     badge,
     layout,
     targetCount,
-    parts: [partA, partB] as const,
+    ...(referenceParts !== undefined ? { referenceParts } : {}),
+    parts,
     shape,
     step1Caption: assertNonEmptyString(raw.step1Caption, 'teach.step1Caption'),
     caption: assertNonEmptyString(raw.caption, 'teach.caption'),
@@ -384,6 +418,23 @@ function parseRoundSpec(
       ? assertNonEmptyString(raw.missFeedback, `rounds[${index}].missFeedback`)
       : undefined;
 
+  const isTwinMode =
+    effectiveTaskMode === 'visual-match' || effectiveTaskMode === 'build-other-way';
+  const isSteadyInteractive = effectiveTaskMode === 'fill-to-target' || isTwinMode;
+  const isConstructive =
+    effectiveTaskMode === 'fill-to-target' || effectiveTaskMode === 'build-other-way';
+
+  if (layout === 'twin-frame' && !isTwinMode) {
+    throw new Error(
+      `Invalid subitizing lesson spec: rounds[${index}].layout twin-frame requires visual-match or build-other-way taskMode.`,
+    );
+  }
+  if (isTwinMode && layout !== 'twin-frame') {
+    throw new Error(
+      `Invalid subitizing lesson spec: rounds[${index}].layout must be twin-frame for ${effectiveTaskMode}.`,
+    );
+  }
+
   const maxAllowedCount = layout === 'five-frame' ? 5 : 10;
   let wholeCount: number | undefined;
   let givenPart: number | undefined;
@@ -401,20 +452,41 @@ function parseRoundSpec(
       `rounds[${index}].wholeCount`,
     );
     givenPart = assertIntInRange(raw.givenPart, 1, wholeCount - 1, `rounds[${index}].givenPart`);
+  } else if (effectiveTaskMode === 'build-other-way') {
+    wholeCount = assertIntInRange(
+      raw.wholeCount,
+      2,
+      maxAllowedCount,
+      `rounds[${index}].wholeCount`,
+    );
+    givenPart = assertIntInRange(raw.givenPart, 1, wholeCount - 1, `rounds[${index}].givenPart`);
+  } else if (effectiveTaskMode === 'visual-match') {
+    wholeCount = assertIntInRange(
+      raw.wholeCount,
+      2,
+      maxAllowedCount,
+      `rounds[${index}].wholeCount`,
+    );
+    if (raw.givenPart !== undefined) {
+      throw new Error(
+        `Invalid subitizing lesson spec: rounds[${index}].givenPart is only supported on fill-to-target or build-other-way rounds.`,
+      );
+    }
   } else {
     if (raw.wholeCount !== undefined) {
       throw new Error(
-        `Invalid subitizing lesson spec: rounds[${index}].wholeCount is only supported on fill-to-target rounds.`,
+        `Invalid subitizing lesson spec: rounds[${index}].wholeCount is only supported on fill-to-target, visual-match, or build-other-way rounds.`,
       );
     }
     if (raw.givenPart !== undefined) {
       throw new Error(
-        `Invalid subitizing lesson spec: rounds[${index}].givenPart is only supported on fill-to-target rounds.`,
+        `Invalid subitizing lesson spec: rounds[${index}].givenPart is only supported on fill-to-target or build-other-way rounds.`,
       );
     }
   }
 
-  const minAllowedCount = layout === 'grouped-clusters' ? 2 : 1;
+  const minAllowedCount =
+    layout === 'grouped-clusters' || effectiveTaskMode === 'visual-match' ? 2 : 1;
   const targetCount = assertIntInRange(
     raw.targetCount,
     minAllowedCount,
@@ -423,13 +495,22 @@ function parseRoundSpec(
   );
 
   if (
-    effectiveTaskMode === 'fill-to-target' &&
+    isConstructive &&
     wholeCount !== undefined &&
     givenPart !== undefined &&
     givenPart + targetCount !== wholeCount
   ) {
     throw new Error(
       `Invalid subitizing lesson spec: rounds[${index}].givenPart (${givenPart}) + targetCount (${targetCount}) must equal wholeCount (${wholeCount}).`,
+    );
+  }
+  if (
+    effectiveTaskMode === 'visual-match' &&
+    wholeCount !== undefined &&
+    targetCount !== wholeCount
+  ) {
+    throw new Error(
+      `Invalid subitizing lesson spec: rounds[${index}].targetCount (${targetCount}) must equal wholeCount (${wholeCount}) for visual-match.`,
     );
   }
 
@@ -442,6 +523,11 @@ function parseRoundSpec(
       `Invalid subitizing lesson spec: rounds[${index}].targetCount (${targetCount}) exceeds maxKeys (${maxKeys}).`,
     );
   }
+  if (wholeCount !== undefined && wholeCount > maxKeys) {
+    throw new Error(
+      `Invalid subitizing lesson spec: rounds[${index}].wholeCount (${wholeCount}) exceeds maxKeys (${maxKeys}).`,
+    );
+  }
 
   const shape = raw.shape as ManipulativeShape;
   if (!VALID_SHAPES.has(shape)) {
@@ -449,10 +535,10 @@ function parseRoundSpec(
   }
 
   let flashMs: number;
-  if (effectiveTaskMode === 'fill-to-target') {
+  if (isSteadyInteractive) {
     if (raw.flashMs !== 0) {
       throw new Error(
-        `Invalid subitizing lesson spec: rounds[${index}].flashMs must be 0 for steady fill-to-target rounds.`,
+        `Invalid subitizing lesson spec: rounds[${index}].flashMs must be 0 for steady ${effectiveTaskMode} rounds.`,
       );
     }
     flashMs = 0;
@@ -471,32 +557,76 @@ function parseRoundSpec(
   }
 
   let parts: readonly [number, number] | undefined;
+  if (isTwinMode && raw.parts === undefined) {
+    throw new Error(
+      `Invalid subitizing lesson spec: rounds[${index}].parts is required for twin-frame rounds.`,
+    );
+  }
   if (raw.parts !== undefined) {
-    if (!Array.isArray(raw.parts) || raw.parts.length !== 2) {
-      throw new Error(
-        `Invalid subitizing lesson spec: rounds[${index}].parts must be a [partA, partB] tuple.`,
-      );
-    }
     const maxPart = layout === 'grouped-clusters' ? 6 : 9;
-    const partA = assertIntInRange(raw.parts[0], 1, maxPart, `rounds[${index}].parts[0]`);
-    const partB = assertIntInRange(raw.parts[1], 1, maxPart, `rounds[${index}].parts[1]`);
+    const parsedParts = parsePartsTuple(raw.parts, maxPart, `rounds[${index}].parts`);
     const expectedPartsSum =
-      effectiveTaskMode === 'fill-to-target' && wholeCount !== undefined ? wholeCount : targetCount;
-    if (partA + partB !== expectedPartsSum) {
+      isSteadyInteractive && wholeCount !== undefined ? wholeCount : targetCount;
+    if (parsedParts[0] + parsedParts[1] !== expectedPartsSum) {
       throw new Error(
-        `Invalid subitizing lesson spec: rounds[${index}].parts sum (${partA + partB}) must equal ${expectedPartsSum}.`,
+        `Invalid subitizing lesson spec: rounds[${index}].parts sum (${parsedParts[0] + parsedParts[1]}) must equal ${expectedPartsSum}.`,
       );
     }
     if (
-      effectiveTaskMode === 'fill-to-target' &&
+      isConstructive &&
       givenPart !== undefined &&
-      (partA !== givenPart || partB !== targetCount)
+      (parsedParts[0] !== givenPart || parsedParts[1] !== targetCount)
     ) {
       throw new Error(
         `Invalid subitizing lesson spec: rounds[${index}].parts must equal [givenPart, targetCount] ([${givenPart}, ${targetCount}]).`,
       );
     }
-    parts = [partA, partB] as const;
+    parts = parsedParts;
+  }
+
+  let referenceParts: readonly [number, number] | undefined;
+  if (isTwinMode && wholeCount !== undefined) {
+    if (raw.referenceParts === undefined) {
+      throw new Error(
+        `Invalid subitizing lesson spec: rounds[${index}].referenceParts is required for twin-frame rounds.`,
+      );
+    }
+    referenceParts = parsePartsTuple(raw.referenceParts, 9, `rounds[${index}].referenceParts`);
+    if (referenceParts[0] + referenceParts[1] !== wholeCount) {
+      throw new Error(
+        `Invalid subitizing lesson spec: rounds[${index}].referenceParts sum (${referenceParts[0] + referenceParts[1]}) must equal wholeCount (${wholeCount}).`,
+      );
+    }
+  } else if (raw.referenceParts !== undefined) {
+    throw new Error(
+      `Invalid subitizing lesson spec: rounds[${index}].referenceParts is only supported on twin-frame rounds.`,
+    );
+  }
+
+  let distractorParts: readonly [number, number] | undefined;
+  if (effectiveTaskMode === 'visual-match' && wholeCount !== undefined) {
+    if (raw.distractorParts === undefined) {
+      throw new Error(
+        `Invalid subitizing lesson spec: rounds[${index}].distractorParts is required for visual-match rounds.`,
+      );
+    }
+    distractorParts = parsePartsTuple(raw.distractorParts, 9, `rounds[${index}].distractorParts`);
+    const distractorTotal = distractorParts[0] + distractorParts[1];
+    const frameCapacity = wholeCount <= 5 ? 5 : 10;
+    if (distractorTotal > frameCapacity) {
+      throw new Error(
+        `Invalid subitizing lesson spec: rounds[${index}].distractorParts sum (${distractorTotal}) exceeds frame capacity (${frameCapacity}).`,
+      );
+    }
+    if (distractorTotal === wholeCount) {
+      throw new Error(
+        `Invalid subitizing lesson spec: rounds[${index}].distractorParts sum (${distractorTotal}) must not equal wholeCount (${wholeCount}).`,
+      );
+    }
+  } else if (raw.distractorParts !== undefined) {
+    throw new Error(
+      `Invalid subitizing lesson spec: rounds[${index}].distractorParts is only supported on visual-match rounds.`,
+    );
   }
 
   return {
@@ -504,6 +634,8 @@ function parseRoundSpec(
     layout,
     targetCount,
     ...(parts !== undefined ? { parts } : {}),
+    ...(referenceParts !== undefined ? { referenceParts } : {}),
+    ...(distractorParts !== undefined ? { distractorParts } : {}),
     maxKeys,
     shape,
     flashMs,
@@ -661,7 +793,10 @@ export const SUBITIZING_DEFAULT_SPEC: SubitizingLessonSpec =
   parseSubitizingLessonSpec(rawSubitizingLesson);
 
 export type SubitizingSpecId =
-  'flash-and-five-frames' | 'seeing-five-as-parts' | 'building-six-to-ten-ten-frame';
+  | 'flash-and-five-frames'
+  | 'seeing-five-as-parts'
+  | 'building-six-to-ten-ten-frame'
+  | 'parts-that-make-the-same-whole';
 
 const SUBITIZING_SPEC_LOADERS: Readonly<Record<SubitizingSpecId, () => Promise<unknown>>> = {
   'flash-and-five-frames': () =>
@@ -670,12 +805,15 @@ const SUBITIZING_SPEC_LOADERS: Readonly<Record<SubitizingSpecId, () => Promise<u
     import('@curriculum/mathematics/stage-1/01-subitizing/u2-l1-seeing-five-as-parts.json'),
   'building-six-to-ten-ten-frame': () =>
     import('@curriculum/mathematics/stage-1/01-subitizing/u2-l2-building-six-to-ten-ten-frame.json'),
+  'parts-that-make-the-same-whole': () =>
+    import('@curriculum/mathematics/stage-1/01-subitizing/u4-l1-parts-that-make-the-same-whole.json'),
 };
 
 const SUBITIZING_SPEC_ALIASES: Readonly<Record<string, SubitizingSpecId>> = Object.freeze({
   'math-s1-01-subitizing': 'flash-and-five-frames',
   'math-s1-01-u2-seeing-five-as-parts': 'seeing-five-as-parts',
   'math-s1-01-u2-building-six-to-ten-ten-frame': 'building-six-to-ten-ten-frame',
+  'math-s1-01-u4-parts-that-make-the-same-whole': 'parts-that-make-the-same-whole',
 });
 
 const validatedSpecCache = new Map<SubitizingSpecId, SubitizingLessonSpec>();

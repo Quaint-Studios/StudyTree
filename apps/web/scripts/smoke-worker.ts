@@ -58,6 +58,12 @@ const SMOKE_ROUTES: readonly SmokeRouteCheck[] = [
     expectedStatus: 200,
     requireSecurityHeaders: true,
   },
+  {
+    method: 'GET',
+    path: '/learn/math/subitizing/parts-that-make-the-same-whole',
+    expectedStatus: 200,
+    requireSecurityHeaders: true,
+  },
   { method: 'GET', path: '/press', expectedStatus: 200, requireSecurityHeaders: true },
   { method: 'GET', path: '/press/media', expectedStatus: 200, requireSecurityHeaders: true },
   { method: 'GET', path: '/login', expectedStatus: 200, requireSecurityHeaders: true },

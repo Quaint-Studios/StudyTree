@@ -1,6 +1,7 @@
 <script lang="ts">
   import { Eye } from '@lucide/svelte';
   import TenFrameSvg from '#lib/components/molecules/TenFrameSvg.svelte';
+  import TwinFrameStage from '#lib/components/molecules/TwinFrameStage.svelte';
   import type {
     ManipulativeShape,
     StimulusSpec,
@@ -13,6 +14,7 @@
     stimulus: StimulusSpec;
     phase: SubitizingPhase;
     steadyMode: boolean;
+    steadyTask?: boolean;
     cheerTokens?: boolean;
     showRevealBars?: boolean;
     partBrackets?: boolean;
@@ -34,6 +36,7 @@
     stimulus,
     phase,
     steadyMode,
+    steadyTask = false,
     cheerTokens = false,
     showRevealBars,
     partBrackets = false,
@@ -54,15 +57,14 @@
   const fallbackId = $props.id();
   const safePrefix = $derived((idPrefix ?? fallbackId).replace(/[^a-zA-Z0-9_-]/g, ''));
 
+  const isAlwaysVisible = $derived(
+    steadyMode || steadyTask || interactiveWells || stimulus.kind === 'twin-frame',
+  );
   const showTokens = $derived(
-    phase === 'teach' ||
-      steadyMode ||
-      interactiveWells ||
-      phase === 'flashing' ||
-      phase === 'feedback',
+    phase === 'teach' || isAlwaysVisible || phase === 'flashing' || phase === 'feedback',
   );
   const veilClosed = $derived(
-    !steadyMode && !interactiveWells && (phase === 'ready' || phase === 'awaiting-answer'),
+    !isAlwaysVisible && (phase === 'ready' || phase === 'awaiting-answer'),
   );
   const effectiveRevealBars = $derived(
     showRevealBars ?? (phase === 'feedback' || phase === 'teach'),
@@ -143,7 +145,25 @@
 {/snippet}
 
 <div class="study-frame {className}">
-  {#if stimulus.kind === 'five-frame' || stimulus.kind === 'ten-frame'}
+  {#if stimulus.kind === 'twin-frame'}
+    {#key vfxKey}
+      <TwinFrameStage
+        {stimulus}
+        {showTokens}
+        showRevealBars={effectiveRevealBars}
+        partBrackets={partBrackets && effectiveRevealBars}
+        vfxMode={effectiveVfxMode}
+        {reducedMotion}
+        {cheerTokens}
+        {interactiveWells}
+        {lockedWellCount}
+        {placedWellIndices}
+        {idlePulse}
+        {onToggleWell}
+        idPrefix="{safePrefix}-twin"
+      />
+    {/key}
+  {:else if stimulus.kind === 'five-frame' || stimulus.kind === 'ten-frame'}
     {#key vfxKey}
       <TenFrameSvg
         {stimulus}

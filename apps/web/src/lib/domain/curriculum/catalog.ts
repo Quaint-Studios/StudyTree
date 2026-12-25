@@ -837,6 +837,73 @@ export const BUILDING_SIX_TO_TEN_OVERVIEW_CONTENT: LessonOverviewContent = {
   ctaSubtitle: '8 untimed rounds, calm visual practice, jump right in.',
 };
 
+export const PARTS_SAME_WHOLE_OVERVIEW_CONTENT: LessonOverviewContent = {
+  seoTitle: 'Parts That Make the Same Whole: Math Lesson | StudyTree',
+  seoDescription:
+    'Compare two trays with different parts that make the same total, then build 4, 5, and 6 a new way across 8 calm interactive rounds for ages 2 to 6.',
+  excerpt:
+    'Once children spot quantities inside five-frames and ten-frames, the next big insight is that the same whole can be made in more than one way. Comparing 2 and 2 beside 3 and 1 for 4, then building new splits by tapping empty wells, builds flexible readiness for mental addition.',
+  facts: [
+    { label: 'Length', value: '8 interactive rounds (~5 min)' },
+    { label: 'Range', value: 'Totals 4 to 7' },
+    { label: 'Pacing', value: 'Untimed answers' },
+  ],
+  roundGroupsHeading: 'What happens in the 8 rounds',
+  roundGroups: [
+    {
+      tag: 'Rounds 1 to 2',
+      title: 'Matching two trays with the same total',
+      description:
+        'Compare a steady reference tray against two visual choices to spot which tray makes the same whole using different parts.',
+    },
+    {
+      tag: 'Rounds 3 to 5',
+      title: 'Building 4, 5, and 6 a new way',
+      description:
+        'Tap empty wells to add blue counters until the second tray matches the reference total with a fresh combination of green and blue parts.',
+    },
+    {
+      tag: 'Rounds 6 to 8',
+      title: 'Transferring new part splits to ten-frames and clusters',
+      description:
+        'Quick flashes of 3 and 3, 4 and 3, and outside-tray hexagon clusters confirm that both parts combine to make the whole in any layout.',
+    },
+  ],
+  parentGuideHeading: 'For parents and instructors',
+  parentGuideParagraphs: [
+    'This lesson opens with calm, steady side-by-side tray comparisons before moving into quick flashes. Learners can inspect both trays at their own pace, tap matching cards or empty spots directly, and see the equals link light up when both sides share the same total.',
+    'If a learner picks a different total or counts only one color on the final flash rounds, both parts stay visible afterward so you can name the green part, the blue part, and the whole together.',
+  ],
+  curriculumFitHeading: 'Where this fits in Mathematics',
+  curriculumFitNoPrereqsLead: 'Builds on Building 6 to 10 on a Ten-Frame.',
+  curriculumFitNoPrereqsBody:
+    'Learners who can spot quantities inside five-frames and ten-frames are ready to see that one total can split into different partner pairs.',
+  curriculumFitFooter: 'Part of Stage 1: Early Foundations in Mathematics',
+  faqHeading: 'Common questions about parts that make the same whole',
+  faqs: [
+    {
+      id: 'same-whole-faq-why-compare',
+      question: 'Why compare two different splits for the same total before formal addition?',
+      answer:
+        'Seeing that 2 and 2 makes 4 and 3 and 1 also makes 4 shows children that a number is flexible rather than tied to one picture. That flexibility makes mental addition, subtraction, and regrouping much easier later on.',
+    },
+    {
+      id: 'same-whole-faq-steady-build',
+      question: 'Why do the matching and building rounds stay steady instead of flashing?',
+      answer:
+        'Comparing two trays and building a matching total invite careful visual inspection rather than a quick flash. Keeping those trays steady lets young hands tap empty wells calmly and check that both sides show the same whole.',
+    },
+    {
+      id: 'same-whole-faq-both-parts',
+      question: 'What if a learner counts only the green counters or only the blue counters?',
+      answer:
+        'Color contrast helps children notice the two parts quickly, though some learners focus on just one color at first. After every round, both colors stay visible together so you can name each part and the combined total side by side.',
+    },
+  ],
+  ctaTitle: 'Ready to practice Parts That Make the Same Whole?',
+  ctaSubtitle: '8 untimed rounds, calm visual practice, jump right in.',
+};
+
 export const LEARN_LAYOUT_OPTIONS: readonly LearnLayoutOption[] = [
   {
     value: 'default',

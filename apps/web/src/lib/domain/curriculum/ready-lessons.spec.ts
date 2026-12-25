@@ -86,15 +86,29 @@ describe('static ready Mathematics lesson registry', () => {
       practiceHref: '/learn/math/subitizing/building-six-to-ten-ten-frame/practice',
     });
 
+    const partsSameWholeLesson = getReadyMathLessonById(
+      'math-s1-01-u4-parts-that-make-the-same-whole',
+    );
+    expect(partsSameWholeLesson).toEqual({
+      id: 'math-s1-01-u4-parts-that-make-the-same-whole',
+      courseSlug: 'subitizing',
+      lessonSlug: 'parts-that-make-the-same-whole',
+      title: 'Parts That Make the Same Whole',
+      overviewHref: '/learn/math/subitizing/parts-that-make-the-same-whole',
+      practiceHref: '/learn/math/subitizing/parts-that-make-the-same-whole/practice',
+    });
+
     expect(getReadyMathLessonsForCourse('subitizing')).toEqual([
       subitizingLesson,
       seeingFiveLesson,
       sixToTenLesson,
+      partsSameWholeLesson,
     ]);
     expect(getReadyMathLessonIdsForCourse('subitizing')).toEqual([
       'math-s1-01-subitizing',
       'math-s1-01-u2-seeing-five-as-parts',
       'math-s1-01-u2-building-six-to-ten-ten-frame',
+      'math-s1-01-u4-parts-that-make-the-same-whole',
     ]);
 
     for (const missingKey of [

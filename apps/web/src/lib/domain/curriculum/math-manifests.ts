@@ -138,6 +138,11 @@ export const LIVE_MATH_SEO_ENTRIES: readonly LiveMathCourseSeoEntry[] = [
         path: '/learn/math/subitizing/building-six-to-ten-ten-frame',
         updatedAt: '2026-12-25',
       },
+      {
+        lessonSlug: 'parts-that-make-the-same-whole',
+        path: '/learn/math/subitizing/parts-that-make-the-same-whole',
+        updatedAt: '2026-12-25',
+      },
     ],
   },
 ];

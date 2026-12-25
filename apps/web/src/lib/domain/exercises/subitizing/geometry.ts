@@ -18,6 +18,8 @@ import type {
   SubitizingRoundSpec,
   TenFrameStimulus,
   TokenGroup,
+  TwinFrameStimulus,
+  VisualMatchChoice,
 } from '#lib/domain/exercises/subitizing/types.ts';
 
 export const DOT_CANVAS = {
@@ -346,6 +348,27 @@ function buildFrameCells(
   targetCount: number,
   parts: readonly [number, number] | null,
 ): readonly FrameCell[] {
+  // On a ten-frame with two parts of at most 5 whose sum exceeds 5, keep Group A
+  // on the top row and Group B on the bottom row so each part stays visually intact.
+  if (
+    capacity === 10 &&
+    parts !== null &&
+    parts[0] <= 5 &&
+    parts[1] <= 5 &&
+    parts[0] + parts[1] > 5
+  ) {
+    const [countA, countB] = parts;
+    return Array.from({ length: 10 }, (_, index) => {
+      let group: TokenGroup | null = null;
+      if (index < 5 && index < countA) {
+        group = 'A';
+      } else if (index >= 5 && index - 5 < countB) {
+        group = 'B';
+      }
+      return { index, group };
+    });
+  }
+
   const splitA = parts ? parts[0] : targetCount;
   return Array.from({ length: capacity }, (_, index) => {
     let group: TokenGroup | null = null;
@@ -356,32 +379,105 @@ function buildFrameCells(
   });
 }
 
+function buildFrameStimulus(
+  capacity: 5 | 10,
+  targetCount: number,
+  parts: readonly [number, number] | null,
+  shape: ManipulativeShape,
+): FiveFrameStimulus | TenFrameStimulus {
+  if (capacity === 5) {
+    return {
+      kind: 'five-frame',
+      layout: 'five-frame',
+      viewBox: { width: 320, height: 100 },
+      targetCount,
+      parts,
+      shape,
+      cells: buildFrameCells(5, targetCount, parts),
+    };
+  }
+  return {
+    kind: 'ten-frame',
+    layout: 'ten-frame',
+    viewBox: { width: 320, height: 164 },
+    targetCount,
+    parts,
+    shape,
+    cells: buildFrameCells(10, targetCount, parts),
+  };
+}
+
 export function generateStimulus(round: SubitizingRoundSpec, seed: number): StimulusSpec {
   const rng = createSeededRng(seed);
   const parts = round.parts ?? null;
 
   if (round.layout === 'five-frame') {
-    const stimulus: FiveFrameStimulus = {
-      kind: 'five-frame',
-      layout: 'five-frame',
-      viewBox: { width: 320, height: 100 },
-      targetCount: round.targetCount,
-      parts,
-      shape: round.shape,
-      cells: buildFrameCells(5, round.targetCount, parts),
-    };
-    return stimulus;
+    return buildFrameStimulus(5, round.targetCount, parts, round.shape);
   }
 
   if (round.layout === 'ten-frame') {
-    const stimulus: TenFrameStimulus = {
-      kind: 'ten-frame',
-      layout: 'ten-frame',
-      viewBox: { width: 320, height: 164 },
-      targetCount: round.targetCount,
-      parts,
+    return buildFrameStimulus(10, round.targetCount, parts, round.shape);
+  }
+
+  if (round.layout === 'twin-frame') {
+    const wholeCount =
+      round.wholeCount ?? (parts !== null ? parts[0] + parts[1] : Math.max(2, round.targetCount));
+    const capacity: 5 | 10 = wholeCount <= 5 ? 5 : 10;
+    const fallbackHalf = Math.ceil(wholeCount / 2);
+    const referenceParts: readonly [number, number] = round.referenceParts ?? [
+      fallbackHalf,
+      wholeCount - fallbackHalf,
+    ];
+    const targetParts: readonly [number, number] = parts ?? [
+      Math.max(1, wholeCount - fallbackHalf),
+      Math.min(wholeCount - 1, fallbackHalf),
+    ];
+    const referenceFrame = buildFrameStimulus(capacity, wholeCount, referenceParts, round.shape);
+    const targetFrame = buildFrameStimulus(capacity, wholeCount, targetParts, round.shape);
+
+    let matchChoices: readonly [VisualMatchChoice, VisualMatchChoice] | undefined;
+    if (round.taskMode === 'visual-match' && round.distractorParts !== undefined) {
+      const distractorParts = round.distractorParts;
+      const distractorTotal = distractorParts[0] + distractorParts[1];
+      const distractorCapacity: 5 | 10 = distractorTotal <= capacity ? capacity : 10;
+      const matchChoice: VisualMatchChoice = {
+        id: 'match',
+        parts: targetParts,
+        total: wholeCount,
+        frame: buildFrameStimulus(capacity, wholeCount, targetParts, round.shape),
+        isMatch: true,
+      };
+      const distractorChoice: VisualMatchChoice = {
+        id: 'distractor',
+        parts: distractorParts,
+        total: distractorTotal,
+        frame: buildFrameStimulus(
+          distractorCapacity,
+          distractorTotal,
+          distractorParts,
+          round.shape,
+        ),
+        isMatch: false,
+      };
+      matchChoices =
+        rng() < 0.5 ? [matchChoice, distractorChoice] : [distractorChoice, matchChoice];
+    }
+
+    const stimulus: TwinFrameStimulus = {
+      kind: 'twin-frame',
+      layout: 'twin-frame',
+      viewBox: { width: 320, height: capacity === 5 ? 100 : 164 },
+      wholeCount,
+      targetCount: wholeCount,
       shape: round.shape,
-      cells: buildFrameCells(10, round.targetCount, parts),
+      referenceParts,
+      referenceFrame,
+      targetParts,
+      targetFrame,
+      parts: targetParts,
+      ...(matchChoices !== undefined ? { matchChoices } : {}),
+      showTargetTray: true,
+      equalsLit: true,
     };
     return stimulus;
   }
@@ -431,6 +527,163 @@ export interface GeometryVerificationResult {
 
 export function verifyStimulusGeometry(stimulus: StimulusSpec): GeometryVerificationResult {
   const errors: string[] = [];
+
+  if (stimulus.kind === 'twin-frame') {
+    if (
+      !Number.isInteger(stimulus.wholeCount) ||
+      stimulus.wholeCount < 2 ||
+      stimulus.wholeCount > 10
+    ) {
+      errors.push(`Twin wholeCount (${stimulus.wholeCount}) must be an integer between 2 and 10.`);
+    }
+    if (stimulus.targetCount !== stimulus.wholeCount) {
+      errors.push(
+        `Twin targetCount (${stimulus.targetCount}) must equal wholeCount (${stimulus.wholeCount}).`,
+      );
+    }
+
+    const expectedFrameKind = stimulus.wholeCount <= 5 ? 'five-frame' : 'ten-frame';
+    if (stimulus.referenceFrame.kind !== expectedFrameKind) {
+      errors.push(
+        `Twin referenceFrame kind (${stimulus.referenceFrame.kind}) must be ${expectedFrameKind} for wholeCount ${stimulus.wholeCount}.`,
+      );
+    }
+    if (stimulus.targetFrame.kind !== expectedFrameKind) {
+      errors.push(
+        `Twin targetFrame kind (${stimulus.targetFrame.kind}) must be ${expectedFrameKind} for wholeCount ${stimulus.wholeCount}.`,
+      );
+    }
+
+    if (
+      !Number.isInteger(stimulus.referenceParts[0]) ||
+      !Number.isInteger(stimulus.referenceParts[1]) ||
+      stimulus.referenceParts[0] < 1 ||
+      stimulus.referenceParts[1] < 1 ||
+      stimulus.referenceParts[0] + stimulus.referenceParts[1] !== stimulus.wholeCount
+    ) {
+      errors.push(
+        `Twin referenceParts [${stimulus.referenceParts[0]}, ${stimulus.referenceParts[1]}] must sum to wholeCount (${stimulus.wholeCount}).`,
+      );
+    }
+    if (
+      !Number.isInteger(stimulus.targetParts[0]) ||
+      !Number.isInteger(stimulus.targetParts[1]) ||
+      stimulus.targetParts[0] < 1 ||
+      stimulus.targetParts[1] < 1 ||
+      stimulus.targetParts[0] + stimulus.targetParts[1] !== stimulus.wholeCount
+    ) {
+      errors.push(
+        `Twin targetParts [${stimulus.targetParts[0]}, ${stimulus.targetParts[1]}] must sum to wholeCount (${stimulus.wholeCount}).`,
+      );
+    }
+    if (
+      stimulus.parts[0] !== stimulus.targetParts[0] ||
+      stimulus.parts[1] !== stimulus.targetParts[1]
+    ) {
+      errors.push(
+        `Twin parts [${stimulus.parts[0]}, ${stimulus.parts[1]}] must equal targetParts [${stimulus.targetParts[0]}, ${stimulus.targetParts[1]}].`,
+      );
+    }
+
+    const refCheck = verifyStimulusGeometry(stimulus.referenceFrame);
+    for (const err of refCheck.errors) {
+      errors.push(`Twin referenceFrame: ${err}`);
+    }
+    if (stimulus.referenceFrame.targetCount !== stimulus.wholeCount) {
+      errors.push(
+        `Twin referenceFrame targetCount (${stimulus.referenceFrame.targetCount}) must equal wholeCount (${stimulus.wholeCount}).`,
+      );
+    }
+    if (
+      stimulus.referenceFrame.parts === null ||
+      stimulus.referenceFrame.parts[0] !== stimulus.referenceParts[0] ||
+      stimulus.referenceFrame.parts[1] !== stimulus.referenceParts[1]
+    ) {
+      errors.push('Twin referenceFrame parts must match referenceParts.');
+    }
+
+    const targetCheck = verifyStimulusGeometry(stimulus.targetFrame);
+    for (const err of targetCheck.errors) {
+      errors.push(`Twin targetFrame: ${err}`);
+    }
+    if (stimulus.targetFrame.targetCount !== stimulus.wholeCount) {
+      errors.push(
+        `Twin targetFrame targetCount (${stimulus.targetFrame.targetCount}) must equal wholeCount (${stimulus.wholeCount}).`,
+      );
+    }
+    if (
+      stimulus.targetFrame.parts === null ||
+      stimulus.targetFrame.parts[0] !== stimulus.targetParts[0] ||
+      stimulus.targetFrame.parts[1] !== stimulus.targetParts[1]
+    ) {
+      errors.push('Twin targetFrame parts must match targetParts.');
+    }
+
+    if (stimulus.matchChoices !== undefined) {
+      if (stimulus.matchChoices.length !== 2) {
+        errors.push(`Expected 2 matchChoices, got ${stimulus.matchChoices.length}.`);
+      }
+      let matchCount = 0;
+      let distractorCount = 0;
+      for (const choice of stimulus.matchChoices) {
+        if (choice.isMatch) {
+          matchCount += 1;
+          if (choice.id !== 'match') {
+            errors.push(`Matching choice must have id "match", got "${choice.id}".`);
+          }
+          if (choice.total !== stimulus.wholeCount) {
+            errors.push(
+              `Matching choice total (${choice.total}) must equal wholeCount (${stimulus.wholeCount}).`,
+            );
+          }
+          if (
+            choice.parts[0] !== stimulus.targetParts[0] ||
+            choice.parts[1] !== stimulus.targetParts[1]
+          ) {
+            errors.push('Matching choice parts must equal targetParts.');
+          }
+        } else {
+          distractorCount += 1;
+          if (choice.id !== 'distractor') {
+            errors.push(`Distractor choice must have id "distractor", got "${choice.id}".`);
+          }
+          if (choice.total === stimulus.wholeCount) {
+            errors.push(
+              `Distractor choice total (${choice.total}) must not equal wholeCount (${stimulus.wholeCount}).`,
+            );
+          }
+        }
+        if (choice.parts[0] + choice.parts[1] !== choice.total) {
+          errors.push(
+            `Choice "${choice.id}" parts [${choice.parts[0]}, ${choice.parts[1]}] must sum to total (${choice.total}).`,
+          );
+        }
+        if (choice.frame.targetCount !== choice.total) {
+          errors.push(
+            `Choice "${choice.id}" frame targetCount (${choice.frame.targetCount}) must equal total (${choice.total}).`,
+          );
+        }
+        if (
+          choice.frame.parts === null ||
+          choice.frame.parts[0] !== choice.parts[0] ||
+          choice.frame.parts[1] !== choice.parts[1]
+        ) {
+          errors.push(`Choice "${choice.id}" frame parts must match choice parts.`);
+        }
+        const choiceCheck = verifyStimulusGeometry(choice.frame);
+        for (const err of choiceCheck.errors) {
+          errors.push(`Twin choice "${choice.id}": ${err}`);
+        }
+      }
+      if (matchCount !== 1 || distractorCount !== 1) {
+        errors.push(
+          `Expected exactly 1 match choice and 1 distractor choice, got ${matchCount} match and ${distractorCount} distractor.`,
+        );
+      }
+    }
+
+    return { valid: errors.length === 0, errors };
+  }
 
   if (stimulus.kind === 'five-frame' || stimulus.kind === 'ten-frame') {
     const expectedCapacity = stimulus.kind === 'five-frame' ? 5 : 10;

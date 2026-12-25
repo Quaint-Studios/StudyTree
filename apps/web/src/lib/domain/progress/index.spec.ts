@@ -82,10 +82,12 @@ describe('progress domain helpers and trackable lesson allowlist', () => {
       'math-s1-01-subitizing',
       'math-s1-01-u2-seeing-five-as-parts',
       'math-s1-01-u2-building-six-to-ten-ten-frame',
+      'math-s1-01-u4-parts-that-make-the-same-whole',
     ]);
     expect(isTrackableLessonId('math-s1-01-subitizing')).toBe(true);
     expect(isTrackableLessonId('math-s1-01-u2-seeing-five-as-parts')).toBe(true);
     expect(isTrackableLessonId('math-s1-01-u2-building-six-to-ten-ten-frame')).toBe(true);
+    expect(isTrackableLessonId('math-s1-01-u4-parts-that-make-the-same-whole')).toBe(true);
     expect(isTrackableLessonId(SUBITIZING_DEFAULT_SPEC.id)).toBe(true);
 
     for (const badId of [

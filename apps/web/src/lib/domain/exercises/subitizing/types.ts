@@ -9,7 +9,12 @@ export type ManipulativeShape = 'cushion' | 'hex';
 export type TokenGroup = 'A' | 'B';
 
 export type StimulusLayoutKind =
-  'irregular-scatter' | 'canonical-dice' | 'grouped-clusters' | 'five-frame' | 'ten-frame';
+  | 'irregular-scatter'
+  | 'canonical-dice'
+  | 'grouped-clusters'
+  | 'five-frame'
+  | 'ten-frame'
+  | 'twin-frame';
 
 export type RoundBand = 'perceptual' | 'conceptual' | 'transfer' | 'remediation';
 
@@ -35,13 +40,16 @@ export interface SubitizingTimingConfig {
 
 export type TeachStep = 1 | 2;
 
-export type SubitizingTaskMode = 'keypad' | 'fill-to-target';
+export type SubitizingTaskMode = 'keypad' | 'fill-to-target' | 'visual-match' | 'build-other-way';
+
+export type VisualMatchChoiceId = 'match' | 'distractor';
 
 export interface SubitizingTeachSpec {
   readonly id: string;
   readonly badge: string;
   readonly layout: StimulusLayoutKind;
   readonly targetCount: number;
+  readonly referenceParts?: readonly [number, number];
   readonly parts: readonly [number, number];
   readonly shape: ManipulativeShape;
   readonly step1Caption: string;
@@ -71,6 +79,8 @@ export interface SubitizingRoundSpec {
   readonly taskMode?: SubitizingTaskMode;
   readonly wholeCount?: number;
   readonly givenPart?: number;
+  readonly referenceParts?: readonly [number, number];
+  readonly distractorParts?: readonly [number, number];
   readonly uniformStimulusColor?: boolean;
   readonly emptyWellOutline?: boolean;
   readonly prompt?: string;
@@ -151,7 +161,32 @@ export interface TenFrameStimulus {
   readonly cells: readonly FrameCell[];
 }
 
-export type StimulusSpec = DotStimulus | FiveFrameStimulus | TenFrameStimulus;
+export interface VisualMatchChoice {
+  readonly id: VisualMatchChoiceId;
+  readonly parts: readonly [number, number];
+  readonly total: number;
+  readonly frame: FiveFrameStimulus | TenFrameStimulus;
+  readonly isMatch: boolean;
+}
+
+export interface TwinFrameStimulus {
+  readonly kind: 'twin-frame';
+  readonly layout: 'twin-frame';
+  readonly viewBox: { readonly width: number; readonly height: number };
+  readonly wholeCount: number;
+  readonly targetCount: number;
+  readonly shape: ManipulativeShape;
+  readonly referenceParts: readonly [number, number];
+  readonly referenceFrame: FiveFrameStimulus | TenFrameStimulus;
+  readonly targetParts: readonly [number, number];
+  readonly targetFrame: FiveFrameStimulus | TenFrameStimulus;
+  readonly parts: readonly [number, number];
+  readonly matchChoices?: readonly [VisualMatchChoice, VisualMatchChoice];
+  readonly showTargetTray: boolean;
+  readonly equalsLit: boolean;
+}
+
+export type StimulusSpec = DotStimulus | FiveFrameStimulus | TenFrameStimulus | TwinFrameStimulus;
 
 export type SubitizingPhase =
   'teach' | 'ready' | 'flashing' | 'awaiting-answer' | 'feedback' | 'complete';
@@ -168,6 +203,7 @@ export interface FeedbackSummary {
   readonly diagnosticCode: DiagnosticCode | null;
   readonly customTitle?: string;
   readonly customSubtitle?: string;
+  readonly selectedChoiceId?: VisualMatchChoiceId;
 }
 
 /**
@@ -197,6 +233,7 @@ export interface SubitizingState {
   readonly teachStep: TeachStep;
   readonly stimulus: StimulusSpec;
   readonly placedWellIndices: readonly number[];
+  readonly selectedChoiceId: VisualMatchChoiceId | null;
   readonly steadyMode: boolean;
   readonly steadyOrigin: SteadyOrigin;
   readonly prefersReducedMotion: boolean;
@@ -219,6 +256,11 @@ export type SubitizingMsg =
   | { readonly type: 'ToggleWell'; readonly wellIndex: number }
   | { readonly type: 'ClearPlaced' }
   | { readonly type: 'CheckConstructive'; readonly nowMs?: number; readonly latencyMs?: number }
+  | {
+      readonly type: 'SelectMatchChoice';
+      readonly choiceId: VisualMatchChoiceId;
+      readonly latencyMs?: number;
+    }
   | { readonly type: 'SubmitAnswer'; readonly answer: number; readonly latencyMs?: number }
   | { readonly type: 'AdvanceRound' }
   | {

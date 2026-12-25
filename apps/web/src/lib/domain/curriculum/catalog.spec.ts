@@ -9,6 +9,7 @@ import {
   LEARN_LAYOUT_OPTIONS,
   MATH_CURRICULUM_LESSONS,
   MATH_STAGE_DEFINITIONS,
+  PARTS_SAME_WHOLE_OVERVIEW_CONTENT,
   SEEING_FIVE_AS_PARTS_OVERVIEW_CONTENT,
   STAGE_1_MATH_LESSONS,
   SUBJECTS,
@@ -236,6 +237,26 @@ describe('curriculum catalog', () => {
       'Ready to practice Building 6 to 10?',
     );
     expect(BUILDING_SIX_TO_TEN_OVERVIEW_CONTENT.ctaSubtitle).toBe(
+      '8 untimed rounds, calm visual practice, jump right in.',
+    );
+
+    expect(PARTS_SAME_WHOLE_OVERVIEW_CONTENT.seoTitle).toBe(
+      'Parts That Make the Same Whole: Math Lesson | StudyTree',
+    );
+    expect(PARTS_SAME_WHOLE_OVERVIEW_CONTENT.seoTitle.length).toBeLessThanOrEqual(65);
+    expect(PARTS_SAME_WHOLE_OVERVIEW_CONTENT.seoDescription.length).toBeGreaterThanOrEqual(110);
+    expect(PARTS_SAME_WHOLE_OVERVIEW_CONTENT.seoDescription.length).toBeLessThanOrEqual(160);
+    expect(PARTS_SAME_WHOLE_OVERVIEW_CONTENT.facts).toHaveLength(3);
+    expect(PARTS_SAME_WHOLE_OVERVIEW_CONTENT.roundGroupsHeading).toBe(
+      'What happens in the 8 rounds',
+    );
+    expect(PARTS_SAME_WHOLE_OVERVIEW_CONTENT.roundGroups).toHaveLength(3);
+    expect(PARTS_SAME_WHOLE_OVERVIEW_CONTENT.parentGuideParagraphs).toHaveLength(2);
+    expect(PARTS_SAME_WHOLE_OVERVIEW_CONTENT.faqs).toHaveLength(3);
+    expect(PARTS_SAME_WHOLE_OVERVIEW_CONTENT.ctaTitle).toBe(
+      'Ready to practice Parts That Make the Same Whole?',
+    );
+    expect(PARTS_SAME_WHOLE_OVERVIEW_CONTENT.ctaSubtitle).toBe(
       '8 untimed rounds, calm visual practice, jump right in.',
     );
   });

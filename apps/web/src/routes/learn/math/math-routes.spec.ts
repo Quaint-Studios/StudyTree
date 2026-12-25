@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import type { Role } from '#lib/domain/auth/index.ts';
 import {
   BUILDING_SIX_TO_TEN_OVERVIEW_CONTENT,
+  PARTS_SAME_WHOLE_OVERVIEW_CONTENT,
   SUBITIZING_OVERVIEW_CONTENT,
 } from '#lib/domain/curriculum/catalog.ts';
 import {
@@ -29,6 +30,7 @@ import {
   type SubitizingLessonSpec,
   type SubitizingState,
   type TenFrameStimulus,
+  type TwinFrameStimulus,
 } from '#lib/domain/exercises/subitizing/index.ts';
 import {
   DEFAULT_FAMILY_SETTINGS,
@@ -51,6 +53,7 @@ import {
 import SeoHead from '#lib/components/atoms/SeoHead.svelte';
 import LessonHeader from '#lib/components/molecules/LessonHeader.svelte';
 import TenFrameSvg from '#lib/components/molecules/TenFrameSvg.svelte';
+import TwinFrameStage from '#lib/components/molecules/TwinFrameStage.svelte';
 import MathCourseCatalog from '#lib/components/organisms/MathCourseCatalog.svelte';
 import SubitizingLesson from '#lib/components/organisms/SubitizingLesson.svelte';
 import MathSubjectPage from './+page.svelte';
@@ -81,6 +84,10 @@ const SUBITIZING_LESSON_SOURCE = readFileSync(
 );
 const TEN_FRAME_SVG_SOURCE = readFileSync(
   new URL('../../../lib/components/molecules/TenFrameSvg.svelte', import.meta.url),
+  'utf8',
+);
+const TWIN_FRAME_STAGE_SOURCE = readFileSync(
+  new URL('../../../lib/components/molecules/TwinFrameStage.svelte', import.meta.url),
   'utf8',
 );
 
@@ -520,11 +527,14 @@ describe('4-level Mathematics SSR contracts and bundle boundaries', () => {
     ]);
     const hasPart = (courseNode?.['hasPart'] as Array<{ name?: string; url?: string }>) ?? [];
     const partsWithUrl = hasPart.filter((part) => typeof part.url === 'string');
-    expect(partsWithUrl).toHaveLength(3);
+    expect(manifest.readyLessonCount).toBe(4);
+    expect(manifest.units[3]?.status).toBe('ready');
+    expect(partsWithUrl).toHaveLength(4);
     expect(partsWithUrl.map((part) => part.url)).toEqual([
       'https://studytree.org/learn/math/subitizing/flash-and-five-frames',
       'https://studytree.org/learn/math/subitizing/seeing-five-as-parts',
       'https://studytree.org/learn/math/subitizing/building-six-to-ten-ten-frame',
+      'https://studytree.org/learn/math/subitizing/parts-that-make-the-same-whole',
     ]);
     expect((breadcrumb?.['itemListElement'] as unknown[] | undefined)?.length).toBe(4);
     expect(manifest.faqs).toHaveLength(4);
@@ -539,8 +549,11 @@ describe('4-level Mathematics SSR contracts and bundle boundaries', () => {
     expect(body).toContain('Unit 1');
     expect(body).toContain('Unit 4');
     expect(body).toContain('Flash &amp; Five-Frames (1 to 8)');
+    expect(body).toContain('Parts That Make the Same Whole');
     expect(body).toContain('href="/learn/math/subitizing/flash-and-five-frames"');
     expect(body).toContain('href="/learn/math/subitizing/flash-and-five-frames/practice"');
+    expect(body).toContain('href="/learn/math/subitizing/parts-that-make-the-same-whole"');
+    expect(body).toContain('href="/learn/math/subitizing/parts-that-make-the-same-whole/practice"');
     expect(body).toContain('What you will be able to do');
     expect(body).toContain('Common misconceptions to watch for');
     expect(body).toContain('Where this course fits');
@@ -1406,7 +1419,37 @@ describe('4-level Mathematics SSR contracts and bundle boundaries', () => {
     expect(u2l2PracticeResult.lessonSpec).not.toBeNull();
     expect(u2l2PracticeResult.lessonSpec?.id).toBe('math-s1-01-u2-building-six-to-ten-ten-frame');
     expect(u2l2PracticeResult.lessonSpec?.rounds).toHaveLength(8);
-    expect(u2l2PracticeResult.nextLesson).toBeNull();
+    expect(u2l2PracticeResult.nextLesson).toEqual({
+      title: 'Parts That Make the Same Whole',
+      href: '/learn/math/subitizing/parts-that-make-the-same-whole/practice',
+    });
+
+    const u2l2FromLearnResult = await practiceLoad({
+      params: { course: 'subitizing', lesson: 'building-six-to-ten-ten-frame' },
+      url: new URL(
+        'https://studytree.org/learn/math/subitizing/building-six-to-ten-ten-frame/practice?from=learn',
+      ),
+    });
+    expect(u2l2FromLearnResult.nextLesson).toEqual({
+      title: 'Parts That Make the Same Whole',
+      href: '/learn/math/subitizing/parts-that-make-the-same-whole/practice?from=learn',
+    });
+
+    const u4l1PracticeResult = await practiceLoad({
+      params: { course: 'subitizing', lesson: 'parts-that-make-the-same-whole' },
+    });
+    expect(u4l1PracticeResult.lessonSpec).not.toBeNull();
+    expect(u4l1PracticeResult.lessonSpec?.id).toBe('math-s1-01-u4-parts-that-make-the-same-whole');
+    expect(u4l1PracticeResult.lessonSpec?.rounds).toHaveLength(8);
+    expect(u4l1PracticeResult.nextLesson).toBeNull();
+
+    const u4l1FromLearnResult = await practiceLoad({
+      params: { course: 'subitizing', lesson: 'parts-that-make-the-same-whole' },
+      url: new URL(
+        'https://studytree.org/learn/math/subitizing/parts-that-make-the-same-whole/practice?from=learn',
+      ),
+    });
+    expect(u4l1FromLearnResult.nextLesson).toBeNull();
 
     await expectHttp404(() =>
       practiceLoad({
@@ -1449,6 +1492,18 @@ describe('4-level Mathematics SSR contracts and bundle boundaries', () => {
     });
     expect(
       _resolveNextReadyPracticeLesson(loaded.manifest, 'building-six-to-ten-ten-frame'),
+    ).toEqual({
+      title: 'Parts That Make the Same Whole',
+      href: '/learn/math/subitizing/parts-that-make-the-same-whole/practice',
+    });
+    expect(
+      _resolveNextReadyPracticeLesson(loaded.manifest, 'building-six-to-ten-ten-frame', 'learn'),
+    ).toEqual({
+      title: 'Parts That Make the Same Whole',
+      href: '/learn/math/subitizing/parts-that-make-the-same-whole/practice?from=learn',
+    });
+    expect(
+      _resolveNextReadyPracticeLesson(loaded.manifest, 'parts-that-make-the-same-whole'),
     ).toBeNull();
     expect(_resolveNextReadyPracticeLesson(loaded.manifest, 'does-not-exist')).toBeNull();
 
@@ -2398,5 +2453,333 @@ describe('4-level Mathematics SSR contracts and bundle boundaries', () => {
     });
     expect(fiveFrameGuardRender.body).toContain('viewBox="0 0 320 100"');
     expect(fiveFrameGuardRender.body).not.toContain('well-empty-outline');
+  });
+
+  it('renders /learn/math/subitizing/parts-that-make-the-same-whole overview, twin-frame teach, visual-match choices, build-other-way interactive trays, and final completion CTAs', async () => {
+    const u4l1Detail = await loadMathLessonDetail('subitizing', 'parts-that-make-the-same-whole');
+    expect(u4l1Detail).not.toBeNull();
+    if (!u4l1Detail) return;
+
+    const overviewRender = render(MathLessonPage, {
+      props: {
+        data: {
+          ...guestPageData,
+          manifest: u4l1Detail.manifest,
+          unit: u4l1Detail.unit,
+          lesson: u4l1Detail.lesson,
+          lessonProgress: null,
+        },
+      },
+    });
+
+    expect(overviewRender.head).toMatch(
+      /<link\s+rel="canonical"\s+href="https:\/\/studytree\.org\/learn\/math\/subitizing\/parts-that-make-the-same-whole"\s*\/?>/,
+    );
+    expect(overviewRender.head).toMatch(/<meta\s+name="robots"\s+content="index, follow"\s*\/?>/);
+    const jsonLdMatches = [
+      ...overviewRender.head.matchAll(
+        /<script\b[^>]*\btype="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/g,
+      ),
+    ];
+    expect(jsonLdMatches).toHaveLength(1);
+    const jsonLd = JSON.parse(jsonLdMatches[0][1]) as {
+      '@context': string;
+      '@graph': Record<string, unknown>[];
+    };
+    const learningResource = jsonLd['@graph'].find((node) => node['@type'] === 'LearningResource');
+    expect(learningResource?.['@id']).toBe(
+      'https://studytree.org/learn/math/subitizing/parts-that-make-the-same-whole#learning-resource',
+    );
+    expect(learningResource?.['name']).toBe('Parts That Make the Same Whole');
+    expect(overviewRender.body).toContain('Parts That Make the Same Whole');
+    expect(overviewRender.body).toContain(PARTS_SAME_WHOLE_OVERVIEW_CONTENT.roundGroupsHeading);
+    expect(overviewRender.body).toContain(PARTS_SAME_WHOLE_OVERVIEW_CONTENT.faqHeading);
+    expect(overviewRender.body).toContain(
+      'href="/learn/math/subitizing/parts-that-make-the-same-whole/practice"',
+    );
+    expect(overviewRender.body).toContain(
+      'href="/learn/math/subitizing/building-six-to-ten-ten-frame"',
+    );
+    expect(overviewRender.body).not.toContain('plausible.quaintstudios.com');
+    expect(overviewRender.body).not.toMatch(/\son[a-z]+\s*=/i);
+
+    const sitemapXml = buildSitemapXml('https://studytree.org');
+    expect(sitemapXml.match(/<url>/g)).toHaveLength(88);
+    expect(sitemapXml).toContain(
+      '<loc>https://studytree.org/learn/math/subitizing/parts-that-make-the-same-whole</loc>',
+    );
+    expect(sitemapXml).not.toContain('/practice');
+
+    const u4l1Spec = await loadSubitizingLessonSpec('parts-that-make-the-same-whole');
+    expect(u4l1Spec).not.toBeNull();
+    if (!u4l1Spec) return;
+
+    const practiceRender = render(MathPracticePage, {
+      props: {
+        data: {
+          ...guestPageData,
+          courseSlug: 'subitizing',
+          courseTitle: 'Subitizing',
+          lesson: u4l1Detail.lesson,
+          lessonSpec: u4l1Spec,
+          nextLesson: null,
+          lessonHref: '/learn/math/subitizing/parts-that-make-the-same-whole',
+          practiceHref: '/learn/math/subitizing/parts-that-make-the-same-whole/practice',
+          exitHref: '/learn/math/subitizing/parts-that-make-the-same-whole',
+        },
+      },
+    });
+    expect(practiceRender.head).toMatch(
+      /<link\s+rel="canonical"\s+href="https:\/\/studytree\.org\/learn\/math\/subitizing\/parts-that-make-the-same-whole\/practice"\s*\/?>/,
+    );
+    expect(practiceRender.head).toMatch(/<meta\s+name="robots"\s+content="noindex, follow"\s*\/?>/);
+    expect(practiceRender.head).not.toContain('application/ld+json');
+    expect(practiceRender.head).not.toContain('plausible.quaintstudios.com');
+    expect(practiceRender.body).not.toContain('plausible.quaintstudios.com');
+    expect(practiceRender.body).toContain('See it first');
+    expect(practiceRender.body).toContain('First, 2 and 2 make 4.');
+    expect(practiceRender.body).toContain('Show Next');
+    expect(practiceRender.body).not.toMatch(/\son[a-z]+\s*=/i);
+
+    const assertUniqueSvgIds = (html: string, minIds: number) => {
+      const ids = [...html.matchAll(/\bid="([^"]+)"/g)].map((match) => match[1]);
+      expect(ids.length).toBeGreaterThanOrEqual(minIds);
+      expect(new Set(ids).size).toBe(ids.length);
+    };
+
+    // Teach Step 1: centered single reference tray with part brackets and no equals bridge yet.
+    const teachStep1State = initSubitizing({ spec: u4l1Spec, seed: 7 }).state;
+    const teachStep1Render = render(SubitizingLesson, {
+      props: { isGuest: true, initialState: teachStep1State },
+    });
+    expect(teachStep1Render.body).toContain('twin-stage--single');
+    expect(teachStep1Render.body).toContain('part-bracket');
+    expect(teachStep1Render.body).not.toContain('twin-equals-bridge');
+    expect(teachStep1Render.body).not.toMatch(/\son[a-z]+\s*=/i);
+
+    // Teach Step 2: side-by-side twin trays linked by lit equals bridge with unique SVG IDs.
+    const teachStep2State = updateSubitizing(teachStep1State, { type: 'AdvanceTeach' }).state;
+    const teachStep2Render = render(SubitizingLesson, {
+      props: { isGuest: true, initialState: teachStep2State },
+    });
+    expect(teachStep2Render.body).toContain(
+      'Different parts, same total: 2 and 2 is 4, and 3 and 1 is 4.',
+    );
+    expect(teachStep2Render.body).toContain('Start Practice');
+    expect(teachStep2Render.body.match(/class="twin-tray-wrap\b/g)).toHaveLength(2);
+    expect(teachStep2Render.body).toContain('twin-equals-bridge');
+    expect(teachStep2Render.body).toContain('data-equals-lit="true"');
+    expect(teachStep2Render.body).toContain('Same total: 4');
+    expect(teachStep2Render.body).toContain('part-bracket');
+    assertUniqueSvgIds(teachStep2Render.body, 16);
+    expect(teachStep2Render.body).not.toMatch(/\son[a-z]+\s*=/i);
+
+    // Round 1 visual-match awaiting-answer: reference tray + 2 accessible choice cards, no veil/peek.
+    const r1State = updateSubitizing(teachStep2State, { type: 'StartPractice' }).state;
+    expect(r1State.phase).toBe('awaiting-answer');
+    expect(r1State.roundIndex).toBe(0);
+    const r1Render = render(SubitizingLesson, {
+      props: { isGuest: true, initialState: r1State },
+    });
+    expect(r1Render.body).toContain('Which tray also makes 5?');
+    expect(r1Render.body).toContain('twin-stage--single');
+    expect(r1Render.body).not.toContain('Show Dots');
+    expect(r1Render.body).not.toContain('Peek Again');
+    expect(r1Render.body).not.toContain('part-bracket');
+    expect(r1Render.body.match(/class="match-card-btn\b/g)).toHaveLength(2);
+    expect(r1Render.body).toContain('aria-label="Tray with 4 green and 1 blue counters"');
+    expect(r1Render.body).toContain('aria-label="Tray with 3 green and 1 blue counters"');
+    expect(r1Render.body).toContain('data-choice-id="match"');
+    expect(r1Render.body).toContain('data-choice-id="distractor"');
+    assertUniqueSvgIds(r1Render.body, 24);
+    expect(r1Render.body).not.toMatch(/\son[a-z]+\s*=/i);
+
+    // Round 1 visual-match feedback (correct and miss): twin-tray reveal with lit equals bridge.
+    const r1CorrectState = updateSubitizing(r1State, {
+      type: 'SelectMatchChoice',
+      choiceId: 'match',
+      latencyMs: 700,
+    }).state;
+    const r1CorrectRender = render(SubitizingLesson, {
+      props: { isGuest: true, initialState: r1CorrectState },
+    });
+    expect(r1CorrectRender.body).toContain('Take a look at the parts');
+    expect(r1CorrectRender.body).toContain('Yes, 5!');
+    expect(r1CorrectRender.body).toContain('3 and 2 is 5, and 4 and 1 is 5.');
+    expect(r1CorrectRender.body.match(/class="twin-tray-wrap\b/g)).toHaveLength(2);
+    expect(r1CorrectRender.body).toContain('data-equals-lit="true"');
+    expect(r1CorrectRender.body).toContain('match-card-btn--correct');
+    expect(r1CorrectRender.body).toContain('part-bracket');
+    assertUniqueSvgIds(r1CorrectRender.body, 32);
+    expect(r1CorrectRender.body).not.toMatch(/\son[a-z]+\s*=/i);
+
+    const r1MissState = updateSubitizing(r1State, {
+      type: 'SelectMatchChoice',
+      choiceId: 'distractor',
+      latencyMs: 700,
+    }).state;
+    const r1MissRender = render(SubitizingLesson, {
+      props: { isGuest: true, initialState: r1MissState },
+    });
+    expect(r1MissRender.body).toContain('That tray made 4.');
+    expect(r1MissRender.body).toContain('Both trays make 5: 3 and 2 is 5, and 4 and 1 is 5.');
+    expect(r1MissRender.body).toContain('match-card-btn--miss');
+    expect(r1MissRender.body).toContain('match-card-btn--correct');
+    expect(r1MissRender.body).toContain('data-equals-lit="true"');
+    expect(r1MissRender.body).not.toMatch(/\son[a-z]+\s*=/i);
+
+    // Advance to Round 3 (build-other-way five-frame: 2+2 vs 3+1 = 4).
+    let state = updateSubitizing(r1CorrectState, { type: 'AdvanceRound' }).state;
+    state = updateSubitizing(state, {
+      type: 'SelectMatchChoice',
+      choiceId: 'match',
+      latencyMs: 650,
+    }).state;
+    const r3State = updateSubitizing(state, { type: 'AdvanceRound' }).state;
+    expect(r3State.roundIndex).toBe(2);
+    expect(r3State.phase).toBe('awaiting-answer');
+
+    const r3Render = render(SubitizingLesson, {
+      props: { isGuest: true, initialState: r3State },
+    });
+    expect(r3Render.body).toContain('Add blue counters to make 4 a new way.');
+    expect(r3Render.body).toContain('build-other-stage');
+    expect(r3Render.body).toContain('2 and 2 = 4');
+    expect(r3Render.body).toContain('data-equals-lit="false"');
+    expect(r3Render.body).toContain('Tap empty spots above');
+    expect(r3Render.body).toContain('Check');
+    expect(r3Render.body).toContain('Clear');
+    expect(r3Render.body).toContain('role="button"');
+    expect(r3Render.body).toContain('aria-pressed="false"');
+    expect(r3Render.body).not.toContain('Show Dots');
+    expect(r3Render.body).not.toContain('Peek Again');
+    assertUniqueSvgIds(r3Render.body, 16);
+    expect(r3Render.body).not.toMatch(/\son[a-z]+\s*=/i);
+
+    const r3PlacedState = updateSubitizing(r3State, { type: 'ToggleWell', wellIndex: 3 }).state;
+    const r3PlacedRender = render(SubitizingLesson, {
+      props: { isGuest: true, initialState: r3PlacedState },
+    });
+    expect(r3PlacedRender.body).toContain('1 blue counter added');
+    expect(r3PlacedRender.body).toContain('aria-pressed="true"');
+    expect(r3PlacedRender.body).toContain('data-equals-lit="true"');
+    expect(r3PlacedRender.body).not.toMatch(/\son[a-z]+\s*=/i);
+
+    // Advance to Round 5 (build-other-way ten-frame: 4+2 vs 3+3 = 6).
+    let r5State = updateSubitizing(r3PlacedState, { type: 'CheckConstructive', nowMs: 600 }).state;
+    r5State = updateSubitizing(r5State, { type: 'AdvanceRound' }).state;
+    r5State = updateSubitizing(r5State, { type: 'ToggleWell', wellIndex: 4 }).state;
+    r5State = updateSubitizing(r5State, { type: 'CheckConstructive', nowMs: 600 }).state;
+    r5State = updateSubitizing(r5State, { type: 'AdvanceRound' }).state;
+    expect(r5State.roundIndex).toBe(4);
+    expect(r5State.phase).toBe('awaiting-answer');
+
+    const r5Render = render(SubitizingLesson, {
+      props: { isGuest: true, initialState: r5State },
+    });
+    expect(r5Render.body).toContain('Add blue counters to make 6 a new way.');
+    expect(r5Render.body).toContain('4 and 2 = 6');
+    expect(r5Render.body).toContain('build-ref-svg--ten');
+    expect(r5Render.body).toContain('build-main-svg--ten');
+    expect(r5Render.body).toContain('data-equals-lit="false"');
+    expect(r5Render.body.match(/data-well-index="\d+"/g)).toHaveLength(7);
+    expect(r5Render.body.match(/aria-label="Spot \d+, empty"/g)).toHaveLength(7);
+    assertUniqueSvgIds(r5Render.body, 26);
+    expect(r5Render.body).not.toMatch(/\son[a-z]+\s*=/i);
+
+    let r5Filled = updateSubitizing(r5State, { type: 'ToggleWell', wellIndex: 3 }).state;
+    r5Filled = updateSubitizing(r5Filled, { type: 'ToggleWell', wellIndex: 4 }).state;
+    r5Filled = updateSubitizing(r5Filled, { type: 'ToggleWell', wellIndex: 5 }).state;
+    const r5FilledRender = render(SubitizingLesson, {
+      props: { isGuest: true, initialState: r5Filled },
+    });
+    expect(r5FilledRender.body).toContain('3 blue counters added');
+    expect(r5FilledRender.body).toContain('data-equals-lit="true"');
+
+    const r5FeedbackState = updateSubitizing(r5Filled, {
+      type: 'CheckConstructive',
+      nowMs: 800,
+    }).state;
+    const r5FeedbackRender = render(SubitizingLesson, {
+      props: { isGuest: true, initialState: r5FeedbackState },
+    });
+    expect(r5FeedbackRender.body.match(/class="twin-tray-wrap\b/g)).toHaveLength(2);
+    expect(r5FeedbackRender.body).toContain('twin-row--ten');
+    expect(r5FeedbackRender.body).toContain('Same total: 6');
+    expect(r5FeedbackRender.body).toContain('data-equals-lit="true"');
+    expect(r5FeedbackRender.body).toContain('part-bracket');
+    assertUniqueSvgIds(r5FeedbackRender.body, 26);
+    expect(r5FeedbackRender.body).not.toMatch(/\son[a-z]+\s*=/i);
+
+    // Final lesson completion CTAs across all 4 tiers and return-origin policies.
+    const completedFinalDirect = render(SubitizingLesson, {
+      props: {
+        isGuest: true,
+        initialState: { ...r5FeedbackState, phase: 'complete', completionTier: 'strong' },
+        exitHref: '/learn/math/subitizing/parts-that-make-the-same-whole',
+        nextLesson: null,
+      },
+    });
+    expect(completedFinalDirect.body).toContain(
+      'You spotted different parts that make the same whole.',
+    );
+    expect(completedFinalDirect.body).toContain('Back to Subitizing');
+    expect(completedFinalDirect.body).toContain('href="/learn/math/subitizing"');
+    expect(completedFinalDirect.body).not.toContain('Next Lesson');
+    expect(completedFinalDirect.body).not.toMatch(/\son[a-z]+\s*=/i);
+
+    for (const tierCase of [
+      { tier: 'strong' as const, exitHref: '/learn/math/subitizing', label: 'Back to Subitizing' },
+      { tier: 'growing' as const, exitHref: '/learn', label: 'Back to Learn' },
+      {
+        tier: 'graduate' as const,
+        exitHref: '/learn/math/subitizing/parts-that-make-the-same-whole',
+        label: 'Back to Subitizing',
+      },
+      { tier: 'tricky' as const, exitHref: '/try?returned=1', label: 'Back to Parent Guide' },
+    ]) {
+      const rendered = render(SubitizingLesson, {
+        props: {
+          isGuest: true,
+          initialState: {
+            ...r5FeedbackState,
+            phase: 'complete',
+            completionTier: tierCase.tier,
+            steadyMode: tierCase.tier === 'graduate',
+          },
+          exitHref: tierCase.exitHref,
+          nextLesson: null,
+        },
+      });
+      expect(rendered.body, tierCase.tier).toContain(tierCase.label);
+      expect(rendered.body, tierCase.tier).not.toContain('Next Lesson');
+      expect(rendered.body, tierCase.tier).not.toMatch(/\son[a-z]+\s*=/i);
+    }
+
+    // Standalone TwinFrameStage reduced-motion and source-level focus-preservation invariants.
+    const twinStimulus = r5State.stimulus as TwinFrameStimulus;
+    const standaloneTwin = render(TwinFrameStage, {
+      props: {
+        stimulus: twinStimulus,
+        showTokens: true,
+        showRevealBars: true,
+        partBrackets: true,
+        reducedMotion: true,
+        idPrefix: 'standalone-twin',
+      },
+    });
+    expect(standaloneTwin.body).toContain('data-reduced-motion="true"');
+    assertUniqueSvgIds(standaloneTwin.body, 26);
+    expect(standaloneTwin.body).not.toMatch(/\son[a-z]+\s*=/i);
+
+    expect(SUBITIZING_LESSON_SOURCE).toMatch(/\.match-card-btn\s*\{[^}]*min-height:\s*56px;/s);
+    const vfxKeyExpr = /const canvasVfxKey = \$derived\(([\s\S]*?)\);/.exec(
+      SUBITIZING_LESSON_SOURCE,
+    );
+    expect(vfxKeyExpr).not.toBeNull();
+    expect(vfxKeyExpr?.[1]).not.toContain('placedWellIndices');
+    expect(TWIN_FRAME_STAGE_SOURCE).toMatch(
+      /@media\s*\(prefers-reduced-motion:\s*reduce\)\s*\{[\s\S]*\.twin-equals-bridge[\s\S]*transition:\s*none;/s,
+    );
   });
 });

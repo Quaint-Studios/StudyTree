@@ -19,6 +19,7 @@ import {
   buildTeachStimulus,
   generateStimulus,
   initSubitizing,
+  loadSubitizingLessonSpec,
   SUBITIZING_DEFAULT_SPEC,
   updateSubitizing,
   type FiveFrameStimulus,
@@ -515,10 +516,11 @@ describe('4-level Mathematics SSR contracts and bundle boundaries', () => {
     ]);
     const hasPart = (courseNode?.['hasPart'] as Array<{ name?: string; url?: string }>) ?? [];
     const partsWithUrl = hasPart.filter((part) => typeof part.url === 'string');
-    expect(partsWithUrl).toHaveLength(1);
-    expect(partsWithUrl[0]?.url).toBe(
+    expect(partsWithUrl).toHaveLength(2);
+    expect(partsWithUrl.map((part) => part.url)).toEqual([
       'https://studytree.org/learn/math/subitizing/flash-and-five-frames',
-    );
+      'https://studytree.org/learn/math/subitizing/seeing-five-as-parts',
+    ]);
     expect((breadcrumb?.['itemListElement'] as unknown[] | undefined)?.length).toBe(4);
     expect(manifest.faqs).toHaveLength(4);
     expect((faqNode?.['mainEntity'] as unknown[] | undefined)?.length).toBe(
@@ -1171,12 +1173,37 @@ describe('4-level Mathematics SSR contracts and bundle boundaries', () => {
     expect(loaded).not.toBeNull();
     if (!loaded) return;
 
-    const singleLessonRender = render(MathLessonPage, {
+    const liveOverviewRender = render(MathLessonPage, {
       props: {
         data: {
           ...guestPageData,
           manifest: loaded.manifest,
           unit: loaded.unit,
+          lesson: loaded.lesson,
+          lessonProgress: null,
+        },
+      },
+    });
+    expect(liveOverviewRender.body).toContain('aria-label="Lesson navigation (top)"');
+    expect(liveOverviewRender.body).toContain('Seeing 5 as Parts');
+    expect(liveOverviewRender.body).toContain('href="/learn/math/subitizing/seeing-five-as-parts"');
+
+    const singleLessonManifest = {
+      ...loaded.manifest,
+      readyLessonCount: 1,
+      units: [
+        {
+          ...loaded.unit,
+          lessons: [loaded.lesson],
+        },
+      ],
+    };
+    const singleLessonRender = render(MathLessonPage, {
+      props: {
+        data: {
+          ...guestPageData,
+          manifest: singleLessonManifest,
+          unit: singleLessonManifest.units[0]!,
           lesson: loaded.lesson,
           lessonProgress: null,
         },
@@ -1330,7 +1357,29 @@ describe('4-level Mathematics SSR contracts and bundle boundaries', () => {
     expect(liveResult.lessonSpec).not.toBeNull();
     expect(liveResult.lessonSpec?.id).toBe(SUBITIZING_DEFAULT_SPEC.id);
     expect(liveResult.lessonSpec?.rounds).toHaveLength(SUBITIZING_DEFAULT_SPEC.rounds.length);
-    expect(liveResult.nextLesson).toBeNull();
+    expect(liveResult.nextLesson).toEqual({
+      title: 'Seeing 5 as Parts',
+      href: '/learn/math/subitizing/seeing-five-as-parts/practice',
+    });
+
+    const liveFromLearnResult = await practiceLoad({
+      params: { course: 'subitizing', lesson: 'flash-and-five-frames' },
+      url: new URL(
+        'https://studytree.org/learn/math/subitizing/flash-and-five-frames/practice?from=learn',
+      ),
+    });
+    expect(liveFromLearnResult.nextLesson).toEqual({
+      title: 'Seeing 5 as Parts',
+      href: '/learn/math/subitizing/seeing-five-as-parts/practice?from=learn',
+    });
+
+    const u2l1PracticeResult = await practiceLoad({
+      params: { course: 'subitizing', lesson: 'seeing-five-as-parts' },
+    });
+    expect(u2l1PracticeResult.lessonSpec).not.toBeNull();
+    expect(u2l1PracticeResult.lessonSpec?.id).toBe('math-s1-01-u2-seeing-five-as-parts');
+    expect(u2l1PracticeResult.lessonSpec?.rounds).toHaveLength(8);
+    expect(u2l1PracticeResult.nextLesson).toBeNull();
 
     await expectHttp404(() =>
       practiceLoad({
@@ -1351,10 +1400,17 @@ describe('4-level Mathematics SSR contracts and bundle boundaries', () => {
     expect(loaded).not.toBeNull();
     if (!loaded) return;
 
-    expect(_resolveNextReadyPracticeLesson(loaded.manifest, 'flash-and-five-frames')).toBeNull();
+    expect(_resolveNextReadyPracticeLesson(loaded.manifest, 'flash-and-five-frames')).toEqual({
+      title: 'Seeing 5 as Parts',
+      href: '/learn/math/subitizing/seeing-five-as-parts/practice',
+    });
     expect(
       _resolveNextReadyPracticeLesson(loaded.manifest, 'flash-and-five-frames', 'learn'),
-    ).toBeNull();
+    ).toEqual({
+      title: 'Seeing 5 as Parts',
+      href: '/learn/math/subitizing/seeing-five-as-parts/practice?from=learn',
+    });
+    expect(_resolveNextReadyPracticeLesson(loaded.manifest, 'seeing-five-as-parts')).toBeNull();
     expect(_resolveNextReadyPracticeLesson(loaded.manifest, 'does-not-exist')).toBeNull();
 
     const plannedNextManifest: CurriculumCourseManifest = {
@@ -1785,6 +1841,205 @@ describe('4-level Mathematics SSR contracts and bundle boundaries', () => {
     expect(new Set(combinedIds).size).toBe(combinedIds.length);
     expect(TEN_FRAME_SVG_SOURCE).toMatch(
       /@media\s*\(prefers-reduced-motion:\s*reduce\)\s*\{[\s\S]*\.token-snap-settle[\s\S]*\.token-sweep-wave[\s\S]*\.bracket-sweep[\s\S]*animation:\s*none;/s,
+    );
+  });
+
+  it('renders /learn/math/subitizing/seeing-five-as-parts overview, fill-to-target well-tap builder, idle pulse fallbacks, and zero inline event handlers', async () => {
+    const u2l1Detail = await loadMathLessonDetail('subitizing', 'seeing-five-as-parts');
+    expect(u2l1Detail).not.toBeNull();
+    if (!u2l1Detail) return;
+
+    const overviewRender = render(MathLessonPage, {
+      props: {
+        data: {
+          ...guestPageData,
+          manifest: u2l1Detail.manifest,
+          unit: u2l1Detail.unit,
+          lesson: u2l1Detail.lesson,
+          lessonProgress: null,
+        },
+      },
+    });
+
+    expect(overviewRender.head).toMatch(
+      /<link\s+rel="canonical"\s+href="https:\/\/studytree\.org\/learn\/math\/subitizing\/seeing-five-as-parts"\s*\/?>/,
+    );
+    expect(overviewRender.head).toMatch(/<meta\s+name="robots"\s+content="index, follow"\s*\/?>/);
+    const jsonLdMatches = [
+      ...overviewRender.head.matchAll(
+        /<script\b[^>]*\btype="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/g,
+      ),
+    ];
+    expect(jsonLdMatches).toHaveLength(1);
+    const jsonLd = JSON.parse(jsonLdMatches[0][1]) as {
+      '@context': string;
+      '@graph': Record<string, unknown>[];
+    };
+    const learningResource = jsonLd['@graph'].find((node) => node['@type'] === 'LearningResource');
+    expect(learningResource?.['@id']).toBe(
+      'https://studytree.org/learn/math/subitizing/seeing-five-as-parts#learning-resource',
+    );
+    expect(learningResource?.['name']).toBe('Seeing 5 as Parts');
+    expect(overviewRender.body).toContain('Seeing 5 as Parts');
+    expect(overviewRender.body).toContain(
+      'href="/learn/math/subitizing/seeing-five-as-parts/practice"',
+    );
+    expect(overviewRender.body).toContain('href="/learn/math/subitizing/flash-and-five-frames"');
+
+    const u2l1Spec = await loadSubitizingLessonSpec('seeing-five-as-parts');
+    expect(u2l1Spec).not.toBeNull();
+    if (!u2l1Spec) return;
+
+    let state = initSubitizing({ spec: u2l1Spec, seed: 7, sessionNumber: 2 }).state;
+    // Advance past R1 and R2 to reach R3 (fill-to-target: 3 given, 2 to fill 5).
+    state = updateSubitizing(state, { type: 'StartFlash' }).state;
+    state = updateSubitizing(state, { type: 'FlashElapsed' }).state;
+    state = updateSubitizing(state, { type: 'SubmitAnswer', answer: 5, latencyMs: 600 }).state;
+    state = updateSubitizing(state, { type: 'AdvanceRound' }).state;
+    state = updateSubitizing(state, { type: 'FlashElapsed' }).state;
+    state = updateSubitizing(state, { type: 'SubmitAnswer', answer: 5, latencyMs: 600 }).state;
+    const fillState = updateSubitizing(state, { type: 'AdvanceRound' }).state;
+    expect(fillState.phase).toBe('awaiting-answer');
+    expect(fillState.roundIndex).toBe(2);
+
+    const fillRender = render(SubitizingLesson, {
+      props: {
+        isGuest: true,
+        initialState: fillState,
+      },
+    });
+    expect(fillRender.body).toContain('How many more to fill 5?');
+    expect(fillRender.body).toContain('Tap empty spots above');
+    expect(fillRender.body).toContain('Check');
+    expect(fillRender.body).toContain('Clear');
+    expect(fillRender.body).toContain('See Example');
+    expect(fillRender.body).not.toContain('Peek Again');
+    expect(fillRender.body).toContain('role="button"');
+    expect(fillRender.body).toContain('aria-label="Spot 4, empty"');
+    expect(fillRender.body).toContain('aria-label="Spot 5, empty"');
+    expect(fillRender.body).toContain('aria-pressed="false"');
+    expect(fillRender.body).not.toMatch(/\son[a-z]+\s*=/i);
+
+    const placedOneState = updateSubitizing(fillState, { type: 'ToggleWell', wellIndex: 3 }).state;
+    const placedOneRender = render(SubitizingLesson, {
+      props: {
+        isGuest: true,
+        initialState: placedOneState,
+      },
+    });
+    expect(placedOneRender.body).toContain('1 blue counter added');
+    expect(placedOneRender.body).toContain('aria-label="Spot 4, blue counter placed"');
+    expect(placedOneRender.body).toContain('aria-pressed="true"');
+    expect(placedOneRender.body).toContain('aria-label="Spot 5, empty"');
+    expect(placedOneRender.body).not.toMatch(/\son[a-z]+\s*=/i);
+
+    const missFillState = updateSubitizing(placedOneState, {
+      type: 'CheckConstructive',
+      nowMs: 500,
+    }).state;
+    const missFillRender = render(SubitizingLesson, {
+      props: {
+        isGuest: true,
+        initialState: missFillState,
+      },
+    });
+    expect(missFillRender.body).toContain('You needed 2 more.');
+    expect(missFillRender.body).toContain('3 are already in the tray. 2 more fill all 5 spots.');
+    expect(missFillRender.body).toContain('part-bracket');
+
+    // Verify Round 6 stays single-color Group A on both flash and answer reveal.
+    const uniformRound = u2l1Spec.rounds[5]!;
+    const uniformStimulus = generateStimulus(uniformRound, 7) as FiveFrameStimulus;
+    const uniformAskState: SubitizingState = {
+      ...fillState,
+      roundIndex: 5,
+      phase: 'flashing',
+      stimulus: uniformStimulus,
+      placedWellIndices: [],
+      feedback: null,
+    };
+    const uniformAskRender = render(SubitizingLesson, {
+      props: {
+        isGuest: true,
+        initialState: uniformAskState,
+      },
+    });
+    expect(uniformAskRender.body).not.toMatch(/url\(#[^)]*-grad-b\)/);
+
+    const uniformFeedbackState = updateSubitizing(
+      updateSubitizing(uniformAskState, { type: 'FlashElapsed' }).state,
+      { type: 'SubmitAnswer', answer: 5, latencyMs: 500 },
+    ).state;
+    const uniformFeedbackRender = render(SubitizingLesson, {
+      props: {
+        isGuest: true,
+        initialState: uniformFeedbackState,
+      },
+    });
+    expect(uniformFeedbackRender.body).not.toMatch(/url\(#[^)]*-grad-b\)/);
+    expect(uniformFeedbackRender.body).toContain(
+      'Every spot is full: all one color still makes 5.',
+    );
+
+    // Verify custom completion body from lesson spec.
+    const completedU2L1Render = render(SubitizingLesson, {
+      props: {
+        isGuest: true,
+        initialState: {
+          ...fillState,
+          phase: 'complete',
+          completionTier: 'strong',
+        },
+      },
+    });
+    expect(completedU2L1Render.body).toContain('You spotted the parts that fill 5 with ease.');
+
+    // Verify TenFrameSvg idlePulse animated halo vs static reduced-motion ring and zero inline on*=.
+    const fillStimulus = fillState.stimulus as FiveFrameStimulus;
+    const idlePulseAnimated = render(TenFrameSvg, {
+      props: {
+        stimulus: fillStimulus,
+        showTokens: true,
+        showRevealBars: false,
+        interactiveWells: true,
+        lockedWellCount: 3,
+        placedWellIndices: [],
+        idlePulse: true,
+        reducedMotion: false,
+        idPrefix: 'idle-anim',
+      },
+    });
+    expect(idlePulseAnimated.body).toContain('is-idle-nudge');
+    expect(idlePulseAnimated.body).toContain('well-idle-halo');
+    expect(idlePulseAnimated.body).toContain('well-idle-static-ring');
+    expect(idlePulseAnimated.body).not.toMatch(/\son[a-z]+\s*=/i);
+
+    const idlePulseReduced = render(TenFrameSvg, {
+      props: {
+        stimulus: fillStimulus,
+        showTokens: true,
+        showRevealBars: false,
+        interactiveWells: true,
+        lockedWellCount: 3,
+        placedWellIndices: [],
+        idlePulse: true,
+        reducedMotion: true,
+        idPrefix: 'idle-reduced',
+      },
+    });
+    expect(idlePulseReduced.body).toContain('data-reduced-motion="true"');
+    expect(idlePulseReduced.body).toContain('is-idle-nudge');
+    expect(idlePulseReduced.body).toContain('well-idle-static-ring');
+    expect(idlePulseReduced.body).not.toContain('well-idle-halo');
+    expect(idlePulseReduced.body).not.toMatch(/\son[a-z]+\s*=/i);
+
+    expect(SUBITIZING_LESSON_SOURCE).toMatch(/\.well-check-btn\)\s*\{[^}]*min-height:\s*52px;/s);
+    expect(SUBITIZING_LESSON_SOURCE).toMatch(
+      /\.well-clear-btn\)\s*\{[^}]*min-height:\s*44px;[^}]*min-width:\s*44px;/s,
+    );
+    expect(TEN_FRAME_SVG_SOURCE).toMatch(/@keyframes\s+well-idle-nudge/);
+    expect(TEN_FRAME_SVG_SOURCE).toMatch(
+      /@media\s*\(prefers-reduced-motion:\s*reduce\)\s*\{[\s\S]*\.well-hit\.is-idle-nudge\s+\.well-idle-static-ring[\s\S]*opacity:\s*1;/s,
     );
   });
 });

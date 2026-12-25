@@ -2,7 +2,10 @@
  * Lazy-loaded Course -> Unit -> Lesson manifest for Stage 1 Course 01: Subitizing.
  */
 
-import { SUBITIZING_OVERVIEW_CONTENT } from '#lib/domain/curriculum/catalog.ts';
+import {
+  SEEING_FIVE_AS_PARTS_OVERVIEW_CONTENT,
+  SUBITIZING_OVERVIEW_CONTENT,
+} from '#lib/domain/curriculum/catalog.ts';
 import {
   getMathCourseBySlug,
   getMathCourseHref,
@@ -28,6 +31,7 @@ if (!subitizingCourse) {
 
 const COURSE_SLUG = subitizingCourse.slug;
 const FEATURED_LESSON_SLUG = 'flash-and-five-frames';
+const SEEING_FIVE_LESSON_SLUG = 'seeing-five-as-parts';
 
 const SUBITIZING_UNITS: readonly CurriculumUnit[] = [
   {
@@ -93,23 +97,36 @@ const SUBITIZING_UNITS: readonly CurriculumUnit[] = [
     title: 'Structured frames (five-frames & ten-frames)',
     description:
       'Anchor larger quantities visually around 5 and 10 using two-color counters inside calm frames.',
-    status: 'upcoming',
+    status: 'ready',
     lessons: [
       {
         id: 'math-s1-01-u2-seeing-five-as-parts',
         progressLessonId: 'math-s1-01-u2-seeing-five-as-parts',
-        slug: 'seeing-five-as-parts',
+        slug: SEEING_FIVE_LESSON_SLUG,
         courseSlug: COURSE_SLUG,
         unitNumber: 2,
         lessonNumber: 1,
-        title: 'Seeing 5 as 3 and 2',
-        subtitle: 'Two-color five-frame grouping',
+        title: 'Seeing 5 as Parts',
+        subtitle: '8 untimed rounds',
         description:
-          'Notice how two smaller visual groups combine inside a five-frame to make 5 without counting.',
-        status: 'upcoming',
-        engine: null,
-        overviewHref: null,
-        practiceHref: null,
+          'See how smaller parts like 3 and 2 or 4 and 1 fill a five-frame to make 5, and tap to complete the missing part.',
+        status: 'ready',
+        engine: 'subitizing',
+        specId: 'seeing-five-as-parts',
+        overviewHref: getMathLessonHref(COURSE_SLUG, SEEING_FIVE_LESSON_SLUG),
+        practiceHref: getMathLessonPracticeHref(COURSE_SLUG, SEEING_FIVE_LESSON_SLUG),
+        updatedAt: '2026-12-25',
+        ogImageKey: 'subitizing',
+        timeRequired: 'PT5M',
+        reviewStatus: mapReviewStatus(SUBITIZING_DEFAULT_SPEC.reviewStatus),
+        reviewUrl: SUBITIZING_DEFAULT_SPEC.reviewUrl,
+        educationalLevel: 'Pre-K to Grade 1',
+        teaches: [
+          'Part-part-whole combinations for 5 (3 and 2, 4 and 1, 2 and 3, 1 and 4)',
+          'Finding missing partners to fill a five-frame',
+          'Recognizing 5 across uniform colors, clusters, and shapes',
+        ],
+        overviewContent: SEEING_FIVE_AS_PARTS_OVERVIEW_CONTENT,
       },
       {
         id: 'math-s1-01-u2-building-six-to-ten-ten-frame',
@@ -200,7 +217,7 @@ export const SUBITIZING_MANIFEST: CurriculumCourseManifest = {
   course: subitizingCourse,
   isSynthesized: false,
   hasRichSyllabus: false,
-  updatedAt: '2026-12-20',
+  updatedAt: '2026-12-25',
   ogImageKey: 'subitizing',
   typicalAgeRange: '2-6',
   courseWorkload: 'PT15M',

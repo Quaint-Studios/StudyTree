@@ -83,12 +83,43 @@ describe('getAdjacentMathCourses', () => {
 });
 
 describe('getAdjacentMathLessons', () => {
-  it('returns null when a course currently has only one navigable lesson overview', async () => {
+  it('links live Subitizing lessons across units and returns null when a course has only one navigable lesson overview', async () => {
     const subitizing = await loadMathCourseManifest('subitizing');
     expect(subitizing).not.toBeNull();
     if (!subitizing) return;
 
-    expect(getAdjacentMathLessons(subitizing, 'flash-and-five-frames')).toBeNull();
+    expect(getAdjacentMathLessons(subitizing, 'flash-and-five-frames')).toEqual({
+      prev: null,
+      next: {
+        href: '/learn/math/subitizing/seeing-five-as-parts',
+        title: 'Seeing 5 as Parts',
+        meta: 'Unit 2',
+        statusLabel: null,
+        badge: 'Unit 2',
+      },
+    });
+    expect(getAdjacentMathLessons(subitizing, 'seeing-five-as-parts')).toEqual({
+      prev: {
+        href: '/learn/math/subitizing/flash-and-five-frames',
+        title: 'Flash & Five-Frames (1 to 8)',
+        meta: 'Unit 1',
+        statusLabel: null,
+        badge: 'Unit 1',
+      },
+      next: null,
+    });
+
+    const singleLessonManifest: CurriculumCourseManifest = {
+      ...subitizing,
+      readyLessonCount: 1,
+      units: [
+        {
+          ...subitizing.units[0]!,
+          lessons: [subitizing.units[0]!.lessons[0]!],
+        },
+      ],
+    };
+    expect(getAdjacentMathLessons(singleLessonManifest, 'flash-and-five-frames')).toBeNull();
   });
 
   it('links adjacent navigable lessons across units and omits live status labels', async () => {

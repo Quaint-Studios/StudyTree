@@ -703,6 +703,73 @@ export const SUBITIZING_OVERVIEW_CONTENT: LessonOverviewContent = {
   ctaSubtitle: '9 untimed rounds, calm visual practice, jump right in.',
 };
 
+export const SEEING_FIVE_AS_PARTS_OVERVIEW_CONTENT: LessonOverviewContent = {
+  seoTitle: 'Seeing 5 as Parts: Five-Frame Math Lesson | StudyTree',
+  seoDescription:
+    'Practice seeing 5 as smaller parts like 3 and 2 or 4 and 1 across 8 calm interactive five-frame rounds with direct well-tapping for ages 2 to 6.',
+  excerpt:
+    'Once learners recognize small groups of 1 to 4 at a glance, the next step is seeing how two smaller parts combine to fill a five-frame. Spotting 3 and 2 or 4 and 1 inside a steady row of 5 builds intuitive readiness for mental addition and subtraction.',
+  facts: [
+    { label: 'Length', value: '8 interactive rounds (~5 min)' },
+    { label: 'Range', value: 'Parts of 5 (1 to 4)' },
+    { label: 'Pacing', value: 'Untimed answers' },
+  ],
+  roundGroupsHeading: 'What happens in the 8 rounds',
+  roundGroups: [
+    {
+      tag: 'Rounds 1 to 2',
+      title: 'Spotting 3 and 2, then 4 and 1 inside a full five-frame',
+      description:
+        'Two-color counters flash briefly inside a steady five-frame so learners recognize a full row of 5 through its visual parts.',
+    },
+    {
+      tag: 'Rounds 3 to 4',
+      title: 'Tapping empty spots to fill 5',
+      description:
+        'The frame stays steady with 3 or 4 green counters already placed, and learners tap empty recessed wells directly to complete the row of 5.',
+    },
+    {
+      tag: 'Rounds 5 to 8',
+      title: 'Fading color cues and transferring beyond the tray',
+      description:
+        'Reversed parts, single-color counters, outside-tray clusters, and hexagon counters confirm that 5 stays 5 in any layout.',
+    },
+  ],
+  parentGuideHeading: 'For parents and instructors',
+  parentGuideParagraphs: [
+    'This lesson pairs quick five-frame flashes with calm, steady fill-to-5 rounds. On fill rounds, the counters stay visible so learners can tap empty spots directly without rushing or dragging.',
+    'When a learner misses a full five-frame or adds the wrong number of blue counters, the frame stays visible afterward to show both parts filling all 5 spots together.',
+  ],
+  curriculumFitHeading: 'Where this fits in Mathematics',
+  curriculumFitNoPrereqsLead: 'Builds on Lesson 1.',
+  curriculumFitNoPrereqsBody:
+    'Learners who can spot 1 to 4 at a glance in Flash & Five-Frames are ready to explore how smaller parts combine to make 5.',
+  curriculumFitFooter: 'Part of Stage 1: Early Foundations in Mathematics',
+  faqHeading: 'Common questions about seeing 5 as parts',
+  faqs: [
+    {
+      id: 'seeing-five-faq-why-parts',
+      question: 'Why practice seeing 5 as 3 and 2 or 4 and 1 before formal addition?',
+      answer:
+        'Knowing the partner pairs that make 5 visually gives children a concrete mental picture before they ever see a plus sign. Later, when they meet 3 + 2 or 5 - 3, they already know how the pieces fit together inside a row of 5.',
+    },
+    {
+      id: 'seeing-five-faq-fill-rounds',
+      question: 'Why do Rounds 3 and 4 stay steady instead of flashing?',
+      answer:
+        'Completing a missing part asks learners to inspect how many spots are already full and how many empty wells remain. Keeping the tray steady lets children tap empty spots calmly and see the finished row of 5 take shape.',
+    },
+    {
+      id: 'seeing-five-faq-single-color',
+      question: 'Why does Round 6 switch from two colors to all green counters?',
+      answer:
+        'Two colors help learners notice partner groups at first, while a single-color five-frame gently fades that support so children recognize a full row of 5 even when every counter looks the same.',
+    },
+  ],
+  ctaTitle: 'Ready to practice Seeing 5 as Parts?',
+  ctaSubtitle: '8 untimed rounds, calm visual practice, jump right in.',
+};
+
 export const LEARN_LAYOUT_OPTIONS: readonly LearnLayoutOption[] = [
   {
     value: 'default',

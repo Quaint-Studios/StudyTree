@@ -66,8 +66,24 @@ describe('static ready Mathematics lesson registry', () => {
       practiceHref: '/learn/math/subitizing/flash-and-five-frames/practice',
     });
 
-    expect(getReadyMathLessonsForCourse('subitizing')).toEqual([subitizingLesson]);
-    expect(getReadyMathLessonIdsForCourse('subitizing')).toEqual(['math-s1-01-subitizing']);
+    const seeingFiveLesson = getReadyMathLessonById('math-s1-01-u2-seeing-five-as-parts');
+    expect(seeingFiveLesson).toEqual({
+      id: 'math-s1-01-u2-seeing-five-as-parts',
+      courseSlug: 'subitizing',
+      lessonSlug: 'seeing-five-as-parts',
+      title: 'Seeing 5 as Parts',
+      overviewHref: '/learn/math/subitizing/seeing-five-as-parts',
+      practiceHref: '/learn/math/subitizing/seeing-five-as-parts/practice',
+    });
+
+    expect(getReadyMathLessonsForCourse('subitizing')).toEqual([
+      subitizingLesson,
+      seeingFiveLesson,
+    ]);
+    expect(getReadyMathLessonIdsForCourse('subitizing')).toEqual([
+      'math-s1-01-subitizing',
+      'math-s1-01-u2-seeing-five-as-parts',
+    ]);
 
     for (const missingKey of [
       '',

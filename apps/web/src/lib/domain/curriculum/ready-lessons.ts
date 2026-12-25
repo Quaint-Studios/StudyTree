@@ -35,6 +35,14 @@ export const READY_MATH_LESSONS: readonly ReadyMathLessonEntry[] = Object.freeze
     overviewHref: '/learn/math/subitizing/flash-and-five-frames',
     practiceHref: '/learn/math/subitizing/flash-and-five-frames/practice',
   }),
+  Object.freeze({
+    id: 'math-s1-01-u2-seeing-five-as-parts',
+    courseSlug: 'subitizing',
+    lessonSlug: 'seeing-five-as-parts',
+    title: 'Seeing 5 as Parts',
+    overviewHref: '/learn/math/subitizing/seeing-five-as-parts',
+    practiceHref: '/learn/math/subitizing/seeing-five-as-parts/practice',
+  }),
 ]);
 
 const EMPTY_READY_LESSONS: readonly ReadyMathLessonEntry[] = Object.freeze([]);

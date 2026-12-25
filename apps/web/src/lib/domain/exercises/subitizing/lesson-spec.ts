@@ -7,9 +7,11 @@ import type {
   ManipulativeShape,
   RoundBand,
   StimulusLayoutKind,
+  SubitizingCompletionCopySpec,
   SubitizingLessonSpec,
   SubitizingReviewStatus,
   SubitizingRoundSpec,
+  SubitizingTaskMode,
   SubitizingTeachSpec,
   SubitizingTimingConfig,
 } from '#lib/domain/exercises/subitizing/types.ts';
@@ -33,6 +35,8 @@ const VALID_REVIEW_STATUSES = new Set<SubitizingReviewStatus>([
   'human-reviewed',
   'released',
 ]);
+const VALID_TASK_MODES = new Set<SubitizingTaskMode>(['keypad', 'fill-to-target']);
+const VALID_CONSTRUCTIVE_LAYOUTS = new Set<StimulusLayoutKind>(['five-frame', 'ten-frame']);
 
 const FORBIDDEN_OBJECT_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 
@@ -54,8 +58,17 @@ const ALLOWED_ROOT_KEYS = new Set([
   'maxRemediationRounds',
   'timing',
   'teach',
+  'completion',
   'rounds',
   'provenance',
+]);
+
+const ALLOWED_COMPLETION_KEYS = new Set([
+  'strongBody',
+  'graduateBody',
+  'growingBody',
+  'trickyFlashBody',
+  'trickySteadyBody',
 ]);
 
 const ALLOWED_TEACH_KEYS = new Set([
@@ -88,6 +101,14 @@ const ALLOWED_ROUND_KEYS = new Set([
   'shape',
   'flashMs',
   'band',
+  'taskMode',
+  'wholeCount',
+  'givenPart',
+  'uniformStimulusColor',
+  'prompt',
+  'correctFeedback',
+  'missTitle',
+  'missFeedback',
 ]);
 
 const ALLOWED_PROVENANCE_KEYS = new Set(['authoring', 'rationalePath', 'citationCount']);
@@ -255,6 +276,43 @@ function parseTeachSpec(raw: unknown): SubitizingTeachSpec {
   };
 }
 
+function parseCompletionCopySpec(raw: unknown): SubitizingCompletionCopySpec {
+  if (!isPlainObject(raw)) {
+    throw new Error('Invalid subitizing lesson spec: completion must be an object.');
+  }
+  assertAllowedKeys(raw, ALLOWED_COMPLETION_KEYS, 'completion');
+
+  const strongBody = assertNonEmptyString(raw.strongBody, 'completion.strongBody');
+  const result: {
+    strongBody: string;
+    graduateBody?: string;
+    growingBody?: string;
+    trickyFlashBody?: string;
+    trickySteadyBody?: string;
+  } = { strongBody };
+
+  if (raw.graduateBody !== undefined) {
+    result.graduateBody = assertNonEmptyString(raw.graduateBody, 'completion.graduateBody');
+  }
+  if (raw.growingBody !== undefined) {
+    result.growingBody = assertNonEmptyString(raw.growingBody, 'completion.growingBody');
+  }
+  if (raw.trickyFlashBody !== undefined) {
+    result.trickyFlashBody = assertNonEmptyString(
+      raw.trickyFlashBody,
+      'completion.trickyFlashBody',
+    );
+  }
+  if (raw.trickySteadyBody !== undefined) {
+    result.trickySteadyBody = assertNonEmptyString(
+      raw.trickySteadyBody,
+      'completion.trickySteadyBody',
+    );
+  }
+
+  return result;
+}
+
 function parseRoundSpec(
   raw: unknown,
   index: number,
@@ -271,14 +329,93 @@ function parseRoundSpec(
     throw new Error(`Invalid subitizing lesson spec: rounds[${index}].layout is unsupported.`);
   }
 
-  const minAllowedCount = layout === 'grouped-clusters' ? 2 : 1;
+  let taskMode: SubitizingTaskMode | undefined;
+  if (raw.taskMode !== undefined) {
+    if (
+      typeof raw.taskMode !== 'string' ||
+      !VALID_TASK_MODES.has(raw.taskMode as SubitizingTaskMode)
+    ) {
+      throw new Error(`Invalid subitizing lesson spec: rounds[${index}].taskMode is unsupported.`);
+    }
+    taskMode = raw.taskMode as SubitizingTaskMode;
+  }
+  const effectiveTaskMode: SubitizingTaskMode = taskMode ?? 'keypad';
+
+  let uniformStimulusColor: boolean | undefined;
+  if (raw.uniformStimulusColor !== undefined) {
+    if (typeof raw.uniformStimulusColor !== 'boolean') {
+      throw new Error(
+        `Invalid subitizing lesson spec: rounds[${index}].uniformStimulusColor must be a boolean.`,
+      );
+    }
+    uniformStimulusColor = raw.uniformStimulusColor;
+  }
+
+  const prompt =
+    raw.prompt !== undefined
+      ? assertNonEmptyString(raw.prompt, `rounds[${index}].prompt`)
+      : undefined;
+  const correctFeedback =
+    raw.correctFeedback !== undefined
+      ? assertNonEmptyString(raw.correctFeedback, `rounds[${index}].correctFeedback`)
+      : undefined;
+  const missTitle =
+    raw.missTitle !== undefined
+      ? assertNonEmptyString(raw.missTitle, `rounds[${index}].missTitle`)
+      : undefined;
+  const missFeedback =
+    raw.missFeedback !== undefined
+      ? assertNonEmptyString(raw.missFeedback, `rounds[${index}].missFeedback`)
+      : undefined;
+
   const maxAllowedCount = layout === 'five-frame' ? 5 : 10;
+  let wholeCount: number | undefined;
+  let givenPart: number | undefined;
+
+  if (effectiveTaskMode === 'fill-to-target') {
+    if (!VALID_CONSTRUCTIVE_LAYOUTS.has(layout)) {
+      throw new Error(
+        `Invalid subitizing lesson spec: rounds[${index}].layout must be five-frame or ten-frame for fill-to-target.`,
+      );
+    }
+    wholeCount = assertIntInRange(
+      raw.wholeCount,
+      2,
+      maxAllowedCount,
+      `rounds[${index}].wholeCount`,
+    );
+    givenPart = assertIntInRange(raw.givenPart, 1, wholeCount - 1, `rounds[${index}].givenPart`);
+  } else {
+    if (raw.wholeCount !== undefined) {
+      throw new Error(
+        `Invalid subitizing lesson spec: rounds[${index}].wholeCount is only supported on fill-to-target rounds.`,
+      );
+    }
+    if (raw.givenPart !== undefined) {
+      throw new Error(
+        `Invalid subitizing lesson spec: rounds[${index}].givenPart is only supported on fill-to-target rounds.`,
+      );
+    }
+  }
+
+  const minAllowedCount = layout === 'grouped-clusters' ? 2 : 1;
   const targetCount = assertIntInRange(
     raw.targetCount,
     minAllowedCount,
     maxAllowedCount,
     `rounds[${index}].targetCount`,
   );
+
+  if (
+    effectiveTaskMode === 'fill-to-target' &&
+    wholeCount !== undefined &&
+    givenPart !== undefined &&
+    givenPart + targetCount !== wholeCount
+  ) {
+    throw new Error(
+      `Invalid subitizing lesson spec: rounds[${index}].givenPart (${givenPart}) + targetCount (${targetCount}) must equal wholeCount (${wholeCount}).`,
+    );
+  }
 
   const maxKeys = raw.maxKeys;
   if (maxKeys !== 5 && maxKeys !== 10) {
@@ -295,12 +432,22 @@ function parseRoundSpec(
     throw new Error(`Invalid subitizing lesson spec: rounds[${index}].shape is unsupported.`);
   }
 
-  const flashMs = assertIntInRange(
-    raw.flashMs,
-    timing.minFlashMs,
-    timing.maxFlashMs,
-    `rounds[${index}].flashMs`,
-  );
+  let flashMs: number;
+  if (effectiveTaskMode === 'fill-to-target') {
+    if (raw.flashMs !== 0) {
+      throw new Error(
+        `Invalid subitizing lesson spec: rounds[${index}].flashMs must be 0 for steady fill-to-target rounds.`,
+      );
+    }
+    flashMs = 0;
+  } else {
+    flashMs = assertIntInRange(
+      raw.flashMs,
+      timing.minFlashMs,
+      timing.maxFlashMs,
+      `rounds[${index}].flashMs`,
+    );
+  }
 
   const band = raw.band as Exclude<RoundBand, 'remediation'>;
   if (!VALID_STATIC_BANDS.has(band)) {
@@ -317,17 +464,43 @@ function parseRoundSpec(
     const maxPart = layout === 'grouped-clusters' ? 6 : 9;
     const partA = assertIntInRange(raw.parts[0], 1, maxPart, `rounds[${index}].parts[0]`);
     const partB = assertIntInRange(raw.parts[1], 1, maxPart, `rounds[${index}].parts[1]`);
-    if (partA + partB !== targetCount) {
+    const expectedPartsSum =
+      effectiveTaskMode === 'fill-to-target' && wholeCount !== undefined ? wholeCount : targetCount;
+    if (partA + partB !== expectedPartsSum) {
       throw new Error(
-        `Invalid subitizing lesson spec: rounds[${index}].parts sum (${partA + partB}) must equal targetCount (${targetCount}).`,
+        `Invalid subitizing lesson spec: rounds[${index}].parts sum (${partA + partB}) must equal ${expectedPartsSum}.`,
+      );
+    }
+    if (
+      effectiveTaskMode === 'fill-to-target' &&
+      givenPart !== undefined &&
+      (partA !== givenPart || partB !== targetCount)
+    ) {
+      throw new Error(
+        `Invalid subitizing lesson spec: rounds[${index}].parts must equal [givenPart, targetCount] ([${givenPart}, ${targetCount}]).`,
       );
     }
     parts = [partA, partB] as const;
   }
 
-  return parts !== undefined
-    ? { id, layout, targetCount, parts, maxKeys, shape, flashMs, band }
-    : { id, layout, targetCount, maxKeys, shape, flashMs, band };
+  return {
+    id,
+    layout,
+    targetCount,
+    ...(parts !== undefined ? { parts } : {}),
+    maxKeys,
+    shape,
+    flashMs,
+    band,
+    ...(taskMode !== undefined ? { taskMode } : {}),
+    ...(wholeCount !== undefined ? { wholeCount } : {}),
+    ...(givenPart !== undefined ? { givenPart } : {}),
+    ...(uniformStimulusColor !== undefined ? { uniformStimulusColor } : {}),
+    ...(prompt !== undefined ? { prompt } : {}),
+    ...(correctFeedback !== undefined ? { correctFeedback } : {}),
+    ...(missTitle !== undefined ? { missTitle } : {}),
+    ...(missFeedback !== undefined ? { missFeedback } : {}),
+  };
 }
 
 export function parseSubitizingLessonSpec(raw: unknown): SubitizingLessonSpec {
@@ -424,6 +597,8 @@ export function parseSubitizingLessonSpec(raw: unknown): SubitizingLessonSpec {
   }
 
   const teach = raw.teach !== undefined ? parseTeachSpec(raw.teach) : undefined;
+  const completion =
+    raw.completion !== undefined ? parseCompletionCopySpec(raw.completion) : undefined;
 
   const baseSpec: SubitizingLessonSpec = {
     schemaVersion: 1,
@@ -458,17 +633,23 @@ export function parseSubitizingLessonSpec(raw: unknown): SubitizingLessonSpec {
     },
   };
 
-  return teach !== undefined ? { ...baseSpec, teach } : baseSpec;
+  return {
+    ...baseSpec,
+    ...(teach !== undefined ? { teach } : {}),
+    ...(completion !== undefined ? { completion } : {}),
+  };
 }
 
 export const SUBITIZING_DEFAULT_SPEC: SubitizingLessonSpec =
   parseSubitizingLessonSpec(rawSubitizingLesson);
 
-export type SubitizingSpecId = 'flash-and-five-frames';
+export type SubitizingSpecId = 'flash-and-five-frames' | 'seeing-five-as-parts';
 
 const SUBITIZING_SPEC_LOADERS: Readonly<Record<SubitizingSpecId, () => Promise<unknown>>> = {
   'flash-and-five-frames': () =>
     import('@curriculum/mathematics/stage-1/01-subitizing/lesson.json'),
+  'seeing-five-as-parts': () =>
+    import('@curriculum/mathematics/stage-1/01-subitizing/u2-l1-seeing-five-as-parts.json'),
 };
 
 const validatedSpecCache = new Map<SubitizingSpecId, SubitizingLessonSpec>();

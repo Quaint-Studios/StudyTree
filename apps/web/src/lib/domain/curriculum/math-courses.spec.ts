@@ -144,7 +144,10 @@ describe('77-course Mathematics subject index', () => {
     expect(subitizing).not.toBeNull();
     expect(subitizing?.status).toBe('ready');
     expect(subitizing?.featuredLessonSlug).toBe('flash-and-five-frames');
-    expect(subitizing?.readyLessonIds).toEqual(['math-s1-01-subitizing']);
+    expect(subitizing?.readyLessonIds).toEqual([
+      'math-s1-01-subitizing',
+      'math-s1-01-u2-seeing-five-as-parts',
+    ]);
     expect(subitizing?.readyLessonIds).toEqual(getReadyMathLessonIdsForCourse('subitizing'));
     expect(getMathCourseBySlug('algebra-i')?.readyLessonIds).toBeUndefined();
     expect(subitizing?.reviewStatus).toBe(

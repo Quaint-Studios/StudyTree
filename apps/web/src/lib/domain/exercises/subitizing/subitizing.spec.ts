@@ -1,12 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildRemediationRound,
+  buildRoundStimulus,
   buildTeachStimulus,
   classifyAttempt,
   computeCompletionTier,
   generateStimulus,
   getCurrentRound,
+  getVisibleStimulus,
   initSubitizing,
+  isFillToTargetRound,
   isSubitizingSpecId,
   loadSubitizingLessonSpec,
   parseSubitizingLessonSpec,
@@ -438,6 +441,7 @@ describe('Subitizing lesson.json schema validation', () => {
 
   it('lazy-loads allowlisted specs and fails closed on invalid or prototype keys', async () => {
     expect(isSubitizingSpecId('flash-and-five-frames')).toBe(true);
+    expect(isSubitizingSpecId('seeing-five-as-parts')).toBe(true);
     for (const invalidId of [
       undefined,
       '',
@@ -461,6 +465,205 @@ describe('Subitizing lesson.json schema validation', () => {
 
     const cached = await loadSubitizingLessonSpec('flash-and-five-frames');
     expect(cached).toBe(loaded);
+
+    const seeingFive = await loadSubitizingLessonSpec('seeing-five-as-parts');
+    expect(seeingFive).not.toBeNull();
+    expect(seeingFive?.id).toBe('math-s1-01-u2-seeing-five-as-parts');
+    expect(seeingFive?.slug).toBe('seeing-five-as-parts');
+    expect(seeingFive?.prerequisites).toEqual(['math-s1-01-subitizing']);
+    expect(seeingFive?.teach).toEqual({
+      id: 'teach-u2-l1-five-parts',
+      badge: 'See it first',
+      layout: 'five-frame',
+      targetCount: 5,
+      parts: [3, 2],
+      shape: 'cushion',
+      step1Caption: 'First, 3 green counters.',
+      caption: "3 and 2 fill the whole row. That's 5!",
+      step1ButtonLabel: 'Show Next',
+      ctaLabel: 'Start Practice',
+    });
+    expect(seeingFive?.rounds).toHaveLength(8);
+    expect(seeingFive?.rounds.map((r) => r.flashMs)).toEqual([
+      1100, 1100, 0, 0, 850, 850, 800, 800,
+    ]);
+    expect(seeingFive?.rounds[2]).toMatchObject({
+      id: 'u2l1-r3-fill-to-5-from-3',
+      taskMode: 'fill-to-target',
+      wholeCount: 5,
+      givenPart: 3,
+      targetCount: 2,
+      parts: [3, 2],
+      prompt: 'How many more to fill 5?',
+    });
+    expect(seeingFive?.rounds[3]).toMatchObject({
+      id: 'u2l1-r4-fill-to-5-from-4',
+      taskMode: 'fill-to-target',
+      wholeCount: 5,
+      givenPart: 4,
+      targetCount: 1,
+      parts: [4, 1],
+      prompt: 'How many more to fill 5?',
+    });
+    expect(seeingFive?.rounds[5]?.uniformStimulusColor).toBe(true);
+    expect(seeingFive?.rounds[6]?.layout).toBe('grouped-clusters');
+    expect(seeingFive?.rounds[7]?.shape).toBe('hex');
+    expect(seeingFive?.completion?.strongBody).toBe('You spotted the parts that fill 5 with ease.');
+    expect(parseSubitizingLessonSpec(seeingFive)).toEqual(seeingFive);
+    expect(await loadSubitizingLessonSpec('seeing-five-as-parts')).toBe(seeingFive);
+  });
+
+  it('rejects malformed fill-to-target, uniformStimulusColor, and completion copy fields', () => {
+    expect(() =>
+      parseSubitizingLessonSpec({
+        ...SUBITIZING_DEFAULT_SPEC,
+        completion: { strongBody: 'Good', extra: 'nope' },
+      }),
+    ).toThrow(/unknown key/i);
+
+    const pollutedCompletion = JSON.parse('{"__proto__":{"polluted":true},"strongBody":"Good"}');
+    expect(() =>
+      parseSubitizingLessonSpec({
+        ...SUBITIZING_DEFAULT_SPEC,
+        completion: pollutedCompletion,
+      }),
+    ).toThrow(/forbidden key "__proto__"/i);
+
+    expect(() =>
+      parseSubitizingLessonSpec({
+        ...SUBITIZING_DEFAULT_SPEC,
+        rounds: [
+          {
+            id: 'bad-mode',
+            layout: 'five-frame',
+            targetCount: 5,
+            maxKeys: 5,
+            shape: 'cushion',
+            flashMs: 850,
+            band: 'conceptual',
+            taskMode: 'drag-drop',
+          },
+        ],
+      }),
+    ).toThrow(/taskMode is unsupported/i);
+
+    expect(() =>
+      parseSubitizingLessonSpec({
+        ...SUBITIZING_DEFAULT_SPEC,
+        rounds: [
+          {
+            id: 'keypad-whole',
+            layout: 'five-frame',
+            targetCount: 5,
+            wholeCount: 5,
+            maxKeys: 5,
+            shape: 'cushion',
+            flashMs: 850,
+            band: 'conceptual',
+          },
+        ],
+      }),
+    ).toThrow(/wholeCount is only supported on fill-to-target/i);
+
+    expect(() =>
+      parseSubitizingLessonSpec({
+        ...SUBITIZING_DEFAULT_SPEC,
+        rounds: [
+          {
+            id: 'fill-scatter',
+            layout: 'irregular-scatter',
+            targetCount: 2,
+            wholeCount: 5,
+            givenPart: 3,
+            maxKeys: 5,
+            shape: 'cushion',
+            flashMs: 0,
+            band: 'conceptual',
+            taskMode: 'fill-to-target',
+          },
+        ],
+      }),
+    ).toThrow(/five-frame or ten-frame/i);
+
+    expect(() =>
+      parseSubitizingLessonSpec({
+        ...SUBITIZING_DEFAULT_SPEC,
+        rounds: [
+          {
+            id: 'fill-nonzero-flash',
+            layout: 'five-frame',
+            targetCount: 2,
+            wholeCount: 5,
+            givenPart: 3,
+            maxKeys: 5,
+            shape: 'cushion',
+            flashMs: 850,
+            band: 'conceptual',
+            taskMode: 'fill-to-target',
+          },
+        ],
+      }),
+    ).toThrow(/flashMs must be 0/i);
+
+    expect(() =>
+      parseSubitizingLessonSpec({
+        ...SUBITIZING_DEFAULT_SPEC,
+        rounds: [
+          {
+            id: 'fill-sum-mismatch',
+            layout: 'five-frame',
+            targetCount: 3,
+            wholeCount: 5,
+            givenPart: 3,
+            maxKeys: 5,
+            shape: 'cushion',
+            flashMs: 0,
+            band: 'conceptual',
+            taskMode: 'fill-to-target',
+          },
+        ],
+      }),
+    ).toThrow(/must equal wholeCount/i);
+
+    expect(() =>
+      parseSubitizingLessonSpec({
+        ...SUBITIZING_DEFAULT_SPEC,
+        rounds: [
+          {
+            id: 'fill-parts-order',
+            layout: 'five-frame',
+            targetCount: 2,
+            wholeCount: 5,
+            givenPart: 3,
+            parts: [2, 3],
+            maxKeys: 5,
+            shape: 'cushion',
+            flashMs: 0,
+            band: 'conceptual',
+            taskMode: 'fill-to-target',
+          },
+        ],
+      }),
+    ).toThrow(/parts must equal \[givenPart, targetCount\]/i);
+
+    expect(() =>
+      parseSubitizingLessonSpec({
+        ...SUBITIZING_DEFAULT_SPEC,
+        rounds: [
+          {
+            id: 'bad-uniform',
+            layout: 'five-frame',
+            targetCount: 5,
+            parts: [3, 2],
+            maxKeys: 5,
+            shape: 'cushion',
+            flashMs: 850,
+            band: 'conceptual',
+            uniformStimulusColor: 'yes',
+          },
+        ],
+      }),
+    ).toThrow(/uniformStimulusColor must be a boolean/i);
   });
 });
 
@@ -1339,5 +1542,209 @@ describe('Subitizing MVU engine transitions, safety guards, and completion tiers
     });
     expect(toggledOff.state.steadyMode).toBe(false);
     expect(toggledOff.state.completionTier).toBe('strong');
+  });
+
+  it('supports steady fill-to-target well placement, clearing, constructive checks, and uniformStimulusColor reveal', async () => {
+    const spec = (await loadSubitizingLessonSpec('seeing-five-as-parts'))!;
+    expect(spec).not.toBeNull();
+
+    let { state } = initSubitizing({ spec, seed: 17 });
+    expect(state.phase).toBe('teach');
+    expect(state.placedWellIndices).toEqual([]);
+
+    // Complete R1 and R2 (flash keypad rounds).
+    ({ state } = playCurrentRound(state, 5));
+    expect(state.feedback?.customSubtitle).toBe('3 and 2 make 5.');
+    ({ state } = updateSubitizing(state, { type: 'AdvanceRound' }));
+    expect(state.phase).toBe('flashing');
+
+    ({ state } = playCurrentRound(state, 5));
+    expect(state.feedback?.customSubtitle).toBe('4 and 1 make 5.');
+
+    // Advancing into R3 (fill-to-target) enters awaiting-answer directly even in Flash mode (no veil, no timer).
+    const toR3 = updateSubitizing(state, { type: 'AdvanceRound' });
+    state = toR3.state;
+    expect(state.roundIndex).toBe(2);
+    expect(isFillToTargetRound(getCurrentRound(state))).toBe(true);
+    expect(state.steadyMode).toBe(false);
+    expect(state.phase).toBe('awaiting-answer');
+    expect(state.placedWellIndices).toEqual([]);
+    expect(toR3.effects).toEqual([]);
+    expect(verifyStimulusGeometry(state.stimulus).valid).toBe(true);
+
+    // StartFlash, PeekAgain, and CheckConstructive with zero placed wells are no-ops.
+    expect(updateSubitizing(state, { type: 'StartFlash' }).state).toBe(state);
+    expect(updateSubitizing(state, { type: 'PeekAgain' }).state).toBe(state);
+    expect(updateSubitizing(state, { type: 'CheckConstructive', nowMs: 1200 }).state).toBe(state);
+    expect(updateSubitizing(state, { type: 'ClearPlaced' }).state).toBe(state);
+
+    // Locked given-part wells (0..2) and out-of-range/non-integer wells are ignored.
+    for (const invalidWell of [-1, 0, 1, 2, 5, 9, 3.5, Number.NaN]) {
+      expect(updateSubitizing(state, { type: 'ToggleWell', wellIndex: invalidWell }).state).toBe(
+        state,
+      );
+    }
+
+    // Visible stimulus during awaiting-answer starts with 3 Group A counters and 2 empty wells.
+    const initialVisibleR3 = getVisibleStimulus(state);
+    expect(initialVisibleR3.kind).toBe('five-frame');
+    if (initialVisibleR3.kind === 'five-frame') {
+      expect(initialVisibleR3.cells.map((c) => c.group)).toEqual(['A', 'A', 'A', null, null]);
+    }
+
+    // Toggling wells 4 then 3 sorts placedWellIndices ascending and updates visible stimulus.
+    ({ state } = updateSubitizing(state, { type: 'ToggleWell', wellIndex: 4 }));
+    expect(state.placedWellIndices).toEqual([4]);
+    ({ state } = updateSubitizing(state, { type: 'ToggleWell', wellIndex: 3 }));
+    expect(state.placedWellIndices).toEqual([3, 4]);
+
+    const filledVisibleR3 = getVisibleStimulus(state);
+    if (filledVisibleR3.kind === 'five-frame') {
+      expect(filledVisibleR3.cells.map((c) => c.group)).toEqual(['A', 'A', 'A', 'B', 'B']);
+    }
+
+    // Toggling an occupied well removes it; ClearPlaced empties all placed wells.
+    ({ state } = updateSubitizing(state, { type: 'ToggleWell', wellIndex: 3 }));
+    expect(state.placedWellIndices).toEqual([4]);
+    ({ state } = updateSubitizing(state, { type: 'ClearPlaced' }));
+    expect(state.placedWellIndices).toEqual([]);
+
+    // Toggling Steady -> Flash on a fill-to-target round never resets to ready veil.
+    ({ state } = updateSubitizing(state, {
+      type: 'SetSteadyMode',
+      enabled: true,
+      origin: 'manual',
+    }));
+    ({ state } = updateSubitizing(state, {
+      type: 'SetSteadyMode',
+      enabled: false,
+      origin: 'manual',
+    }));
+    expect(state.phase).toBe('awaiting-answer');
+
+    // Placing 1 counter on R3 (needs 2) records a constructive miss with tailored repair copy and zero serial-counting false positive.
+    ({ state } = updateSubitizing(state, { type: 'ToggleWell', wellIndex: 3 }));
+    const missR3 = updateSubitizing(state, { type: 'CheckConstructive', nowMs: 6000 });
+    state = missR3.state;
+    expect(state.phase).toBe('feedback');
+    expect(state.feedback?.correct).toBe(false);
+    expect(state.feedback?.pickedAnswer).toBe(1);
+    expect(state.feedback?.expectedAnswer).toBe(2);
+    expect(state.feedback?.diagnosticCode).toBeNull();
+    expect(state.feedback?.customTitle).toBe('You needed 2 more.');
+    expect(state.feedback?.customSubtitle).toBe(
+      '3 are already in the tray. 2 more fill all 5 spots.',
+    );
+    expect(missR3.effects).toEqual([]);
+    expect(state.remediationCount).toBe(0);
+
+    // Feedback reveals full canonical 3 green + 2 blue proof.
+    const feedbackVisibleR3 = getVisibleStimulus(state);
+    if (feedbackVisibleR3.kind === 'five-frame') {
+      expect(feedbackVisibleR3.cells.map((c) => c.group)).toEqual(['A', 'A', 'A', 'B', 'B']);
+      expect(feedbackVisibleR3.parts).toEqual([3, 2]);
+    }
+
+    // Advance into R4 (fill-to-5 from 4): placedWellIndices resets to [] and enters awaiting-answer directly.
+    const toR4 = updateSubitizing(state, { type: 'AdvanceRound' });
+    state = toR4.state;
+    expect(state.roundIndex).toBe(3);
+    expect(state.phase).toBe('awaiting-answer');
+    expect(state.placedWellIndices).toEqual([]);
+    expect(toR4.effects).toEqual([]);
+
+    // Well 3 is locked on R4 (givenPart = 4), well 4 is unlocked.
+    expect(updateSubitizing(state, { type: 'ToggleWell', wellIndex: 3 }).state).toBe(state);
+    ({ state } = updateSubitizing(state, { type: 'ToggleWell', wellIndex: 4 }));
+    const hitR4 = updateSubitizing(state, { type: 'CheckConstructive', nowMs: 1100 });
+    state = hitR4.state;
+    expect(state.phase).toBe('feedback');
+    expect(state.feedback?.correct).toBe(true);
+    expect(state.feedback?.customSubtitle).toBe('4 and 1 fill all 5 spots.');
+    expect(hitR4.effects).toEqual([
+      { type: 'TriggerBurstVfx', answer: 1, triggerCount: state.vfxTriggerCount },
+    ]);
+
+    // Advance through R5 to R6 (uniformStimulusColor: true, single-color full 5-frame).
+    ({ state } = updateSubitizing(state, { type: 'AdvanceRound' }));
+    expect(state.phase).toBe('flashing');
+    ({ state } = playCurrentRound(state, 5));
+    ({ state } = updateSubitizing(state, { type: 'AdvanceRound' }));
+    expect(state.roundIndex).toBe(5);
+    expect(getCurrentRound(state).uniformStimulusColor).toBe(true);
+
+    // During flashing, awaiting-answer, and feedback, all 5 counters stay Group A.
+    const uniformFlashing = getVisibleStimulus(state);
+    expect(uniformFlashing.kind).toBe('five-frame');
+    if (uniformFlashing.kind === 'five-frame') {
+      expect(uniformFlashing.cells.map((c) => c.group)).toEqual(['A', 'A', 'A', 'A', 'A']);
+    }
+    ({ state } = updateSubitizing(state, { type: 'FlashElapsed' }));
+    const uniformAwaiting = getVisibleStimulus(state);
+    if (uniformAwaiting.kind === 'five-frame') {
+      expect(uniformAwaiting.cells.map((c) => c.group)).toEqual(['A', 'A', 'A', 'A', 'A']);
+    }
+
+    ({ state } = updateSubitizing(state, { type: 'SubmitAnswer', answer: 5, latencyMs: 850 }));
+    const revealedR6 = getVisibleStimulus(state);
+    if (revealedR6.kind === 'five-frame') {
+      expect(revealedR6.cells.map((c) => c.group)).toEqual(['A', 'A', 'A', 'A', 'A']);
+      expect(revealedR6.parts).toBeNull();
+    }
+
+    // Verify uniformStimulusColor masks Group B during flash/ask and reveals parts on feedback when parts exist.
+    const maskedSplitSpec = parseSubitizingLessonSpec({
+      ...spec,
+      id: 'math-s1-01-test-uniform-split',
+      teach: undefined,
+      rounds: [
+        {
+          id: 'r1-ten-frame-6-uniform',
+          layout: 'ten-frame',
+          targetCount: 6,
+          parts: [5, 1],
+          maxKeys: 10,
+          shape: 'cushion',
+          flashMs: 850,
+          band: 'transfer',
+          uniformStimulusColor: true,
+        },
+      ],
+    });
+    let maskedState = initSubitizing({ spec: maskedSplitSpec, seed: 5 }).state;
+    ({ state: maskedState } = updateSubitizing(maskedState, { type: 'StartFlash' }));
+    const maskedFlash = getVisibleStimulus(maskedState);
+    if (maskedFlash.kind === 'ten-frame') {
+      expect(maskedFlash.cells.slice(0, 6).map((c) => c.group)).toEqual([
+        'A',
+        'A',
+        'A',
+        'A',
+        'A',
+        'A',
+      ]);
+    }
+    ({ state: maskedState } = updateSubitizing(maskedState, { type: 'FlashElapsed' }));
+    ({ state: maskedState } = updateSubitizing(maskedState, {
+      type: 'SubmitAnswer',
+      answer: 6,
+      latencyMs: 600,
+    }));
+    const maskedReveal = getVisibleStimulus(maskedState);
+    if (maskedReveal.kind === 'ten-frame') {
+      expect(maskedReveal.cells.slice(0, 6).map((c) => c.group)).toEqual([
+        'A',
+        'A',
+        'A',
+        'A',
+        'A',
+        'B',
+      ]);
+    }
+
+    // Verify buildRoundStimulus produces geometrically valid stimuli for all rounds.
+    for (const round of spec.rounds) {
+      expect(verifyStimulusGeometry(buildRoundStimulus(round, 13)).valid).toBe(true);
+    }
   });
 });

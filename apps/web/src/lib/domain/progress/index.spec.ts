@@ -78,8 +78,12 @@ describe('progress domain helpers and trackable lesson allowlist', () => {
 
   it('allows only canonical ready curriculum lessons and rejects legacy, upcoming, or malformed lesson IDs', () => {
     expect(getTrackableLessonIds()).toEqual(READY_MATH_LESSONS.map((lesson) => lesson.id));
-    expect(getTrackableLessonIds()).toEqual(['math-s1-01-subitizing']);
+    expect(getTrackableLessonIds()).toEqual([
+      'math-s1-01-subitizing',
+      'math-s1-01-u2-seeing-five-as-parts',
+    ]);
     expect(isTrackableLessonId('math-s1-01-subitizing')).toBe(true);
+    expect(isTrackableLessonId('math-s1-01-u2-seeing-five-as-parts')).toBe(true);
     expect(isTrackableLessonId(SUBITIZING_DEFAULT_SPEC.id)).toBe(true);
 
     for (const badId of [

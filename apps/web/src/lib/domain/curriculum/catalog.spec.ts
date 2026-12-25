@@ -8,6 +8,7 @@ import {
   LEARN_LAYOUT_OPTIONS,
   MATH_CURRICULUM_LESSONS,
   MATH_STAGE_DEFINITIONS,
+  SEEING_FIVE_AS_PARTS_OVERVIEW_CONTENT,
   STAGE_1_MATH_LESSONS,
   SUBJECTS,
   SUBITIZING_OVERVIEW_CONTENT,
@@ -196,6 +197,25 @@ describe('curriculum catalog', () => {
     expect(SUBITIZING_OVERVIEW_CONTENT.ctaTitle).toBe('Ready to try Subitizing?');
     expect(SUBITIZING_OVERVIEW_CONTENT.ctaSubtitle).toBe(
       '9 untimed rounds, calm visual practice, jump right in.',
+    );
+
+    expect(SEEING_FIVE_AS_PARTS_OVERVIEW_CONTENT.seoTitle).toBe(
+      'Seeing 5 as Parts: Five-Frame Math Lesson | StudyTree',
+    );
+    expect(SEEING_FIVE_AS_PARTS_OVERVIEW_CONTENT.seoTitle.length).toBeLessThanOrEqual(65);
+    expect(SEEING_FIVE_AS_PARTS_OVERVIEW_CONTENT.seoDescription.length).toBeGreaterThanOrEqual(110);
+    expect(SEEING_FIVE_AS_PARTS_OVERVIEW_CONTENT.seoDescription.length).toBeLessThanOrEqual(160);
+    expect(SEEING_FIVE_AS_PARTS_OVERVIEW_CONTENT.facts).toHaveLength(3);
+    expect(SEEING_FIVE_AS_PARTS_OVERVIEW_CONTENT.roundGroupsHeading).toBe(
+      'What happens in the 8 rounds',
+    );
+    expect(SEEING_FIVE_AS_PARTS_OVERVIEW_CONTENT.roundGroups).toHaveLength(3);
+    expect(SEEING_FIVE_AS_PARTS_OVERVIEW_CONTENT.faqs).toHaveLength(3);
+    expect(SEEING_FIVE_AS_PARTS_OVERVIEW_CONTENT.ctaTitle).toBe(
+      'Ready to practice Seeing 5 as Parts?',
+    );
+    expect(SEEING_FIVE_AS_PARTS_OVERVIEW_CONTENT.ctaSubtitle).toBe(
+      '8 untimed rounds, calm visual practice, jump right in.',
     );
   });
 

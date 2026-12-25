@@ -4,9 +4,10 @@
   import { Check, RotateCcw, X } from '@lucide/svelte';
   import { SUBITIZING_OVERVIEW_HREF } from '#lib/domain/curriculum/catalog.ts';
   import {
-    buildTeachStimulus,
     getCurrentRound,
+    getVisibleStimulus,
     initSubitizing,
+    isFillToTargetRound,
     updateSubitizing,
     type FeedbackSummary,
     type SubitizingLessonSpec,
@@ -134,6 +135,9 @@
   const nextLessonTitle = $derived(nextLesson?.title.trim() ?? '');
   const showNextLessonCta = $derived(resolvedNextLessonHref !== null);
 
+  const IDLE_WELL_INITIAL_MS = 3500;
+  const IDLE_WELL_FOLLOWUP_MS = 4500;
+
   let lessonState = $state<SubitizingState>(
     untrack(() => initialState ?? initSubitizing({ spec, seed: initialSeed }).state),
   );
@@ -147,8 +151,10 @@
   let highlightControlKey = $state(0);
   let teachVisitCount = $state(0);
   let progressSyncStatus = $state<ProgressSyncStatus>('idle');
+  let idleWellPulse = $state(false);
 
   let flashTimerId: ReturnType<typeof setTimeout> | null = null;
+  let idleWellTimerId: ReturnType<typeof setTimeout> | null = null;
   let awaitingStartedAt: number | null = null;
   let hasUserToggledMode = false;
   let syncAbortController: AbortController | null = null;
@@ -160,12 +166,24 @@
   const isTeach = $derived(lessonState.phase === 'teach' && activeTeach !== null);
   const isFeedback = $derived(lessonState.phase === 'feedback' && lessonState.feedback !== null);
   const isComplete = $derived(lessonState.phase === 'complete');
-
-  const activeStimulus = $derived(
-    isTeach && activeTeach
-      ? buildTeachStimulus(activeTeach, lessonState.teachStep)
-      : lessonState.stimulus,
+  const isFillToTarget = $derived(!isTeach && !isComplete && isFillToTargetRound(currentRound));
+  const interactiveWells = $derived(isFillToTarget && lessonState.phase === 'awaiting-answer');
+  const lockedWellCount = $derived(isFillToTarget ? (currentRound.givenPart ?? 0) : 0);
+  const placedCount = $derived(lessonState.placedWellIndices.length);
+  const unlockedCapacity = $derived(
+    isFillToTarget && currentRound.wholeCount !== undefined && currentRound.givenPart !== undefined
+      ? Math.max(0, currentRound.wholeCount - currentRound.givenPart)
+      : 0,
   );
+  const builderStatusText = $derived(
+    placedCount === 0
+      ? 'Tap empty spots above'
+      : placedCount === 1
+        ? '1 blue counter added'
+        : `${placedCount} blue counters added`,
+  );
+
+  const activeStimulus = $derived(getVisibleStimulus(lessonState));
 
   const progressCurrent = $derived(
     isComplete ? lessonState.rounds.length : lessonState.roundIndex + 1,
@@ -178,7 +196,7 @@
   );
 
   const showPeekButton = $derived(
-    !lessonState.steadyMode && lessonState.phase === 'awaiting-answer',
+    !lessonState.steadyMode && !isFillToTarget && lessonState.phase === 'awaiting-answer',
   );
   const showSeeExampleButton = $derived(
     activeTeach !== null &&
@@ -187,6 +205,7 @@
   const showSteadyNudge = $derived(
     lessonState.showSteadyNudge &&
       !lessonState.steadyMode &&
+      !isFillToTarget &&
       !isTeach &&
       !isFeedback &&
       !isComplete,
@@ -208,7 +227,7 @@
         ? 'reveal-sweep'
         : isTeach ||
             lessonState.phase === 'flashing' ||
-            (lessonState.steadyMode && lessonState.phase === 'awaiting-answer')
+            ((lessonState.steadyMode || isFillToTarget) && lessonState.phase === 'awaiting-answer')
           ? 'entry-snap'
           : 'none',
   );
@@ -222,10 +241,10 @@
     if (isTeach && activeTeach) {
       return lessonState.teachStep === 1 ? activeTeach.step1Caption : activeTeach.caption;
     }
-    if (!lessonState.steadyMode && lessonState.phase === 'ready') {
+    if (!lessonState.steadyMode && !isFillToTarget && lessonState.phase === 'ready') {
       return 'Ready to see how many?';
     }
-    if (!lessonState.steadyMode && lessonState.phase === 'flashing') {
+    if (!lessonState.steadyMode && !isFillToTarget && lessonState.phase === 'flashing') {
       return '';
     }
     if (lessonState.phase === 'feedback') {
@@ -237,6 +256,12 @@
         return 'Take a look at the parts';
       }
       return 'Take a quick look';
+    }
+    if (currentRound.prompt !== undefined) {
+      return currentRound.prompt;
+    }
+    if (isFillToTarget) {
+      return 'How many more to fill 5?';
     }
     return 'How many dots did you see?';
   });
@@ -251,9 +276,19 @@
     }
 
     const tone = feedback.correct ? 'success' : 'miss';
-    const title = feedback.correct
-      ? `Yes, ${feedback.expectedAnswer}!`
-      : `There were ${feedback.expectedAnswer}.`;
+    const title =
+      feedback.customTitle ??
+      (feedback.correct
+        ? `Yes, ${feedback.expectedAnswer}!`
+        : `There were ${feedback.expectedAnswer}.`);
+
+    if (feedback.customSubtitle !== undefined) {
+      return {
+        tone,
+        title,
+        subtitle: feedback.customSubtitle,
+      };
+    }
 
     switch (feedback.hintKind) {
       case 'small-confirm':
@@ -299,12 +334,13 @@
 
   const completionView = $derived.by(() => {
     const tier = lessonState.completionTier ?? 'tricky';
+    const copy = lessonState.spec.completion;
     if (tier === 'strong') {
       return {
         isTricky: false,
         vfxKind: 'stars' as const,
         title: 'Nice work!',
-        body: 'You spotted small groups and parts at a glance.',
+        body: copy?.strongBody ?? 'You spotted small groups and parts at a glance.',
         primaryLabel: 'Practice Again',
         primaryAction: 'restart' as const,
         secondaryKind: 'exit' as const,
@@ -315,7 +351,7 @@
         isTricky: false,
         vfxKind: 'stars' as const,
         title: 'Nice work!',
-        body: 'You spotted those groups clearly. Ready to try Quick flash?',
+        body: copy?.graduateBody ?? 'You spotted those groups clearly. Ready to try Quick flash?',
         primaryLabel: 'Try Quick Flash',
         primaryAction: 'graduate' as const,
         secondaryKind: 'keep-steady' as const,
@@ -326,7 +362,9 @@
         isTricky: false,
         vfxKind: 'ring' as const,
         title: 'Good practice!',
-        body: 'You are getting faster at spotting groups. Try another round to build confidence.',
+        body:
+          copy?.growingBody ??
+          'You are getting faster at spotting groups. Try another round to build confidence.',
         primaryLabel: 'Practice Again',
         primaryAction: 'restart' as const,
         secondaryKind: 'exit' as const,
@@ -337,8 +375,10 @@
       vfxKind: 'none' as const,
       title: 'That one was tricky.',
       body: lessonState.steadyMode
-        ? "You stuck with it to the end. Let's practice smaller groups together."
-        : 'You stuck with it to the end. Steady view lets you look as long as you need.',
+        ? (copy?.trickySteadyBody ??
+          "You stuck with it to the end. Let's practice smaller groups together.")
+        : (copy?.trickyFlashBody ??
+          'You stuck with it to the end. Steady view lets you look as long as you need.'),
       primaryLabel: lessonState.steadyMode ? 'Try Again' : 'Try Steady View',
       primaryAction: lessonState.steadyMode ? ('restart' as const) : ('try-steady' as const),
       secondaryKind: 'exit' as const,
@@ -357,6 +397,14 @@
       clearTimeout(flashTimerId);
       flashTimerId = null;
     }
+  }
+
+  function clearIdleWellPulse() {
+    if (idleWellTimerId !== null) {
+      clearTimeout(idleWellTimerId);
+      idleWellTimerId = null;
+    }
+    idleWellPulse = false;
   }
 
   function abortProgressSync() {
@@ -431,6 +479,8 @@
     const prevPhase = lessonState.phase;
     const prevRoundIndex = lessonState.roundIndex;
     const prevSessionNumber = lessonState.sessionNumber;
+
+    clearIdleWellPulse();
 
     if (
       msg.type === 'Restart' ||
@@ -523,6 +573,23 @@
     dispatch({ type: 'PeekAgain' });
   }
 
+  function handleToggleWell(wellIndex: number) {
+    clearIdleWellPulse();
+    dispatch({ type: 'ToggleWell', wellIndex });
+  }
+
+  function handleClearPlaced() {
+    clearIdleWellPulse();
+    dispatch({ type: 'ClearPlaced' });
+  }
+
+  function handleCheckConstructive() {
+    clearIdleWellPulse();
+    const latencyMs =
+      awaitingStartedAt !== null ? Math.max(0, Math.round(nowMs() - awaitingStartedAt)) : 0;
+    dispatch({ type: 'CheckConstructive', nowMs: Date.now(), latencyMs });
+  }
+
   function handleSelectAnswer(answer: number) {
     const latencyMs =
       awaitingStartedAt !== null ? Math.max(0, Math.round(nowMs() - awaitingStartedAt)) : 0;
@@ -575,7 +642,9 @@
       return;
     }
 
-    const activeControl = target?.closest('a[href], button:not(:disabled)') as HTMLElement | null;
+    const activeControl = target?.closest(
+      'a[href], button:not(:disabled), [role="button"]',
+    ) as HTMLElement | null;
 
     if (event.key === ' ' || event.key === 'r' || event.key === 'R') {
       if (event.key === ' ' && activeControl) return;
@@ -590,10 +659,14 @@
         }
         return;
       }
-      if (!lessonState.steadyMode && lessonState.phase === 'ready') {
+      if (!lessonState.steadyMode && !isFillToTarget && lessonState.phase === 'ready') {
         event.preventDefault();
         handleStartFlash();
-      } else if (!lessonState.steadyMode && lessonState.phase === 'awaiting-answer') {
+      } else if (
+        !lessonState.steadyMode &&
+        !isFillToTarget &&
+        lessonState.phase === 'awaiting-answer'
+      ) {
         event.preventDefault();
         handlePeekAgain();
       }
@@ -611,9 +684,31 @@
         }
         return;
       }
+      if (isFillToTarget && lessonState.phase === 'awaiting-answer' && placedCount > 0) {
+        event.preventDefault();
+        handleCheckConstructive();
+        return;
+      }
       if (lessonState.phase === 'feedback') {
         event.preventDefault();
         handleAdvanceRound();
+      }
+      return;
+    }
+
+    if (isFillToTarget && lessonState.phase === 'awaiting-answer') {
+      if ((event.key === 'Backspace' || event.key === 'Delete') && placedCount > 0) {
+        event.preventDefault();
+        const lastPlaced = lessonState.placedWellIndices[lessonState.placedWellIndices.length - 1];
+        if (lastPlaced !== undefined) {
+          handleToggleWell(lastPlaced);
+        }
+        return;
+      }
+      if (event.key === 'Escape' && placedCount > 0) {
+        event.preventDefault();
+        handleClearPlaced();
+        return;
       }
       return;
     }
@@ -627,11 +722,48 @@
     }
   }
 
+  // Schedule a gentle idle highlight on empty interactive wells and clean up on any change.
+  $effect(() => {
+    const canPulse =
+      isFillToTarget && lessonState.phase === 'awaiting-answer' && placedCount < unlockedCapacity;
+    const roundIdx = lessonState.roundIndex;
+    const sessionNum = lessonState.sessionNumber;
+    const placedKey = lessonState.placedWellIndices.join(',');
+
+    clearIdleWellPulse();
+
+    if (!canPulse || typeof window === 'undefined') {
+      return () => {
+        clearIdleWellPulse();
+      };
+    }
+
+    const delayMs = placedCount === 0 ? IDLE_WELL_INITIAL_MS : IDLE_WELL_FOLLOWUP_MS;
+    idleWellTimerId = setTimeout(() => {
+      idleWellTimerId = null;
+      if (
+        isFillToTarget &&
+        lessonState.phase === 'awaiting-answer' &&
+        lessonState.roundIndex === roundIdx &&
+        lessonState.sessionNumber === sessionNum &&
+        lessonState.placedWellIndices.join(',') === placedKey &&
+        placedCount < unlockedCapacity
+      ) {
+        idleWellPulse = true;
+      }
+    }, delayMs);
+
+    return () => {
+      clearIdleWellPulse();
+    };
+  });
+
   // Sync reduced-motion accommodation after mount to avoid SSR hydration mismatches.
   $effect(() => {
     if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
       return () => {
         clearFlashTimer();
+        clearIdleWellPulse();
         abortProgressSync();
       };
     }
@@ -677,6 +809,7 @@
     return () => {
       mediaQuery.removeEventListener('change', handleChange);
       clearFlashTimer();
+      clearIdleWellPulse();
       abortProgressSync();
     };
   });
@@ -844,6 +977,11 @@
           vfxMode={canvasVfxMode}
           reducedMotion={lessonState.prefersReducedMotion}
           vfxKey={canvasVfxKey}
+          {interactiveWells}
+          {lockedWellCount}
+          placedWellIndices={interactiveWells ? lessonState.placedWellIndices : undefined}
+          idlePulse={interactiveWells && idleWellPulse}
+          onToggleWell={interactiveWells ? handleToggleWell : undefined}
           onStartFlash={handleStartFlash}
           class="lesson-canvas"
         />
@@ -871,6 +1009,62 @@
                     {activeTeach.ctaLabel}
                   </Button>
                 {/if}
+              </div>
+            {:else if isFillToTarget}
+              <div class="builder-answer-zone">
+                <div class="well-tap-check-bar">
+                  <div class="sky-count-badge" role="status" aria-live="polite">
+                    <svg
+                      class="sky-count-badge__pip"
+                      width="20"
+                      height="20"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      xmlns="http://www.w3.org/2000/svg"
+                      aria-hidden="true"
+                      focusable="false"
+                    >
+                      <rect
+                        x="2"
+                        y="2"
+                        width="20"
+                        height="20"
+                        rx="7"
+                        fill="var(--manip-b-top)"
+                        stroke="var(--manip-b-rim)"
+                        stroke-width="1.5"
+                      />
+                      <path
+                        d="M8 13 Q12 17 16 13"
+                        fill="none"
+                        stroke="rgba(255, 255, 255, 0.94)"
+                        stroke-width="2"
+                        stroke-linecap="round"
+                      />
+                    </svg>
+                    <span>{builderStatusText}</span>
+                  </div>
+                  <div class="well-tap-actions">
+                    <Button
+                      variant="outline"
+                      size="md"
+                      class="well-clear-btn"
+                      disabled={placedCount === 0 || isFeedback}
+                      onclick={handleClearPlaced}
+                    >
+                      Clear
+                    </Button>
+                    <Button
+                      variant="primary"
+                      size="lg"
+                      class="well-check-btn"
+                      disabled={placedCount === 0 || isFeedback}
+                      onclick={handleCheckConstructive}
+                    >
+                      Check
+                    </Button>
+                  </div>
+                </div>
               </div>
             {:else}
               <NumberKeyPad
@@ -1072,6 +1266,71 @@
     height: 52px;
     min-width: 196px;
     padding: 0 26px 2px;
+    border-radius: 14px;
+    font-family: var(--font-display);
+    font-size: 16.5px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+  }
+
+  .builder-answer-zone {
+    width: 100%;
+    height: 126px;
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .well-tap-check-bar {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 0 4px;
+  }
+
+  .sky-count-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 44px;
+    padding: 0 14px;
+    border-radius: 12px;
+    background-color: var(--av-sky-bg);
+    border: 1px solid var(--av-sky-bd);
+    color: var(--av-sky-fg);
+    font-family: var(--font-display);
+    font-size: 15px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .sky-count-badge__pip {
+    display: block;
+    flex-shrink: 0;
+  }
+
+  .well-tap-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    flex-shrink: 0;
+  }
+
+  .builder-answer-zone :global(.well-clear-btn) {
+    min-height: 44px;
+    min-width: 44px;
+    height: 44px;
+    padding: 0 16px 2px;
+  }
+
+  .builder-answer-zone :global(.well-check-btn) {
+    min-height: 52px;
+    height: 52px;
+    min-width: 112px;
+    padding: 0 24px 2px;
     border-radius: 14px;
     font-family: var(--font-display);
     font-size: 16.5px;
@@ -1288,8 +1547,27 @@
       font-size: 12.5px;
     }
 
-    .teach-answer-zone {
+    .teach-answer-zone,
+    .builder-answer-zone {
       height: 120px;
+    }
+
+    .well-tap-check-bar {
+      flex-direction: column;
+      justify-content: center;
+      gap: 10px;
+      padding: 0;
+    }
+
+    .sky-count-badge {
+      min-height: 36px;
+      padding: 0 12px;
+      font-size: 14px;
+    }
+
+    .well-tap-actions {
+      width: 100%;
+      justify-content: center;
     }
 
     .lesson-main :global(.lesson-canvas) {
@@ -1344,8 +1622,15 @@
       align-items: center;
     }
 
-    .teach-answer-zone {
+    .teach-answer-zone,
+    .builder-answer-zone {
       height: 100%;
+    }
+
+    .well-tap-check-bar {
+      flex-direction: column;
+      justify-content: center;
+      gap: 12px;
     }
 
     .answer-slot--feedback .keypad-slot {

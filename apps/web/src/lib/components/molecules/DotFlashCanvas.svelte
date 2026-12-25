@@ -19,6 +19,11 @@
     vfxMode?: VfxMode;
     reducedMotion?: boolean;
     vfxKey?: string | number;
+    interactiveWells?: boolean;
+    lockedWellCount?: number;
+    placedWellIndices?: readonly number[];
+    idlePulse?: boolean;
+    onToggleWell?: (wellIndex: number) => void;
     idPrefix?: string;
     onStartFlash?: () => void;
     class?: string;
@@ -34,6 +39,11 @@
     vfxMode = 'none',
     reducedMotion = false,
     vfxKey = 'static',
+    interactiveWells = false,
+    lockedWellCount = 0,
+    placedWellIndices,
+    idlePulse = false,
+    onToggleWell,
     idPrefix,
     onStartFlash,
     class: className = '',
@@ -43,9 +53,15 @@
   const safePrefix = $derived((idPrefix ?? fallbackId).replace(/[^a-zA-Z0-9_-]/g, ''));
 
   const showTokens = $derived(
-    phase === 'teach' || steadyMode || phase === 'flashing' || phase === 'feedback',
+    phase === 'teach' ||
+      steadyMode ||
+      interactiveWells ||
+      phase === 'flashing' ||
+      phase === 'feedback',
   );
-  const veilClosed = $derived(!steadyMode && (phase === 'ready' || phase === 'awaiting-answer'));
+  const veilClosed = $derived(
+    !steadyMode && !interactiveWells && (phase === 'ready' || phase === 'awaiting-answer'),
+  );
   const effectiveRevealBars = $derived(
     showRevealBars ?? (phase === 'feedback' || phase === 'teach'),
   );
@@ -135,6 +151,11 @@
         vfxMode={effectiveVfxMode}
         {reducedMotion}
         {cheerTokens}
+        {interactiveWells}
+        {lockedWellCount}
+        {placedWellIndices}
+        {idlePulse}
+        {onToggleWell}
         idPrefix="{safePrefix}-frame"
       />
     {/key}

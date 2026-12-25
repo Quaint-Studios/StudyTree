@@ -121,12 +121,17 @@ export const LIVE_MATH_SEO_ENTRIES: readonly LiveMathCourseSeoEntry[] = [
   {
     courseSlug: 'subitizing',
     path: '/learn/math/subitizing',
-    updatedAt: '2026-12-20',
+    updatedAt: '2026-12-25',
     readyLessons: [
       {
         lessonSlug: 'flash-and-five-frames',
         path: '/learn/math/subitizing/flash-and-five-frames',
         updatedAt: '2026-12-20',
+      },
+      {
+        lessonSlug: 'seeing-five-as-parts',
+        path: '/learn/math/subitizing/seeing-five-as-parts',
+        updatedAt: '2026-12-25',
       },
     ],
   },

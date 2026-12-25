@@ -17,6 +17,11 @@
     vfxMode?: VfxMode;
     reducedMotion?: boolean;
     cheerTokens?: boolean;
+    interactiveWells?: boolean;
+    lockedWellCount?: number;
+    placedWellIndices?: readonly number[];
+    idlePulse?: boolean;
+    onToggleWell?: (wellIndex: number) => void;
     idPrefix?: string;
     class?: string;
   };
@@ -47,6 +52,11 @@
     vfxMode = 'none',
     reducedMotion = false,
     cheerTokens = false,
+    interactiveWells = false,
+    lockedWellCount = 0,
+    placedWellIndices,
+    idlePulse = false,
+    onToggleWell,
     idPrefix,
     class: className = '',
   }: Props = $props();
@@ -168,6 +178,20 @@
     };
   }
 
+  const placedSet = $derived(placedWellIndices !== undefined ? new Set(placedWellIndices) : null);
+
+  function handleWellActivate(wellIndex: number) {
+    if (!interactiveWells || wellIndex < lockedWellCount) return;
+    onToggleWell?.(wellIndex);
+  }
+
+  function handleWellKeydown(event: KeyboardEvent, wellIndex: number) {
+    if (event.key === ' ' || event.key === 'Enter') {
+      event.preventDefault();
+      handleWellActivate(wellIndex);
+    }
+  }
+
   const cellSlots = $derived.by(() => {
     let hopOrder = 0;
     let groupAOrder = 0;
@@ -179,20 +203,38 @@
       const wy = cellY0 + row * (CELL_SIZE + CELL_GAP);
       const cx = wx + CELL_SIZE / 2;
       const cy = wy + CELL_SIZE / 2;
-      const filled = showTokens && cell.group !== null;
+      const isLocked = interactiveWells && cell.index < lockedWellCount;
+      const isInteractive = interactiveWells && !isLocked;
+      let effectiveGroup: TokenGroup | null = cell.group;
+      let isPlaced = false;
+      if (isInteractive) {
+        if (placedSet !== null) {
+          isPlaced = placedSet.has(cell.index);
+          effectiveGroup = isPlaced ? 'B' : null;
+        } else {
+          isPlaced = cell.group === 'B';
+          effectiveGroup = cell.group;
+        }
+      } else if (isLocked) {
+        effectiveGroup = cell.group ?? 'A';
+      }
+      const filled = showTokens && effectiveGroup !== null;
       const currentHopIndex = filled ? hopOrder : -1;
       let sweepGroupIndex = -1;
       if (filled) {
         hopOrder += 1;
-        sweepGroupIndex = cell.group === 'B' ? groupBOrder++ : groupAOrder++;
+        sweepGroupIndex = effectiveGroup === 'B' ? groupBOrder++ : groupAOrder++;
       }
       return {
         index: cell.index,
-        group: cell.group,
+        group: effectiveGroup,
         cx,
         cy,
         tokenY: cy - 1,
         filled,
+        isLocked,
+        isInteractive,
+        isPlaced,
         hopIndex: currentHopIndex,
         sweepGroupIndex,
         clipId: `${safePrefix}-well-${cell.index}`,
@@ -239,17 +281,22 @@
   stroke?: string,
   strokeWidth?: number,
   opacity?: number,
+  strokeDasharray?: string,
+  elClass?: string,
 )}
   {#if shape === 'hex'}
     <path
+      class={elClass}
       d={buildHexPath(cx, cy, size * 0.54)}
       {fill}
       {stroke}
       stroke-width={strokeWidth}
+      stroke-dasharray={strokeDasharray}
       {opacity}
     />
   {:else}
     <rect
+      class={elClass}
       x={(cx - size / 2).toFixed(1)}
       y={(cy - size / 2).toFixed(1)}
       width={size.toFixed(1)}
@@ -258,16 +305,48 @@
       {fill}
       {stroke}
       stroke-width={strokeWidth}
+      stroke-dasharray={strokeDasharray}
       {opacity}
     />
+  {/if}
+{/snippet}
+
+{#snippet wellBody(slot: (typeof cellSlots)[number], wellStroke: string, wellStrokeWidth: number)}
+  {@render shapeEl(
+    slot.cx,
+    slot.cy,
+    CELL_SIZE - 1,
+    slot.filled ? 'var(--well-fill)' : 'var(--well-empty)',
+  )}
+  <g clip-path="url(#{slot.clipId})">
+    {@render shapeEl(slot.cx, slot.cy + 2.4, CELL_SIZE + 1.5, 'none', 'var(--well-recess)', 4.2)}
+  </g>
+  {@render shapeEl(slot.cx, slot.cy, CELL_SIZE - 1, 'none', wellStroke, wellStrokeWidth)}
+  {#if !slot.filled}
+    {@render shapeEl(slot.cx, slot.cy, 7.5, 'var(--well-socket)', undefined, undefined, 0.72)}
+  {:else if slot.group !== null && (effectiveVfxMode === 'entry-snap' || (slot.isInteractive && !reducedMotion))}
+    <g
+      class="well-snap-ripple"
+      style:animation-delay="{slot.isInteractive ? 70 : slot.hopIndex * 30 + 70}ms"
+    >
+      {@render shapeEl(
+        slot.cx,
+        slot.cy,
+        CELL_SIZE - 5,
+        'none',
+        slot.group === 'B' ? 'var(--manip-b-bot)' : 'var(--manip-a-bot)',
+        2,
+      )}
+    </g>
   {/if}
 {/snippet}
 
 <svg
   class="ten-frame-svg {className}"
   {viewBox}
-  role="img"
+  role={interactiveWells ? 'group' : 'img'}
   aria-label={titleText}
+  data-reduced-motion={reducedMotion ? 'true' : undefined}
   xmlns="http://www.w3.org/2000/svg"
 >
   <title>{titleText}</title>
@@ -333,39 +412,84 @@
           : 'var(--manip-a-rim)'
         : 'var(--well-border)'}
     {@const wellStrokeWidth = showPartBrackets && slot.filled ? 1.9 : 1.25}
-    <g>
-      {@render shapeEl(
-        slot.cx,
-        slot.cy,
-        CELL_SIZE - 1,
-        slot.filled ? 'var(--well-fill)' : 'var(--well-empty)',
-      )}
-      <g clip-path="url(#{slot.clipId})">
-        {@render shapeEl(
-          slot.cx,
-          slot.cy + 2.4,
-          CELL_SIZE + 1.5,
-          'none',
-          'var(--well-recess)',
-          4.2,
-        )}
-      </g>
-      {@render shapeEl(slot.cx, slot.cy, CELL_SIZE - 1, 'none', wellStroke, wellStrokeWidth)}
-      {#if !slot.filled}
-        {@render shapeEl(slot.cx, slot.cy, 7.5, 'var(--well-socket)', undefined, undefined, 0.72)}
-      {:else if effectiveVfxMode === 'entry-snap' && slot.group !== null}
-        <g class="well-snap-ripple" style:animation-delay="{slot.hopIndex * 30 + 70}ms">
+    {#if slot.isInteractive}
+      {@const wellAriaLabel = slot.isPlaced
+        ? `Spot ${slot.index + 1}, blue counter placed`
+        : `Spot ${slot.index + 1}, empty`}
+      {@const isIdleNudged = idlePulse && !slot.filled}
+      <g
+        class="well-hit"
+        class:is-idle-nudge={isIdleNudged}
+        role="button"
+        tabindex="0"
+        aria-pressed={slot.isPlaced}
+        aria-label={wellAriaLabel}
+        data-well-index={slot.index}
+        onclick={() => handleWellActivate(slot.index)}
+        onkeydown={(event) => handleWellKeydown(event, slot.index)}
+      >
+        <rect
+          x={(slot.cx - (CELL_SIZE + 4) / 2).toFixed(1)}
+          y={(slot.cy - (CELL_SIZE + 4) / 2).toFixed(1)}
+          width={(CELL_SIZE + 4).toFixed(1)}
+          height={(CELL_SIZE + 4).toFixed(1)}
+          rx="14"
+          fill="transparent"
+        />
+        {@render wellBody(slot, wellStroke, wellStrokeWidth)}
+        {#if !slot.filled}
+          {@render shapeEl(
+            slot.cx,
+            slot.cy,
+            CELL_SIZE - 8,
+            'none',
+            'var(--manip-b-rim)',
+            1.35,
+            0.85,
+            '4 3.5',
+          )}
+          {#if !reducedMotion}
+            {@render shapeEl(
+              slot.cx,
+              slot.cy,
+              CELL_SIZE - 2,
+              'var(--manip-b-glow)',
+              'var(--manip-b-top)',
+              2.4,
+              undefined,
+              undefined,
+              'well-idle-halo',
+            )}
+          {/if}
           {@render shapeEl(
             slot.cx,
             slot.cy,
             CELL_SIZE - 5,
             'none',
-            slot.group === 'B' ? 'var(--manip-b-bot)' : 'var(--manip-a-bot)',
-            2,
+            'var(--manip-b-rim)',
+            2.2,
+            undefined,
+            '4 3.5',
+            'well-idle-static-ring',
           )}
-        </g>
-      {/if}
-    </g>
+        {/if}
+        {@render shapeEl(
+          slot.cx,
+          slot.cy,
+          CELL_SIZE - 2,
+          'none',
+          'var(--manip-b-rim)',
+          2,
+          undefined,
+          undefined,
+          'well-hover-ring',
+        )}
+      </g>
+    {:else}
+      <g>
+        {@render wellBody(slot, wellStroke, wellStrokeWidth)}
+      </g>
+    {/if}
   {/each}
 
   {#each cellSlots as slot (slot.index)}
@@ -377,7 +501,7 @@
       {@const tokenAnimClass =
         effectiveVfxMode === 'reveal-sweep'
           ? 'token-sweep-wave'
-          : effectiveVfxMode === 'entry-snap'
+          : effectiveVfxMode === 'entry-snap' || (slot.isInteractive && !reducedMotion)
             ? 'token-snap-settle'
             : !reducedMotion && cheerTokens
               ? 'token-hop'
@@ -385,12 +509,18 @@
       {@const tokenAnimDelay =
         effectiveVfxMode === 'reveal-sweep'
           ? `${isB ? 240 + slot.sweepGroupIndex * 45 : slot.sweepGroupIndex * 38}ms`
-          : effectiveVfxMode === 'entry-snap'
-            ? `${slot.hopIndex * 30}ms`
-            : !reducedMotion && cheerTokens
-              ? `${slot.hopIndex * 32}ms`
-              : undefined}
-      <g class={tokenAnimClass} style:animation-delay={tokenAnimDelay}>
+          : slot.isInteractive && !reducedMotion
+            ? '0ms'
+            : effectiveVfxMode === 'entry-snap'
+              ? `${slot.hopIndex * 30}ms`
+              : !reducedMotion && cheerTokens
+                ? `${slot.hopIndex * 32}ms`
+                : undefined}
+      <g
+        class={tokenAnimClass}
+        class:token-noninteractive={slot.isInteractive}
+        style:animation-delay={tokenAnimDelay}
+      >
         {@render shapeEl(
           slot.cx,
           slot.tokenY + 5.5 * TOKEN_SCALE,
@@ -538,6 +668,68 @@
     font-weight: 700;
   }
 
+  .well-hit {
+    cursor: pointer;
+    outline: none;
+  }
+
+  .well-hover-ring {
+    opacity: 0;
+    transition: opacity 120ms ease;
+    pointer-events: none;
+  }
+
+  .well-hit:hover .well-hover-ring {
+    opacity: 0.9;
+  }
+
+  .well-hit:focus-visible .well-hover-ring {
+    opacity: 1;
+    stroke: var(--color-brand);
+    stroke-width: 2.5;
+  }
+
+  .well-idle-halo {
+    opacity: 0;
+    pointer-events: none;
+    transform-box: fill-box;
+    transform-origin: center;
+  }
+
+  .well-idle-static-ring {
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .well-hit.is-idle-nudge .well-idle-halo {
+    animation: well-idle-nudge 1.6s ease-in-out infinite;
+  }
+
+  .ten-frame-svg[data-reduced-motion='true'] .well-hit.is-idle-nudge .well-idle-halo {
+    animation: none;
+    opacity: 0;
+  }
+
+  .ten-frame-svg[data-reduced-motion='true'] .well-hit.is-idle-nudge .well-idle-static-ring {
+    opacity: 1;
+  }
+
+  @keyframes well-idle-nudge {
+    0%,
+    100% {
+      opacity: 0.22;
+      transform: scale(0.95);
+    }
+    50% {
+      opacity: 0.9;
+      transform: scale(1.04);
+    }
+  }
+
+  .token-noninteractive {
+    pointer-events: none;
+  }
+
   .token-hop {
     transform-box: fill-box;
     transform-origin: center;
@@ -659,6 +851,19 @@
     .well-snap-ripple {
       animation: none;
       opacity: 0;
+    }
+
+    .well-hit.is-idle-nudge .well-idle-halo {
+      animation: none;
+      opacity: 0;
+    }
+
+    .well-hit.is-idle-nudge .well-idle-static-ring {
+      opacity: 1;
+    }
+
+    .well-hover-ring {
+      transition: none;
     }
   }
 </style>

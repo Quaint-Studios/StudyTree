@@ -118,6 +118,92 @@ export interface InitSubitizingOptions {
   readonly sessionNumber?: number;
 }
 
+export function isFillToTargetRound(round: SubitizingRoundSpec): boolean {
+  return round.taskMode === 'fill-to-target';
+}
+
+export function buildRoundStimulus(round: SubitizingRoundSpec, seed: number): StimulusSpec {
+  if (isFillToTargetRound(round) && round.wholeCount !== undefined) {
+    const parts =
+      round.parts ??
+      (round.givenPart !== undefined
+        ? ([round.givenPart, round.wholeCount - round.givenPart] as const)
+        : undefined);
+    return generateStimulus(
+      {
+        ...round,
+        targetCount: round.wholeCount,
+        ...(parts !== undefined ? { parts } : {}),
+      },
+      seed,
+    );
+  }
+  return generateStimulus(round, seed);
+}
+
+/**
+ * Returns the stimulus to display for the current state and phase:
+ * - Teach phase renders the worked-example frame for `teachStep`.
+ * - Feedback phase always reveals the canonical two-color decomposition.
+ * - Constructive `fill-to-target` rounds display locked Group A counters plus learner-placed Group B counters.
+ * - `uniformStimulusColor` rounds mask Group B as Group A during stimulus flash/ask and reveal on feedback.
+ */
+export function getVisibleStimulus(state: SubitizingState): StimulusSpec {
+  if (state.phase === 'teach' && state.spec.teach !== undefined) {
+    return buildTeachStimulus(state.spec.teach, state.teachStep);
+  }
+  if (state.phase === 'feedback' || state.phase === 'complete') {
+    return state.stimulus;
+  }
+
+  const round = getCurrentRound(state);
+
+  if (
+    isFillToTargetRound(round) &&
+    round.givenPart !== undefined &&
+    (state.stimulus.kind === 'five-frame' || state.stimulus.kind === 'ten-frame')
+  ) {
+    const givenPart = round.givenPart;
+    const placed = new Set(state.placedWellIndices);
+    const cells = state.stimulus.cells.map((cell) => {
+      if (cell.index < givenPart) {
+        return { index: cell.index, group: 'A' as const };
+      }
+      if (placed.has(cell.index)) {
+        return { index: cell.index, group: 'B' as const };
+      }
+      return { index: cell.index, group: null };
+    });
+    return {
+      ...state.stimulus,
+      targetCount: givenPart + state.placedWellIndices.length,
+      parts: null,
+      cells,
+    };
+  }
+
+  if (round.uniformStimulusColor === true) {
+    if (state.stimulus.kind === 'five-frame' || state.stimulus.kind === 'ten-frame') {
+      return {
+        ...state.stimulus,
+        cells: state.stimulus.cells.map((cell) => ({
+          index: cell.index,
+          group: cell.group !== null ? ('A' as const) : null,
+        })),
+      };
+    }
+    return {
+      ...state.stimulus,
+      tokens: state.stimulus.tokens.map((token) => ({
+        ...token,
+        group: 'A' as const,
+      })),
+    };
+  }
+
+  return state.stimulus;
+}
+
 export function buildTeachStimulus(teach: SubitizingTeachSpec, step: TeachStep): StimulusSpec {
   const maxKeys: 5 | 10 = teach.layout === 'five-frame' ? 5 : 10;
   if (step === 1) {
@@ -184,10 +270,14 @@ export function initSubitizing(options: InitSubitizingOptions = {}): SubitizingT
 
   const rounds = [...spec.rounds];
   const firstRound = rounds[0];
-  const stimulus = generateStimulus(firstRound, deriveRoundSeed(baseSeed, 0, sessionNumber));
+  const stimulus = buildRoundStimulus(firstRound, deriveRoundSeed(baseSeed, 0, sessionNumber));
   const startInTeach = spec.teach !== undefined && sessionNumber === 1;
   const teachStep: TeachStep = prefersReducedMotion || steadyMode ? 2 : 1;
-  const phase: SubitizingPhase = startInTeach ? 'teach' : steadyMode ? 'awaiting-answer' : 'ready';
+  const phase: SubitizingPhase = startInTeach
+    ? 'teach'
+    : steadyMode || isFillToTargetRound(firstRound)
+      ? 'awaiting-answer'
+      : 'ready';
 
   const state: SubitizingState = {
     spec,
@@ -199,6 +289,7 @@ export function initSubitizing(options: InitSubitizingOptions = {}): SubitizingT
     phase,
     teachStep,
     stimulus,
+    placedWellIndices: [],
     steadyMode,
     steadyOrigin,
     prefersReducedMotion,
@@ -216,6 +307,105 @@ export function initSubitizing(options: InitSubitizingOptions = {}): SubitizingT
 
 export function getCurrentRound(state: SubitizingState): SubitizingRoundSpec {
   return state.rounds[state.roundIndex];
+}
+
+function evaluateSubmittedAnswer(
+  state: SubitizingState,
+  round: SubitizingRoundSpec,
+  answer: number,
+  rawLatencyMs: unknown,
+): SubitizingTransition {
+  const latencyMs = sanitizeLatencyMs(rawLatencyMs);
+  const correct = answer === round.targetCount;
+  const isConstructive = isFillToTargetRound(round);
+  const diagnosticCode = classifyAttempt({
+    round,
+    answeredCount: answer,
+    peekCount: state.peekCount,
+    latencyMs,
+    usedSteadyMode: state.steadyMode || isConstructive,
+    priorAttempts: state.attempts,
+  });
+
+  const canInsertRemediation =
+    diagnosticCode !== null &&
+    round.band !== 'remediation' &&
+    state.remediationCount < state.spec.maxRemediationRounds;
+
+  let nextRounds = state.rounds;
+  let nextRemediationCount = state.remediationCount;
+
+  if (canInsertRemediation) {
+    nextRemediationCount = state.remediationCount + 1;
+    const remediationRound = buildRemediationRound(
+      diagnosticCode,
+      round,
+      nextRemediationCount,
+      state.spec.timing,
+    );
+    nextRounds = [
+      ...state.rounds.slice(0, state.roundIndex + 1),
+      remediationRound,
+      ...state.rounds.slice(state.roundIndex + 1),
+    ];
+  }
+
+  const attempt: AttemptRecord = {
+    roundId: round.id,
+    layout: round.layout,
+    band: round.band,
+    targetCount: round.targetCount,
+    answeredCount: answer,
+    correct,
+    peekCount: state.peekCount,
+    latencyMs,
+    usedSteadyMode: state.steadyMode,
+    diagnosticCode,
+  };
+
+  const hintKind = chooseFeedbackHint({
+    correct,
+    round,
+    stimulus: state.stimulus,
+    diagnosticCode,
+    queuedRemediation: canInsertRemediation,
+  });
+  const customTitle = !correct && round.missTitle !== undefined ? round.missTitle : undefined;
+  const customSubtitle =
+    hintKind === 'step-down' ? undefined : correct ? round.correctFeedback : round.missFeedback;
+
+  const feedback: FeedbackSummary = {
+    correct,
+    pickedAnswer: answer,
+    expectedAnswer: round.targetCount,
+    parts: state.stimulus.parts,
+    hintKind,
+    diagnosticCode,
+    ...(customTitle !== undefined ? { customTitle } : {}),
+    ...(customSubtitle !== undefined ? { customSubtitle } : {}),
+  };
+
+  const nextCorrectCount = correct ? state.correctCount + 1 : state.correctCount;
+  const nextVfxCount = correct ? state.vfxTriggerCount + 1 : state.vfxTriggerCount;
+
+  const effects: SubitizingEffect[] = correct
+    ? [{ type: 'TriggerBurstVfx', answer, triggerCount: nextVfxCount }]
+    : [];
+
+  return {
+    state: {
+      ...state,
+      rounds: nextRounds,
+      remediationCount: nextRemediationCount,
+      phase: 'feedback',
+      showSteadyNudge: false,
+      feedback,
+      attempts: [...state.attempts, attempt],
+      correctCount: nextCorrectCount,
+      vfxTriggerCount: nextVfxCount,
+    },
+    effects,
+  };
 }
 
 export function updateSubitizing(state: SubitizingState, msg: SubitizingMsg): SubitizingTransition {
@@ -240,13 +430,13 @@ export function updateSubitizing(state: SubitizingState, msg: SubitizingMsg): Su
           effects: [],
         };
       }
-      if (state.steadyMode) {
+      const round = getCurrentRound(state);
+      if (state.steadyMode || isFillToTargetRound(round)) {
         return {
-          state: { ...state, phase: 'awaiting-answer' },
+          state: { ...state, phase: 'awaiting-answer', placedWellIndices: [] },
           effects: [],
         };
       }
-      const round = getCurrentRound(state);
       return {
         state: { ...state, phase: 'flashing' },
         effects: [{ type: 'ScheduleFlashTimer', durationMs: round.flashMs }],
@@ -271,10 +461,10 @@ export function updateSubitizing(state: SubitizingState, msg: SubitizingMsg): Su
     }
 
     case 'StartFlash': {
-      if (state.phase !== 'ready' || state.steadyMode) {
+      const round = getCurrentRound(state);
+      if (state.phase !== 'ready' || state.steadyMode || isFillToTargetRound(round)) {
         return { state, effects: [] };
       }
-      const round = getCurrentRound(state);
       return {
         state: { ...state, phase: 'flashing' },
         effects: [{ type: 'ScheduleFlashTimer', durationMs: round.flashMs }],
@@ -292,10 +482,10 @@ export function updateSubitizing(state: SubitizingState, msg: SubitizingMsg): Su
     }
 
     case 'PeekAgain': {
-      if (state.phase !== 'awaiting-answer' || state.steadyMode) {
+      const round = getCurrentRound(state);
+      if (state.phase !== 'awaiting-answer' || state.steadyMode || isFillToTargetRound(round)) {
         return { state, effects: [] };
       }
-      const round = getCurrentRound(state);
       const nextPeekCount = state.peekCount + 1;
       const shouldShowNudge =
         state.showSteadyNudge || nextPeekCount === SERIAL_COUNTING_PEEK_THRESHOLD;
@@ -309,6 +499,66 @@ export function updateSubitizing(state: SubitizingState, msg: SubitizingMsg): Su
         },
         effects: [{ type: 'ScheduleFlashTimer', durationMs: round.flashMs }],
       };
+    }
+
+    case 'ToggleWell': {
+      if (state.phase !== 'awaiting-answer') {
+        return { state, effects: [] };
+      }
+      const round = getCurrentRound(state);
+      if (
+        !isFillToTargetRound(round) ||
+        round.givenPart === undefined ||
+        round.wholeCount === undefined
+      ) {
+        return { state, effects: [] };
+      }
+      if (
+        typeof msg.wellIndex !== 'number' ||
+        !Number.isInteger(msg.wellIndex) ||
+        msg.wellIndex < round.givenPart ||
+        msg.wellIndex >= round.wholeCount
+      ) {
+        return { state, effects: [] };
+      }
+      const exists = state.placedWellIndices.includes(msg.wellIndex);
+      const nextPlaced = exists
+        ? state.placedWellIndices.filter((index) => index !== msg.wellIndex)
+        : [...state.placedWellIndices, msg.wellIndex].sort((a, b) => a - b);
+      return {
+        state: { ...state, placedWellIndices: nextPlaced },
+        effects: [],
+      };
+    }
+
+    case 'ClearPlaced': {
+      if (state.phase !== 'awaiting-answer') {
+        return { state, effects: [] };
+      }
+      const round = getCurrentRound(state);
+      if (!isFillToTargetRound(round) || state.placedWellIndices.length === 0) {
+        return { state, effects: [] };
+      }
+      return {
+        state: { ...state, placedWellIndices: [] },
+        effects: [],
+      };
+    }
+
+    case 'CheckConstructive': {
+      if (state.phase !== 'awaiting-answer') {
+        return { state, effects: [] };
+      }
+      const round = getCurrentRound(state);
+      if (!isFillToTargetRound(round) || state.placedWellIndices.length === 0) {
+        return { state, effects: [] };
+      }
+      return evaluateSubmittedAnswer(
+        state,
+        round,
+        state.placedWellIndices.length,
+        msg.latencyMs ?? msg.nowMs,
+      );
     }
 
     case 'SubmitAnswer': {
@@ -325,89 +575,7 @@ export function updateSubitizing(state: SubitizingState, msg: SubitizingMsg): Su
         return { state, effects: [] };
       }
 
-      const latencyMs = sanitizeLatencyMs(msg.latencyMs);
-      const correct = msg.answer === round.targetCount;
-      const diagnosticCode = classifyAttempt({
-        round,
-        answeredCount: msg.answer,
-        peekCount: state.peekCount,
-        latencyMs,
-        usedSteadyMode: state.steadyMode,
-        priorAttempts: state.attempts,
-      });
-
-      const canInsertRemediation =
-        diagnosticCode !== null &&
-        round.band !== 'remediation' &&
-        state.remediationCount < state.spec.maxRemediationRounds;
-
-      let nextRounds = state.rounds;
-      let nextRemediationCount = state.remediationCount;
-
-      if (canInsertRemediation) {
-        nextRemediationCount = state.remediationCount + 1;
-        const remediationRound = buildRemediationRound(
-          diagnosticCode,
-          round,
-          nextRemediationCount,
-          state.spec.timing,
-        );
-        nextRounds = [
-          ...state.rounds.slice(0, state.roundIndex + 1),
-          remediationRound,
-          ...state.rounds.slice(state.roundIndex + 1),
-        ];
-      }
-
-      const attempt: AttemptRecord = {
-        roundId: round.id,
-        layout: round.layout,
-        band: round.band,
-        targetCount: round.targetCount,
-        answeredCount: msg.answer,
-        correct,
-        peekCount: state.peekCount,
-        latencyMs,
-        usedSteadyMode: state.steadyMode,
-        diagnosticCode,
-      };
-
-      const feedback: FeedbackSummary = {
-        correct,
-        pickedAnswer: msg.answer,
-        expectedAnswer: round.targetCount,
-        parts: state.stimulus.parts,
-        hintKind: chooseFeedbackHint({
-          correct,
-          round,
-          stimulus: state.stimulus,
-          diagnosticCode,
-          queuedRemediation: canInsertRemediation,
-        }),
-        diagnosticCode,
-      };
-
-      const nextCorrectCount = correct ? state.correctCount + 1 : state.correctCount;
-      const nextVfxCount = correct ? state.vfxTriggerCount + 1 : state.vfxTriggerCount;
-
-      const effects: SubitizingEffect[] = correct
-        ? [{ type: 'TriggerBurstVfx', answer: msg.answer, triggerCount: nextVfxCount }]
-        : [];
-
-      return {
-        state: {
-          ...state,
-          rounds: nextRounds,
-          remediationCount: nextRemediationCount,
-          phase: 'feedback',
-          showSteadyNudge: false,
-          feedback,
-          attempts: [...state.attempts, attempt],
-          correctCount: nextCorrectCount,
-          vfxTriggerCount: nextVfxCount,
-        },
-        effects,
-      };
+      return evaluateSubmittedAnswer(state, round, msg.answer, msg.latencyMs);
     }
 
     case 'AdvanceRound': {
@@ -447,18 +615,19 @@ export function updateSubitizing(state: SubitizingState, msg: SubitizingMsg): Su
       }
 
       const nextRound = state.rounds[nextIndex];
-      const nextStimulus = generateStimulus(
+      const nextStimulus = buildRoundStimulus(
         nextRound,
         deriveRoundSeed(state.baseSeed, nextIndex, state.sessionNumber),
       );
 
-      if (state.steadyMode) {
+      if (state.steadyMode || isFillToTargetRound(nextRound)) {
         return {
           state: {
             ...state,
             roundIndex: nextIndex,
             phase: 'awaiting-answer',
             stimulus: nextStimulus,
+            placedWellIndices: [],
             peekCount: 0,
             showSteadyNudge: false,
             feedback: null,
@@ -473,6 +642,7 @@ export function updateSubitizing(state: SubitizingState, msg: SubitizingMsg): Su
           roundIndex: nextIndex,
           phase: 'flashing',
           stimulus: nextStimulus,
+          placedWellIndices: [],
           peekCount: 0,
           showSteadyNudge: false,
           feedback: null,
@@ -542,7 +712,10 @@ export function updateSubitizing(state: SubitizingState, msg: SubitizingMsg): Su
         return { state, effects: [] };
       }
 
-      const nextPhase = state.phase === 'awaiting-answer' ? 'ready' : state.phase;
+      const nextPhase =
+        state.phase === 'awaiting-answer' && !isFillToTargetRound(getCurrentRound(state))
+          ? 'ready'
+          : state.phase;
       const nextCompletionTier =
         state.phase === 'complete'
           ? computeCompletionTier({

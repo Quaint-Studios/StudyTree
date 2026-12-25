@@ -35,6 +35,8 @@ export interface SubitizingTimingConfig {
 
 export type TeachStep = 1 | 2;
 
+export type SubitizingTaskMode = 'keypad' | 'fill-to-target';
+
 export interface SubitizingTeachSpec {
   readonly id: string;
   readonly badge: string;
@@ -48,6 +50,14 @@ export interface SubitizingTeachSpec {
   readonly ctaLabel: string;
 }
 
+export interface SubitizingCompletionCopySpec {
+  readonly strongBody: string;
+  readonly graduateBody?: string;
+  readonly growingBody?: string;
+  readonly trickyFlashBody?: string;
+  readonly trickySteadyBody?: string;
+}
+
 export interface SubitizingRoundSpec {
   readonly id: string;
   readonly layout: StimulusLayoutKind;
@@ -58,6 +68,14 @@ export interface SubitizingRoundSpec {
   readonly flashMs: number;
   readonly band: RoundBand;
   readonly remediationFor?: DiagnosticCode;
+  readonly taskMode?: SubitizingTaskMode;
+  readonly wholeCount?: number;
+  readonly givenPart?: number;
+  readonly uniformStimulusColor?: boolean;
+  readonly prompt?: string;
+  readonly correctFeedback?: string;
+  readonly missTitle?: string;
+  readonly missFeedback?: string;
 }
 
 export interface SubitizingLessonProvenance {
@@ -84,6 +102,7 @@ export interface SubitizingLessonSpec {
   readonly maxRemediationRounds: number;
   readonly timing: SubitizingTimingConfig;
   readonly teach?: SubitizingTeachSpec;
+  readonly completion?: SubitizingCompletionCopySpec;
   readonly rounds: readonly SubitizingRoundSpec[];
   readonly provenance: SubitizingLessonProvenance;
 }
@@ -146,6 +165,8 @@ export interface FeedbackSummary {
   readonly parts: readonly [number, number] | null;
   readonly hintKind: FeedbackHintKind;
   readonly diagnosticCode: DiagnosticCode | null;
+  readonly customTitle?: string;
+  readonly customSubtitle?: string;
 }
 
 /**
@@ -174,6 +195,7 @@ export interface SubitizingState {
   readonly phase: SubitizingPhase;
   readonly teachStep: TeachStep;
   readonly stimulus: StimulusSpec;
+  readonly placedWellIndices: readonly number[];
   readonly steadyMode: boolean;
   readonly steadyOrigin: SteadyOrigin;
   readonly prefersReducedMotion: boolean;
@@ -193,6 +215,9 @@ export type SubitizingMsg =
   | { readonly type: 'StartFlash' }
   | { readonly type: 'FlashElapsed' }
   | { readonly type: 'PeekAgain' }
+  | { readonly type: 'ToggleWell'; readonly wellIndex: number }
+  | { readonly type: 'ClearPlaced' }
+  | { readonly type: 'CheckConstructive'; readonly nowMs?: number; readonly latencyMs?: number }
   | { readonly type: 'SubmitAnswer'; readonly answer: number; readonly latencyMs?: number }
   | { readonly type: 'AdvanceRound' }
   | {

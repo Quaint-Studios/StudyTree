@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { SUBITIZING_OVERVIEW_CONTENT } from '#lib/domain/curriculum/catalog.ts';
+import {
+  SEEING_FIVE_AS_PARTS_OVERVIEW_CONTENT,
+  SUBITIZING_OVERVIEW_CONTENT,
+} from '#lib/domain/curriculum/catalog.ts';
 import { isValidCurriculumSlug } from '#lib/domain/curriculum/dag.ts';
 import { MATH_COURSES } from '#lib/domain/curriculum/math-courses.ts';
 import {
@@ -7,6 +10,7 @@ import {
   loadMathCourseManifest,
   loadMathLessonDetail,
 } from '#lib/domain/curriculum/math-manifests.ts';
+import { getAdjacentMathLessons } from '#lib/domain/curriculum/sequence.ts';
 import { SUBITIZING_DEFAULT_SPEC } from '#lib/domain/exercises/subitizing/lesson-spec.ts';
 
 describe('lazy per-course Mathematics manifests', () => {
@@ -23,8 +27,12 @@ describe('lazy per-course Mathematics manifests', () => {
     expect(manifest?.courseHref).toBe('/learn/math/subitizing');
     expect(manifest?.featuredLessonSlug).toBe('flash-and-five-frames');
     expect(manifest?.units).toHaveLength(4);
-    expect(manifest?.readyLessonCount).toBe(1);
+    expect(manifest?.readyLessonCount).toBe(2);
     expect(manifest?.totalLessonCount).toBe(6);
+    expect(manifest?.units[0]?.status).toBe('ready');
+    expect(manifest?.units[1]?.status).toBe('ready');
+    expect(manifest?.units[2]?.status).toBe('upcoming');
+    expect(manifest?.units[3]?.status).toBe('upcoming');
 
     const seenLessonSlugs = new Set<string>();
     const seenLessonIds = new Set<string>();
@@ -50,6 +58,38 @@ describe('lazy per-course Mathematics manifests', () => {
       '/learn/math/subitizing/flash-and-five-frames/practice',
     );
     expect(loaded?.lesson.overviewContent).toEqual(SUBITIZING_OVERVIEW_CONTENT);
+
+    const seeingFive = await loadMathLessonDetail('subitizing', 'seeing-five-as-parts');
+    expect(seeingFive).not.toBeNull();
+    expect(seeingFive?.unit.unitNumber).toBe(2);
+    expect(seeingFive?.lesson.id).toBe('math-s1-01-u2-seeing-five-as-parts');
+    expect(seeingFive?.lesson.progressLessonId).toBe('math-s1-01-u2-seeing-five-as-parts');
+    expect(seeingFive?.lesson.title).toBe('Seeing 5 as Parts');
+    expect(seeingFive?.lesson.engine).toBe('subitizing');
+    expect(seeingFive?.lesson.specId).toBe('seeing-five-as-parts');
+    expect(seeingFive?.lesson.status).toBe('ready');
+    expect(seeingFive?.lesson.overviewHref).toBe('/learn/math/subitizing/seeing-five-as-parts');
+    expect(seeingFive?.lesson.practiceHref).toBe(
+      '/learn/math/subitizing/seeing-five-as-parts/practice',
+    );
+    expect(seeingFive?.lesson.overviewContent).toEqual(SEEING_FIVE_AS_PARTS_OVERVIEW_CONTENT);
+
+    const u2l2 = await loadMathLessonDetail('subitizing', 'building-six-to-ten-ten-frame');
+    expect(u2l2?.lesson.status).toBe('upcoming');
+    const u4l1 = await loadMathLessonDetail('subitizing', 'parts-that-make-the-same-whole');
+    expect(u4l1?.lesson.status).toBe('upcoming');
+
+    const adjacentFromL1 = manifest
+      ? getAdjacentMathLessons(manifest, 'flash-and-five-frames')
+      : null;
+    expect(adjacentFromL1?.prev).toBeNull();
+    expect(adjacentFromL1?.next).toEqual({
+      href: '/learn/math/subitizing/seeing-five-as-parts',
+      title: 'Seeing 5 as Parts',
+      meta: 'Unit 2',
+      statusLabel: null,
+      badge: 'Unit 2',
+    });
   });
 
   it('lazy-loads authored Open Syllabus manifests across Stages 1 to 6 for all non-bespoke courses', async () => {

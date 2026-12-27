@@ -2,7 +2,7 @@
 
 A universal interactive learning platform for STEM, languages, and the arts.
 
-**[studytree.org](https://studytree.org)** | **[studytree.org/press](https://studytree.org/press)**
+**[studytree.org](https://studytree.org)** | **[Open Math Curriculum](https://studytree.org/learn/math)** | **[Stage 1: Subitizing](https://studytree.org/learn/math/subitizing)** | **[Press Kit](https://studytree.org/press)**
 
 [![CI](https://github.com/Quaint-Studios/StudyTree/actions/workflows/ci.yml/badge.svg)](https://github.com/Quaint-Studios/StudyTree/actions/workflows/ci.yml)
 [![Code: AGPL-3.0](https://img.shields.io/badge/code-AGPL--3.0-2d7a36.svg)](LICENSE)
@@ -66,6 +66,15 @@ StudyTree is an open-source educational platform built for structured, interacti
 - **Zero-paid-runtime core:** Deterministic interactive exercises running on Cloudflare Workers + Turso/libSQL with zero mandatory LLM or paid runtime API costs.
 - **Per-user isolated tenant DBs (`TenantDbRouter`):** Privacy-by-design multi-tenant architecture pairing a lean Control Plane DB with isolated per-user Tenant DBs, minor-safe defaults, additive 6-role pure TS6 RBAC, prefixed UUIDv7 IDs, and single-drop GDPR Art. 17 erasure.
 - **Open curriculum (`CC-BY-SA-4.0` + `CC0-1.0` sample code/data) + `AGPL-3.0-only` app:** Structured prerequisite progression from Early Childhood to Graduate STEM, backed by an open codebase and open educational content.
+
+### Live Curriculum
+
+- **[Open Mathematics Roadmap](https://studytree.org/learn/math):** 77 structured open course guides from Pre-K through graduate mathematics with prerequisite maps and server-rendered KaTeX.
+- **[Stage 1: Subitizing](https://studytree.org/learn/math/subitizing):** 4 free interactive early numeracy lessons (no login, ads, or tracking):
+  - [Flash & Five-Frames (1 to 8)](https://studytree.org/learn/math/subitizing/flash-and-five-frames)
+  - [Seeing 5 as Parts](https://studytree.org/learn/math/subitizing/seeing-five-as-parts)
+  - [Building 6 to 10 on a Ten-Frame](https://studytree.org/learn/math/subitizing/building-six-to-ten-ten-frame)
+  - [Parts That Make the Same Whole](https://studytree.org/learn/math/subitizing/parts-that-make-the-same-whole)
 
 ## Monorepo Structure
 

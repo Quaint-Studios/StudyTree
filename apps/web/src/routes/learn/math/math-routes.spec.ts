@@ -55,15 +55,21 @@ import LessonHeader from '#lib/components/molecules/LessonHeader.svelte';
 import TenFrameSvg from '#lib/components/molecules/TenFrameSvg.svelte';
 import TwinFrameStage from '#lib/components/molecules/TwinFrameStage.svelte';
 import MathCourseCatalog from '#lib/components/organisms/MathCourseCatalog.svelte';
+import PracticeSessionChrome from '#lib/components/organisms/PracticeSessionChrome.svelte';
+import PracticeShell from '#lib/components/organisms/PracticeShell.svelte';
 import SubitizingLesson from '#lib/components/organisms/SubitizingLesson.svelte';
 import MathSubjectPage from './+page.svelte';
 import { _createMathSubjectLoad } from './+page.server.ts';
 import { _createMathCourseLoad, _renderCourseManifestMath } from './[course]/+page.server.ts';
 import MathCoursePage from './[course]/+page.svelte';
-import { _createMathLessonLoad } from './[course]/[lesson]/+page.server.ts';
+import {
+  _createMathLessonLoad,
+  _renderLessonOverviewMath,
+} from './[course]/[lesson]/+page.server.ts';
 import MathLessonPage from './[course]/[lesson]/+page.svelte';
 import {
   _createMathPracticeLoad,
+  _preRenderPracticeMathMap,
   _resolveNextReadyPracticeLesson,
   _resolvePracticeExitHref,
 } from './[course]/[lesson]/practice/+page.server.ts';
@@ -74,8 +80,24 @@ const MATH_COURSE_PAGE_SOURCE = readFileSync(
   new URL('./[course]/+page.svelte', import.meta.url),
   'utf8',
 );
+const MATH_LESSON_PAGE_SOURCE = readFileSync(
+  new URL('./[course]/[lesson]/+page.svelte', import.meta.url),
+  'utf8',
+);
+const MATH_PRACTICE_PAGE_SOURCE = readFileSync(
+  new URL('./[course]/[lesson]/practice/+page.svelte', import.meta.url),
+  'utf8',
+);
 const MATH_CATALOG_SOURCE = readFileSync(
   new URL('../../../lib/components/organisms/MathCourseCatalog.svelte', import.meta.url),
+  'utf8',
+);
+const PRACTICE_SESSION_CHROME_SOURCE = readFileSync(
+  new URL('../../../lib/components/organisms/PracticeSessionChrome.svelte', import.meta.url),
+  'utf8',
+);
+const PRACTICE_SHELL_SOURCE = readFileSync(
+  new URL('../../../lib/components/organisms/PracticeShell.svelte', import.meta.url),
   'utf8',
 );
 const SUBITIZING_LESSON_SOURCE = readFileSync(
@@ -1801,9 +1823,14 @@ describe('4-level Mathematics SSR contracts and bundle boundaries', () => {
       /\.peek-again-btn\),[\s\S]*?\.see-example-btn\)\s*\{[^}]*min-height:\s*44px;[^}]*min-width:\s*44px;/s,
     );
     expect(SUBITIZING_LESSON_SOURCE).toMatch(/\.teach-primary-btn\)\s*\{[^}]*min-height:\s*52px;/s);
-    expect(SUBITIZING_LESSON_SOURCE).toMatch(
+    expect(PRACTICE_SESSION_CHROME_SOURCE).toMatch(
       /\.complete-actions__primary\)\s*\{[^}]*min-height:\s*52px;/s,
     );
+    expect(PRACTICE_SESSION_CHROME_SOURCE).not.toContain('exercises/subitizing');
+    expect(PRACTICE_SESSION_CHROME_SOURCE).not.toContain('DotFlashCanvas');
+    expect(PRACTICE_SESSION_CHROME_SOURCE).not.toContain('TenFrameSvg');
+    expect(PRACTICE_SESSION_CHROME_SOURCE).not.toContain('NumberKeyPad');
+    expect(PRACTICE_SESSION_CHROME_SOURCE).not.toContain('katex');
     expect(SUBITIZING_LESSON_SOURCE).toMatch(
       /\.nudge-dismiss\s*\{[^}]*min-width:\s*44px;[^}]*min-height:\s*44px;/s,
     );
@@ -2801,5 +2828,300 @@ describe('4-level Mathematics SSR contracts and bundle boundaries', () => {
     expect(TWIN_FRAME_STAGE_SOURCE).toMatch(
       /@media\s*\(prefers-reduced-motion:\s*reduce\)\s*\{[\s\S]*\.twin-equals-bridge[\s\S]*transition:\s*none;/s,
     );
+  });
+
+  it('pre-renders SSR KaTeX across lesson overview prose, escapes hostile HTML, and strips LaTeX cleanly for JSON-LD with zero client katex imports', async () => {
+    expect(MATH_LESSON_PAGE_SOURCE).not.toContain('katex');
+    expect(MATH_PRACTICE_PAGE_SOURCE).not.toContain('katex');
+    expect(PRACTICE_SHELL_SOURCE).not.toContain('katex');
+
+    const loaded = await loadMathLessonDetail('subitizing', 'flash-and-five-frames');
+    expect(loaded).not.toBeNull();
+    if (!loaded || !loaded.lesson.overviewContent) return;
+
+    const lessonLoad = _createMathLessonLoad();
+    const liveLessonData = await lessonLoad({
+      params: { course: 'subitizing', lesson: 'flash-and-five-frames' },
+      locals: { user: undefined },
+      cookies: makeEmptyCookies(),
+    });
+    expect(liveLessonData.renderedMath.excerptHtml.length).toBeGreaterThan(0);
+    expect(liveLessonData.renderedMath.roundGroupDescriptionsHtml).toHaveLength(
+      loaded.lesson.overviewContent.roundGroups.length,
+    );
+    expect(liveLessonData.renderedMath.parentGuideParagraphsHtml).toHaveLength(
+      loaded.lesson.overviewContent.parentGuideParagraphs.length,
+    );
+    expect(liveLessonData.renderedMath.seoFaqs).toHaveLength(
+      loaded.lesson.overviewContent.faqs.length,
+    );
+
+    const mathFixtureLesson = {
+      ...loaded.lesson,
+      teaches: ['Compare unit fractions $\\frac{1}{4}$ and $\\frac{1}{8}$ on equal bars.'],
+      overviewContent: {
+        ...loaded.lesson.overviewContent,
+        seoDescription:
+          'Compare $\\frac{1}{4}$ and $\\frac{1}{8}$ on aligned bars to see why more cuts make smaller pieces.',
+        excerpt:
+          'Cutting one whole into more equal pieces makes each unit fraction smaller: $\\frac{1}{4} > \\frac{1}{8}$ even when <b>raw HTML</b> appears.',
+        roundGroups: [
+          {
+            tag: 'Rounds 1 to 3',
+            title: 'Unit fraction bars',
+            description:
+              'Compare $\\frac{1}{2}$ and $\\frac{1}{4}$ without <img src=x onerror=alert(1)> injection.',
+          },
+        ],
+        parentGuideParagraphs: [
+          'Notice how $\\frac{1}{6}$ fits inside one whole <script>alert(1)</script> cleanly.',
+        ],
+        faqs: [
+          {
+            id: 'faq-fractions-unit',
+            question: 'Why is $\\frac{1}{4}$ larger than $\\frac{1}{8}$?',
+            answer:
+              'Sharing one whole into 4 equal pieces gives a larger share ($\\frac{1}{4}$) than sharing it into 8 equal pieces ($\\frac{1}{8}$).',
+          },
+        ],
+      },
+    };
+
+    const renderedMath = _renderLessonOverviewMath(mathFixtureLesson);
+    expect(renderedMath.excerptHtml).toContain('<span class="katex">');
+    expect(renderedMath.excerptHtml).toContain('&lt;b&gt;raw HTML&lt;/b&gt;');
+    expect(renderedMath.excerptHtml).not.toContain('<b>raw HTML</b>');
+    expect(renderedMath.roundGroupDescriptionsHtml[0]).toContain('<span class="katex">');
+    expect(renderedMath.roundGroupDescriptionsHtml[0]).toContain(
+      '&lt;img src=x onerror=alert(1)&gt;',
+    );
+    expect(renderedMath.roundGroupDescriptionsHtml[0]).not.toContain('<img');
+    expect(renderedMath.parentGuideParagraphsHtml[0]).toContain('<span class="katex">');
+    expect(renderedMath.parentGuideParagraphsHtml[0]).toContain(
+      '&lt;script&gt;alert(1)&lt;/script&gt;',
+    );
+    expect(renderedMath.parentGuideParagraphsHtml[0]).not.toContain('<script>');
+    expect(renderedMath.faqAnswersHtml[0]).toContain('<span class="katex">');
+
+    expect(renderedMath.seoDescription).toBe(
+      'Compare 1/4 and 1/8 on aligned bars to see why more cuts make smaller pieces.',
+    );
+    expect(renderedMath.seoTeaches).toEqual(['Compare unit fractions 1/4 and 1/8 on equal bars.']);
+    expect(renderedMath.seoFaqs).toEqual([
+      {
+        question: 'Why is 1/4 larger than 1/8?',
+        answer:
+          'Sharing one whole into 4 equal pieces gives a larger share (1/4) than sharing it into 8 equal pieces (1/8).',
+      },
+    ]);
+
+    const { body, head } = render(MathLessonPage, {
+      props: {
+        data: {
+          ...guestPageData,
+          manifest: loaded.manifest,
+          unit: loaded.unit,
+          lesson: mathFixtureLesson,
+          renderedMath,
+          lessonProgress: null,
+        },
+      },
+    });
+
+    expect(body).toContain('<span class="katex">');
+    expect(body).toContain('<math');
+    expect(body.match(/<span class="katex">/g)?.length ?? 0).toBeGreaterThanOrEqual(5);
+    expect(body).toContain('&lt;img src=x onerror=alert(1)&gt;');
+    expect(body).not.toContain('<img src=x');
+    expect(body).not.toContain('<script>alert(1)</script>');
+    expect(body).not.toMatch(/<[a-z][^>]*\son[a-z]+\s*=/i);
+
+    const jsonLdMatches = [
+      ...head.matchAll(/<script\b[^>]*\btype="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/g),
+    ];
+    expect(jsonLdMatches).toHaveLength(1);
+    const rawJsonLd = jsonLdMatches[0][1];
+    expect(rawJsonLd).not.toContain('$');
+    expect(rawJsonLd).not.toContain('\\');
+
+    const jsonLd = JSON.parse(rawJsonLd) as {
+      '@context': string;
+      '@graph': Record<string, unknown>[];
+    };
+    const resourceNode = jsonLd['@graph'].find((node) => node['@type'] === 'LearningResource');
+    expect(resourceNode?.['description']).toBe(renderedMath.seoDescription);
+    expect(resourceNode?.['teaches']).toEqual(renderedMath.seoTeaches);
+    const faqNode = jsonLd['@graph'].find((node) => node['@type'] === 'FAQPage') as
+      | {
+          mainEntity?: Array<{
+            name?: string;
+            acceptedAnswer?: { text?: string };
+          }>;
+        }
+      | undefined;
+    expect(faqNode?.mainEntity?.[0]?.name).toBe('Why is 1/4 larger than 1/8?');
+    expect(faqNode?.mainEntity?.[0]?.acceptedAnswer?.text).toContain('(1/4)');
+    expect(faqNode?.mainEntity?.[0]?.acceptedAnswer?.text).toContain('(1/8)');
+  });
+
+  it('pre-renders practice KaTeX maps safely, returns empty maps for Subitizing, and rejects prototype pollution or untrusted commands', async () => {
+    expect(_preRenderPracticeMathMap()).toEqual({});
+    expect(_preRenderPracticeMathMap({})).toEqual({});
+
+    const rendered = _preRenderPracticeMathMap({
+      '1/2': '\\frac{1}{2}',
+      '5/4': '\\frac{5}{4}',
+    });
+    expect(Object.getPrototypeOf(rendered)).toBe(Object.prototype);
+    expect(Object.keys(rendered)).toEqual(['1/2', '5/4']);
+    expect(rendered['1/2']).toContain('<span class="katex">');
+    expect(rendered['1/2']).toContain('<math');
+    expect(rendered['5/4']).toContain('<span class="katex">');
+    expect(rendered['5/4']).not.toMatch(/\son[a-z]+\s*=/i);
+
+    const practiceLoad = _createMathPracticeLoad();
+    const subitizingResult = await practiceLoad({
+      params: { course: 'subitizing', lesson: 'flash-and-five-frames' },
+    });
+    expect(subitizingResult.renderedMathMap).toEqual({});
+
+    const protoPolluted = JSON.parse('{"__proto__":"\\\\frac{1}{2}"}') as Record<string, string>;
+    expect(() => _preRenderPracticeMathMap(protoPolluted)).toThrow(/forbidden/i);
+
+    const badMaps: readonly Readonly<Record<string, string>>[] = [
+      { constructor: '\\frac{1}{2}' },
+      { prototype: '\\frac{1}{2}' },
+      { '': '\\frac{1}{2}' },
+      { '   ': '\\frac{1}{2}' },
+    ];
+    for (const badMap of badMaps) {
+      expect(() => _preRenderPracticeMathMap(badMap)).toThrow();
+    }
+
+    expect(() => _preRenderPracticeMathMap([] as unknown as Record<string, string>)).toThrow(
+      /plain object/i,
+    );
+    expect(() => _preRenderPracticeMathMap(new Map() as unknown as Record<string, string>)).toThrow(
+      /plain object/i,
+    );
+
+    const symbolKey = Symbol('math');
+    expect(() =>
+      _preRenderPracticeMathMap({ [symbolKey]: '\\frac{1}{2}' } as unknown as Record<
+        string,
+        string
+      >),
+    ).toThrow(/symbol/i);
+
+    for (const hostileLatex of [
+      '\\href{javascript:alert(1)}{click}',
+      '\\url{https://evil.example}',
+      '\\htmlClass{evil}{1}',
+      '\\frac{1}{',
+    ]) {
+      expect(() => _preRenderPracticeMathMap({ expr: hostileLatex }), hostileLatex).toThrow();
+    }
+  });
+
+  it('dispatches fractions lessons to the safe PracticeShell fallback and supports untimed spacious PracticeSessionChrome layouts', async () => {
+    const loaded = await loadMathLessonDetail('subitizing', 'flash-and-five-frames');
+    expect(loaded).not.toBeNull();
+    if (!loaded) return;
+
+    const fractionsLesson = {
+      ...loaded.lesson,
+      id: 'math-s2-09-u1-more-cuts-make-smaller-pieces',
+      progressLessonId: 'math-s2-09-u1-more-cuts-make-smaller-pieces',
+      slug: 'more-cuts-make-smaller-pieces',
+      courseSlug: 'fractions-decimals-percentages',
+      title: 'More Cuts Make Smaller Pieces',
+      engine: 'fractions' as const,
+      overviewHref: '/learn/math/fractions-decimals-percentages/more-cuts-make-smaller-pieces',
+      practiceHref:
+        '/learn/math/fractions-decimals-percentages/more-cuts-make-smaller-pieces/practice',
+    };
+
+    const fractionsShell = render(PracticeShell, {
+      props: {
+        lesson: fractionsLesson,
+        lessonHref: '/learn/math/fractions-decimals-percentages/more-cuts-make-smaller-pieces',
+        courseHref: '/learn/math/fractions-decimals-percentages',
+        courseTitle: 'Fractions, Decimals & Percentages',
+        renderedMathMap: _preRenderPracticeMathMap({ '1/2': '\\frac{1}{2}' }),
+      },
+    });
+    expect(fractionsShell.body).toContain('More Cuts Make Smaller Pieces');
+    expect(fractionsShell.body).toContain(
+      'Interactive practice for this lesson is not available yet.',
+    );
+    expect(fractionsShell.body).toContain(
+      'href="/learn/math/fractions-decimals-percentages/more-cuts-make-smaller-pieces"',
+    );
+    expect(fractionsShell.body).not.toContain('subitizing-lesson');
+    expect(fractionsShell.body).not.toMatch(/\son[a-z]+\s*=/i);
+
+    const untimedHeader = render(LessonHeader, {
+      props: {
+        title: 'More Cuts Make Smaller Pieces',
+        meta: 'Stage 2 | Unit 1 | Lesson 1',
+        current: 1,
+        total: 8,
+        exitHref: '/learn/math/fractions-decimals-percentages',
+      },
+    });
+    expect(untimedHeader.body).toContain('More Cuts Make Smaller Pieces');
+    expect(untimedHeader.body).not.toContain('Display timing');
+    expect(untimedHeader.body).not.toContain('mobile-mode-btn');
+    expect(untimedHeader.body).not.toContain('Quick flash');
+
+    const spaciousChrome = render(PracticeSessionChrome, {
+      props: {
+        lessonId: 'math-s2-09-u1-more-cuts-make-smaller-pieces',
+        title: 'More Cuts Make Smaller Pieces',
+        meta: 'Stage 2 | Unit 1 | Lesson 1',
+        progressCurrent: 2,
+        progressTotal: 8,
+        stageVariant: 'spacious',
+        exitHref: '/learn/math/fractions-decimals-percentages/more-cuts-make-smaller-pieces',
+        courseHref: '/learn/math/fractions-decimals-percentages',
+        courseTitle: 'Fractions, Decimals & Percentages',
+      },
+    });
+    expect(spaciousChrome.body).toContain('data-stage-variant="spacious"');
+    expect(spaciousChrome.body).toContain('lesson-main--spacious');
+    expect(spaciousChrome.body).not.toContain('Display timing');
+    expect(spaciousChrome.body).not.toContain('mobile-mode-btn');
+    expect(spaciousChrome.body).not.toMatch(/\son[a-z]+\s*=/i);
+
+    const finalFractionsComplete = render(PracticeSessionChrome, {
+      props: {
+        lessonId: 'math-s2-09-u2-benchmark-comparing',
+        title: 'Benchmark Comparing',
+        meta: 'Stage 2 | Unit 2 | Lesson 2',
+        progressCurrent: 8,
+        progressTotal: 8,
+        stageVariant: 'spacious',
+        isGuest: true,
+        exitHref: '/learn/math/fractions-decimals-percentages/benchmark-comparing',
+        courseHref: '/learn/math/fractions-decimals-percentages',
+        courseTitle: 'Fractions, Decimals & Percentages',
+        nextLesson: null,
+        completion: {
+          tier: 'strong',
+          title: 'Nice work!',
+          body: 'You compared fractions cleanly using 1/2 and 1.',
+          primaryLabel: 'Practice Again',
+          onPrimaryAction: () => {},
+          practiceMode: 'standard',
+          sessionNumber: 1,
+        },
+      },
+    });
+    expect(finalFractionsComplete.body).toContain('Back to Fractions, Decimals &amp; Percentages');
+    expect(finalFractionsComplete.body).toContain(
+      'href="/learn/math/fractions-decimals-percentages"',
+    );
+    expect(finalFractionsComplete.body).not.toContain('Next Lesson');
+    expect(finalFractionsComplete.body).not.toMatch(/\son[a-z]+\s*=/i);
   });
 });

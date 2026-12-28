@@ -12,6 +12,7 @@ import {
 import { getAdjacentMathLessons } from '#lib/domain/curriculum/sequence.ts';
 import { loadSubitizingLessonSpec } from '#lib/domain/exercises/subitizing/lesson-spec.ts';
 import type { SubitizingLessonSpec } from '#lib/domain/exercises/subitizing/types.ts';
+import { renderLatexToHtml } from '#lib/server/math/katex.ts';
 import type { PageServerLoad } from './$types';
 
 export interface MathPracticeLoadEvent {
@@ -39,6 +40,65 @@ export interface MathPracticeLoadDeps {
 
 const SAFE_MATH_PRACTICE_HREF_PATTERN =
   /^\/learn\/math\/[a-z0-9]+(?:-[a-z0-9]+)*\/[a-z0-9]+(?:-[a-z0-9]+)*\/practice$/;
+
+const FORBIDDEN_MATH_MAP_KEYS: ReadonlySet<string> = new Set([
+  '__proto__',
+  'constructor',
+  'prototype',
+]);
+
+function isPlainExpressionRecord(value: unknown): value is Readonly<Record<string, string>> {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    return false;
+  }
+  const proto = Object.getPrototypeOf(value);
+  return proto === Object.prototype || proto === null;
+}
+
+/**
+ * Pre-renders a map of expression keys to hardened SSR KaTeX HTML+MathML strings.
+ * Rejects non-plain inputs, prototype-pollution keys, empty keys, and untrusted LaTeX
+ * so the returned plain object serializes safely with zero client-side KaTeX JS.
+ */
+export function _preRenderPracticeMathMap(
+  expressions?: Readonly<Record<string, string>>,
+): Readonly<Record<string, string>> {
+  if (expressions === undefined) {
+    return {};
+  }
+  if (!isPlainExpressionRecord(expressions)) {
+    throw new Error('Practice math expression map must be a plain object.');
+  }
+
+  for (const ownKey of Object.getOwnPropertyNames(expressions)) {
+    if (FORBIDDEN_MATH_MAP_KEYS.has(ownKey)) {
+      throw new Error(`Forbidden practice math expression key: ${ownKey}`);
+    }
+  }
+
+  if (Object.getOwnPropertySymbols(expressions).length > 0) {
+    throw new Error('Practice math expression map must not contain symbol keys.');
+  }
+
+  const rendered: Record<string, string> = {};
+  for (const key of Object.keys(expressions)) {
+    if (FORBIDDEN_MATH_MAP_KEYS.has(key) || key.trim().length === 0) {
+      throw new Error('Practice math expression key must be a non-empty safe string.');
+    }
+    const latex = expressions[key];
+    if (typeof latex !== 'string') {
+      throw new Error(`Practice math expression for key "${key}" must be a string.`);
+    }
+    Object.defineProperty(rendered, key, {
+      value: renderLatexToHtml(latex),
+      enumerable: true,
+      writable: false,
+      configurable: false,
+    });
+  }
+
+  return rendered;
+}
 
 function isSafeMathPracticeHref(href: string | null | undefined): href is string {
   if (typeof href !== 'string' || !SAFE_MATH_PRACTICE_HREF_PATTERN.test(href)) {
@@ -141,6 +201,7 @@ export function _createMathPracticeLoad(deps: MathPracticeLoadDeps = {}) {
       lessonSpec = resolvedSpec;
     }
 
+    const renderedMathMap = _preRenderPracticeMathMap();
     const courseSlug = loaded.manifest.course.slug;
     const lessonSlug = loaded.lesson.slug;
     const lessonHref = getMathLessonHref(courseSlug, lessonSlug);
@@ -157,6 +218,7 @@ export function _createMathPracticeLoad(deps: MathPracticeLoadDeps = {}) {
       courseTitle: loaded.manifest.course.title,
       lesson: loaded.lesson,
       lessonSpec,
+      renderedMathMap,
       nextLesson,
       lessonHref,
       practiceHref,

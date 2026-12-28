@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { Snippet } from 'svelte';
   import { resolve } from '$app/paths';
   import { ArrowLeft, Eye, Pause } from '@lucide/svelte';
   import LessonProgressBar from '#lib/components/atoms/LessonProgressBar.svelte';
@@ -13,12 +14,13 @@
     meta: string;
     current: number;
     total: number;
-    steadyMode: boolean;
+    steadyMode?: boolean;
     exitHref?: string;
     overviewHref?: string | null;
     animateSheen?: boolean;
     highlightControlKey?: number;
     onToggleSteady?: (enabled: boolean) => void;
+    rightControls?: Snippet;
     class?: string;
   };
 
@@ -60,6 +62,7 @@
     animateSheen = true,
     highlightControlKey = 0,
     onToggleSteady,
+    rightControls,
     class: className = '',
   }: Props = $props();
 
@@ -76,8 +79,9 @@
   const isLearnHomeExit = $derived(exitPathname === '/learn' || exitPathname === '/');
   const isPlaytestExit = $derived(exitPathname === '/try');
 
-  const modeValue = $derived<DisplayMode>(steadyMode ? 'steady' : 'flash');
-  const mobileModeLabel = $derived(steadyMode ? 'Steady view' : 'Quick flash');
+  const isSteady = $derived(steadyMode === true);
+  const modeValue = $derived<DisplayMode>(isSteady ? 'steady' : 'flash');
+  const mobileModeLabel = $derived(isSteady ? 'Steady view' : 'Quick flash');
   const exitLabel = $derived(
     isPlaytestExit ? 'Parent Guide' : isLearnHomeExit ? 'Learn' : 'Overview',
   );
@@ -93,7 +97,7 @@
   }
 
   function handleMobileToggle() {
-    onToggleSteady?.(!steadyMode);
+    onToggleSteady?.(!isSteady);
   }
 </script>
 
@@ -121,50 +125,54 @@
     </div>
 
     <div class="lesson-header__right">
-      <div class="mode-control-wrap mode-control-wrap--desktop">
-        <SegmentedControl
-          options={DISPLAY_MODE_OPTIONS}
-          value={modeValue}
-          ariaLabel="Display timing"
-          size="compact"
-          onchange={handleModeChange}
-          class="mode-seg {steadyMode ? 'mode-seg--steady' : ''}"
-        >
-          {#snippet icon(opt)}
-            {#if opt.value === 'flash'}
-              <Eye size={14} strokeWidth={1.85} aria-hidden="true" />
-            {:else}
-              <Pause size={13} strokeWidth={1.85} aria-hidden="true" />
-            {/if}
-          {/snippet}
-        </SegmentedControl>
-        {#if highlightControlKey > 0}
-          {#key highlightControlKey}
-            <span class="mode-highlight-ring" aria-hidden="true"></span>
-          {/key}
-        {/if}
-      </div>
-
-      <div class="mode-control-wrap mode-control-wrap--mobile">
-        <button
-          type="button"
-          class="mobile-mode-btn {steadyMode ? 'mobile-mode-btn--steady' : ''}"
-          aria-pressed={steadyMode}
-          aria-label={mobileModeLabel}
-          onclick={handleMobileToggle}
-        >
-          {#if steadyMode}
-            <Pause size={17} strokeWidth={1.85} aria-hidden="true" />
-          {:else}
-            <Eye size={17} strokeWidth={1.85} aria-hidden="true" />
+      {#if rightControls}
+        {@render rightControls()}
+      {:else if steadyMode !== undefined}
+        <div class="mode-control-wrap mode-control-wrap--desktop">
+          <SegmentedControl
+            options={DISPLAY_MODE_OPTIONS}
+            value={modeValue}
+            ariaLabel="Display timing"
+            size="compact"
+            onchange={handleModeChange}
+            class="mode-seg {isSteady ? 'mode-seg--steady' : ''}"
+          >
+            {#snippet icon(opt)}
+              {#if opt.value === 'flash'}
+                <Eye size={14} strokeWidth={1.85} aria-hidden="true" />
+              {:else}
+                <Pause size={13} strokeWidth={1.85} aria-hidden="true" />
+              {/if}
+            {/snippet}
+          </SegmentedControl>
+          {#if highlightControlKey > 0}
+            {#key highlightControlKey}
+              <span class="mode-highlight-ring" aria-hidden="true"></span>
+            {/key}
           {/if}
-        </button>
-        {#if highlightControlKey > 0}
-          {#key highlightControlKey}
-            <span class="mode-highlight-ring" aria-hidden="true"></span>
-          {/key}
-        {/if}
-      </div>
+        </div>
+
+        <div class="mode-control-wrap mode-control-wrap--mobile">
+          <button
+            type="button"
+            class="mobile-mode-btn {isSteady ? 'mobile-mode-btn--steady' : ''}"
+            aria-pressed={isSteady}
+            aria-label={mobileModeLabel}
+            onclick={handleMobileToggle}
+          >
+            {#if isSteady}
+              <Pause size={17} strokeWidth={1.85} aria-hidden="true" />
+            {:else}
+              <Eye size={17} strokeWidth={1.85} aria-hidden="true" />
+            {/if}
+          </button>
+          {#if highlightControlKey > 0}
+            {#key highlightControlKey}
+              <span class="mode-highlight-ring" aria-hidden="true"></span>
+            {/key}
+          {/if}
+        </div>
+      {/if}
     </div>
   </div>
 

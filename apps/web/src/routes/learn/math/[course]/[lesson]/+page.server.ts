@@ -3,7 +3,9 @@ import { getMathLessonPracticeHref } from '#lib/domain/curriculum/math-courses.t
 import {
   loadMathCourseManifest,
   loadMathLessonDetail,
+  type CurriculumLessonDetail,
 } from '#lib/domain/curriculum/math-manifests.ts';
+import type { FaqItemInput } from '#lib/domain/seo/structured-data.ts';
 import {
   defaultLearnProgressLoadDeps,
   getLessonProgressById,
@@ -11,7 +13,18 @@ import {
   type LearnProgressLoadDeps,
   type LearnProgressLoadEvent,
 } from '#lib/server/learn/progress-load.ts';
+import { renderMathProseToHtml, stripLatexForPlainText } from '#lib/server/math/katex.ts';
 import type { PageServerLoad } from './$types';
+
+export interface RenderedLessonOverviewMath {
+  readonly excerptHtml: string;
+  readonly roundGroupDescriptionsHtml: readonly string[];
+  readonly parentGuideParagraphsHtml: readonly string[];
+  readonly faqAnswersHtml: readonly string[];
+  readonly seoDescription: string;
+  readonly seoTeaches?: readonly string[];
+  readonly seoFaqs: readonly FaqItemInput[];
+}
 
 export interface MathLessonLoadEvent extends LearnProgressLoadEvent {
   readonly params: {
@@ -19,6 +32,34 @@ export interface MathLessonLoadEvent extends LearnProgressLoadEvent {
     readonly lesson: string;
   };
   readonly url?: URL;
+}
+
+export function _renderLessonOverviewMath(
+  lesson: CurriculumLessonDetail,
+): RenderedLessonOverviewMath {
+  const overviewContent = lesson.overviewContent;
+  const roundGroups = overviewContent?.roundGroups ?? [];
+  const parentGuideParagraphs = overviewContent?.parentGuideParagraphs ?? [];
+  const faqs = overviewContent?.faqs ?? [];
+
+  return {
+    excerptHtml: renderMathProseToHtml(overviewContent?.excerpt ?? lesson.description),
+    roundGroupDescriptionsHtml: roundGroups.map((group) =>
+      renderMathProseToHtml(group.description),
+    ),
+    parentGuideParagraphsHtml: parentGuideParagraphs.map((paragraph) =>
+      renderMathProseToHtml(paragraph),
+    ),
+    faqAnswersHtml: faqs.map((faq) => renderMathProseToHtml(faq.answer)),
+    seoDescription: stripLatexForPlainText(overviewContent?.seoDescription ?? lesson.description),
+    ...(lesson.teaches
+      ? { seoTeaches: lesson.teaches.map((item) => stripLatexForPlainText(item)) }
+      : {}),
+    seoFaqs: faqs.map((faq) => ({
+      question: stripLatexForPlainText(faq.question),
+      answer: stripLatexForPlainText(faq.answer),
+    })),
+  };
 }
 
 export function _createMathLessonLoad(deps: LearnProgressLoadDeps = defaultLearnProgressLoadDeps) {
@@ -52,6 +93,7 @@ export function _createMathLessonLoad(deps: LearnProgressLoadDeps = defaultLearn
       manifest: loaded.manifest,
       unit: loaded.unit,
       lesson: loaded.lesson,
+      renderedMath: _renderLessonOverviewMath(loaded.lesson),
       lessonProgress: getLessonProgressById(
         tenantData.lessonProgressById,
         loaded.lesson.progressLessonId,

@@ -3,30 +3,32 @@
   import type { CurriculumLessonDetail } from '#lib/domain/curriculum/math-manifests.ts';
   import type { SubitizingLessonSpec } from '#lib/domain/exercises/subitizing/index.ts';
   import Button from '#lib/components/atoms/Button.svelte';
+  import type { PracticeNextLessonLink } from '#lib/components/organisms/PracticeSessionChrome.svelte';
   import SubitizingLesson from '#lib/components/organisms/SubitizingLesson.svelte';
-
-  type NextLessonLink = {
-    readonly title: string;
-    readonly href: string;
-  };
 
   type Props = {
     lesson: CurriculumLessonDetail;
     lessonHref: string;
     exitHref?: string;
+    courseHref?: string;
+    courseTitle?: string;
     isGuest?: boolean;
     activeChildName?: string | null;
     spec?: SubitizingLessonSpec;
-    nextLesson?: NextLessonLink | null;
+    renderedMathMap?: Readonly<Record<string, string>>;
+    nextLesson?: PracticeNextLessonLink | null;
   };
 
   let {
     lesson,
     lessonHref,
     exitHref,
+    courseHref,
+    courseTitle,
     isGuest = true,
     activeChildName = null,
     spec,
+    renderedMathMap = {},
     nextLesson = null,
   }: Props = $props();
 
@@ -36,11 +38,29 @@
       : resolve('/learn/math'),
   );
   const resolvedExitHref = $derived(exitHref ?? lessonHref);
+  const resolvedCourseHref = $derived(courseHref ?? `/learn/math/${lesson.courseSlug}`);
+  const sessionKey = $derived(spec?.id ?? lesson.progressLessonId);
+
+  // Preserve the pre-rendered SSR math map at the route shell boundary for symbolic engines.
+  const preRenderedMathMap = $derived(renderedMathMap);
+  $effect(() => {
+    void preRenderedMathMap;
+  });
 </script>
 
+{#snippet unavailableFallback()}
+  <main class="practice-fallback" aria-labelledby="practice-unavailable-heading">
+    <h1 id="practice-unavailable-heading" class="practice-fallback__title">{lesson.title}</h1>
+    <p class="practice-fallback__body">
+      Interactive practice for this lesson is not available yet.
+    </p>
+    <Button variant="outline" size="md" href={resolvedLessonHref}>Back to Lesson Overview</Button>
+  </main>
+{/snippet}
+
 <div class="practice-shell" data-surface="study">
-  {#if lesson.engine === 'subitizing'}
-    {#key spec?.id ?? lesson.progressLessonId}
+  {#key sessionKey}
+    {#if lesson.engine === 'subitizing'}
       <SubitizingLesson
         lessonId={lesson.progressLessonId}
         {isGuest}
@@ -49,17 +69,15 @@
         {nextLesson}
         exitHref={resolvedExitHref}
         overviewHref={lessonHref}
+        courseHref={resolvedCourseHref}
+        {courseTitle}
       />
-    {/key}
-  {:else}
-    <main class="practice-fallback" aria-labelledby="practice-unavailable-heading">
-      <h1 id="practice-unavailable-heading" class="practice-fallback__title">{lesson.title}</h1>
-      <p class="practice-fallback__body">
-        Interactive practice for this lesson is not available yet.
-      </p>
-      <Button variant="outline" size="md" href={resolvedLessonHref}>Back to Lesson Overview</Button>
-    </main>
-  {/if}
+    {:else if lesson.engine === 'fractions'}
+      {@render unavailableFallback()}
+    {:else}
+      {@render unavailableFallback()}
+    {/if}
+  {/key}
 </div>
 
 <style>

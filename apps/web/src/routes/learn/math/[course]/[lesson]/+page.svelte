@@ -27,12 +27,13 @@
   import type { PageData } from './$types';
 
   type Props = {
-    data: PageData;
+    data: Omit<PageData, 'renderedMath'> & Partial<Pick<PageData, 'renderedMath'>>;
   };
 
   let { data }: Props = $props();
 
   const manifest = $derived(data.manifest);
+  const renderedMath = $derived(data.renderedMath ?? null);
   const course = $derived(manifest.course);
   const unit = $derived(data.unit);
   const lesson = $derived(data.lesson);
@@ -74,6 +75,17 @@
 
   const isIndexableLesson = $derived(lesson.status === 'ready');
   const effectiveOgImageKey = $derived(lesson.ogImageKey ?? manifest.ogImageKey);
+  const seoDescription = $derived(
+    renderedMath?.seoDescription ?? overviewContent?.seoDescription ?? lesson.description,
+  );
+  const seoTeaches = $derived(renderedMath?.seoTeaches ?? lesson.teaches);
+  const seoFaqs = $derived(renderedMath?.seoFaqs ?? overviewContent?.faqs);
+  const lessonFaqItems = $derived(
+    (overviewContent?.faqs ?? []).map((faq, index) => ({
+      ...faq,
+      answerHtml: renderedMath?.faqAnswersHtml[index],
+    })),
+  );
 
   const lessonJsonLd = $derived(
     isIndexableLesson
@@ -82,14 +94,14 @@
           courseTitle: course.title,
           lessonSlug: lesson.slug,
           title: lesson.title,
-          description: overviewContent?.seoDescription ?? lesson.description,
+          description: seoDescription,
           educationalLevel: lesson.educationalLevel ?? manifest.educationalLevel,
           typicalAgeRange: manifest.typicalAgeRange,
           timeRequired: lesson.timeRequired,
           ogImageKey: effectiveOgImageKey,
-          teaches: lesson.teaches,
+          teaches: seoTeaches,
           prerequisiteTitles: directPrerequisites.map((prereq) => prereq.title),
-          faqs: overviewContent?.faqs,
+          faqs: seoFaqs,
         })
       : undefined,
   );
@@ -97,7 +109,7 @@
 
 <SeoHead
   title={overviewContent?.seoTitle ?? `${lesson.title} (${course.title}) | StudyTree`}
-  description={overviewContent?.seoDescription ?? lesson.description}
+  description={seoDescription}
   path={lessonHref}
   robots={isIndexableLesson ? 'index, follow' : 'noindex, follow'}
   image={resolveOgImageByKey(effectiveOgImageKey)}
@@ -118,6 +130,7 @@
     titleId="lesson-overview-title"
     title={lesson.title}
     excerpt={overviewContent?.excerpt ?? lesson.description}
+    excerptHtml={renderedMath?.excerptHtml}
     facts={overviewContent?.facts ?? []}
   >
     {#snippet meta()}
@@ -176,12 +189,21 @@
         </h2>
       </div>
       <ol class="round-list">
-        {#each overviewContent.roundGroups as group (group.tag)}
+        {#each overviewContent.roundGroups as group, index (group.tag)}
+          {@const groupDescriptionHtml = renderedMath?.roundGroupDescriptionsHtml[index]}
           <li class="round-row">
             <span class="round-row__tag">{group.tag}</span>
             <div>
               <div class="round-row__title">{group.title}</div>
-              <p class="round-row__desc">{group.description}</p>
+              <p class="round-row__desc">
+                {#if groupDescriptionHtml !== undefined}
+                  <!-- Pre-rendered server-escaped KaTeX HTML produced by the hardened math renderer. -->
+                  <!-- eslint-disable-next-line svelte/no-at-html-tags -->
+                  {@html groupDescriptionHtml}
+                {:else}
+                  {group.description}
+                {/if}
+              </p>
             </div>
           </li>
         {/each}
@@ -197,8 +219,17 @@
         </h2>
       </div>
       <div class="guide-card__body">
-        {#each overviewContent.parentGuideParagraphs as paragraph (paragraph)}
-          <p class="guide-prose">{paragraph}</p>
+        {#each overviewContent.parentGuideParagraphs as paragraph, index (paragraph)}
+          {@const paragraphHtml = renderedMath?.parentGuideParagraphsHtml[index]}
+          <p class="guide-prose">
+            {#if paragraphHtml !== undefined}
+              <!-- Pre-rendered server-escaped KaTeX HTML produced by the hardened math renderer. -->
+              <!-- eslint-disable-next-line svelte/no-at-html-tags -->
+              {@html paragraphHtml}
+            {:else}
+              {paragraph}
+            {/if}
+          </p>
         {/each}
       </div>
     </section>
@@ -224,10 +255,10 @@
         </h2>
       </div>
       <FaqCard
-        items={overviewContent.faqs}
+        items={lessonFaqItems}
         mode="multiple"
         variant="embedded"
-        defaultOpenId={overviewContent.faqs[0]?.id ?? null}
+        defaultOpenId={lessonFaqItems[0]?.id ?? null}
       />
     </section>
   {/if}

@@ -10,9 +10,13 @@
     readonly href: string;
   };
 
-  type PracticePageData = Omit<PageData, 'exitHref' | 'lessonSpec' | 'nextLesson'> & {
+  type PracticePageData = Omit<
+    PageData,
+    'exitHref' | 'lessonSpec' | 'nextLesson' | 'renderedMathMap'
+  > & {
     readonly exitHref?: string;
     readonly lessonSpec?: SubitizingLessonSpec | null;
+    readonly renderedMathMap?: Readonly<Record<string, string>>;
     readonly nextLesson?: NextLessonLink | null;
   };
 
@@ -44,8 +48,11 @@
   lesson={data.lesson}
   lessonHref={data.lessonHref}
   exitHref={data.exitHref ?? data.lessonHref}
+  courseHref={`/learn/math/${data.courseSlug}`}
+  courseTitle={data.courseTitle}
   isGuest={!data.user}
   {activeChildName}
   spec={data.lessonSpec ?? undefined}
+  renderedMathMap={data.renderedMathMap ?? {}}
   nextLesson={data.nextLesson ?? null}
 />

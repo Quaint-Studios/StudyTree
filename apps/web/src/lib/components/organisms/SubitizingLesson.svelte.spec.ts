@@ -102,7 +102,7 @@ describe('SubitizingLesson organism', () => {
     await expect.element(keyTwo).toBeEnabled();
   });
 
-  it('toggles Steady view and reveals two-part decomposition on a gentle miss', async () => {
+  it('toggles Steady view, retries calmly on Attempt 1 without spoiling, and reveals parts on Attempt 2 miss', async () => {
     await page.viewport(1280, 800);
     const frameFirstSpec = makeFastSpec([TWO_ROUND_SPEC.rounds[1], TWO_ROUND_SPEC.rounds[0]]);
     render(SubitizingLesson, { spec: frameFirstSpec, initialSeed: 19, isGuest: true });
@@ -122,8 +122,104 @@ describe('SubitizingLesson organism', () => {
     await keyThree.click();
 
     const status = page.getByRole('status');
+    await expect.element(status.getByText('Not quite yet.')).toBeVisible();
+    await expect
+      .element(status.getByText('Look closely at the groups and try again.'))
+      .toBeVisible();
+    await expect.element(status.getByText('There were 5.')).not.toBeInTheDocument();
+    expect(document.querySelectorAll('.part-bracket')).toHaveLength(0);
+    expect(document.querySelectorAll('.key-tile--reveal')).toHaveLength(0);
+
+    await page.getByRole('button', { name: 'Try Again' }).click();
+    await expect.element(keyThree).toBeEnabled();
+    await keyThree.click();
+
     await expect.element(status.getByText('There were 5.')).toBeVisible();
     await expect.element(status.getByText('See the two parts: 3 and 2 make 5.')).toBeVisible();
+    expect(document.querySelectorAll('.part-bracket')).toHaveLength(2);
+    expect(document.querySelectorAll('.key-tile--reveal')).toHaveLength(1);
+  });
+
+  it('veils Flash dots on Attempt-1 Try Again, supports Enter without double-triggering, and solves on Attempt 2', async () => {
+    await page.viewport(1280, 800);
+    render(SubitizingLesson, { spec: TWO_ROUND_SPEC, initialSeed: 42, isGuest: true });
+
+    await page.getByRole('button', { name: 'Show Next' }).click();
+    await page.getByRole('button', { name: 'Start Practice' }).click();
+
+    const keyOne = page.getByRole('button', { name: 'Choose 1' });
+    const keyTwo = page.getByRole('button', { name: 'Choose 2' });
+    await expect.element(keyOne).toBeEnabled();
+    await keyOne.click();
+
+    const status = page.getByRole('status');
+    await expect.element(status.getByText('Almost there.')).toBeVisible();
+    await expect.element(status.getByText('Take another quick look and try again.')).toBeVisible();
+    await expect.element(page.getByRole('button', { name: 'Try Again' })).toBeVisible();
+    expect(document.querySelectorAll('.dot-canvas-svg')).toHaveLength(0);
+    expect(document.querySelectorAll('.key-tile--reveal')).toHaveLength(0);
+
+    await userEvent.keyboard('{Enter}');
+    await expect.element(keyTwo).toBeEnabled();
+    await expect.element(page.getByText('1 of 2')).toBeVisible();
+
+    await keyTwo.click();
+    await expect.element(status.getByText('Yes, 2!')).toBeVisible();
+    await expect.element(page.getByRole('button', { name: 'Next' })).toBeVisible();
+  });
+
+  it('preserves placed blue counters across constructive Attempt-1 Try Again and solves on Attempt 2', async () => {
+    await page.viewport(1280, 800);
+    const fillOnlySpec = makeFastSpec(
+      [
+        {
+          id: 'r1-fill-5-from-3',
+          layout: 'five-frame',
+          taskMode: 'fill-to-target',
+          wholeCount: 5,
+          givenPart: 3,
+          targetCount: 2,
+          parts: [3, 2],
+          maxKeys: 5,
+          shape: 'cushion',
+          flashMs: 0,
+          band: 'conceptual',
+          prompt: 'How many more to fill 5?',
+          correctFeedback: '3 and 2 fill all 5 spots.',
+          missTitle: 'You needed 2 more.',
+          missFeedback: '3 are already in the tray. 2 more fill all 5 spots.',
+        },
+      ],
+      { includeTeach: false },
+    );
+    render(SubitizingLesson, { spec: fillOnlySpec, initialSeed: 12, isGuest: true });
+
+    const well3 = document.querySelector('[data-well-index="3"]') as HTMLElement | null;
+    expect(well3).not.toBeNull();
+    well3?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    await expect.element(page.getByText('1 blue counter added')).toBeVisible();
+
+    await page.getByRole('button', { name: 'Check' }).click();
+
+    const status = page.getByRole('status');
+    await expect.element(status.getByText('Not quite yet.')).toBeVisible();
+    await expect
+      .element(status.getByText('Adjust your blue counters and check again.'))
+      .toBeVisible();
+    expect(document.querySelectorAll('.part-bracket')).toHaveLength(0);
+
+    await page.getByRole('button', { name: 'Try Again' }).click();
+    await expect.element(page.getByText('1 blue counter added')).toBeVisible();
+
+    const well4 = document.querySelector('[data-well-index="4"]') as HTMLElement | null;
+    expect(well4).not.toBeNull();
+    well4?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    await expect.element(page.getByText('2 blue counters added')).toBeVisible();
+
+    await page.getByRole('button', { name: 'Check' }).click();
+    await expect.element(status.getByText('Yes, 2!')).toBeVisible();
+    await expect.element(status.getByText('3 and 2 fill all 5 spots.')).toBeVisible();
+    expect(document.querySelectorAll('.part-bracket')).toHaveLength(2);
   });
 
   it('offers the moment-of-need Steady view tip after two Peek Again taps', async () => {
@@ -209,9 +305,15 @@ describe('SubitizingLesson organism', () => {
     await page.getByRole('button', { name: 'Start Practice' }).click();
     await expect.element(page.getByRole('button', { name: 'Choose 1' })).toBeEnabled();
     await page.getByRole('button', { name: 'Choose 1' }).click();
+    await page.getByRole('button', { name: 'Try Again' }).click();
+    await expect.element(page.getByRole('button', { name: 'Choose 1' })).toBeEnabled();
+    await page.getByRole('button', { name: 'Choose 1' }).click();
     await page.getByRole('button', { name: 'Next' }).click();
 
     await expect.element(page.getByText('2 of 2')).toBeVisible();
+    await expect.element(page.getByRole('button', { name: 'Choose 1' })).toBeEnabled();
+    await page.getByRole('button', { name: 'Choose 1' }).click();
+    await page.getByRole('button', { name: 'Try Again' }).click();
     await expect.element(page.getByRole('button', { name: 'Choose 1' })).toBeEnabled();
     await page.getByRole('button', { name: 'Choose 1' }).click();
     await page.getByRole('button', { name: 'Next' }).click();

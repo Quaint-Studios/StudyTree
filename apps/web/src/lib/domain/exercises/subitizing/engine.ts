@@ -143,6 +143,20 @@ export function isSteadyTaskRound(round: SubitizingRoundSpec): boolean {
   );
 }
 
+export function canRetryOnMiss(state: SubitizingState, round: SubitizingRoundSpec): boolean {
+  return state.roundAttempt === 1 && !isVisualMatchRound(round);
+}
+
+function chooseRetryHintKind(
+  state: SubitizingState,
+  round: SubitizingRoundSpec,
+): 'retry-flash' | 'retry-steady' | 'retry-constructive' {
+  if (isConstructiveRound(round)) {
+    return 'retry-constructive';
+  }
+  return state.steadyMode ? 'retry-steady' : 'retry-flash';
+}
+
 export function buildRoundStimulus(round: SubitizingRoundSpec, seed: number): StimulusSpec {
   if (isFillToTargetRound(round) && round.wholeCount !== undefined) {
     const parts =
@@ -165,20 +179,29 @@ export function buildRoundStimulus(round: SubitizingRoundSpec, seed: number): St
 /**
  * Returns the stimulus to display for the current state and phase:
  * - Teach phase renders the worked-example frame for `teachStep`.
- * - Feedback phase always reveals the canonical two-color decomposition (and both twin trays with lit equals).
+ * - Final feedback always reveals the canonical two-color decomposition (and both twin trays with lit equals).
+ * - Non-spoiling retry feedback veils Flash keypad rounds (`null`), keeps unspoiled steady stimuli
+ *   visible without color splits or part hints, and preserves learner-placed counters on constructive rounds.
  * - Visual-match rounds hide the target comparison tray until feedback.
  * - Constructive `fill-to-target` and `build-other-way` rounds display locked Group A counters plus learner-placed Group B counters.
- * - `uniformStimulusColor` rounds mask Group B as Group A during stimulus flash/ask and reveal on feedback.
+ * - `uniformStimulusColor` rounds mask Group B as Group A during stimulus flash/ask and reveal on final feedback.
  */
-export function getVisibleStimulus(state: SubitizingState): StimulusSpec {
+export function getVisibleStimulus(state: SubitizingState): StimulusSpec | null {
   if (state.phase === 'teach' && state.spec.teach !== undefined) {
     return buildTeachStimulus(state.spec.teach, state.teachStep);
   }
-  if (state.phase === 'feedback' || state.phase === 'complete') {
+
+  const isRetryFeedback = state.phase === 'feedback' && state.feedback?.isRetry === true;
+
+  if ((state.phase === 'feedback' && !isRetryFeedback) || state.phase === 'complete') {
     return state.stimulus;
   }
 
   const round = getCurrentRound(state);
+
+  if (isRetryFeedback && !state.steadyMode && !isSteadyTaskRound(round)) {
+    return null;
+  }
 
   if (isVisualMatchRound(round) && state.stimulus.kind === 'twin-frame') {
     return {
@@ -214,7 +237,7 @@ export function getVisibleStimulus(state: SubitizingState): StimulusSpec {
         cells,
       },
       showTargetTray: true,
-      equalsLit: liveTotal === state.stimulus.wholeCount,
+      equalsLit: isRetryFeedback ? false : liveTotal === state.stimulus.wholeCount,
     };
   }
 
@@ -246,6 +269,7 @@ export function getVisibleStimulus(state: SubitizingState): StimulusSpec {
     if (state.stimulus.kind === 'five-frame' || state.stimulus.kind === 'ten-frame') {
       return {
         ...state.stimulus,
+        parts: isRetryFeedback ? null : state.stimulus.parts,
         cells: state.stimulus.cells.map((cell) => ({
           index: cell.index,
           group: cell.group !== null ? ('A' as const) : null,
@@ -255,12 +279,20 @@ export function getVisibleStimulus(state: SubitizingState): StimulusSpec {
     if (state.stimulus.kind === 'dots') {
       return {
         ...state.stimulus,
+        parts: isRetryFeedback ? null : state.stimulus.parts,
         tokens: state.stimulus.tokens.map((token) => ({
           ...token,
           group: 'A' as const,
         })),
       };
     }
+  }
+
+  if (isRetryFeedback && state.stimulus.kind !== 'twin-frame') {
+    return {
+      ...state.stimulus,
+      parts: null,
+    };
   }
 
   return state.stimulus;
@@ -375,6 +407,8 @@ export function initSubitizing(options: InitSubitizingOptions = {}): SubitizingT
     sessionNumber,
     rounds,
     roundIndex: 0,
+    roundAttempt: 1,
+    firstAttemptDiagnostic: null,
     remediationCount: 0,
     phase,
     teachStep,
@@ -410,7 +444,7 @@ function evaluateSubmittedAnswer(
   const latencyMs = sanitizeLatencyMs(rawLatencyMs);
   const correct = answer === round.targetCount;
   const isSteadyTask = isSteadyTaskRound(round);
-  const diagnosticCode = classifyAttempt({
+  const classifiedDiagnostic = classifyAttempt({
     round,
     answeredCount: answer,
     peekCount: state.peekCount,
@@ -418,6 +452,41 @@ function evaluateSubmittedAnswer(
     usedSteadyMode: state.steadyMode || isSteadyTask,
     priorAttempts: state.attempts,
   });
+
+  if (!correct && canRetryOnMiss(state, round)) {
+    const retryFeedback: FeedbackSummary = {
+      correct: false,
+      isRetry: true,
+      pickedAnswer: answer,
+      expectedAnswer: round.targetCount,
+      parts: null,
+      hintKind: chooseRetryHintKind(state, round),
+      diagnosticCode: classifiedDiagnostic,
+    };
+
+    return {
+      state: {
+        ...state,
+        phase: 'feedback',
+        firstAttemptDiagnostic: classifiedDiagnostic,
+        selectedChoiceId: null,
+        showSteadyNudge: false,
+        feedback: retryFeedback,
+      },
+      effects: [],
+    };
+  }
+
+  const fallbackDiagnostic =
+    !correct &&
+    state.firstAttemptDiagnostic != null &&
+    !(
+      state.firstAttemptDiagnostic === 'serial-counting-regression' &&
+      (state.steadyMode || isSteadyTask)
+    )
+      ? state.firstAttemptDiagnostic
+      : null;
+  const diagnosticCode = classifiedDiagnostic ?? fallbackDiagnostic;
 
   const canInsertRemediation =
     diagnosticCode !== null &&
@@ -468,6 +537,7 @@ function evaluateSubmittedAnswer(
 
   const feedback: FeedbackSummary = {
     correct,
+    isRetry: false,
     pickedAnswer: answer,
     expectedAnswer: round.targetCount,
     parts: state.stimulus.parts,
@@ -490,6 +560,7 @@ function evaluateSubmittedAnswer(
       ...state,
       rounds: nextRounds,
       remediationCount: nextRemediationCount,
+      firstAttemptDiagnostic: null,
       phase: 'feedback',
       selectedChoiceId: selectedChoiceId ?? null,
       showSteadyNudge: false,
@@ -509,7 +580,13 @@ export function updateSubitizing(state: SubitizingState, msg: SubitizingMsg): Su
         return { state, effects: [] };
       }
       return {
-        state: { ...state, teachStep: 2 },
+        state: {
+          ...state,
+          teachStep: 2,
+          ...(state.feedback === null
+            ? { roundAttempt: 1 as const, firstAttemptDiagnostic: null }
+            : {}),
+        },
         effects: [],
       };
     }
@@ -530,6 +607,8 @@ export function updateSubitizing(state: SubitizingState, msg: SubitizingMsg): Su
           state: {
             ...state,
             phase: 'awaiting-answer',
+            roundAttempt: 1,
+            firstAttemptDiagnostic: null,
             placedWellIndices: [],
             selectedChoiceId: null,
           },
@@ -537,7 +616,12 @@ export function updateSubitizing(state: SubitizingState, msg: SubitizingMsg): Su
         };
       }
       return {
-        state: { ...state, phase: 'flashing' },
+        state: {
+          ...state,
+          phase: 'flashing',
+          roundAttempt: 1,
+          firstAttemptDiagnostic: null,
+        },
         effects: [{ type: 'ScheduleFlashTimer', durationMs: round.flashMs }],
       };
     }
@@ -711,8 +795,44 @@ export function updateSubitizing(state: SubitizingState, msg: SubitizingMsg): Su
       return evaluateSubmittedAnswer(state, round, msg.answer, msg.latencyMs);
     }
 
+    case 'RetryRound': {
+      if (state.phase !== 'feedback' || state.feedback?.isRetry !== true) {
+        return { state, effects: [] };
+      }
+      const round = getCurrentRound(state);
+      const isFlashKeypad = !state.steadyMode && !isSteadyTaskRound(round);
+      const shouldShowNudge =
+        isFlashKeypad && state.feedback.diagnosticCode === 'serial-counting-regression';
+
+      if (isFlashKeypad) {
+        return {
+          state: {
+            ...state,
+            roundAttempt: 2,
+            phase: 'flashing',
+            feedback: null,
+            selectedChoiceId: null,
+            showSteadyNudge: shouldShowNudge,
+          },
+          effects: [{ type: 'ScheduleFlashTimer', durationMs: round.flashMs }],
+        };
+      }
+
+      return {
+        state: {
+          ...state,
+          roundAttempt: 2,
+          phase: 'awaiting-answer',
+          feedback: null,
+          selectedChoiceId: null,
+          showSteadyNudge: false,
+        },
+        effects: [],
+      };
+    }
+
     case 'AdvanceRound': {
-      if (state.phase !== 'feedback') {
+      if (state.phase !== 'feedback' || state.feedback?.isRetry === true) {
         return { state, effects: [] };
       }
       const nextIndex = state.roundIndex + 1;
@@ -737,6 +857,8 @@ export function updateSubitizing(state: SubitizingState, msg: SubitizingMsg): Su
         return {
           state: {
             ...state,
+            roundAttempt: 1,
+            firstAttemptDiagnostic: null,
             phase: 'complete',
             feedback: null,
             showSteadyNudge: false,
@@ -758,6 +880,8 @@ export function updateSubitizing(state: SubitizingState, msg: SubitizingMsg): Su
           state: {
             ...state,
             roundIndex: nextIndex,
+            roundAttempt: 1,
+            firstAttemptDiagnostic: null,
             phase: 'awaiting-answer',
             stimulus: nextStimulus,
             placedWellIndices: [],
@@ -774,6 +898,8 @@ export function updateSubitizing(state: SubitizingState, msg: SubitizingMsg): Su
         state: {
           ...state,
           roundIndex: nextIndex,
+          roundAttempt: 1,
+          firstAttemptDiagnostic: null,
           phase: 'flashing',
           stimulus: nextStimulus,
           placedWellIndices: [],
@@ -795,9 +921,16 @@ export function updateSubitizing(state: SubitizingState, msg: SubitizingMsg): Su
           : state.steadyMode && state.steadyOrigin === 'manual' && msg.origin === 'scaffold'
             ? 'manual'
             : msg.origin;
+        const currentRound = getCurrentRound(state);
         const nextPhase =
           state.phase === 'ready' || state.phase === 'flashing' ? 'awaiting-answer' : state.phase;
         const nextTeachStep: TeachStep = state.phase === 'teach' ? 2 : state.teachStep;
+        const nextFeedback =
+          state.feedback?.isRetry === true &&
+          !isConstructiveRound(currentRound) &&
+          state.feedback.hintKind !== 'retry-steady'
+            ? { ...state.feedback, hintKind: 'retry-steady' as const }
+            : state.feedback;
         const nextCompletionTier =
           state.phase === 'complete'
             ? computeCompletionTier({
@@ -821,6 +954,7 @@ export function updateSubitizing(state: SubitizingState, msg: SubitizingMsg): Su
           state.prefersReducedMotion === nextPrefersReducedMotion &&
           state.phase === nextPhase &&
           state.teachStep === nextTeachStep &&
+          state.feedback === nextFeedback &&
           !state.showSteadyNudge &&
           state.completionTier === nextCompletionTier &&
           effects.length === 0
@@ -837,6 +971,7 @@ export function updateSubitizing(state: SubitizingState, msg: SubitizingMsg): Su
             showSteadyNudge: false,
             phase: nextPhase,
             teachStep: nextTeachStep,
+            feedback: nextFeedback,
             completionTier: nextCompletionTier,
           },
           effects,
@@ -847,10 +982,17 @@ export function updateSubitizing(state: SubitizingState, msg: SubitizingMsg): Su
         return { state, effects: [] };
       }
 
+      const currentRound = getCurrentRound(state);
       const nextPhase =
-        state.phase === 'awaiting-answer' && !isSteadyTaskRound(getCurrentRound(state))
+        state.phase === 'awaiting-answer' && !isSteadyTaskRound(currentRound)
           ? 'ready'
           : state.phase;
+      const nextFeedback =
+        state.feedback?.isRetry === true &&
+        !isConstructiveRound(currentRound) &&
+        state.feedback.hintKind !== 'retry-flash'
+          ? { ...state.feedback, hintKind: 'retry-flash' as const }
+          : state.feedback;
       const nextCompletionTier =
         state.phase === 'complete'
           ? computeCompletionTier({
@@ -866,6 +1008,7 @@ export function updateSubitizing(state: SubitizingState, msg: SubitizingMsg): Su
           steadyMode: false,
           steadyOrigin: 'none',
           phase: nextPhase,
+          feedback: nextFeedback,
           completionTier: nextCompletionTier,
         },
         effects: state.phase === 'flashing' ? [{ type: 'CancelFlashTimer' }] : [],

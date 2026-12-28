@@ -2100,7 +2100,27 @@ describe('4-level Mathematics SSR contracts and bundle boundaries', () => {
     expect(placedOneRender.body).toContain('aria-label="Spot 5, empty"');
     expect(placedOneRender.body).not.toMatch(/\son[a-z]+\s*=/i);
 
-    const missFillState = updateSubitizing(placedOneState, {
+    const retryFillState = updateSubitizing(placedOneState, {
+      type: 'CheckConstructive',
+      nowMs: 500,
+    }).state;
+    const retryFillRender = render(SubitizingLesson, {
+      props: {
+        isGuest: true,
+        initialState: retryFillState,
+      },
+    });
+    expect(retryFillRender.body).toContain('Not quite yet.');
+    expect(retryFillRender.body).toContain('Adjust your blue counters and check again.');
+    expect(retryFillRender.body).toContain('Try Again');
+    expect(retryFillRender.body).not.toContain('You needed 2 more.');
+    expect(retryFillRender.body).not.toContain('part-bracket');
+
+    const retriedFillState = updateSubitizing(retryFillState, { type: 'RetryRound' }).state;
+    expect(retriedFillState.phase).toBe('awaiting-answer');
+    expect(retriedFillState.placedWellIndices).toEqual([3]);
+
+    const missFillState = updateSubitizing(retriedFillState, {
       type: 'CheckConstructive',
       nowMs: 500,
     }).state;

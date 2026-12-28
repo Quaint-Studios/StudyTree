@@ -223,8 +223,12 @@ async function assertZeroCookiesAndPassiveStorage(page: Page): Promise<void> {
   expect(state.plausibleScripts, 'Expected zero Plausible script tags').toBe(0);
 }
 
-async function waitForFeedbackSettled(page: Page, isLandscape = false): Promise<void> {
-  await expect(page.getByRole('button', { name: 'Next' })).toBeVisible();
+async function waitForFeedbackSettled(
+  page: Page,
+  isLandscape = false,
+  actionLabel: 'Next' | 'Try Again' = 'Next',
+): Promise<void> {
+  await expect(page.getByRole('button', { name: actionLabel })).toBeVisible();
   if (isLandscape) {
     await expect(page.locator('.fb-card-inline')).toBeVisible();
     return;
@@ -405,15 +409,19 @@ async function assertHeaderTextNonOverlap(page: Page, isMobilePortrait = false):
   );
 }
 
-async function assertFeedbackLayoutClean(page: Page, isLandscape = false): Promise<void> {
+async function assertFeedbackLayoutClean(
+  page: Page,
+  isLandscape = false,
+  actionLabel: 'Next' | 'Try Again' = 'Next',
+): Promise<void> {
   const container = page.locator(isLandscape ? '.fb-card-inline' : '.fb-sheet');
   const containerBox = await requireBox(container);
-  const nextBtn = page.getByRole('button', { name: 'Next' });
-  const nextBtnBox = await requireBox(nextBtn);
-  expect(nextBtnBox.height).toBeGreaterThanOrEqual(44 - 0.5);
+  const actionBtn = page.getByRole('button', { name: actionLabel });
+  const actionBtnBox = await requireBox(actionBtn);
+  expect(actionBtnBox.height).toBeGreaterThanOrEqual(44 - 0.5);
   expect(
-    boxContainedWithin(nextBtnBox, containerBox),
-    'Feedback Next button clips outside feedback container',
+    boxContainedWithin(actionBtnBox, containerBox),
+    `Feedback ${actionLabel} button clips outside feedback container`,
   ).toBe(true);
 
   const fbCopyBox = await requireBox(container.locator('.fb-copy'));
@@ -421,7 +429,10 @@ async function assertFeedbackLayoutClean(page: Page, isLandscape = false): Promi
     boxContainedWithin(fbCopyBox, containerBox),
     'Feedback copy clips outside feedback container',
   ).toBe(true);
-  expect(boxesOverlap(fbCopyBox, nextBtnBox), 'Feedback copy overlaps Next button').toBe(false);
+  expect(
+    boxesOverlap(fbCopyBox, actionBtnBox),
+    `Feedback copy overlaps ${actionLabel} button`,
+  ).toBe(false);
 }
 
 async function assertStudyFrameContentContained(page: Page): Promise<void> {
@@ -1504,6 +1515,185 @@ test.describe('Mathematics Subitizing 4-lesson E2E, responsive layout, and priva
     await expect(page.getByRole('heading', { name: 'Nice work!' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Save on this device' })).toBeVisible();
     await assertZeroCookiesAndPassiveStorage(page);
+
+    monitor.assertClean();
+  });
+
+  test('proves non-spoiling Attempt-1 Try Again and Attempt-2 solve/reveal across Flash, Steady, constructive, and visual-match rounds with zero CLS', async ({
+    page,
+  }) => {
+    test.setTimeout(120_000);
+    const monitor = attachRuntimeMonitor(page);
+
+    // Desktop Light: Flash keypad Attempt-1 miss stays veiled -> Enter retries cleanly -> Attempt-2 solve.
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.emulateMedia({ colorScheme: 'light' });
+    await page.goto(L1_PRACTICE_PATH);
+    await waitForStableRender(page);
+    await installClsObserver(page);
+
+    const l1FrameBefore = await requireBox(page.locator('.study-frame'));
+    await page.getByRole('button', { name: 'Show Next' }).click();
+    await page.getByRole('button', { name: 'Start Practice' }).click();
+
+    const key1 = await waitForKeypadReady(page, 1);
+    await key1.click();
+    await waitForFeedbackSettled(page, false, 'Try Again');
+    await assertFeedbackLayoutClean(page, false, 'Try Again');
+    await expect(page.getByRole('status').getByText('Almost there.')).toBeVisible();
+    await expect(
+      page.getByRole('status').getByText('Take another quick look and try again.'),
+    ).toBeVisible();
+    await expect(page.locator('.dot-canvas-svg')).toHaveCount(0);
+    await expect(page.locator('.veil-layer')).not.toHaveClass(/veil-layer--open/);
+    await expect(page.locator('.key-tile--reveal')).toHaveCount(0);
+    await expect(page.locator('.part-bracket')).toHaveCount(0);
+
+    const l1FrameRetry = await requireBox(page.locator('.study-frame'));
+    expect(Math.abs(l1FrameRetry.y - l1FrameBefore.y)).toBeLessThanOrEqual(0.5);
+
+    // Pressing Enter while focused on Try Again retries cleanly once without double-triggering.
+    const tryAgainBtn = page.getByRole('button', { name: 'Try Again' });
+    await tryAgainBtn.focus();
+    await page.keyboard.press('Enter');
+    const key2 = await waitForKeypadReady(page, 2);
+    await expect(page.getByText('1 of 9')).toBeVisible();
+    await key2.click();
+    await waitForFeedbackSettled(page, false, 'Next');
+    await expect(page.getByRole('status').getByText('Yes, 2!')).toBeVisible();
+    expect(await readCls(page)).toBeLessThan(CLS_TOLERANCE);
+    await assertZeroCookiesAndPassiveStorage(page);
+
+    // Desktop Light: L3 R3 (emptyWellOutline: true) hides outlines on Attempt-1 retry, reveals 2 outlines on Attempt-2 miss.
+    await page.goto(L3_PRACTICE_PATH);
+    await waitForStableRender(page);
+    await installClsObserver(page);
+    await setDisplayMode(page, 'steady', false);
+    await page.getByRole('button', { name: 'Start Practice' }).click();
+    await answerKeypadAndNext(page, 6);
+    await answerKeypadAndNext(page, 7);
+
+    const l3Wrong = await waitForKeypadReady(page, 6);
+    await l3Wrong.click();
+    await waitForFeedbackSettled(page, false, 'Try Again');
+    await assertFeedbackLayoutClean(page, false, 'Try Again');
+    await expect(page.getByRole('status').getByText('Not quite yet.')).toBeVisible();
+    await expect(
+      page.getByRole('status').getByText('Look closely at the groups and try again.'),
+    ).toBeVisible();
+    await expect(page.locator('.study-frame .well-empty-outline')).toHaveCount(0);
+    await expect(page.locator('.study-frame .part-bracket')).toHaveCount(0);
+    await expect(page.locator('.key-tile--reveal')).toHaveCount(0);
+
+    await page.getByRole('button', { name: 'Try Again' }).click();
+    const l3Wrong2 = await waitForKeypadReady(page, 6);
+    await l3Wrong2.click();
+    await waitForFeedbackSettled(page, false, 'Next');
+    await expect(page.getByRole('status').getByText('There were 8.')).toBeVisible();
+    await expect(page.locator('.study-frame .well-empty-outline')).toHaveCount(2);
+    await expect(page.locator('.study-frame .part-bracket')).toHaveCount(2);
+    expect(await readCls(page)).toBeLessThan(CLS_TOLERANCE);
+
+    // Desktop Light: Constructive fill-to-target (L2 R3) preserves blue counter across Try Again -> Attempt-2 solve.
+    await page.goto(L2_PRACTICE_PATH);
+    await waitForStableRender(page);
+    await installClsObserver(page);
+    await setDisplayMode(page, 'steady', false);
+    await page.getByRole('button', { name: 'Start Practice' }).click();
+    await answerKeypadAndNext(page, 5);
+    await answerKeypadAndNext(page, 5);
+
+    await page.locator('.study-frame [data-well-index="3"]').click();
+    await page.getByRole('button', { name: 'Check' }).click();
+    await waitForFeedbackSettled(page, false, 'Try Again');
+    await assertFeedbackLayoutClean(page, false, 'Try Again');
+    await expect(page.getByRole('status').getByText('Not quite yet.')).toBeVisible();
+    await expect(
+      page.getByRole('status').getByText('Adjust your blue counters and check again.'),
+    ).toBeVisible();
+    await expect(page.locator('.study-frame .part-bracket')).toHaveCount(0);
+    await expect(page.locator('.study-frame [fill*="grad-b"]')).toHaveCount(1);
+
+    await page.getByRole('button', { name: 'Try Again' }).click();
+    await expect(page.getByText('1 blue counter added')).toBeVisible();
+    await expect(page.locator('.study-frame [data-well-index="3"]')).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    await page.locator('.study-frame [data-well-index="4"]').click();
+    await page.getByRole('button', { name: 'Check' }).click();
+    await waitForFeedbackSettled(page, false, 'Next');
+    await expect(page.getByRole('status').getByText('Yes, 2!')).toBeVisible();
+    await expect(page.locator('.study-frame .part-bracket')).toHaveCount(2);
+    expect(await readCls(page)).toBeLessThan(CLS_TOLERANCE);
+
+    // Desktop Light: 2-choice visual-match (L4 R1) skips Try Again; build-other-way (L4 R3) retries non-spoiling.
+    await page.goto(L4_PRACTICE_PATH);
+    await waitForStableRender(page);
+    await installClsObserver(page);
+    await page.getByRole('button', { name: 'Show Next' }).click();
+    await page.getByRole('button', { name: 'Start Practice' }).click();
+
+    await page.locator('.match-card-btn[data-choice-id="distractor"]').click();
+    await waitForFeedbackSettled(page, false, 'Next');
+    await expect(page.getByRole('button', { name: 'Try Again' })).toHaveCount(0);
+    await expect(page.getByRole('status').getByText('That tray made 4.')).toBeVisible();
+    await expect(page.locator('[data-equals-lit="true"]')).toBeVisible();
+    await page.getByRole('button', { name: 'Next' }).click();
+
+    await page.locator('.match-card-btn[data-choice-id="match"]').click();
+    await waitForFeedbackSettled(page, false, 'Next');
+    await page.getByRole('button', { name: 'Next' }).click();
+
+    // L4 R3 build-other-way (need 1 blue, place 2 -> Attempt-1 retry keeps build layout, unlit =, no spoiler).
+    await page.locator('.study-frame [data-well-index="3"]').click();
+    await page.locator('.study-frame [data-well-index="4"]').click();
+    await page.getByRole('button', { name: 'Check' }).click();
+    await waitForFeedbackSettled(page, false, 'Try Again');
+    await assertFeedbackLayoutClean(page, false, 'Try Again');
+    await expect(page.getByRole('status').getByText('Not quite yet.')).toBeVisible();
+    await expect(
+      page.getByRole('status').getByText('Adjust your blue counters and check again.'),
+    ).toBeVisible();
+    await expect(page.locator('.build-other-stage')).toBeVisible();
+    await expect(page.locator('.twin-total-pill')).toHaveCount(0);
+    await expect(page.locator('[data-equals-lit="false"]')).toBeVisible();
+    await expect(page.locator('.study-frame .part-bracket')).toHaveCount(0);
+
+    await page.getByRole('button', { name: 'Try Again' }).click();
+    await page.locator('.study-frame [data-well-index="4"]').click();
+    await expect(page.locator('[data-equals-lit="true"]')).toBeVisible();
+    await page.getByRole('button', { name: 'Check' }).click();
+    await waitForFeedbackSettled(page, false, 'Next');
+    await expect(page.getByRole('status').getByText('Yes, 1!')).toBeVisible();
+    expect(await readCls(page)).toBeLessThan(CLS_TOLERANCE);
+
+    // Mobile Portrait Dark & Mobile Landscape Light: Attempt-1 Try Again keeps zero CLS and zero overflow.
+    for (const vp of [
+      { width: 390, height: 844, scheme: 'dark' as const, isLandscape: false },
+      { width: 844, height: 390, scheme: 'light' as const, isLandscape: true },
+    ]) {
+      await page.setViewportSize({ width: vp.width, height: vp.height });
+      await page.emulateMedia({ colorScheme: vp.scheme });
+      await page.goto(L1_PRACTICE_PATH);
+      await waitForStableRender(page);
+      await installClsObserver(page);
+
+      await page.getByRole('button', { name: 'Show Next' }).click();
+      await page.getByRole('button', { name: 'Start Practice' }).click();
+      const wrongKey = await waitForKeypadReady(page, 1);
+      await wrongKey.click();
+      await waitForFeedbackSettled(page, vp.isLandscape, 'Try Again');
+      await assertFeedbackLayoutClean(page, vp.isLandscape, 'Try Again');
+      await expect(page.locator('.dot-canvas-svg')).toHaveCount(0);
+      await page.getByRole('button', { name: 'Try Again' }).click();
+      const rightKey = await waitForKeypadReady(page, 2);
+      await rightKey.click();
+      await waitForFeedbackSettled(page, vp.isLandscape, 'Next');
+      await assertNoHorizontalOverflow(page);
+      expect(await readCls(page)).toBeLessThan(CLS_TOLERANCE);
+      await assertZeroCookiesAndPassiveStorage(page);
+    }
 
     monitor.assertClean();
   });

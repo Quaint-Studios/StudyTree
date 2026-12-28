@@ -3,6 +3,7 @@ import {
   buildRemediationRound,
   buildRoundStimulus,
   buildTeachStimulus,
+  canRetryOnMiss,
   classifyAttempt,
   computeCompletionTier,
   generateStimulus,
@@ -1731,18 +1732,33 @@ describe('Subitizing MVU engine transitions, safety guards, and completion tiers
     );
     expect(transferHit.state.feedback?.hintKind).toBe('layout-confirm');
 
-    // miss-reveal on perceptual miss without parts
-    const missReveal = playCurrentRound(
+    // miss-reveal on perceptual miss without parts (Attempt 1 retries without spoiling; Attempt 2 reveals)
+    const missRevealAttempt1 = playCurrentRound(
       initSubitizing({ spec: singleRoundSpec(SUBITIZING_DEFAULT_SPEC.rounds[0]), seed: 1 }).state,
       3,
     );
+    expect(missRevealAttempt1.state.feedback?.isRetry).toBe(true);
+    expect(missRevealAttempt1.state.feedback?.hintKind).toBe('retry-flash');
+    expect(getVisibleStimulus(missRevealAttempt1.state)).toBeNull();
+    const missRevealRetry = updateSubitizing(missRevealAttempt1.state, { type: 'RetryRound' });
+    expect(missRevealRetry.state.phase).toBe('flashing');
+    expect(missRevealRetry.state.roundAttempt).toBe(2);
+    const missReveal = playCurrentRound(missRevealRetry.state, 3);
+    expect(missReveal.state.feedback?.isRetry).toBe(false);
     expect(missReveal.state.feedback?.hintKind).toBe('miss-reveal');
 
-    // miss-parts on conceptual miss with parts
-    const missParts = playCurrentRound(
+    // miss-parts on conceptual miss with parts (Attempt 1 retries without spoiling; Attempt 2 reveals parts)
+    const missPartsAttempt1 = playCurrentRound(
       initSubitizing({ spec: singleRoundSpec(SUBITIZING_DEFAULT_SPEC.rounds[4]), seed: 1 }).state,
       3,
     );
+    expect(missPartsAttempt1.state.feedback?.isRetry).toBe(true);
+    expect(missPartsAttempt1.state.feedback?.hintKind).toBe('retry-flash');
+    expect(missPartsAttempt1.state.feedback?.parts).toBeNull();
+    expect(getVisibleStimulus(missPartsAttempt1.state)).toBeNull();
+    const missPartsRetry = updateSubitizing(missPartsAttempt1.state, { type: 'RetryRound' });
+    const missParts = playCurrentRound(missPartsRetry.state, 3);
+    expect(missParts.state.feedback?.isRetry).toBe(false);
     expect(missParts.state.feedback?.hintKind).toBe('miss-parts');
 
     // step-down on serial-counting-regression with queued remediation
@@ -1764,9 +1780,14 @@ describe('Subitizing MVU engine transitions, safety guards, and completion tiers
     ({ state } = playCurrentRound(state, 2));
     ({ state } = updateSubitizing(state, { type: 'AdvanceRound' }));
     ({ state } = playCurrentRound(state, 1));
+    expect(state.feedback?.isRetry).toBe(true);
+    ({ state } = updateSubitizing(state, { type: 'RetryRound' }));
+    ({ state } = playCurrentRound(state, 1));
+    expect(state.feedback?.isRetry).toBe(false);
     const done = updateSubitizing(state, { type: 'AdvanceRound' });
     expect(done.state.phase).toBe('complete');
     expect(done.state.completionTier).toBe('growing');
+    expect(done.state.attempts).toHaveLength(2);
     expect(done.effects).toEqual([]);
   });
 
@@ -1778,10 +1799,15 @@ describe('Subitizing MVU engine transitions, safety guards, and completion tiers
       const target = getCurrentRound(state).targetCount;
       const wrong = target === 1 ? 2 : 1;
       ({ state } = playCurrentRound(state, wrong, { latencyMs: 1200 }));
+      if (state.feedback?.isRetry) {
+        ({ state } = updateSubitizing(state, { type: 'RetryRound' }));
+        ({ state } = playCurrentRound(state, wrong, { latencyMs: 1200 }));
+      }
       ({ state, effects: lastEffects } = updateSubitizing(state, { type: 'AdvanceRound' }));
     }
 
     expect(state.rounds.length).toBeLessThanOrEqual(11);
+    expect(state.attempts).toHaveLength(state.rounds.length);
     expect(state.remediationCount).toBe(2);
     expect(state.completionTier).toBe('tricky');
     expect(state.correctCount).toBe(0);
@@ -1999,8 +2025,8 @@ describe('Subitizing MVU engine transitions, safety guards, and completion tiers
 
     // Visible stimulus during awaiting-answer starts with 3 Group A counters and 2 empty wells.
     const initialVisibleR3 = getVisibleStimulus(state);
-    expect(initialVisibleR3.kind).toBe('five-frame');
-    if (initialVisibleR3.kind === 'five-frame') {
+    expect(initialVisibleR3?.kind).toBe('five-frame');
+    if (initialVisibleR3?.kind === 'five-frame') {
       expect(initialVisibleR3.cells.map((c) => c.group)).toEqual(['A', 'A', 'A', null, null]);
     }
 
@@ -2011,7 +2037,7 @@ describe('Subitizing MVU engine transitions, safety guards, and completion tiers
     expect(state.placedWellIndices).toEqual([3, 4]);
 
     const filledVisibleR3 = getVisibleStimulus(state);
-    if (filledVisibleR3.kind === 'five-frame') {
+    if (filledVisibleR3?.kind === 'five-frame') {
       expect(filledVisibleR3.cells.map((c) => c.group)).toEqual(['A', 'A', 'A', 'B', 'B']);
     }
 
@@ -2034,12 +2060,48 @@ describe('Subitizing MVU engine transitions, safety guards, and completion tiers
     }));
     expect(state.phase).toBe('awaiting-answer');
 
-    // Placing 1 counter on R3 (needs 2) records a constructive miss with tailored repair copy and zero serial-counting false positive.
+    // Placing 1 counter on R3 (needs 2) enters non-spoiling Attempt-1 retry first, preserving placed counters.
     ({ state } = updateSubitizing(state, { type: 'ToggleWell', wellIndex: 3 }));
+    const attemptsBeforeR3Miss = state.attempts.length;
+    const missR3Attempt1 = updateSubitizing(state, { type: 'CheckConstructive', nowMs: 6000 });
+    state = missR3Attempt1.state;
+    expect(state.phase).toBe('feedback');
+    expect(state.roundAttempt).toBe(1);
+    expect(state.feedback?.correct).toBe(false);
+    expect(state.feedback?.isRetry).toBe(true);
+    expect(state.feedback?.hintKind).toBe('retry-constructive');
+    expect(state.feedback?.parts).toBeNull();
+    expect(state.feedback?.customTitle).toBeUndefined();
+    expect(state.feedback?.customSubtitle).toBeUndefined();
+    expect(state.feedback?.diagnosticCode).toBeNull();
+    expect(state.attempts).toHaveLength(attemptsBeforeR3Miss);
+    expect(missR3Attempt1.effects).toEqual([]);
+    expect(state.remediationCount).toBe(0);
+
+    // Attempt-1 retry keeps the learner's 1 placed blue counter without revealing the canonical 3+2 proof.
+    const retryVisibleR3 = getVisibleStimulus(state);
+    expect(retryVisibleR3).not.toBeNull();
+    if (retryVisibleR3 && retryVisibleR3.kind === 'five-frame') {
+      expect(retryVisibleR3.cells.map((c) => c.group)).toEqual(['A', 'A', 'A', 'B', null]);
+      expect(retryVisibleR3.parts).toBeNull();
+    }
+
+    // AdvanceRound is blocked during Attempt-1 retry; RetryRound advances to Attempt 2 and keeps placed wells.
+    expect(updateSubitizing(state, { type: 'AdvanceRound' }).state).toBe(state);
+    const retryR3 = updateSubitizing(state, { type: 'RetryRound' });
+    state = retryR3.state;
+    expect(state.phase).toBe('awaiting-answer');
+    expect(state.roundAttempt).toBe(2);
+    expect(state.placedWellIndices).toEqual([3]);
+    expect(state.feedback).toBeNull();
+    expect(retryR3.effects).toEqual([]);
+
+    // Missing again on Attempt 2 records the constructive miss with tailored repair copy and reveals 3+2 proof.
     const missR3 = updateSubitizing(state, { type: 'CheckConstructive', nowMs: 6000 });
     state = missR3.state;
     expect(state.phase).toBe('feedback');
     expect(state.feedback?.correct).toBe(false);
+    expect(state.feedback?.isRetry).toBe(false);
     expect(state.feedback?.pickedAnswer).toBe(1);
     expect(state.feedback?.expectedAnswer).toBe(2);
     expect(state.feedback?.diagnosticCode).toBeNull();
@@ -2047,12 +2109,14 @@ describe('Subitizing MVU engine transitions, safety guards, and completion tiers
     expect(state.feedback?.customSubtitle).toBe(
       '3 are already in the tray. 2 more fill all 5 spots.',
     );
+    expect(state.attempts).toHaveLength(attemptsBeforeR3Miss + 1);
     expect(missR3.effects).toEqual([]);
     expect(state.remediationCount).toBe(0);
 
-    // Feedback reveals full canonical 3 green + 2 blue proof.
+    // Final feedback reveals full canonical 3 green + 2 blue proof.
     const feedbackVisibleR3 = getVisibleStimulus(state);
-    if (feedbackVisibleR3.kind === 'five-frame') {
+    expect(feedbackVisibleR3).not.toBeNull();
+    if (feedbackVisibleR3 && feedbackVisibleR3.kind === 'five-frame') {
       expect(feedbackVisibleR3.cells.map((c) => c.group)).toEqual(['A', 'A', 'A', 'B', 'B']);
       expect(feedbackVisibleR3.parts).toEqual([3, 2]);
     }
@@ -2087,19 +2151,19 @@ describe('Subitizing MVU engine transitions, safety guards, and completion tiers
 
     // During flashing, awaiting-answer, and feedback, all 5 counters stay Group A.
     const uniformFlashing = getVisibleStimulus(state);
-    expect(uniformFlashing.kind).toBe('five-frame');
-    if (uniformFlashing.kind === 'five-frame') {
+    expect(uniformFlashing?.kind).toBe('five-frame');
+    if (uniformFlashing?.kind === 'five-frame') {
       expect(uniformFlashing.cells.map((c) => c.group)).toEqual(['A', 'A', 'A', 'A', 'A']);
     }
     ({ state } = updateSubitizing(state, { type: 'FlashElapsed' }));
     const uniformAwaiting = getVisibleStimulus(state);
-    if (uniformAwaiting.kind === 'five-frame') {
+    if (uniformAwaiting?.kind === 'five-frame') {
       expect(uniformAwaiting.cells.map((c) => c.group)).toEqual(['A', 'A', 'A', 'A', 'A']);
     }
 
     ({ state } = updateSubitizing(state, { type: 'SubmitAnswer', answer: 5, latencyMs: 850 }));
     const revealedR6 = getVisibleStimulus(state);
-    if (revealedR6.kind === 'five-frame') {
+    if (revealedR6?.kind === 'five-frame') {
       expect(revealedR6.cells.map((c) => c.group)).toEqual(['A', 'A', 'A', 'A', 'A']);
       expect(revealedR6.parts).toBeNull();
     }
@@ -2126,7 +2190,7 @@ describe('Subitizing MVU engine transitions, safety guards, and completion tiers
     let maskedState = initSubitizing({ spec: maskedSplitSpec, seed: 5 }).state;
     ({ state: maskedState } = updateSubitizing(maskedState, { type: 'StartFlash' }));
     const maskedFlash = getVisibleStimulus(maskedState);
-    if (maskedFlash.kind === 'ten-frame') {
+    if (maskedFlash?.kind === 'ten-frame') {
       expect(maskedFlash.cells.slice(0, 6).map((c) => c.group)).toEqual([
         'A',
         'A',
@@ -2143,7 +2207,7 @@ describe('Subitizing MVU engine transitions, safety guards, and completion tiers
       latencyMs: 600,
     }));
     const maskedReveal = getVisibleStimulus(maskedState);
-    if (maskedReveal.kind === 'ten-frame') {
+    if (maskedReveal?.kind === 'ten-frame') {
       expect(maskedReveal.cells.slice(0, 6).map((c) => c.group)).toEqual([
         'A',
         'A',
@@ -2251,17 +2315,17 @@ describe('Subitizing MVU engine transitions, safety guards, and completion tiers
     // R6 (uniform 6): Group B masked to Group A during flashing and awaiting-answer, revealed [5, 1] on feedback.
     expect(state.phase).toBe('flashing');
     const r6Flash = getVisibleStimulus(state);
-    if (r6Flash.kind === 'ten-frame') {
+    if (r6Flash?.kind === 'ten-frame') {
       expect(r6Flash.cells.slice(0, 6).map((c) => c.group)).toEqual(['A', 'A', 'A', 'A', 'A', 'A']);
     }
     ({ state } = updateSubitizing(state, { type: 'FlashElapsed' }));
     const r6Ask = getVisibleStimulus(state);
-    if (r6Ask.kind === 'ten-frame') {
+    if (r6Ask?.kind === 'ten-frame') {
       expect(r6Ask.cells.slice(0, 6).map((c) => c.group)).toEqual(['A', 'A', 'A', 'A', 'A', 'A']);
     }
     ({ state } = updateSubitizing(state, { type: 'SubmitAnswer', answer: 6, latencyMs: 800 }));
     const r6Feedback = getVisibleStimulus(state);
-    if (r6Feedback.kind === 'ten-frame') {
+    if (r6Feedback?.kind === 'ten-frame') {
       expect(r6Feedback.cells.slice(0, 6).map((c) => c.group)).toEqual([
         'A',
         'A',
@@ -2276,14 +2340,14 @@ describe('Subitizing MVU engine transitions, safety guards, and completion tiers
 
     // R7 (uniform 9): Group B masked during flash/ask, revealed [5, 4] on feedback.
     const r7Flash = getVisibleStimulus(state);
-    if (r7Flash.kind === 'ten-frame') {
+    if (r7Flash?.kind === 'ten-frame') {
       expect(r7Flash.cells.slice(0, 9).every((c) => c.group === 'A')).toBe(true);
       expect(r7Flash.cells[9]?.group).toBeNull();
     }
     ({ state } = updateSubitizing(state, { type: 'FlashElapsed' }));
     ({ state } = updateSubitizing(state, { type: 'SubmitAnswer', answer: 9, latencyMs: 850 }));
     const r7Feedback = getVisibleStimulus(state);
-    if (r7Feedback.kind === 'ten-frame') {
+    if (r7Feedback?.kind === 'ten-frame') {
       expect(r7Feedback.cells.map((c) => c.group)).toEqual([
         'A',
         'A',
@@ -2313,7 +2377,7 @@ describe('Subitizing MVU engine transitions, safety guards, and completion tiers
     expect(state.phase).toBe('complete');
     expect(state.completionTier).toBe('strong');
 
-    // Verify grouping-blindness misses on 9 and 10 queue calm 1000ms two-color ten-frame scaffolds with verbatim repair copy.
+    // Verify grouping-blindness misses on 9 and 10 retry cleanly on Attempt 1, then queue 1000ms scaffolds on Attempt 2.
     const nineAndTenSpec: SubitizingLessonSpec = {
       ...spec,
       teach: undefined,
@@ -2321,7 +2385,14 @@ describe('Subitizing MVU engine transitions, safety guards, and completion tiers
     };
     let repairState = initSubitizing({ spec: nineAndTenSpec, seed: 31 }).state;
     ({ state: repairState } = playCurrentRound(repairState, 8));
+    expect(repairState.feedback?.isRetry).toBe(true);
+    expect(repairState.feedback?.diagnosticCode).toBe('grouping-blindness');
+    expect(getVisibleStimulus(repairState)).toBeNull();
+    expect(repairState.remediationCount).toBe(0);
+    ({ state: repairState } = updateSubitizing(repairState, { type: 'RetryRound' }));
+    ({ state: repairState } = playCurrentRound(repairState, 8));
     expect(repairState.feedback?.correct).toBe(false);
+    expect(repairState.feedback?.isRetry).toBe(false);
     expect(repairState.feedback?.diagnosticCode).toBe('grouping-blindness');
     expect(repairState.feedback?.customSubtitle).toBe(
       "5 on top and 4 on bottom leaves 1 empty spot. That's 9.",
@@ -2345,8 +2416,12 @@ describe('Subitizing MVU engine transitions, safety guards, and completion tiers
     ({ state: repairState } = playCurrentRound(repairState, 9));
     ({ state: repairState } = updateSubitizing(repairState, { type: 'AdvanceRound' }));
 
-    // Miss on 10 triggers verbatim full-frame repair copy and queues 1000ms [5, 5] ten-frame scaffold.
+    // Miss on 10 retries on Attempt 1, then triggers verbatim full-frame repair copy and queues [5, 5] scaffold on Attempt 2.
     ({ state: repairState } = playCurrentRound(repairState, 9));
+    expect(repairState.feedback?.isRetry).toBe(true);
+    ({ state: repairState } = updateSubitizing(repairState, { type: 'RetryRound' }));
+    ({ state: repairState } = playCurrentRound(repairState, 9));
+    expect(repairState.feedback?.isRetry).toBe(false);
     expect(repairState.feedback?.diagnosticCode).toBe('grouping-blindness');
     expect(repairState.feedback?.customSubtitle).toBe('Both rows are full: 5 and 5 make 10.');
     expect(repairState.remediationCount).toBe(2);
@@ -2402,8 +2477,8 @@ describe('Subitizing MVU engine transitions, safety guards, and completion tiers
 
     // During R1 awaiting-answer, target comparison tray stays hidden and two valid match choices are exposed.
     const r1Visible = getVisibleStimulus(state);
-    expect(r1Visible.kind).toBe('twin-frame');
-    if (r1Visible.kind === 'twin-frame') {
+    expect(r1Visible?.kind).toBe('twin-frame');
+    if (r1Visible?.kind === 'twin-frame') {
       expect(r1Visible.showTargetTray).toBe(false);
       expect(r1Visible.equalsLit).toBe(false);
       expect(r1Visible.matchChoices).toHaveLength(2);
@@ -2428,7 +2503,7 @@ describe('Subitizing MVU engine transitions, safety guards, and completion tiers
       }).state,
     ).toBe(state);
 
-    // Selecting distractor on R1 records miss, shows both trays with lit equals, and queues zero remediation.
+    // Selecting distractor on 2-choice R1 skips retry and goes straight to twin-tray proof.
     const r1Miss = updateSubitizing(state, {
       type: 'SelectMatchChoice',
       choiceId: 'distractor',
@@ -2438,6 +2513,7 @@ describe('Subitizing MVU engine transitions, safety guards, and completion tiers
     expect(state.phase).toBe('feedback');
     expect(state.selectedChoiceId).toBe('distractor');
     expect(state.feedback?.correct).toBe(false);
+    expect(state.feedback?.isRetry).toBe(false);
     expect(state.feedback?.pickedAnswer).toBe(4);
     expect(state.feedback?.expectedAnswer).toBe(5);
     expect(state.feedback?.selectedChoiceId).toBe('distractor');
@@ -2450,8 +2526,8 @@ describe('Subitizing MVU engine transitions, safety guards, and completion tiers
     expect(r1Miss.effects).toEqual([]);
 
     const r1FeedbackStim = getVisibleStimulus(state);
-    expect(r1FeedbackStim.kind).toBe('twin-frame');
-    if (r1FeedbackStim.kind === 'twin-frame') {
+    expect(r1FeedbackStim?.kind).toBe('twin-frame');
+    if (r1FeedbackStim?.kind === 'twin-frame') {
       expect(r1FeedbackStim.showTargetTray).toBe(true);
       expect(r1FeedbackStim.equalsLit).toBe(true);
     }
@@ -2488,7 +2564,7 @@ describe('Subitizing MVU engine transitions, safety guards, and completion tiers
       expect(updateSubitizing(state, { type: 'ToggleWell', wellIndex: badWell }).state).toBe(state);
     }
     const r3BeforePlace = getVisibleStimulus(state);
-    if (r3BeforePlace.kind === 'twin-frame') {
+    if (r3BeforePlace?.kind === 'twin-frame') {
       expect(r3BeforePlace.showTargetTray).toBe(true);
       expect(r3BeforePlace.equalsLit).toBe(false);
       expect(r3BeforePlace.targetFrame.cells.map((c) => c.group)).toEqual([
@@ -2500,22 +2576,40 @@ describe('Subitizing MVU engine transitions, safety guards, and completion tiers
       ]);
     }
 
-    // Placing 1 blue counter lights equalsLit; placing a 2nd turns equalsLit off and produces a build miss.
+    // Placing 1 blue counter lights equalsLit; placing a 2nd turns equalsLit off and triggers Attempt-1 retry then Attempt-2 proof.
     ({ state } = updateSubitizing(state, { type: 'ToggleWell', wellIndex: 3 }));
     const r3Matched = getVisibleStimulus(state);
-    if (r3Matched.kind === 'twin-frame') {
+    if (r3Matched?.kind === 'twin-frame') {
       expect(r3Matched.equalsLit).toBe(true);
       expect(r3Matched.targetFrame.cells.map((c) => c.group)).toEqual(['A', 'A', 'A', 'B', null]);
     }
     ({ state } = updateSubitizing(state, { type: 'ToggleWell', wellIndex: 4 }));
     const r3Over = getVisibleStimulus(state);
-    if (r3Over.kind === 'twin-frame') {
+    if (r3Over?.kind === 'twin-frame') {
       expect(r3Over.equalsLit).toBe(false);
     }
+    const r3MissAttempt1 = updateSubitizing(state, { type: 'CheckConstructive', latencyMs: 1600 });
+    state = r3MissAttempt1.state;
+    expect(state.phase).toBe('feedback');
+    expect(state.feedback?.isRetry).toBe(true);
+    expect(state.feedback?.hintKind).toBe('retry-constructive');
+    const r3RetryStim = getVisibleStimulus(state);
+    if (r3RetryStim?.kind === 'twin-frame') {
+      expect(r3RetryStim.equalsLit).toBe(false);
+      expect(r3RetryStim.targetFrame.parts).toBeNull();
+      expect(r3RetryStim.targetFrame.cells.map((c) => c.group)).toEqual(['A', 'A', 'A', 'B', 'B']);
+    }
+
+    ({ state } = updateSubitizing(state, { type: 'RetryRound' }));
+    expect(state.phase).toBe('awaiting-answer');
+    expect(state.roundAttempt).toBe(2);
+    expect(state.placedWellIndices).toEqual([3, 4]);
+
     const r3Miss = updateSubitizing(state, { type: 'CheckConstructive', latencyMs: 1600 });
     state = r3Miss.state;
     expect(state.phase).toBe('feedback');
     expect(state.feedback?.correct).toBe(false);
+    expect(state.feedback?.isRetry).toBe(false);
     expect(state.feedback?.pickedAnswer).toBe(2);
     expect(state.feedback?.expectedAnswer).toBe(1);
     expect(state.feedback?.customTitle).toBe('You needed 1 blue.');
@@ -2523,9 +2617,9 @@ describe('Subitizing MVU engine transitions, safety guards, and completion tiers
       '3 green and 1 blue make 4, the same total as 2 and 2.',
     );
     expect(state.feedback?.diagnosticCode).toBeNull();
-    // Feedback settles canonical [3, 1] proof with equalsLit: true.
+    // Final feedback settles canonical [3, 1] proof with equalsLit: true.
     const r3FeedbackStim = getVisibleStimulus(state);
-    if (r3FeedbackStim.kind === 'twin-frame') {
+    if (r3FeedbackStim?.kind === 'twin-frame') {
       expect(r3FeedbackStim.equalsLit).toBe(true);
       expect(r3FeedbackStim.targetFrame.parts).toEqual([3, 1]);
       expect(r3FeedbackStim.targetFrame.cells.map((c) => c.group)).toEqual([
@@ -2552,8 +2646,8 @@ describe('Subitizing MVU engine transitions, safety guards, and completion tiers
     ({ state } = updateSubitizing(state, { type: 'AdvanceRound' }));
     expect(state.phase).toBe('awaiting-answer');
     const r5Start = getVisibleStimulus(state);
-    expect(r5Start.kind).toBe('twin-frame');
-    if (r5Start.kind === 'twin-frame') {
+    expect(r5Start?.kind).toBe('twin-frame');
+    if (r5Start?.kind === 'twin-frame') {
       expect(r5Start.referenceFrame.kind).toBe('ten-frame');
       expect(r5Start.targetFrame.kind).toBe('ten-frame');
       expect(r5Start.referenceFrame.parts).toEqual([4, 2]);
@@ -2577,7 +2671,7 @@ describe('Subitizing MVU engine transitions, safety guards, and completion tiers
     ({ state } = updateSubitizing(state, { type: 'ToggleWell', wellIndex: 4 }));
     ({ state } = updateSubitizing(state, { type: 'ToggleWell', wellIndex: 5 }));
     const r5Matched = getVisibleStimulus(state);
-    if (r5Matched.kind === 'twin-frame') {
+    if (r5Matched?.kind === 'twin-frame') {
       expect(r5Matched.equalsLit).toBe(true);
       expect(r5Matched.targetFrame.cells.filter((c) => c.group === 'A')).toHaveLength(3);
       expect(r5Matched.targetFrame.cells.filter((c) => c.group === 'B')).toHaveLength(3);
@@ -2592,10 +2686,16 @@ describe('Subitizing MVU engine transitions, safety guards, and completion tiers
     expect(state.phase).toBe('flashing');
     expect(toR6.effects).toEqual([{ type: 'ScheduleFlashTimer', durationMs: 850 }]);
 
-    // Missing R6 by answering only one part (3) triggers grouping-blindness and queues a 1000ms [3, 3] scaffold.
+    // Missing R6 on Attempt 1 retries veiled; missing again on Attempt 2 queues a 1000ms [3, 3] scaffold.
+    ({ state } = updateSubitizing(state, { type: 'FlashElapsed' }));
+    ({ state } = updateSubitizing(state, { type: 'SubmitAnswer', answer: 3, latencyMs: 900 }));
+    expect(state.feedback?.isRetry).toBe(true);
+    expect(getVisibleStimulus(state)).toBeNull();
+    ({ state } = updateSubitizing(state, { type: 'RetryRound' }));
     ({ state } = updateSubitizing(state, { type: 'FlashElapsed' }));
     ({ state } = updateSubitizing(state, { type: 'SubmitAnswer', answer: 3, latencyMs: 900 }));
     expect(state.feedback?.correct).toBe(false);
+    expect(state.feedback?.isRetry).toBe(false);
     expect(state.feedback?.diagnosticCode).toBe('grouping-blindness');
     expect(state.feedback?.customSubtitle).toBe(
       '3 green and 3 blue together make 6. Both parts count.',
@@ -2620,12 +2720,17 @@ describe('Subitizing MVU engine transitions, safety guards, and completion tiers
     expect(state.feedback?.customSubtitle).toBe('4 and 3 make 7.');
     ({ state } = updateSubitizing(state, { type: 'AdvanceRound' }));
 
-    // Miss R8 (hex grouped-clusters [4, 1]) by answering 4 alone -> grouping-blindness scaffold preserves [4, 1] on five-frame.
+    // Miss R8 (hex grouped-clusters [4, 1]) on Attempt 1 (retry) then Attempt 2 -> grouping-blindness scaffold preserves [4, 1].
     expect(getCurrentRound(state).layout).toBe('grouped-clusters');
     expect(getCurrentRound(state).shape).toBe('hex');
     ({ state } = updateSubitizing(state, { type: 'FlashElapsed' }));
     ({ state } = updateSubitizing(state, { type: 'SubmitAnswer', answer: 4, latencyMs: 850 }));
+    expect(state.feedback?.isRetry).toBe(true);
+    ({ state } = updateSubitizing(state, { type: 'RetryRound' }));
+    ({ state } = updateSubitizing(state, { type: 'FlashElapsed' }));
+    ({ state } = updateSubitizing(state, { type: 'SubmitAnswer', answer: 4, latencyMs: 850 }));
     expect(state.feedback?.correct).toBe(false);
+    expect(state.feedback?.isRetry).toBe(false);
     expect(state.feedback?.diagnosticCode).toBe('grouping-blindness');
     expect(state.feedback?.customSubtitle).toBe(
       '4 green and 1 blue together make 5. Both parts count.',
@@ -2641,5 +2746,250 @@ describe('Subitizing MVU engine transitions, safety guards, and completion tiers
       band: 'remediation',
       remediationFor: 'grouping-blindness',
     });
+  });
+
+  it('enforces non-spoiling Attempt-1 Try Again, attempt accounting, diagnostics, and roundAttempt resets', async () => {
+    // Flash keypad: Attempt-1 miss veils stimulus, RetryRound re-flashes, Attempt-2 solve does not double-count attempts.
+    const twoFlashSpec: SubitizingLessonSpec = {
+      ...SUBITIZING_DEFAULT_SPEC,
+      maxRemediationRounds: 2,
+      rounds: [SUBITIZING_DEFAULT_SPEC.rounds[1]!, SUBITIZING_DEFAULT_SPEC.rounds[4]!],
+    };
+    let { state } = initSubitizing({ spec: twoFlashSpec, seed: 10 });
+    expect(state.roundAttempt).toBe(1);
+    expect(updateSubitizing(state, { type: 'RetryRound' }).state).toBe(state);
+
+    ({ state } = playCurrentRound(state, 2, { latencyMs: 5000 }));
+    expect(state.phase).toBe('feedback');
+    expect(state.roundAttempt).toBe(1);
+    expect(state.feedback?.isRetry).toBe(true);
+    expect(state.feedback?.hintKind).toBe('retry-flash');
+    expect(state.feedback?.parts).toBeNull();
+    expect(state.feedback?.diagnosticCode).toBe('serial-counting-regression');
+    expect(getVisibleStimulus(state)).toBeNull();
+    expect(state.attempts).toHaveLength(0);
+    expect(state.correctCount).toBe(0);
+    expect(state.remediationCount).toBe(0);
+    expect(updateSubitizing(state, { type: 'AdvanceRound' }).state).toBe(state);
+
+    // RetryRound on a Flash serial-counting miss re-flashes and surfaces the calm Steady nudge.
+    const flashRetry = updateSubitizing(state, { type: 'RetryRound' });
+    state = flashRetry.state;
+    expect(state.roundAttempt).toBe(2);
+    expect(state.phase).toBe('flashing');
+    expect(state.feedback).toBeNull();
+    expect(state.showSteadyNudge).toBe(true);
+    expect(flashRetry.effects).toEqual([
+      { type: 'ScheduleFlashTimer', durationMs: twoFlashSpec.rounds[0]!.flashMs },
+    ]);
+    expect(updateSubitizing(state, { type: 'RetryRound' }).state).toBe(state);
+
+    // Solving cleanly on Attempt 2 records exactly 1 correct attempt without punishment.
+    ({ state } = updateSubitizing(state, { type: 'FlashElapsed' }));
+    const attempt2Solve = updateSubitizing(state, {
+      type: 'SubmitAnswer',
+      answer: 3,
+      latencyMs: 900,
+    });
+    state = attempt2Solve.state;
+    expect(state.phase).toBe('feedback');
+    expect(state.feedback?.correct).toBe(true);
+    expect(state.feedback?.isRetry).toBe(false);
+    expect(state.attempts).toHaveLength(1);
+    expect(state.attempts[0]?.correct).toBe(true);
+    expect(state.correctCount).toBe(1);
+    expect(state.remediationCount).toBe(0);
+    expect(attempt2Solve.effects).toEqual([
+      { type: 'TriggerBurstVfx', answer: 3, triggerCount: 1 },
+    ]);
+    expect(updateSubitizing(state, { type: 'RetryRound' }).state).toBe(state);
+
+    // AdvanceRound resets roundAttempt to 1.
+    ({ state } = updateSubitizing(state, { type: 'AdvanceRound' }));
+    expect(state.roundIndex).toBe(1);
+    expect(state.roundAttempt).toBe(1);
+
+    // Mid-retry Flash <-> Steady toggle updates visibility and hintKind cleanly without leaking.
+    ({ state } = updateSubitizing(state, { type: 'FlashElapsed' }));
+    ({ state } = updateSubitizing(state, { type: 'SubmitAnswer', answer: 3, latencyMs: 1100 }));
+    expect(state.feedback?.isRetry).toBe(true);
+    expect(state.feedback?.hintKind).toBe('retry-flash');
+    expect(getVisibleStimulus(state)).toBeNull();
+
+    ({ state } = updateSubitizing(state, {
+      type: 'SetSteadyMode',
+      enabled: true,
+      origin: 'manual',
+    }));
+    expect(state.feedback?.isRetry).toBe(true);
+    expect(state.feedback?.hintKind).toBe('retry-steady');
+    const steadyRetryVis = getVisibleStimulus(state);
+    expect(steadyRetryVis).not.toBeNull();
+    expect(steadyRetryVis?.parts).toBeNull();
+
+    ({ state } = updateSubitizing(state, {
+      type: 'SetSteadyMode',
+      enabled: false,
+      origin: 'manual',
+    }));
+    expect(state.feedback?.hintKind).toBe('retry-flash');
+    expect(getVisibleStimulus(state)).toBeNull();
+
+    // Steady keypad with uniformStimulusColor keeps single-color Group A on Attempt-1 retry and skips flashing on RetryRound.
+    const u2l2Spec = (await loadSubitizingLessonSpec('building-six-to-ten-ten-frame'))!;
+    const uniformRound = u2l2Spec.rounds[5]!;
+    let steadyUniform = initSubitizing({
+      spec: { ...u2l2Spec, teach: undefined, rounds: [uniformRound] },
+      seed: 12,
+      initialSteadyMode: true,
+      initialSteadyOrigin: 'manual',
+    }).state;
+    expect(canRetryOnMiss(steadyUniform, uniformRound)).toBe(true);
+    ({ state: steadyUniform } = updateSubitizing(steadyUniform, {
+      type: 'SubmitAnswer',
+      answer: 5,
+      latencyMs: 1000,
+    }));
+    expect(steadyUniform.feedback?.isRetry).toBe(true);
+    expect(steadyUniform.feedback?.hintKind).toBe('retry-steady');
+    const uniformRetryVis = getVisibleStimulus(steadyUniform);
+    expect(uniformRetryVis?.kind).toBe('ten-frame');
+    if (uniformRetryVis?.kind === 'ten-frame') {
+      expect(uniformRetryVis.parts).toBeNull();
+      expect(uniformRetryVis.cells.every((cell) => cell.group !== 'B')).toBe(true);
+    }
+    const steadyRetryRes = updateSubitizing(steadyUniform, { type: 'RetryRound' });
+    expect(steadyRetryRes.state.phase).toBe('awaiting-answer');
+    expect(steadyRetryRes.state.roundAttempt).toBe(2);
+    expect(steadyRetryRes.effects).toEqual([]);
+
+    // Preserves Attempt-1 diagnostic when Attempt 2 misses quickly without its own diagnostic trigger.
+    const boundarySpec: SubitizingLessonSpec = {
+      ...SUBITIZING_DEFAULT_SPEC,
+      teach: undefined,
+      rounds: [SUBITIZING_DEFAULT_SPEC.rounds[2]!],
+    };
+    let boundaryState = initSubitizing({ spec: boundarySpec, seed: 4 }).state;
+    ({ state: boundaryState } = playCurrentRound(boundaryState, 3, { latencyMs: 1100 }));
+    expect(boundaryState.feedback?.isRetry).toBe(true);
+    expect(boundaryState.feedback?.diagnosticCode).toBe('off-by-one-boundary-slip');
+    ({ state: boundaryState } = updateSubitizing(boundaryState, { type: 'RetryRound' }));
+    ({ state: boundaryState } = playCurrentRound(boundaryState, 1, { latencyMs: 900 }));
+    expect(boundaryState.feedback?.isRetry).toBe(false);
+    expect(boundaryState.feedback?.diagnosticCode).toBe('off-by-one-boundary-slip');
+    expect(boundaryState.attempts).toHaveLength(1);
+    expect(boundaryState.remediationCount).toBe(1);
+
+    // Constructive Attempt-1 miss -> RetryRound -> learner adjusts blue counters -> Attempt-2 solve completes cleanly.
+    const u2l1Spec = (await loadSubitizingLessonSpec('seeing-five-as-parts'))!;
+    const fillSpec: SubitizingLessonSpec = {
+      ...u2l1Spec,
+      teach: undefined,
+      rounds: [u2l1Spec.rounds[2]!],
+    };
+    let fillState = initSubitizing({ spec: fillSpec, seed: 9 }).state;
+    ({ state: fillState } = updateSubitizing(fillState, { type: 'ToggleWell', wellIndex: 3 }));
+    ({ state: fillState } = updateSubitizing(fillState, { type: 'CheckConstructive', nowMs: 900 }));
+    expect(fillState.feedback?.isRetry).toBe(true);
+    expect(fillState.attempts).toHaveLength(0);
+    ({ state: fillState } = updateSubitizing(fillState, { type: 'RetryRound' }));
+    expect(fillState.phase).toBe('awaiting-answer');
+    expect(fillState.roundAttempt).toBe(2);
+    expect(fillState.placedWellIndices).toEqual([3]);
+    ({ state: fillState } = updateSubitizing(fillState, { type: 'ToggleWell', wellIndex: 4 }));
+    ({ state: fillState } = updateSubitizing(fillState, { type: 'CheckConstructive', nowMs: 800 }));
+    expect(fillState.feedback?.correct).toBe(true);
+    expect(fillState.feedback?.isRetry).toBe(false);
+    expect(fillState.attempts).toHaveLength(1);
+    expect(fillState.correctCount).toBe(1);
+    ({ state: fillState } = updateSubitizing(fillState, { type: 'AdvanceRound' }));
+    expect(fillState.phase).toBe('complete');
+    expect(fillState.completionTier).toBe('strong');
+
+    // Restart, TrySteadyAndRestart, GraduateToFlashAndRestart, AdvanceTeach, and StartPractice reset roundAttempt to 1.
+    let resetState = initSubitizing({ spec: twoFlashSpec, seed: 3 }).state;
+    ({ state: resetState } = playCurrentRound(resetState, 1));
+    ({ state: resetState } = updateSubitizing(resetState, { type: 'RetryRound' }));
+    ({ state: resetState } = updateSubitizing(resetState, { type: 'FlashElapsed' }));
+    expect(resetState.roundAttempt).toBe(2);
+
+    const reopenedTeach = updateSubitizing(resetState, { type: 'OpenTeach' }).state;
+    const advancedTeach = updateSubitizing(reopenedTeach, { type: 'AdvanceTeach' }).state;
+    expect(advancedTeach.roundAttempt).toBe(1);
+    const startedPractice = updateSubitizing(advancedTeach, { type: 'StartPractice' }).state;
+    expect(startedPractice.roundAttempt).toBe(1);
+
+    expect(updateSubitizing(resetState, { type: 'Restart' }).state.roundAttempt).toBe(1);
+    const steadyRestart = updateSubitizing(resetState, { type: 'TrySteadyAndRestart' }).state;
+    expect(steadyRestart.roundAttempt).toBe(1);
+    const gradFlash = updateSubitizing(steadyRestart, { type: 'GraduateToFlashAndRestart' }).state;
+    expect(gradFlash.roundAttempt).toBe(1);
+
+    // Redundant SetSteadyMode(true) during Steady retry is a strict referential no-op.
+    const steadyNoopManual = updateSubitizing(steadyUniform, {
+      type: 'SetSteadyMode',
+      enabled: true,
+      origin: 'manual',
+    });
+    expect(steadyNoopManual.state).toBe(steadyUniform);
+    expect(steadyNoopManual.effects).toEqual([]);
+    const steadyNoopScaffold = updateSubitizing(steadyUniform, {
+      type: 'SetSteadyMode',
+      enabled: true,
+      origin: 'scaffold',
+    });
+    expect(steadyNoopScaffold.state).toBe(steadyUniform);
+    expect(steadyNoopScaffold.effects).toEqual([]);
+
+    // Toggling Flash/Steady inside OpenTeach opened over retry feedback keeps hintKind aligned on return.
+    let teachOverRetry = initSubitizing({ spec: twoFlashSpec, seed: 18 }).state;
+    ({ state: teachOverRetry } = playCurrentRound(teachOverRetry, 1, { latencyMs: 1100 }));
+    expect(teachOverRetry.feedback?.hintKind).toBe('retry-flash');
+    ({ state: teachOverRetry } = updateSubitizing(teachOverRetry, { type: 'OpenTeach' }));
+    ({ state: teachOverRetry } = updateSubitizing(teachOverRetry, {
+      type: 'SetSteadyMode',
+      enabled: true,
+      origin: 'manual',
+    }));
+    ({ state: teachOverRetry } = updateSubitizing(teachOverRetry, { type: 'StartPractice' }));
+    expect(teachOverRetry.phase).toBe('feedback');
+    expect(teachOverRetry.feedback?.hintKind).toBe('retry-steady');
+    expect(getVisibleStimulus(teachOverRetry)).not.toBeNull();
+
+    ({ state: teachOverRetry } = updateSubitizing(teachOverRetry, { type: 'OpenTeach' }));
+    ({ state: teachOverRetry } = updateSubitizing(teachOverRetry, {
+      type: 'SetSteadyMode',
+      enabled: false,
+      origin: 'manual',
+    }));
+    ({ state: teachOverRetry } = updateSubitizing(teachOverRetry, { type: 'StartPractice' }));
+    expect(teachOverRetry.phase).toBe('feedback');
+    expect(teachOverRetry.feedback?.hintKind).toBe('retry-flash');
+    expect(getVisibleStimulus(teachOverRetry)).toBeNull();
+
+    // Accepting the Steady nudge after an Attempt-1 Flash serial-counting miss never leaks serial-counting into Steady Attempt 2.
+    let steadyAcceptState = initSubitizing({ spec: twoFlashSpec, seed: 22 }).state;
+    ({ state: steadyAcceptState } = playCurrentRound(steadyAcceptState, 1, { latencyMs: 5000 }));
+    expect(steadyAcceptState.feedback?.isRetry).toBe(true);
+    expect(steadyAcceptState.feedback?.diagnosticCode).toBe('serial-counting-regression');
+    ({ state: steadyAcceptState } = updateSubitizing(steadyAcceptState, { type: 'RetryRound' }));
+    expect(steadyAcceptState.showSteadyNudge).toBe(true);
+    ({ state: steadyAcceptState } = updateSubitizing(steadyAcceptState, {
+      type: 'SetSteadyMode',
+      enabled: true,
+      origin: 'scaffold',
+    }));
+    expect(steadyAcceptState.phase).toBe('awaiting-answer');
+    ({ state: steadyAcceptState } = updateSubitizing(steadyAcceptState, {
+      type: 'SubmitAnswer',
+      answer: 1,
+      latencyMs: 2000,
+    }));
+    expect(steadyAcceptState.feedback?.isRetry).toBe(false);
+    expect(steadyAcceptState.feedback?.diagnosticCode).toBeNull();
+    expect(steadyAcceptState.attempts).toHaveLength(1);
+    expect(steadyAcceptState.attempts[0]?.usedSteadyMode).toBe(true);
+    expect(steadyAcceptState.attempts[0]?.diagnosticCode).toBeNull();
+    expect(steadyAcceptState.remediationCount).toBe(0);
   });
 });

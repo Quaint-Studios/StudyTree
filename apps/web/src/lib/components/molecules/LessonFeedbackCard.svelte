@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { ArrowRight, Check, Info } from '@lucide/svelte';
+  import { ArrowRight, Check, Info, RotateCcw } from '@lucide/svelte';
   import Button from '#lib/components/atoms/Button.svelte';
 
   type Props = {
@@ -9,6 +9,7 @@
     title: string;
     subtitle?: string;
     nextLabel?: string;
+    isRetry?: boolean;
     onNext?: () => void;
     class?: string;
   };
@@ -20,6 +21,7 @@
     title,
     subtitle,
     nextLabel = 'Next',
+    isRetry = false,
     onNext,
     class: className = '',
   }: Props = $props();
@@ -47,8 +49,13 @@
 
 {#snippet nextButton()}
   <Button variant="primary" size="md" class="fb-next-btn" onclick={onNext}>
-    <span>{nextLabel}</span>
-    <ArrowRight size={16} strokeWidth={2.3} aria-hidden="true" />
+    {#if isRetry}
+      <RotateCcw size={16} strokeWidth={2.3} aria-hidden="true" />
+      <span>{nextLabel}</span>
+    {:else}
+      <span>{nextLabel}</span>
+      <ArrowRight size={16} strokeWidth={2.3} aria-hidden="true" />
+    {/if}
   </Button>
 {/snippet}
 

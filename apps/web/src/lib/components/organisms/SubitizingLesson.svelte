@@ -188,6 +188,8 @@
   const activeTeach = $derived(lessonState.spec.teach ?? null);
   const isTeach = $derived(lessonState.phase === 'teach' && activeTeach !== null);
   const isFeedback = $derived(lessonState.phase === 'feedback' && lessonState.feedback !== null);
+  const isRetryFeedback = $derived(isFeedback && lessonState.feedback?.isRetry === true);
+  const isFinalFeedback = $derived(isFeedback && !isRetryFeedback);
   const isComplete = $derived(lessonState.phase === 'complete');
   const isConstructive = $derived(!isTeach && !isComplete && isConstructiveRound(currentRound));
   const isBuildOtherWay = $derived(!isTeach && !isComplete && isBuildOtherWayRound(currentRound));
@@ -211,7 +213,7 @@
 
   const activeStimulus = $derived(getVisibleStimulus(lessonState));
   const matchChoices = $derived(
-    activeStimulus.kind === 'twin-frame' ? (activeStimulus.matchChoices ?? null) : null,
+    activeStimulus?.kind === 'twin-frame' ? (activeStimulus.matchChoices ?? null) : null,
   );
 
   const progressCurrent = $derived(
@@ -248,8 +250,9 @@
       : 'idle',
   );
 
-  const showPartBrackets = $derived(isTeach || isFeedback);
-  const highlightEmptyWells = $derived(isFeedback && Boolean(currentRound.emptyWellOutline));
+  const showPartBrackets = $derived(isTeach || isFinalFeedback);
+  const highlightEmptyWells = $derived(isFinalFeedback && Boolean(currentRound.emptyWellOutline));
+  const feedbackActionLabel = $derived(isRetryFeedback ? 'Try Again' : 'Next');
   const completionTier = $derived(lessonState.completionTier ?? 'tricky');
   const showNextLessonPrimary = $derived(
     resolvedNextLessonHref !== null && completionTier === 'strong',
@@ -260,18 +263,20 @@
   const canvasVfxMode = $derived<'none' | 'entry-snap' | 'reveal-sweep'>(
     lessonState.prefersReducedMotion
       ? 'none'
-      : isFeedback
+      : isFinalFeedback
         ? 'reveal-sweep'
         : isTeach ||
             lessonState.phase === 'flashing' ||
-            ((lessonState.steadyMode || isSteadyTask) && lessonState.phase === 'awaiting-answer')
+            ((lessonState.steadyMode || isSteadyTask) &&
+              lessonState.phase === 'awaiting-answer' &&
+              lessonState.roundAttempt === 1)
           ? 'entry-snap'
           : 'none',
   );
   const canvasVfxKey = $derived(
     isTeach
       ? `teach-${lessonState.sessionNumber}-${teachVisitCount}-${lessonState.teachStep}`
-      : `s${lessonState.sessionNumber}-r${lessonState.roundIndex}-pk${lessonState.peekCount}-${lessonState.steadyMode ? 'st' : 'fl'}-${isFeedback ? 'fb' : 'stim'}`,
+      : `s${lessonState.sessionNumber}-r${lessonState.roundIndex}-pk${lessonState.peekCount}-${lessonState.steadyMode ? 'st' : 'fl'}-${!lessonState.steadyMode && !isSteadyTask ? `a${lessonState.roundAttempt}-` : ''}${isFinalFeedback ? 'fb' : 'stim'}`,
   );
 
   const promptText = $derived.by(() => {
@@ -284,7 +289,7 @@
     if (!lessonState.steadyMode && !isSteadyTask && lessonState.phase === 'flashing') {
       return '';
     }
-    if (lessonState.phase === 'feedback') {
+    if (isFinalFeedback) {
       if (
         lessonState.stimulus.kind === 'five-frame' ||
         lessonState.stimulus.kind === 'ten-frame' ||
@@ -317,6 +322,30 @@
   } {
     if (!feedback) {
       return { tone: 'success', title: '', subtitle: undefined };
+    }
+
+    if (feedback.isRetry) {
+      switch (feedback.hintKind) {
+        case 'retry-flash':
+          return {
+            tone: 'miss',
+            title: 'Almost there.',
+            subtitle: 'Take another quick look and try again.',
+          };
+        case 'retry-constructive':
+          return {
+            tone: 'miss',
+            title: 'Not quite yet.',
+            subtitle: 'Adjust your blue counters and check again.',
+          };
+        case 'retry-steady':
+        default:
+          return {
+            tone: 'miss',
+            title: 'Not quite yet.',
+            subtitle: 'Look closely at the groups and try again.',
+          };
+      }
     }
 
     const tone = feedback.correct ? 'success' : 'miss';
@@ -370,6 +399,24 @@
           tone,
           title,
           subtitle: "Let's try a smaller group together.",
+        };
+      case 'retry-flash':
+        return {
+          tone: 'miss',
+          title: 'Almost there.',
+          subtitle: 'Take another quick look and try again.',
+        };
+      case 'retry-constructive':
+        return {
+          tone: 'miss',
+          title: 'Not quite yet.',
+          subtitle: 'Adjust your blue counters and check again.',
+        };
+      case 'retry-steady':
+        return {
+          tone: 'miss',
+          title: 'Not quite yet.',
+          subtitle: 'Look closely at the groups and try again.',
         };
     }
   }
@@ -659,6 +706,10 @@
     dispatch({ type: 'SubmitAnswer', answer, latencyMs });
   }
 
+  function handleRetryRound() {
+    dispatch({ type: 'RetryRound' });
+  }
+
   function handleAdvanceRound() {
     dispatch({ type: 'AdvanceRound' });
   }
@@ -754,7 +805,11 @@
       }
       if (lessonState.phase === 'feedback') {
         event.preventDefault();
-        handleAdvanceRound();
+        if (isRetryFeedback) {
+          handleRetryRound();
+        } else {
+          handleAdvanceRound();
+        }
       }
       return;
     }
@@ -1095,9 +1150,10 @@
           phase={lessonState.phase}
           steadyMode={lessonState.steadyMode}
           steadyTask={isSteadyTask}
-          cheerTokens={isFeedback && lessonState.feedback?.correct === true}
+          cheerTokens={isFinalFeedback && lessonState.feedback?.correct === true}
           showRevealBars={showPartBrackets}
           partBrackets={showPartBrackets}
+          buildLayout={isBuildOtherWay && isRetryFeedback}
           {highlightEmptyWells}
           vfxMode={canvasVfxMode}
           reducedMotion={lessonState.prefersReducedMotion}
@@ -1249,7 +1305,9 @@
                 max={currentRound.maxKeys}
                 disabled={isKeypadDisabled}
                 pickedAnswer={lessonState.feedback?.pickedAnswer ?? null}
-                expectedAnswer={lessonState.feedback?.expectedAnswer ?? null}
+                expectedAnswer={isRetryFeedback
+                  ? null
+                  : (lessonState.feedback?.expectedAnswer ?? null)}
                 outcome={keypadOutcome}
                 {burstTriggerKey}
                 onSelect={handleSelectAnswer}
@@ -1265,8 +1323,9 @@
                 tone={feedbackCopy.tone}
                 title={feedbackCopy.title}
                 subtitle={feedbackCopy.subtitle}
-                nextLabel="Next"
-                onNext={handleAdvanceRound}
+                nextLabel={feedbackActionLabel}
+                isRetry={isRetryFeedback}
+                onNext={isRetryFeedback ? handleRetryRound : handleAdvanceRound}
               />
             </div>
           {/if}
@@ -1279,8 +1338,9 @@
         tone={feedbackCopy.tone}
         title={feedbackCopy.title}
         subtitle={feedbackCopy.subtitle}
-        nextLabel="Next"
-        onNext={handleAdvanceRound}
+        nextLabel={feedbackActionLabel}
+        isRetry={isRetryFeedback}
+        onNext={isRetryFeedback ? handleRetryRound : handleAdvanceRound}
       />
     {/if}
   </div>

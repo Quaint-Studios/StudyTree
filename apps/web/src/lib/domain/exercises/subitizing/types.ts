@@ -192,10 +192,19 @@ export type SubitizingPhase =
   'teach' | 'ready' | 'flashing' | 'awaiting-answer' | 'feedback' | 'complete';
 
 export type FeedbackHintKind =
-  'small-confirm' | 'parts-confirm' | 'layout-confirm' | 'miss-reveal' | 'miss-parts' | 'step-down';
+  | 'small-confirm'
+  | 'parts-confirm'
+  | 'layout-confirm'
+  | 'miss-reveal'
+  | 'miss-parts'
+  | 'step-down'
+  | 'retry-flash'
+  | 'retry-steady'
+  | 'retry-constructive';
 
 export interface FeedbackSummary {
   readonly correct: boolean;
+  readonly isRetry?: boolean;
   readonly pickedAnswer: number;
   readonly expectedAnswer: number;
   readonly parts: readonly [number, number] | null;
@@ -228,6 +237,8 @@ export interface SubitizingState {
   readonly sessionNumber: number;
   readonly rounds: readonly SubitizingRoundSpec[];
   readonly roundIndex: number;
+  readonly roundAttempt: 1 | 2;
+  readonly firstAttemptDiagnostic?: DiagnosticCode | null;
   readonly remediationCount: number;
   readonly phase: SubitizingPhase;
   readonly teachStep: TeachStep;
@@ -262,6 +273,7 @@ export type SubitizingMsg =
       readonly latencyMs?: number;
     }
   | { readonly type: 'SubmitAnswer'; readonly answer: number; readonly latencyMs?: number }
+  | { readonly type: 'RetryRound' }
   | { readonly type: 'AdvanceRound' }
   | {
       readonly type: 'SetSteadyMode';

@@ -9,6 +9,7 @@
     showTokens: boolean;
     showRevealBars: boolean;
     partBrackets?: boolean;
+    buildLayout?: boolean;
     vfxMode?: VfxMode;
     reducedMotion?: boolean;
     cheerTokens?: boolean;
@@ -26,6 +27,7 @@
     showTokens,
     showRevealBars,
     partBrackets = false,
+    buildLayout = false,
     vfxMode = 'none',
     reducedMotion = false,
     cheerTokens = false,
@@ -41,7 +43,7 @@
   const fallbackId = $props.id();
   const safePrefix = $derived((idPrefix ?? fallbackId).replace(/[^a-zA-Z0-9_-]/g, ''));
   const isTenFrame = $derived(stimulus.referenceFrame.kind === 'ten-frame');
-  const effectiveRevealBars = $derived(showRevealBars && !interactiveWells);
+  const effectiveRevealBars = $derived(showRevealBars && !interactiveWells && !buildLayout);
   const effectivePartBrackets = $derived(partBrackets && effectiveRevealBars);
   const equalsAriaLabel = $derived(stimulus.equalsLit ? `Equals ${stimulus.wholeCount}` : 'Equals');
 </script>
@@ -65,7 +67,7 @@
       />
     </div>
   </div>
-{:else if interactiveWells}
+{:else if interactiveWells || buildLayout}
   <div
     class="build-other-stage {className}"
     data-reduced-motion={reducedMotion ? 'true' : undefined}
@@ -110,7 +112,7 @@
         {vfxMode}
         {reducedMotion}
         {cheerTokens}
-        interactiveWells={true}
+        {interactiveWells}
         {lockedWellCount}
         {placedWellIndices}
         {idlePulse}

@@ -11,13 +11,14 @@
   type VfxMode = 'none' | 'entry-snap' | 'reveal-sweep';
 
   type Props = {
-    stimulus: StimulusSpec;
+    stimulus: StimulusSpec | null;
     phase: SubitizingPhase;
     steadyMode: boolean;
     steadyTask?: boolean;
     cheerTokens?: boolean;
     showRevealBars?: boolean;
     partBrackets?: boolean;
+    buildLayout?: boolean;
     highlightEmptyWells?: boolean;
     vfxMode?: VfxMode;
     reducedMotion?: boolean;
@@ -40,6 +41,7 @@
     cheerTokens = false,
     showRevealBars,
     partBrackets = false,
+    buildLayout = false,
     highlightEmptyWells = false,
     vfxMode = 'none',
     reducedMotion = false,
@@ -58,13 +60,15 @@
   const safePrefix = $derived((idPrefix ?? fallbackId).replace(/[^a-zA-Z0-9_-]/g, ''));
 
   const isAlwaysVisible = $derived(
-    steadyMode || steadyTask || interactiveWells || stimulus.kind === 'twin-frame',
+    stimulus !== null &&
+      (steadyMode || steadyTask || interactiveWells || stimulus.kind === 'twin-frame'),
   );
   const showTokens = $derived(
-    phase === 'teach' || isAlwaysVisible || phase === 'flashing' || phase === 'feedback',
+    stimulus !== null &&
+      (phase === 'teach' || isAlwaysVisible || phase === 'flashing' || phase === 'feedback'),
   );
   const veilClosed = $derived(
-    !isAlwaysVisible && (phase === 'ready' || phase === 'awaiting-answer'),
+    stimulus === null || (!isAlwaysVisible && (phase === 'ready' || phase === 'awaiting-answer')),
   );
   const effectiveRevealBars = $derived(
     showRevealBars ?? (phase === 'feedback' || phase === 'teach'),
@@ -72,7 +76,7 @@
   const effectiveVfxMode = $derived<VfxMode>(reducedMotion ? 'none' : vfxMode);
 
   const dotTokenSlots = $derived.by(() => {
-    if (stimulus.kind !== 'dots') return [];
+    if (stimulus === null || stimulus.kind !== 'dots') return [];
     let groupAOrder = 0;
     let groupBOrder = 0;
     return stimulus.tokens.map((token, idx) => {
@@ -145,13 +149,16 @@
 {/snippet}
 
 <div class="study-frame {className}">
-  {#if stimulus.kind === 'twin-frame'}
+  {#if stimulus === null}
+    <!-- Keep the stimulus unmounted while the Flash veil covers a retry prompt. -->
+  {:else if stimulus.kind === 'twin-frame'}
     {#key vfxKey}
       <TwinFrameStage
         {stimulus}
         {showTokens}
         showRevealBars={effectiveRevealBars}
         partBrackets={partBrackets && effectiveRevealBars}
+        {buildLayout}
         vfxMode={effectiveVfxMode}
         {reducedMotion}
         {cheerTokens}
@@ -291,7 +298,7 @@
         <Eye size={20} strokeWidth={2.35} aria-hidden="true" />
         <span>Show Dots</span>
       </button>
-    {:else if veilClosed && phase === 'awaiting-answer'}
+    {:else if veilClosed && (phase === 'awaiting-answer' || stimulus === null)}
       <svg
         class="veil-watermark"
         width="44"

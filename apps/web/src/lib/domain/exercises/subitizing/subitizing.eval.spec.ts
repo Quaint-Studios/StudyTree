@@ -348,7 +348,7 @@ describe('Subitizing Curriculum Eval: 100-seed MVU reachability and determinism'
     expect(loadedSpecs[3]?.prerequisites).toEqual(['math-s1-01-u2-building-six-to-ten-ten-frame']);
   });
 
-  it('completes without deadlock across 100 seeds for 6 personas across all specs with non-PII telemetry', async () => {
+  it('completes without deadlock across 100 seeds for 7 personas across all specs with non-PII telemetry', async () => {
     for (const specId of ALL_SUBITIZING_SPEC_IDS) {
       const spec = (await loadSubitizingLessonSpec(specId))!;
       const baseRoundCount = spec.rounds.length;
@@ -361,8 +361,8 @@ describe('Subitizing Curriculum Eval: 100-seed MVU reachability and determinism'
         const runB = initSubitizing({ spec, seed });
         expect(runA.state).toEqual(runB.state);
 
-        // Rotate 6 personas: fluent, growing, tricky, reduced-motion, scaffold-graduate, high-peek.
-        const persona = seed % 6;
+        // Rotate 7 personas: fluent, growing, tricky, reduced-motion, scaffold-graduate, high-peek, retry-recover.
+        const persona = seed % 7;
         let { state } = initSubitizing({
           spec,
           seed,
@@ -374,7 +374,7 @@ describe('Subitizing Curriculum Eval: 100-seed MVU reachability and determinism'
         let guardSteps = 0;
         while (state.phase !== 'complete') {
           guardSteps += 1;
-          if (guardSteps > 50) {
+          if (guardSteps > 70) {
             throw new Error(`Deadlock detected on ${specId} seed ${seed}, persona ${persona}`);
           }
 
@@ -405,7 +405,7 @@ describe('Subitizing Curriculum Eval: 100-seed MVU reachability and determinism'
           if (state.phase === 'flashing') {
             if (getCurrentRound(state).uniformStimulusColor) {
               const visible = getVisibleStimulus(state);
-              if (visible.kind === 'five-frame' || visible.kind === 'ten-frame') {
+              if (visible && (visible.kind === 'five-frame' || visible.kind === 'ten-frame')) {
                 expect(visible.cells.every((cell) => cell.group !== 'B')).toBe(true);
               }
             }
@@ -426,17 +426,23 @@ describe('Subitizing Curriculum Eval: 100-seed MVU reachability and determinism'
             ({ state } = updateSubitizing(state, { type: 'FlashElapsed' }));
           }
 
-          const shouldMiss =
+          const shouldMissAttempt1 =
+            persona === 2 ||
+            (persona === 1 && round.band !== 'remediation' && state.roundIndex % 2 === 1) ||
+            (persona === 6 && !isVisualMatchRound(round));
+          const shouldMissAttempt2 =
             persona === 2 ||
             (persona === 1 && round.band !== 'remediation' && state.roundIndex % 2 === 1);
 
-          if (isVisualMatchRound(round)) {
-            ({ state } = updateSubitizing(state, {
-              type: 'SelectMatchChoice',
-              choiceId: shouldMiss ? 'distractor' : 'match',
-              latencyMs: persona === 5 ? 5000 : 900,
-            }));
-          } else {
+          const submitForAttempt = (shouldMiss: boolean) => {
+            if (isVisualMatchRound(round)) {
+              ({ state } = updateSubitizing(state, {
+                type: 'SelectMatchChoice',
+                choiceId: shouldMiss ? 'distractor' : 'match',
+                latencyMs: persona === 5 ? 5000 : 900,
+              }));
+              return;
+            }
             const answer = shouldMiss
               ? round.targetCount === 1
                 ? 2
@@ -456,6 +462,7 @@ describe('Subitizing Curriculum Eval: 100-seed MVU reachability and determinism'
               round.givenPart !== undefined &&
               answer <= maxUnlocked
             ) {
+              ({ state } = updateSubitizing(state, { type: 'ClearPlaced' }));
               for (let k = 0; k < answer; k += 1) {
                 ({ state } = updateSubitizing(state, {
                   type: 'ToggleWell',
@@ -473,14 +480,41 @@ describe('Subitizing Curriculum Eval: 100-seed MVU reachability and determinism'
                 latencyMs: persona === 5 ? 5000 : 900,
               }));
             }
+          };
+
+          submitForAttempt(shouldMissAttempt1);
+          expect(state.phase).toBe('feedback');
+
+          if (state.feedback?.isRetry) {
+            expect(isVisualMatchRound(round)).toBe(false);
+            expect(state.feedback.parts).toBeNull();
+            const retryVisible = getVisibleStimulus(state);
+            if (!state.steadyMode && !isSteadyTaskRound(round)) {
+              expect(retryVisible).toBeNull();
+            } else if (retryVisible?.kind === 'twin-frame') {
+              expect(retryVisible.equalsLit).toBe(false);
+              expect(retryVisible.targetFrame.parts).toBeNull();
+            } else if (retryVisible) {
+              expect(retryVisible.parts).toBeNull();
+            }
+
+            const retryRes = updateSubitizing(state, { type: 'RetryRound' });
+            state = retryRes.state;
+            expect(state.roundAttempt).toBe(2);
+            if (state.phase === 'flashing') {
+              ({ state } = updateSubitizing(state, { type: 'FlashElapsed' }));
+            }
+            submitForAttempt(shouldMissAttempt2);
+            expect(state.phase).toBe('feedback');
+            expect(state.feedback?.isRetry).toBe(false);
           }
 
-          expect(state.phase).toBe('feedback');
           ({ state } = updateSubitizing(state, { type: 'AdvanceRound' }));
         }
 
         expect(state.rounds.length).toBeGreaterThanOrEqual(baseRoundCount);
         expect(state.rounds.length).toBeLessThanOrEqual(maxRoundCount);
+        expect(state.attempts).toHaveLength(state.rounds.length);
         expect(state.completionTier).not.toBeNull();
 
         for (const attempt of state.attempts) {
@@ -491,7 +525,7 @@ describe('Subitizing Curriculum Eval: 100-seed MVU reachability and determinism'
           }
         }
 
-        if (persona === 0 || persona === 3 || persona === 5) {
+        if (persona === 0 || persona === 3 || persona === 5 || persona === 6) {
           expect(state.completionTier).toBe('strong');
         } else if (persona === 1) {
           expect(state.completionTier).toBe('growing');
@@ -588,8 +622,8 @@ describe('Subitizing Curriculum Eval: 100-seed MVU reachability and determinism'
 
       if (targetRound.uniformStimulusColor) {
         const masked = getVisibleStimulus(state);
-        expect(masked.kind).toBe('ten-frame');
-        if (masked.kind === 'ten-frame') {
+        expect(masked?.kind).toBe('ten-frame');
+        if (masked?.kind === 'ten-frame') {
           expect(masked.cells.every((cell) => cell.group !== 'B')).toBe(true);
         }
       }
@@ -603,14 +637,30 @@ describe('Subitizing Curriculum Eval: 100-seed MVU reachability and determinism'
       }));
 
       expect(state.phase).toBe('feedback');
+      expect(state.feedback?.isRetry).toBe(true);
+      expect(state.feedback?.diagnosticCode).toBe('grouping-blindness');
+      expect(getVisibleStimulus(state)).toBeNull();
+      expect(state.remediationCount).toBe(0);
+
+      ({ state } = updateSubitizing(state, { type: 'RetryRound' }));
+      expect(state.phase).toBe('flashing');
+      ({ state } = updateSubitizing(state, { type: 'FlashElapsed' }));
+      ({ state } = updateSubitizing(state, {
+        type: 'SubmitAnswer',
+        answer: wrongAnswer,
+        latencyMs: 1100,
+      }));
+
+      expect(state.phase).toBe('feedback');
       expect(state.feedback?.correct).toBe(false);
+      expect(state.feedback?.isRetry).toBe(false);
       expect(state.feedback?.diagnosticCode).toBe('grouping-blindness');
       expect(state.feedback?.customSubtitle).toBe(targetRound.missFeedback);
       expect(state.remediationCount).toBe(1);
 
       const revealed = getVisibleStimulus(state);
-      expect(revealed.kind).toBe('ten-frame');
-      if (revealed.kind === 'ten-frame') {
+      expect(revealed?.kind).toBe('ten-frame');
+      if (revealed?.kind === 'ten-frame') {
         expect(revealed.cells.filter((cell) => cell.group === 'A')).toHaveLength(5);
         expect(revealed.cells.filter((cell) => cell.group === 'B')).toHaveLength(
           targetRound.targetCount - 5,
@@ -658,17 +708,18 @@ describe('Subitizing Curriculum Eval: 100-seed MVU reachability and determinism'
         latencyMs: 1200,
       }));
       expect(matchState.feedback?.correct).toBe(false);
+      expect(matchState.feedback?.isRetry).toBe(false);
       expect(matchState.feedback?.customTitle).toBe(matchRound.missTitle);
       expect(matchState.feedback?.customSubtitle).toBe(matchRound.missFeedback);
       expect(matchState.feedback?.diagnosticCode).toBeNull();
       const matchReveal = getVisibleStimulus(matchState);
-      expect(matchReveal.kind).toBe('twin-frame');
-      if (matchReveal.kind === 'twin-frame') {
+      expect(matchReveal?.kind).toBe('twin-frame');
+      if (matchReveal?.kind === 'twin-frame') {
         expect(matchReveal.showTargetTray).toBe(true);
         expect(matchReveal.equalsLit).toBe(true);
       }
 
-      // Build-other-way R3-R5: misses settle canonical parts with lit equals and exact repair copy.
+      // Build-other-way R3-R5: Attempt-1 miss retries without spoiling; Attempt-2 settles canonical parts with lit equals.
       const buildRound = spec.rounds[2 + (seed % 3)]!;
       const buildOnlySpec: SubitizingLessonSpec = {
         ...spec,
@@ -679,35 +730,49 @@ describe('Subitizing Curriculum Eval: 100-seed MVU reachability and determinism'
       expect(buildState.phase).toBe('awaiting-answer');
       const wrongAdd = buildRound.targetCount === 1 ? 2 : 1;
       const trayCap = (buildRound.wholeCount ?? 5) <= 5 ? 5 : 10;
-      if ((buildRound.givenPart ?? 0) + wrongAdd <= trayCap) {
-        for (let k = 0; k < wrongAdd; k += 1) {
+      const submitWrongBuild = () => {
+        if ((buildRound.givenPart ?? 0) + wrongAdd <= trayCap) {
+          ({ state: buildState } = updateSubitizing(buildState, { type: 'ClearPlaced' }));
+          for (let k = 0; k < wrongAdd; k += 1) {
+            ({ state: buildState } = updateSubitizing(buildState, {
+              type: 'ToggleWell',
+              wellIndex: (buildRound.givenPart ?? 0) + k,
+            }));
+          }
           ({ state: buildState } = updateSubitizing(buildState, {
-            type: 'ToggleWell',
-            wellIndex: (buildRound.givenPart ?? 0) + k,
+            type: 'CheckConstructive',
+            latencyMs: 1400,
+          }));
+        } else {
+          ({ state: buildState } = updateSubitizing(buildState, {
+            type: 'SubmitAnswer',
+            answer: wrongAdd,
+            latencyMs: 1400,
           }));
         }
-        ({ state: buildState } = updateSubitizing(buildState, {
-          type: 'CheckConstructive',
-          latencyMs: 1400,
-        }));
-      } else {
-        ({ state: buildState } = updateSubitizing(buildState, {
-          type: 'SubmitAnswer',
-          answer: wrongAdd,
-          latencyMs: 1400,
-        }));
+      };
+      submitWrongBuild();
+      expect(buildState.feedback?.isRetry).toBe(true);
+      const buildRetryVis = getVisibleStimulus(buildState);
+      if (buildRetryVis?.kind === 'twin-frame') {
+        expect(buildRetryVis.equalsLit).toBe(false);
+        expect(buildRetryVis.targetFrame.parts).toBeNull();
       }
+      ({ state: buildState } = updateSubitizing(buildState, { type: 'RetryRound' }));
+      expect(buildState.phase).toBe('awaiting-answer');
+      submitWrongBuild();
       expect(buildState.feedback?.correct).toBe(false);
+      expect(buildState.feedback?.isRetry).toBe(false);
       expect(buildState.feedback?.customTitle).toBe(buildRound.missTitle);
       expect(buildState.feedback?.customSubtitle).toBe(buildRound.missFeedback);
       expect(buildState.feedback?.diagnosticCode).toBeNull();
       const buildReveal = getVisibleStimulus(buildState);
-      if (buildReveal.kind === 'twin-frame') {
+      if (buildReveal?.kind === 'twin-frame') {
         expect(buildReveal.equalsLit).toBe(true);
         expect(buildReveal.targetFrame.parts).toEqual(buildRound.parts);
       }
 
-      // Transfer R6-R8: answering only part A or part B triggers grouping-blindness and preserves exact parts on a 1000ms scaffold.
+      // Transfer R6-R8: Attempt-1 miss retries veiled; Attempt-2 triggers grouping-blindness and preserves exact parts on a 1000ms scaffold.
       const transferRound = spec.rounds[5 + (seed % 3)]!;
       const transferOnlySpec: SubitizingLessonSpec = {
         ...spec,
@@ -723,7 +788,17 @@ describe('Subitizing Curriculum Eval: 100-seed MVU reachability and determinism'
         answer: singlePartAnswer,
         latencyMs: 1000,
       }));
+      expect(transferState.feedback?.isRetry).toBe(true);
+      expect(getVisibleStimulus(transferState)).toBeNull();
+      ({ state: transferState } = updateSubitizing(transferState, { type: 'RetryRound' }));
+      ({ state: transferState } = updateSubitizing(transferState, { type: 'FlashElapsed' }));
+      ({ state: transferState } = updateSubitizing(transferState, {
+        type: 'SubmitAnswer',
+        answer: singlePartAnswer,
+        latencyMs: 1000,
+      }));
       expect(transferState.feedback?.correct).toBe(false);
+      expect(transferState.feedback?.isRetry).toBe(false);
       expect(transferState.feedback?.diagnosticCode).toBe('grouping-blindness');
       expect(transferState.feedback?.customSubtitle).toBe(transferRound.missFeedback);
       expect(transferState.remediationCount).toBe(1);

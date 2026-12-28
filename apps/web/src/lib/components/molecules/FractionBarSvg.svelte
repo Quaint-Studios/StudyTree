@@ -19,6 +19,12 @@
     raceWarn?: boolean;
     animateRace?: boolean;
     raceDelayMs?: number;
+    compactQuad?: boolean;
+    animateMerge?: boolean;
+    animateOverlay?: boolean;
+    revealFillRace?: boolean;
+    shortfallRangePct?: readonly [number, number] | null;
+    animateShortfall?: boolean;
     interactive?: boolean;
     trackId?: string;
     ariaLabel?: string;
@@ -43,6 +49,12 @@
     raceWarn = false,
     animateRace = false,
     raceDelayMs = 0,
+    compactQuad = false,
+    animateMerge = false,
+    animateOverlay = false,
+    revealFillRace = false,
+    shortfallRangePct = null,
+    animateShortfall = false,
     interactive = false,
     trackId,
     ariaLabel = 'Shaded pieces in your bar',
@@ -252,7 +264,11 @@
     {#if geometry.overlaySeamsPct.length > 0}
       <div class="bar-cuts">
         {#each geometry.overlaySeamsPct as overlayPct (overlayPct)}
-          <div class="cut-seam cut-seam--overlay" style:left="{overlayPct}%"></div>
+          <div
+            class="cut-seam cut-seam--overlay {animateOverlay ? 'cut-seam--overlay-animate' : ''}"
+            data-overlay-seam="true"
+            style:left="{overlayPct}%"
+          ></div>
         {/each}
       </div>
     {/if}
@@ -285,24 +301,36 @@
   </div>
 {:else}
   <div
-    class="bar-track {className}"
+    class="bar-track {compactQuad ? 'bar-track--quad' : ''} {className}"
     data-veiled={veiled ? 'true' : 'false'}
     data-bar-tone={effectiveTone}
   >
     {#if showBarSegments && geometry}
-      <div class="bar-segments">
-        {#each geometry.segments as seg (seg.index)}
-          <div
-            class="bar-seg {seg.shaded ? `bar-seg--${seg.tone}` : ''}"
-            data-segment-index={seg.index}
-          ></div>
-        {/each}
-      </div>
-
-      {#if showSkyHatch}
-        <div class="bar-hatch-layer" style:width="{geometry.shadedPct}%">
-          {@render diagonalHatchSvg(`${safeId}-sky-hatch`)}
+      {#if revealFillRace}
+        <div
+          class="bar-fill bar-fill--{effectiveTone} {animateRace ? 'bar-fill--animate-race' : ''}"
+          style:width="{geometry.shadedPct}%"
+          style:animation-delay={animateRace && raceDelayMs > 0 ? `${raceDelayMs}ms` : undefined}
+        >
+          {#if showSkyHatch}
+            {@render diagonalHatchSvg(`${safeId}-sky-hatch`)}
+          {/if}
         </div>
+      {:else}
+        <div class="bar-segments">
+          {#each geometry.segments as seg (seg.index)}
+            <div
+              class="bar-seg {seg.shaded ? `bar-seg--${seg.tone}` : ''}"
+              data-segment-index={seg.index}
+            ></div>
+          {/each}
+        </div>
+
+        {#if showSkyHatch}
+          <div class="bar-hatch-layer" style:width="{geometry.shadedPct}%">
+            {@render diagonalHatchSvg(`${safeId}-sky-hatch`)}
+          </div>
+        {/if}
       {/if}
 
       {#if ghostSlice}
@@ -323,9 +351,11 @@
                 ? effectiveTone === 'sky'
                   ? 'cut-seam--shaded-sky'
                   : 'cut-seam--shaded-leaf'
-                : ''} {seam.merging ? 'cut-seam--merging' : ''}"
+                : ''} {seam.merging ? 'cut-seam--merging' : ''} {seam.merging && animateMerge
+                ? 'cut-seam--merging-animate'
+                : ''}"
+              data-merging-seam={seam.merging ? 'true' : undefined}
               style:left="{seam.leftPct}%"
-              style:opacity={seam.merging ? 0 : undefined}
             ></div>
           {/each}
         </div>
@@ -334,9 +364,22 @@
       {#if geometry.overlaySeamsPct.length > 0}
         <div class="bar-cuts">
           {#each geometry.overlaySeamsPct as overlayPct (overlayPct)}
-            <div class="cut-seam cut-seam--overlay" style:left="{overlayPct}%"></div>
+            <div
+              class="cut-seam cut-seam--overlay {animateOverlay ? 'cut-seam--overlay-animate' : ''}"
+              data-overlay-seam="true"
+              style:left="{overlayPct}%"
+            ></div>
           {/each}
         </div>
+      {/if}
+
+      {#if shortfallRangePct}
+        <div
+          class="shortfall-box {animateShortfall ? 'shortfall-box--animate' : ''}"
+          data-shortfall-box="true"
+          style:left="{shortfallRangePct[0]}%"
+          style:width="{Math.max(0, shortfallRangePct[1] - shortfallRangePct[0])}%"
+        ></div>
       {/if}
     {/if}
 
@@ -427,6 +470,11 @@
     height: 30px;
     border-radius: 9px;
     box-shadow: none;
+  }
+
+  .bar-track--quad {
+    height: 44px;
+    border-radius: 10px;
   }
 
   .bar-track--race.is-order-warn {
@@ -609,9 +657,67 @@
     transform-origin: top center;
   }
 
+  .cut-seam--overlay-animate {
+    animation: cut-seam-overlay-in 360ms cubic-bezier(0.22, 1, 0.36, 1) 160ms both;
+  }
+
+  @keyframes cut-seam-overlay-in {
+    from {
+      opacity: 0;
+      transform: translateX(-1px) scaleY(0.15);
+    }
+    to {
+      opacity: 1;
+      transform: translateX(-1px) scaleY(1);
+    }
+  }
+
   .cut-seam--merging {
     background-color: var(--color-warning-dot);
     opacity: 0;
+  }
+
+  .cut-seam--merging-animate {
+    animation: cut-seam-merge 480ms ease-out forwards;
+  }
+
+  @keyframes cut-seam-merge {
+    0% {
+      opacity: 1;
+      transform: translateX(-1px) scaleY(1);
+    }
+    35% {
+      opacity: 1;
+      transform: translateX(-1px) scaleY(1.04);
+    }
+    100% {
+      opacity: 0;
+      transform: translateX(-1px) scaleY(0.2);
+    }
+  }
+
+  .shortfall-box {
+    position: absolute;
+    top: 3px;
+    bottom: 3px;
+    z-index: 30;
+    border: 2px dashed var(--color-warning-dot);
+    background-color: rgba(217, 119, 6, 0.16);
+    border-radius: 5px;
+    pointer-events: none;
+  }
+
+  .shortfall-box--animate {
+    animation: shortfall-fade-in 260ms ease-out 340ms both;
+  }
+
+  @keyframes shortfall-fade-in {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
   }
 
   /* Inset -1px prevents any corner pixel leak behind rounded track borders. */
@@ -681,6 +787,10 @@
       height: 54px;
     }
 
+    .bar-track--quad {
+      height: 42px;
+    }
+
     .bar-track--race {
       height: 30px;
     }
@@ -689,6 +799,11 @@
   @media (max-height: 480px) and (min-width: 560px) {
     .bar-track {
       height: 44px;
+    }
+
+    .bar-track--quad {
+      height: 36px;
+      border-radius: 8px;
     }
 
     .bar-track--race {
@@ -703,11 +818,15 @@
 
     .bar-shutter--sweep,
     .bar-fill--ghost-animate,
-    .bar-fill--animate-race {
+    .bar-fill--animate-race,
+    .cut-seam--overlay-animate,
+    .shortfall-box--animate {
       animation: none;
     }
 
-    .cut-seam--merging {
+    .cut-seam--merging,
+    .cut-seam--merging-animate {
+      animation: none;
       opacity: 0;
     }
   }

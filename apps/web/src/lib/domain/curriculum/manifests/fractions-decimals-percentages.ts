@@ -25,6 +25,7 @@ if (!fractionsCourse) {
 const COURSE_SLUG = fractionsCourse.slug;
 const MORE_CUTS_LESSON_SLUG = 'more-cuts-make-smaller-pieces';
 const NUMBER_LINE_LESSON_SLUG = 'fractions-on-the-number-line';
+const SAME_SIZE_LESSON_SLUG = 'same-size-different-cuts';
 const FRACTIONS_REVIEW_URL =
   'https://github.com/Quaint-Studios/StudyTree/blob/main/curriculum/mathematics/stage-2/09-fractions-decimals-percentages/README.md';
 
@@ -162,6 +163,73 @@ export const NUMBER_LINE_OVERVIEW_CONTENT: LessonOverviewContent = {
   ctaSubtitle: '6 untimed number-line puzzles, calm jump proofs, jump right in.',
 };
 
+export const SAME_SIZE_OVERVIEW_CONTENT: LessonOverviewContent = {
+  seoTitle: 'Same Size, Different Cuts: Fractions Lesson | StudyTree',
+  seoDescription:
+    'Split, simplify, and match equivalent fractions across 6 visual bar puzzles with locked denominators for ages 6 to 11. Free with no login.',
+  excerpt:
+    'Two fractions can use completely different numbers and still measure the exact same length. Splitting each third into smaller equal pieces shows why $\\frac{2}{3}$ equals $\\frac{4}{6}$, and merging pairs of cuts shows why $\\frac{6}{8}$ simplifies cleanly to $\\frac{3}{4}$.',
+  facts: [
+    { label: 'Length', value: '6 interactive puzzles (~6 min)' },
+    { label: 'Focus', value: 'Equivalent fractions and simplifying' },
+    { label: 'Pacing', value: 'Untimed answers' },
+  ],
+  roundGroupsHeading: 'What happens in the 6 puzzles',
+  roundGroups: [
+    {
+      tag: 'Puzzles 1 to 2',
+      title: 'Splitting halves into fourths and rebuilding thirds',
+      description:
+        'Cut a bar into fourths to match $\\frac{1}{2}$ with $\\frac{2}{4}$, then build a fraction equal to $\\frac{2}{3}$ when the 3-piece cut button is locked.',
+    },
+    {
+      tag: 'Puzzles 3 to 4',
+      title: 'Finding hidden thirds and merging eighths into fourths',
+      description:
+        'Build an equivalent for $\\frac{1}{3}$ without using thirds, then simplify $\\frac{6}{8}$ into $\\frac{3}{4}$ using fewer than 8 pieces as paired seams merge together.',
+    },
+    {
+      tag: 'Puzzles 5 to 6',
+      title: 'Simplifying sixths and hunting every match for 1/2',
+      description:
+        'Group pairs of sixths to rebuild $\\frac{4}{6}$ as $\\frac{2}{3}$, then pick every fraction equal to $\\frac{1}{2}$ among $\\frac{2}{4}$, $\\frac{3}{8}$, $\\frac{4}{8}$, and $\\frac{3}{6}$ before aligned bars verify each match.',
+    },
+  ],
+  parentGuideHeading: 'For parents and instructors',
+  parentGuideParagraphs: [
+    'Children often memorize a rule like "multiply the top and bottom by the same number" without realizing the total shaded length never changes. Locking out familiar denominators like thirds, eighths, or sixths invites learners to test real cut counts and discover why splitting or merging equal slices keeps the quantity identical.',
+    'Every puzzle stays untimed with zero pre-commit alignment lasers. On a first miss, StudyTree offers a calm conceptual nudge and Try Again without giving away the answer, then reveals dashed overlay cuts, merged seams, or parallel $\\frac{1}{2}$ landmark bars once solved or after a second try.',
+  ],
+  curriculumFitHeading: 'Where this fits in Mathematics',
+  curriculumFitNoPrereqsLead: 'Opens Unit 2 of Stage 2 Fractions.',
+  curriculumFitNoPrereqsBody:
+    'Builds on unit fractions and number lines to show how splitting and merging equal cuts preserves length before comparing unlike fractions with benchmarks.',
+  curriculumFitFooter: 'Part of Stage 2: Elementary School in Mathematics',
+  faqHeading: 'Common questions about equivalent fractions',
+  faqs: [
+    {
+      id: 'same-size-faq-equal',
+      question: 'How can 2/4 and 1/2 be equal when 2 and 4 are bigger numbers?',
+      answer:
+        'Cutting each half into 2 smaller pieces doubles both the total pieces in the bar and the number of shaded pieces. Because every piece is half as wide, shading 2 fourths covers the exact same length as shading 1 half ($\\frac{1}{2} = \\frac{2}{4}$).',
+    },
+    {
+      id: 'same-size-faq-locked',
+      question: 'Why does StudyTree lock out the original denominator on equivalence puzzles?',
+      answer:
+        'Locking out thirds when building $\\frac{2}{3}$ or eighths when rebuilding $\\frac{6}{8}$ prevents simply copying the top bar. Learners must find a cut count that splits or groups the original pieces evenly, discovering $\\frac{4}{6}$, $\\frac{6}{9}$, $\\frac{8}{12}$, or simplified $\\frac{3}{4}$ on their own.',
+    },
+    {
+      id: 'same-size-faq-simplify',
+      question: 'What does simplifying a fraction like 6/8 to 3/4 mean visually?',
+      answer:
+        'Simplifying means merging equal neighboring pieces into larger shares without changing how much of the bar is shaded. Grouping every 2 eighths into 1 fourth removes the odd interior seams and shows directly that $\\frac{6}{8} = \\frac{3}{4}$.',
+    },
+  ],
+  ctaTitle: 'Ready to try Same Size, Different Cuts?',
+  ctaSubtitle: '6 untimed equivalence puzzles, calm visual proofs, jump right in.',
+};
+
 const FRACTIONS_UNITS: readonly CurriculumUnit[] = [
   {
     id: 'math-c09-u1',
@@ -239,8 +307,54 @@ const FRACTIONS_UNITS: readonly CurriculumUnit[] = [
     title: 'Equivalent fractions, comparing, and mixed numbers',
     description:
       'Generate and simplify equivalent fractions using GCF, compare and order fractions using benchmarks like 1/2 and 1, and convert between improper fractions and mixed numbers.',
-    status: 'upcoming',
-    lessons: [],
+    status: 'ready',
+    lessons: [
+      {
+        id: 'math-s2-09-u2-same-size-different-cuts',
+        progressLessonId: 'math-s2-09-u2-same-size-different-cuts',
+        slug: SAME_SIZE_LESSON_SLUG,
+        courseSlug: COURSE_SLUG,
+        unitNumber: 2,
+        lessonNumber: 1,
+        title: 'Same Size, Different Cuts',
+        subtitle: '6 untimed puzzles',
+        description:
+          'Split, simplify, and match equivalent fractions across forbidden-denominator challenges without changing shaded length.',
+        status: 'ready',
+        engine: 'fractions',
+        specId: SAME_SIZE_LESSON_SLUG,
+        overviewHref: getMathLessonHref(COURSE_SLUG, SAME_SIZE_LESSON_SLUG),
+        practiceHref: getMathLessonPracticeHref(COURSE_SLUG, SAME_SIZE_LESSON_SLUG),
+        updatedAt: '2026-12-28',
+        ogImageKey: 'general',
+        timeRequired: 'PT6M',
+        reviewStatus: 'in-review',
+        reviewUrl: FRACTIONS_REVIEW_URL,
+        educationalLevel: 'Grades 3 to 5 (UK KS2)',
+        teaches: [
+          'Generating equivalent fractions by splitting equal cuts (1/2 = 2/4, 2/3 = 4/6)',
+          'Simplifying fractions by merging paired cuts (6/8 = 3/4, 4/6 = 2/3)',
+          'Identifying all fractions equivalent to 1/2 by comparing numerator and denominator',
+        ],
+        overviewContent: SAME_SIZE_OVERVIEW_CONTENT,
+      },
+      {
+        id: 'math-s2-09-u2-benchmark-comparing',
+        progressLessonId: 'math-s2-09-u2-benchmark-comparing',
+        slug: 'benchmark-comparing',
+        courseSlug: COURSE_SLUG,
+        unitNumber: 2,
+        lessonNumber: 2,
+        title: 'Smart Comparing and Benchmarks',
+        subtitle: 'Comparing unlike fractions with 1/2 and 1',
+        description:
+          'Compare unlike fractions using 1/2 landmarks, same-numerator width, and missing-piece gaps before verifying with aligned bars.',
+        status: 'upcoming',
+        engine: null,
+        overviewHref: null,
+        practiceHref: null,
+      },
+    ],
   },
   {
     id: 'math-c09-u3',
@@ -302,7 +416,7 @@ export const FRACTIONS_DECIMALS_PERCENTAGES_MANIFEST: CurriculumCourseManifest =
   updatedAt: '2026-12-28',
   ogImageKey: 'general',
   typicalAgeRange: '6-11',
-  courseWorkload: 'PT12M',
+  courseWorkload: 'PT18M',
   seoTitle: 'Fractions, Decimals & Percentages: Free Math Course | StudyTree',
   seoDescription:
     'Build intuition for unit fractions, number lines, equivalence, decimals, and percentages for ages 6 to 11 with free interactive lessons.',

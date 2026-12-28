@@ -1112,8 +1112,8 @@ describe('Fractions lesson schema validation and security boundaries', () => {
       expect(await loadFractionsLessonSpec(badId)).toBeNull();
     }
 
-    // Default loader loads and validates live Unit 1 Lessons 1 and 2 by slug and canonical ID,
-    // while keeping unshipped Unit 2 Lessons 1 and 2 fail-closed to null.
+    // Default loader loads and validates live Unit 1 Lessons 1 and 2 and Unit 2 Lesson 1 by slug
+    // and canonical ID, while keeping unshipped Unit 2 Lesson 2 fail-closed to null.
     const liveL1BySlug = await loadFractionsLessonSpec('more-cuts-make-smaller-pieces');
     expect(liveL1BySlug).not.toBeNull();
     expect(liveL1BySlug).toEqual(validateFractionsLessonSpec(createLesson1Raw()));
@@ -1134,12 +1134,17 @@ describe('Fractions lesson schema validation and security boundaries', () => {
     );
     expect(liveL2ByCanonicalId).toEqual(liveL2BySlug);
 
-    for (const unshippedId of [
-      'same-size-different-cuts',
+    const liveL3BySlug = await loadFractionsLessonSpec('same-size-different-cuts');
+    expect(liveL3BySlug).not.toBeNull();
+    expect(liveL3BySlug).toEqual(validateFractionsLessonSpec(createLesson3Raw()));
+    expect(liveL3BySlug?.puzzles).toHaveLength(6);
+
+    const liveL3ByCanonicalId = await loadFractionsLessonSpec(
       'math-s2-09-u2-same-size-different-cuts',
-      'benchmark-comparing',
-      'math-s2-09-u2-benchmark-comparing',
-    ]) {
+    );
+    expect(liveL3ByCanonicalId).toEqual(liveL3BySlug);
+
+    for (const unshippedId of ['benchmark-comparing', 'math-s2-09-u2-benchmark-comparing']) {
       expect(await loadFractionsLessonSpec(unshippedId), unshippedId).toBeNull();
     }
 

@@ -143,6 +143,9 @@
         lessonState.orderSlots[2] !== null),
   );
   const canResetNumberLine = $derived(lessonState.phase === 'active' && lessonState.pinPlaced);
+  const canResetMultiSelect = $derived(
+    lessonState.phase === 'active' && lessonState.selectedMultiIds.length > 0,
+  );
 
   const progressCurrent = $derived(
     isComplete ? lessonState.spec.puzzles.length : lessonState.puzzleIndex + 1,
@@ -282,6 +285,31 @@
 
   function handleStepNumberLine(direction: NumberLineStepDirection, fine: boolean) {
     dispatch({ type: 'StepNumberLine', direction, fine });
+  }
+
+  function handleToggleMultiSelect(id: string) {
+    dispatch({ type: 'ToggleMultiSelect', id });
+  }
+
+  function handleMultiSelectKeydown(event: KeyboardEvent, index: number, total: number) {
+    if (lessonState.phase !== 'active' || total === 0) {
+      return;
+    }
+    let nextIndex: number | null = null;
+    if (event.key === 'ArrowRight' || event.key === 'ArrowDown') {
+      nextIndex = (index + 1) % total;
+    } else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') {
+      nextIndex = (index - 1 + total) % total;
+    } else if (event.key === 'Home') {
+      nextIndex = 0;
+    } else if (event.key === 'End') {
+      nextIndex = total - 1;
+    }
+    if (nextIndex !== null) {
+      event.preventDefault();
+      event.stopPropagation();
+      focusElementById(`${safePrefix}-ms-tile-${nextIndex}`);
+    }
   }
 
   function handleFeedbackEnter() {
@@ -486,6 +514,19 @@
         target.isContentEditable)
     ) {
       return;
+    }
+
+    if (currentPuzzle.kind === 'multi-select-equiv' && lessonState.phase === 'active') {
+      if (/^[1-9]$/.test(event.key)) {
+        const optionIndex = Number(event.key) - 1;
+        const option = currentPuzzle.options[optionIndex];
+        if (option) {
+          event.preventDefault();
+          dispatch({ type: 'ToggleMultiSelect', id: option.id });
+          focusElementById(`${safePrefix}-ms-tile-${optionIndex}`);
+        }
+        return;
+      }
     }
 
     if (currentPuzzle.kind === 'order-three' && lessonState.phase === 'active') {
@@ -999,6 +1040,211 @@
         <div class="stage-controls">
           {@render choiceControls(currentPuzzle.choices)}
         </div>
+      {:else if currentPuzzle.kind === 'equiv-bar' && visualState.kind === 'equiv-bar'}
+        {@const refExpr = `${currentPuzzle.refNum}/${currentPuzzle.refDen}`}
+        {@const userExpr = `${lessonState.shaded}/${lessonState.cuts}`}
+        {@const refPct = visualState.refBar.shadedPct}
+        <div class="stage-visual">
+          <div class="bars-stage">
+            <div class="callout-lane">
+              {#if visualState.showLockLine}
+                {#key commitAnimKey}
+                  <div
+                    class="proof-pill proof-pill--leaf proof-pill--fade"
+                    data-equiv-lock-pill="true"
+                    style:left="{Math.max(22, Math.min(78, refPct))}%"
+                  >
+                    {refExpr} = {userExpr}
+                  </div>
+                {/key}
+              {:else if visualState.gapBracket}
+                {#key commitAnimKey}
+                  <div
+                    class="proof-pill proof-pill--amber proof-pill--fade"
+                    style:left="{Math.max(20, Math.min(80, visualState.gapBracket.midPct))}%"
+                  >
+                    {visualState.gapBracket.direction === 'short' ? 'Too short' : 'Too long'}
+                  </div>
+                {/key}
+              {/if}
+            </div>
+
+            <div class="bars-body">
+              <div class="bars-guides-layer" class:is-slid={visualState.showAlignmentGuide}>
+                {#if visualState.showLockLine}
+                  {#key commitAnimKey}
+                    <div
+                      class="guide-vline guide-vline--leaf guide-vline--grow"
+                      data-lock-line="true"
+                      style:left="{refPct}%"
+                    ></div>
+                  {/key}
+                {:else if visualState.gapBracket}
+                  {#key commitAnimKey}
+                    <div
+                      class="gap-bracket"
+                      style:left="{visualState.gapBracket.leftPct}%"
+                      style:width="{Math.max(1.5, visualState.gapBracket.widthPct)}%"
+                    ></div>
+                  {/key}
+                {/if}
+              </div>
+
+              <div class="bar-row" data-equiv-ref-row="true">
+                <FractionBarSvg
+                  tone="leaf"
+                  geometry={visualState.refBar}
+                  animateMerge={visualState.mergeOddRefSeams}
+                />
+                <div class="bar-badge bar-badge--leaf" data-ref-badge="true">
+                  <FractionExpression exprKey={refExpr} {renderedMathMap} size="md" />
+                </div>
+              </div>
+
+              <div
+                class="bar-row bar-row--user"
+                class:is-slid-row={visualState.showAlignmentGuide}
+                data-equiv-user-row="true"
+              >
+                <FractionBarSvg
+                  interactive={lessonState.phase === 'active'}
+                  geometry={visualState.userBar}
+                  animateOverlay={visualState.showLockLine &&
+                    visualState.userBar.overlaySeamsPct.length > 0}
+                  trackId="{safePrefix}-interactive-bar"
+                  ariaLabel="Shaded pieces in your bar"
+                  onToggleSegment={handleToggleSegment}
+                  onSetShaded={handleSetShaded}
+                />
+                <div
+                  class="bar-badge {lessonState.shaded > 0 ? 'bar-badge--sky' : 'bar-badge--muted'}"
+                  data-user-badge="true"
+                >
+                  <FractionExpression exprKey={userExpr} {renderedMathMap} size="md" />
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="stage-controls">
+          <FractionCutPicker
+            cutOptions={currentPuzzle.cutOptions}
+            lockedCuts={currentPuzzle.lockedCuts}
+            selectedCuts={lessonState.cuts}
+            disabled={lessonState.phase !== 'active'}
+            canReset={canResetBar}
+            pulse={visualState.pulseCutPicker}
+            onSelectCut={handleSelectCut}
+            onStartOver={handleStartOver}
+          />
+        </div>
+      {:else if currentPuzzle.kind === 'multi-select-equiv' && visualState.kind === 'multi-select-equiv'}
+        {#if !visualState.showProofBars || !visualState.proof}
+          <div class="stage-visual">
+            <div class="ms-grid" role="group" aria-label="Fraction options" data-ms-grid="true">
+              {#each currentPuzzle.options as opt, idx (opt.id)}
+                {@const isSelected = lessonState.selectedMultiIds.includes(opt.id)}
+                <button
+                  type="button"
+                  id="{safePrefix}-ms-tile-{idx}"
+                  class="ms-card"
+                  class:is-selected={isSelected}
+                  aria-pressed={isSelected}
+                  aria-label={safeSpokenFraction(opt.id)}
+                  disabled={lessonState.phase !== 'active'}
+                  data-ms-option={opt.id}
+                  onclick={() => handleToggleMultiSelect(opt.id)}
+                  onkeydown={(event) =>
+                    handleMultiSelectKeydown(event, idx, currentPuzzle.options.length)}
+                >
+                  <span class="ms-check" aria-hidden="true">
+                    {#if isSelected}
+                      <Check size={14} strokeWidth={3} />
+                    {/if}
+                  </span>
+                  <FractionExpression exprKey={opt.id} {renderedMathMap} size="lg" />
+                </button>
+              {/each}
+            </div>
+          </div>
+
+          <div class="stage-controls">
+            <div class="controls-footer-row">
+              <span class="nl-caption">Select all fractions that equal 1/2</span>
+              <button
+                type="button"
+                class="kc-btn kc-btn--outline kc-btn--quiet"
+                disabled={!canResetMultiSelect}
+                onclick={handleStartOver}
+              >
+                Start Over
+              </button>
+            </div>
+          </div>
+        {:else}
+          <div class="stage-visual">
+            <div class="bars-stage" data-ms-proof="true">
+              <div class="ms-ruler-header" aria-label="Fraction ruler from 0 to 1">
+                <span class="ms-ruler-label ms-ruler-label--left" data-ms-ruler-label="0">
+                  <FractionExpression exprKey="0" {renderedMathMap} size="sm" />
+                </span>
+                <span
+                  class="ms-ruler-label ms-ruler-label--half"
+                  data-ms-ruler-label="1/2"
+                  style:left="{visualState.proof.landmarkPct}%"
+                >
+                  <FractionExpression exprKey="1/2" {renderedMathMap} size="sm" />
+                </span>
+                <span class="ms-ruler-label ms-ruler-label--right" data-ms-ruler-label="1">
+                  <FractionExpression exprKey="1" {renderedMathMap} size="sm" />
+                </span>
+              </div>
+
+              <div class="bars-body bars-body--quad">
+                <div class="bars-guides-layer">
+                  {#key commitAnimKey}
+                    <div
+                      class="guide-vline guide-vline--leaf guide-vline--grow"
+                      data-half-landmark-line="true"
+                      style:left="{visualState.proof.landmarkPct}%"
+                    ></div>
+                  {/key}
+                </div>
+
+                {#each visualState.proof.rows as row, rowIdx (row.id)}
+                  <div
+                    class="bar-row"
+                    data-ms-proof-row={row.id}
+                    data-is-half={row.isHalf ? 'true' : 'false'}
+                  >
+                    <FractionBarSvg
+                      tone={row.bar.tone}
+                      geometry={row.bar}
+                      compactQuad={true}
+                      revealFillRace={true}
+                      animateRace={true}
+                      raceDelayMs={120 + rowIdx * 70}
+                      shortfallRangePct={row.shortfallRangePct}
+                      animateShortfall={row.shortfallRangePct !== null}
+                    />
+                    <div
+                      class="bar-badge bar-badge--quad {row.isHalf
+                        ? 'bar-badge--leaf'
+                        : 'bar-badge--amber'}"
+                    >
+                      <FractionExpression exprKey={row.id} {renderedMathMap} size="sm" />
+                    </div>
+                  </div>
+                {/each}
+              </div>
+            </div>
+          </div>
+
+          <div class="stage-controls">
+            <span class="nl-caption">2/4, 4/8, and 3/6 align dead-on 1/2.</span>
+          </div>
+        {/if}
       {:else if currentPuzzle.kind === 'order-three' && visualState.kind === 'order-three'}
         {@const tileById = new Map(currentPuzzle.tiles.map((tile) => [tile.id, tile]))}
         {@const unplacedTiles = currentPuzzle.tiles.filter(
@@ -1548,6 +1794,10 @@
     gap: 12px;
   }
 
+  .bars-body--quad {
+    gap: 10px;
+  }
+
   .bars-guides-layer {
     position: absolute;
     top: 0;
@@ -1697,6 +1947,134 @@
   .bar-badge--muted {
     color: var(--color-text-muted);
     background-color: var(--color-surface);
+  }
+
+  .bar-badge--quad {
+    height: 44px;
+    border-radius: 10px;
+  }
+
+  /* Multi-Select Equivalent Tile Grid & 1/2 Landmark Proof Ruler */
+  .ms-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+    width: 100%;
+    max-width: 420px;
+    margin: 0 auto;
+  }
+
+  .ms-card {
+    position: relative;
+    min-height: 86px;
+    padding: 12px 16px;
+    border-radius: 16px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background-color: var(--color-btn-outline-bg);
+    color: var(--color-text);
+    border: 1.5px solid var(--color-btn-outline-border);
+    box-shadow:
+      inset 0 1px 0 var(--color-btn-sheen),
+      inset 0 -3px 0 var(--color-btn-outline-lip),
+      var(--color-btn-outline-shadow);
+    cursor: pointer;
+    transition:
+      transform 80ms ease,
+      background-color 120ms ease,
+      border-color 120ms ease;
+  }
+
+  .ms-card:hover:not(:disabled) {
+    background-color: var(--color-btn-outline-hover);
+  }
+
+  .ms-card.is-selected {
+    background-color: var(--color-btn-selected-bg);
+    color: var(--color-btn-selected-fg);
+    border-color: var(--color-btn-selected-border);
+    box-shadow:
+      inset 0 1px 0 var(--color-btn-selected-sheen),
+      inset 0 -3px 0 var(--color-btn-selected-lip),
+      0 0 0 2px var(--color-brand);
+  }
+
+  .ms-card:active:not(:disabled) {
+    transform: translateY(1.5px);
+  }
+
+  .ms-card:disabled {
+    cursor: default;
+  }
+
+  .ms-card:focus-visible {
+    outline: 2.5px solid var(--color-brand);
+    outline-offset: 2px;
+  }
+
+  .ms-check {
+    position: absolute;
+    top: 10px;
+    right: 10px;
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    border: 2px solid var(--color-btn-outline-border);
+    background-color: var(--color-surface);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--color-brand-fg);
+  }
+
+  .ms-card.is-selected .ms-check {
+    border-color: var(--color-brand-border);
+    background-color: var(--color-brand);
+  }
+
+  .ms-ruler-header {
+    position: relative;
+    height: 44px;
+    width: calc(100% - 86px);
+    z-index: var(--z-badge);
+    flex-shrink: 0;
+  }
+
+  .ms-ruler-label {
+    position: absolute;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    font-family: var(--font-display);
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--color-text-secondary);
+    background-color: var(--color-surface);
+    padding: 2px 8px;
+    border-radius: 6px;
+    border: 1px solid var(--color-border-subtle);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 26px;
+    white-space: nowrap;
+  }
+
+  .ms-ruler-label--left {
+    left: 0;
+    transform: translateY(-50%);
+  }
+
+  .ms-ruler-label--right {
+    right: 0;
+    left: auto;
+    transform: translateY(-50%);
+  }
+
+  .ms-ruler-label--half {
+    background-color: var(--color-success-subtle);
+    color: var(--color-success-fg);
+    border-color: var(--color-success-border);
   }
 
   /* Unequal-4 Broken Claim Stage */
@@ -2355,6 +2733,14 @@
       height: 54px;
     }
 
+    .bar-badge--quad {
+      height: 42px;
+    }
+
+    .ms-ruler-header {
+      width: calc(100% - 70px);
+    }
+
     .claim-context {
       font-size: 15px;
     }
@@ -2474,6 +2860,10 @@
       gap: 6px;
     }
 
+    .bars-body--quad {
+      gap: 6px;
+    }
+
     .bars-guides-layer {
       right: 72px;
     }
@@ -2499,6 +2889,30 @@
     .bar-badge-placeholder,
     .bar-lane-placeholder {
       height: 44px;
+    }
+
+    .bar-badge--quad {
+      height: 36px;
+      border-radius: 8px;
+    }
+
+    .ms-grid {
+      gap: 10px;
+      max-width: 360px;
+    }
+
+    .ms-card {
+      min-height: 66px;
+      padding: 8px 12px;
+    }
+
+    .ms-ruler-header {
+      height: 40px;
+      width: calc(100% - 72px);
+    }
+
+    .ms-ruler-label {
+      padding: 1px 6px;
     }
 
     .claim-context {
@@ -2678,6 +3092,7 @@
   /* Reduced Motion Parity */
   @media (prefers-reduced-motion: reduce) {
     .kc-btn,
+    .ms-card,
     .bar-row,
     .a2-whole-frame,
     .a2-piece,
@@ -2688,6 +3103,7 @@
     }
 
     .kc-btn:active:not(:disabled),
+    .ms-card:active:not(:disabled),
     .order-tile.is-selected {
       transform: none;
     }

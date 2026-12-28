@@ -10,6 +10,7 @@ import { MATH_COURSES } from '#lib/domain/curriculum/math-courses.ts';
 import {
   MORE_CUTS_OVERVIEW_CONTENT,
   NUMBER_LINE_OVERVIEW_CONTENT,
+  SAME_SIZE_OVERVIEW_CONTENT,
 } from '#lib/domain/curriculum/manifests/fractions-decimals-percentages.ts';
 import {
   hasBespokeMathCourseManifest,
@@ -147,7 +148,7 @@ describe('lazy per-course Mathematics manifests', () => {
     });
   });
 
-  it('lazy-loads the bespoke Fractions, Decimals & Percentages manifest with Unit 1 Lessons 1 and 2 ready and Units 2..6 upcoming', async () => {
+  it('lazy-loads the bespoke Fractions, Decimals & Percentages manifest with Unit 1 Lessons 1 and 2 and Unit 2 Lesson 1 ready and Unit 2 Lesson 2 and Units 3..6 upcoming', async () => {
     expect(hasBespokeMathCourseManifest('fractions-decimals-percentages')).toBe(true);
 
     const manifest = await loadMathCourseManifest('fractions-decimals-percentages');
@@ -157,11 +158,13 @@ describe('lazy per-course Mathematics manifests', () => {
     expect(manifest?.course.slug).toBe('fractions-decimals-percentages');
     expect(manifest?.courseHref).toBe('/learn/math/fractions-decimals-percentages');
     expect(manifest?.featuredLessonSlug).toBe('more-cuts-make-smaller-pieces');
+    expect(manifest?.courseWorkload).toBe('PT18M');
     expect(manifest?.units).toHaveLength(6);
-    expect(manifest?.readyLessonCount).toBe(2);
-    expect(manifest?.totalLessonCount).toBe(2);
+    expect(manifest?.readyLessonCount).toBe(3);
+    expect(manifest?.totalLessonCount).toBe(4);
     expect(manifest?.units[0]?.status).toBe('ready');
-    for (let idx = 1; idx < 6; idx += 1) {
+    expect(manifest?.units[1]?.status).toBe('ready');
+    for (let idx = 2; idx < 6; idx += 1) {
       expect(manifest?.units[idx]?.status, `Unit ${idx + 1}`).toBe('upcoming');
     }
 
@@ -211,6 +214,37 @@ describe('lazy per-course Mathematics manifests', () => {
     );
     expect(l2?.lesson.overviewContent).toEqual(NUMBER_LINE_OVERVIEW_CONTENT);
 
+    const l3 = await loadMathLessonDetail(
+      'fractions-decimals-percentages',
+      'same-size-different-cuts',
+    );
+    expect(l3).not.toBeNull();
+    expect(l3?.unit.unitNumber).toBe(2);
+    expect(l3?.lesson.id).toBe('math-s2-09-u2-same-size-different-cuts');
+    expect(l3?.lesson.progressLessonId).toBe('math-s2-09-u2-same-size-different-cuts');
+    expect(l3?.lesson.title).toBe('Same Size, Different Cuts');
+    expect(l3?.lesson.subtitle).toBe('6 untimed puzzles');
+    expect(l3?.lesson.engine).toBe('fractions');
+    expect(l3?.lesson.specId).toBe('same-size-different-cuts');
+    expect(l3?.lesson.status).toBe('ready');
+    expect(l3?.lesson.timeRequired).toBe('PT6M');
+    expect(l3?.lesson.educationalLevel).toBe('Grades 3 to 5 (UK KS2)');
+    expect(l3?.lesson.overviewHref).toBe(
+      '/learn/math/fractions-decimals-percentages/same-size-different-cuts',
+    );
+    expect(l3?.lesson.practiceHref).toBe(
+      '/learn/math/fractions-decimals-percentages/same-size-different-cuts/practice',
+    );
+    expect(l3?.lesson.overviewContent).toEqual(SAME_SIZE_OVERVIEW_CONTENT);
+
+    const l4 = await loadMathLessonDetail('fractions-decimals-percentages', 'benchmark-comparing');
+    expect(l4).not.toBeNull();
+    expect(l4?.unit.unitNumber).toBe(2);
+    expect(l4?.lesson.status).toBe('upcoming');
+    expect(l4?.lesson.engine).toBeNull();
+    expect(l4?.lesson.overviewHref).toBeNull();
+    expect(l4?.lesson.practiceHref).toBeNull();
+
     expect(
       manifest ? getAdjacentMathLessons(manifest, 'more-cuts-make-smaller-pieces') : null,
     ).toEqual({
@@ -233,6 +267,23 @@ describe('lazy per-course Mathematics manifests', () => {
         meta: 'Unit 1',
         statusLabel: null,
         badge: null,
+      },
+      next: {
+        href: '/learn/math/fractions-decimals-percentages/same-size-different-cuts',
+        title: 'Same Size, Different Cuts',
+        meta: 'Unit 2',
+        statusLabel: null,
+        badge: 'Unit 2',
+      },
+    });
+
+    expect(manifest ? getAdjacentMathLessons(manifest, 'same-size-different-cuts') : null).toEqual({
+      prev: {
+        href: '/learn/math/fractions-decimals-percentages/fractions-on-the-number-line',
+        title: 'Fractions on the Number Line',
+        meta: 'Unit 1',
+        statusLabel: null,
+        badge: 'Unit 1',
       },
       next: null,
     });

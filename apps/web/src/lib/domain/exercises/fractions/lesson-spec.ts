@@ -374,6 +374,8 @@ const DEFAULT_FRACTIONS_SPEC_LOADERS: FractionsSpecLoaderMap = Object.freeze({
     import('@curriculum/mathematics/stage-2/09-fractions-decimals-percentages/u1-l1-more-cuts-make-smaller-pieces.json'),
   'fractions-on-the-number-line': () =>
     import('@curriculum/mathematics/stage-2/09-fractions-decimals-percentages/u1-l2-fractions-on-the-number-line.json'),
+  'same-size-different-cuts': () =>
+    import('@curriculum/mathematics/stage-2/09-fractions-decimals-percentages/u2-l1-same-size-different-cuts.json'),
 });
 const defaultSpecCache = new Map<FractionsSpecId, FractionsLessonSpec>();
 

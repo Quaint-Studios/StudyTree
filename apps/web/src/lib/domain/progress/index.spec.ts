@@ -85,6 +85,7 @@ describe('progress domain helpers and trackable lesson allowlist', () => {
       'math-s1-01-u4-parts-that-make-the-same-whole',
       'math-s2-09-u1-more-cuts-make-smaller-pieces',
       'math-s2-09-u1-fractions-on-the-number-line',
+      'math-s2-09-u2-same-size-different-cuts',
     ]);
     expect(isTrackableLessonId('math-s1-01-subitizing')).toBe(true);
     expect(isTrackableLessonId('math-s1-01-u2-seeing-five-as-parts')).toBe(true);
@@ -92,7 +93,7 @@ describe('progress domain helpers and trackable lesson allowlist', () => {
     expect(isTrackableLessonId('math-s1-01-u4-parts-that-make-the-same-whole')).toBe(true);
     expect(isTrackableLessonId('math-s2-09-u1-more-cuts-make-smaller-pieces')).toBe(true);
     expect(isTrackableLessonId('math-s2-09-u1-fractions-on-the-number-line')).toBe(true);
-    expect(isTrackableLessonId('math-s2-09-u2-same-size-different-cuts')).toBe(false);
+    expect(isTrackableLessonId('math-s2-09-u2-same-size-different-cuts')).toBe(true);
     expect(isTrackableLessonId('math-s2-09-u2-benchmark-comparing')).toBe(false);
     expect(isTrackableLessonId(SUBITIZING_DEFAULT_SPEC.id)).toBe(true);
 
@@ -244,6 +245,21 @@ describe('parseRecordLessonCompletionPayload strict validation and prototype-pol
       data: {
         lessonId: 'math-s2-09-u1-fractions-on-the-number-line',
         completionTier: 'growing',
+        practiceMode: 'standard',
+      },
+    });
+
+    expect(
+      parseRecordLessonCompletionPayload({
+        lessonId: 'math-s2-09-u2-same-size-different-cuts',
+        completionTier: 'strong',
+        practiceMode: 'standard',
+      }),
+    ).toEqual({
+      ok: true,
+      data: {
+        lessonId: 'math-s2-09-u2-same-size-different-cuts',
+        completionTier: 'strong',
         practiceMode: 'standard',
       },
     });

@@ -1,0 +1,179 @@
+{
+  "schemaVersion": 2,
+  "id": "math-s2-09-u2-same-size-different-cuts",
+  "slug": "same-size-different-cuts",
+  "subject": "mathematics",
+  "stage": 2,
+  "unitNumber": 2,
+  "lessonNumber": 1,
+  "title": "Same Size, Different Cuts",
+  "mobileTitle": "Same Size, Different Cuts",
+  "meta": "Stage 2 | Unit 2 | Lesson 1",
+  "license": "CC-BY-SA-4.0",
+  "reviewStatus": "in-review",
+  "prerequisites": ["math-s2-09-u1-fractions-on-the-number-line"],
+  "dualCue": {
+    "a": "leaf-solid",
+    "b": "sky-hatch"
+  },
+  "completion": {
+    "strongTitle": "Nice work!",
+    "strongBody": "You split, simplified, and matched equivalent fractions without relying on hints.",
+    "growingTitle": "Good practice!",
+    "growingBody": "You tested different cut counts and saw how pieces split and merge while keeping the same length.",
+    "trickyTitle": "That set was tricky.",
+    "trickyBody": "Finding matching cuts takes practice. Give this set another run to lock in the patterns."
+  },
+  "puzzles": [
+    {
+      "id": "L3-P1",
+      "kind": "equiv-bar",
+      "mode": "exact-fourths",
+      "diagnosticTag": "numerator-only-comparison",
+      "prompt": "Cut the bottom bar into fourths and shade the same amount as 1/2.",
+      "cutOptions": [2, 3, 4, 5, 6, 8],
+      "lockedCuts": [],
+      "refNum": 1,
+      "refDen": 2,
+      "exactDen": 4,
+      "katexKeys": ["1/2", "2/4"],
+      "hit": {
+        "title": "Same length.",
+        "body": "Cutting halves into fourths doubles the pieces, so 2/4 equals 1/2."
+      },
+      "missWrongCuts": {
+        "title": "Check the cuts.",
+        "body": "Fourths means 4 equal pieces. Pick 4 pieces, then shade to match 1/2."
+      },
+      "missShade": {
+        "title": "Almost matched.",
+        "body": "You cut the bar into fourths. Adjust how many pieces are shaded to match 1/2."
+      }
+    },
+    {
+      "id": "L3-P2",
+      "kind": "equiv-bar",
+      "mode": "forbidden-thirds",
+      "diagnosticTag": "numerator-only-comparison",
+      "prompt": "Build a fraction equal to 2/3 without using thirds.",
+      "cutOptions": [2, 3, 4, 5, 6, 8, 9, 12],
+      "lockedCuts": [3],
+      "refNum": 2,
+      "refDen": 3,
+      "katexKeys": ["2/3", "4/6", "6/9", "8/12"],
+      "hit": {
+        "title": "Great discovery.",
+        "bodyTemplate": "Splitting each third into {mult} pieces gives {shaded}/{cuts}, the exact same length as 2/3."
+      },
+      "missShort": {
+        "title": "Slightly too short.",
+        "body": "Compare the shaded edges closely. Try cutting each third into equal smaller parts."
+      },
+      "missLong": {
+        "title": "Slightly too long.",
+        "body": "Your shaded bar extends past 2/3. Try a cut count that splits thirds evenly."
+      }
+    },
+    {
+      "id": "L3-P3",
+      "kind": "equiv-bar",
+      "mode": "forbidden-thirds-one",
+      "diagnosticTag": "numerator-only-comparison",
+      "prompt": "Build a fraction equal to 1/3 without using thirds.",
+      "cutOptions": [2, 3, 4, 5, 6, 8, 9, 12],
+      "lockedCuts": [3],
+      "refNum": 1,
+      "refDen": 3,
+      "katexKeys": ["1/3", "2/6", "3/9", "4/12"],
+      "hit": {
+        "title": "Great discovery.",
+        "bodyTemplate": "Splitting each third into {mult} pieces gives {shaded}/{cuts}, the exact same length as 1/3."
+      },
+      "missShort": {
+        "title": "Slightly too short.",
+        "body": "Compare the shaded edges closely. Try cutting each third into equal smaller parts."
+      },
+      "missLong": {
+        "title": "Slightly too long.",
+        "body": "Your shaded bar extends past 1/3. Try a cut count that splits thirds evenly."
+      }
+    },
+    {
+      "id": "L3-P4",
+      "kind": "equiv-bar",
+      "mode": "simplify-eighths",
+      "diagnosticTag": "whole-number-bias",
+      "prompt": "Rebuild 6/8 using fewer than 8 pieces.",
+      "cutOptions": [2, 3, 4, 5, 6, 7, 8],
+      "lockedCuts": [8],
+      "refNum": 6,
+      "refDen": 8,
+      "katexKeys": ["6/8", "3/4"],
+      "hit": {
+        "title": "Clean simplification.",
+        "body": "Every 2 eighths combine into 1 fourth, so 6/8 equals 3/4."
+      },
+      "missShort": {
+        "title": "Not quite the same length.",
+        "body": "Your bar comes up short of 6/8. Group pairs of eighths into larger equal pieces."
+      },
+      "missLong": {
+        "title": "Not quite the same length.",
+        "body": "Your bar passes 6/8. Group pairs of eighths into larger equal pieces."
+      }
+    },
+    {
+      "id": "L3-P5",
+      "kind": "equiv-bar",
+      "mode": "simplify-sixths",
+      "diagnosticTag": "whole-number-bias",
+      "prompt": "Rebuild 4/6 using fewer than 6 pieces.",
+      "cutOptions": [2, 3, 4, 5, 6],
+      "lockedCuts": [6],
+      "refNum": 4,
+      "refDen": 6,
+      "katexKeys": ["4/6", "2/3"],
+      "hit": {
+        "title": "Clean simplification.",
+        "body": "Every 2 sixths combine into 1 third, so 4/6 equals 2/3."
+      },
+      "missShort": {
+        "title": "Not quite the same length.",
+        "body": "Your bar comes up short of 4/6. Group pairs of sixths into larger equal pieces."
+      },
+      "missLong": {
+        "title": "Not quite the same length.",
+        "body": "Your bar passes 4/6. Group pairs of sixths into larger equal pieces."
+      }
+    },
+    {
+      "id": "L3-P6",
+      "kind": "multi-select-equiv",
+      "diagnosticTag": "whole-number-bias",
+      "prompt": "Pick every fraction equal to 1/2.",
+      "options": [
+        { "id": "2/4", "num": 2, "den": 4, "isHalf": true },
+        { "id": "3/8", "num": 3, "den": 8, "isHalf": false },
+        { "id": "4/8", "num": 4, "den": 8, "isHalf": true },
+        { "id": "3/6", "num": 3, "den": 6, "isHalf": true }
+      ],
+      "katexKeys": ["1/2", "2/4", "3/8", "4/8", "3/6"],
+      "hit": {
+        "title": "All matches found.",
+        "body": "2/4, 4/8, and 3/6 all land dead-on 1/2, while 3/8 stops one eighth short."
+      },
+      "miss1Missing": {
+        "title": "Keep looking.",
+        "body": "There is at least one more match. Check whether each top number is exactly half of the bottom number."
+      },
+      "miss1Wrong": {
+        "title": "Check each tile closely.",
+        "body": "One of your picks is not equal to 1/2. A fraction equals 1/2 when the top number is half of the bottom."
+      },
+      "miss2": {
+        "title": "See how each bar lines up.",
+        "body": "2/4, 4/8, and 3/6 all reach exact 1/2, while 3/8 falls short of the 1/2 line."
+      }
+    }
+  ]
+}

@@ -1024,7 +1024,7 @@ describe('auth and workspace route SSR privacy and UI contracts', () => {
     expect(activeDashboard.body).toContain('Parental consent confirmed');
     expect(activeDashboard.body).toContain('Practice as Mia');
     expect(activeDashboard.body).toContain('Practice as Leo');
-    expect(activeDashboard.body).toContain('1 of 6 lessons completed');
+    expect(activeDashboard.body).toContain('1 of 7 lessons completed');
     expect(activeDashboard.body).toContain('Not started yet');
     expect(activeDashboard.body).toContain('Export JSON');
     expect(activeDashboard.body).toContain('Preview behavior');
@@ -1411,6 +1411,8 @@ describe('site-wide SSR SEO, privacy, manifest, and structured data contracts', 
     const fractionsUnit1 = FRACTIONS_DECIMALS_PERCENTAGES_MANIFEST.units[0];
     const fractionsL1Lesson = fractionsUnit1.lessons[0];
     const fractionsL2Lesson = fractionsUnit1.lessons[1];
+    const fractionsUnit2 = FRACTIONS_DECIMALS_PERCENTAGES_MANIFEST.units[1];
+    const fractionsL3Lesson = fractionsUnit2.lessons[0];
     const fractionsCourseRender = render(MathCoursePage, {
       props: {
         data: {
@@ -1442,6 +1444,17 @@ describe('site-wide SSR SEO, privacy, manifest, and structured data contracts', 
         },
       },
     });
+    const fractionsL3LessonRender = render(MathLessonPage, {
+      props: {
+        data: {
+          ...guestLayoutData,
+          manifest: FRACTIONS_DECIMALS_PERCENTAGES_MANIFEST,
+          unit: fractionsUnit2,
+          lesson: fractionsL3Lesson,
+          lessonProgress: null,
+        },
+      },
+    });
 
     const routeRenders = {
       landing: render(LandingPage).head,
@@ -1466,6 +1479,7 @@ describe('site-wide SSR SEO, privacy, manifest, and structured data contracts', 
       fractionsCourse: fractionsCourseRender.head,
       fractionsL1Lesson: fractionsL1LessonRender.head,
       fractionsL2Lesson: fractionsL2LessonRender.head,
+      fractionsL3Lesson: fractionsL3LessonRender.head,
       press: render(PressPage).head,
       privacy: render(PrivacyPage).head,
       terms: render(TermsPage).head,
@@ -1561,6 +1575,12 @@ describe('site-wide SSR SEO, privacy, manifest, and structured data contracts', 
     assertUniqueHeadMetadata(routeRenders.fractionsL2Lesson, {
       canonical:
         'https://studytree.org/learn/math/fractions-decimals-percentages/fractions-on-the-number-line',
+      robots: 'index, follow',
+      imageUrl: OG_IMAGES.general.url,
+    });
+    assertUniqueHeadMetadata(routeRenders.fractionsL3Lesson, {
+      canonical:
+        'https://studytree.org/learn/math/fractions-decimals-percentages/same-size-different-cuts',
       robots: 'index, follow',
       imageUrl: OG_IMAGES.general.url,
     });
@@ -1833,6 +1853,7 @@ describe('site-wide SSR SEO, privacy, manifest, and structured data contracts', 
     expect(fractionsCourseRender.body).toContain('Fractions, Decimals &amp; Percentages');
     expect(fractionsCourseRender.body).toContain('Why More Cuts Shrink Each Piece');
     expect(fractionsCourseRender.body).toContain('Fractions on the Number Line');
+    expect(fractionsCourseRender.body).toContain('Same Size, Different Cuts');
     expect(fractionsCourseRender.body).toContain(
       'href="/learn/math/fractions-decimals-percentages/more-cuts-make-smaller-pieces"',
     );
@@ -1844,6 +1865,12 @@ describe('site-wide SSR SEO, privacy, manifest, and structured data contracts', 
     );
     expect(fractionsCourseRender.body).toContain(
       'href="/learn/math/fractions-decimals-percentages/fractions-on-the-number-line/practice"',
+    );
+    expect(fractionsCourseRender.body).toContain(
+      'href="/learn/math/fractions-decimals-percentages/same-size-different-cuts"',
+    );
+    expect(fractionsCourseRender.body).toContain(
+      'href="/learn/math/fractions-decimals-percentages/same-size-different-cuts/practice"',
     );
     expect(fractionsCourseRender.body).not.toContain('plausible.quaintstudios.com');
     expect(fractionsL1LessonRender.body).toContain('Why More Cuts Shrink Each Piece');
@@ -1863,7 +1890,19 @@ describe('site-wide SSR SEO, privacy, manifest, and structured data contracts', 
     expect(fractionsL2LessonRender.body).toContain(
       'href="/learn/math/fractions-decimals-percentages/more-cuts-make-smaller-pieces"',
     );
+    expect(fractionsL2LessonRender.body).toContain(
+      'href="/learn/math/fractions-decimals-percentages/same-size-different-cuts"',
+    );
     expect(fractionsL2LessonRender.body).not.toContain('plausible.quaintstudios.com');
+    expect(fractionsL3LessonRender.body).toContain('Same Size, Different Cuts');
+    expect(fractionsL3LessonRender.body).toContain('What happens in the 6 puzzles');
+    expect(fractionsL3LessonRender.body).toContain(
+      'href="/learn/math/fractions-decimals-percentages/same-size-different-cuts/practice"',
+    );
+    expect(fractionsL3LessonRender.body).toContain(
+      'href="/learn/math/fractions-decimals-percentages/fractions-on-the-number-line"',
+    );
+    expect(fractionsL3LessonRender.body).not.toContain('plausible.quaintstudios.com');
 
     const pressGraph = parseSingleJsonLdGraph(routeRenders.press)['@graph'];
     assertEducationalOrganizationNode(pressGraph, { expectPressContact: true });

@@ -324,6 +324,7 @@
     opacity: 0.98;
     cursor: not-allowed;
     overflow: hidden;
+    transition: none;
   }
 
   .cut-key-slash {

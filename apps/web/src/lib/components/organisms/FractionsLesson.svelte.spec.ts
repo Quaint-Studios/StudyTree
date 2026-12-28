@@ -1,10 +1,11 @@
 import '../../../app.css';
 import { tick } from 'svelte';
-import { page, userEvent } from 'vitest/browser';
+import { cdp, page, userEvent } from 'vitest/browser';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import rawL1Spec from '@curriculum/mathematics/stage-2/09-fractions-decimals-percentages/u1-l1-more-cuts-make-smaller-pieces.json';
 import rawL2Spec from '@curriculum/mathematics/stage-2/09-fractions-decimals-percentages/u1-l2-fractions-on-the-number-line.json';
+import rawL3Spec from '@curriculum/mathematics/stage-2/09-fractions-decimals-percentages/u2-l1-same-size-different-cuts.json';
 import {
   collectFractionsSpecLatexKeys,
   initFractions,
@@ -18,6 +19,7 @@ import FractionsLesson from '#lib/components/organisms/FractionsLesson.svelte';
 
 const L1_SPEC = validateFractionsLessonSpec(rawL1Spec);
 const L2_SPEC = validateFractionsLessonSpec(rawL2Spec);
+const L3_SPEC = validateFractionsLessonSpec(rawL3Spec);
 
 function buildTestRenderedMathMap(spec: FractionsLessonSpec): Readonly<Record<string, string>> {
   const latexKeys = collectFractionsSpecLatexKeys(spec);
@@ -37,6 +39,7 @@ function buildTestRenderedMathMap(spec: FractionsLessonSpec): Readonly<Record<st
 
 const TEST_MATH_MAP = buildTestRenderedMathMap(L1_SPEC);
 const L2_TEST_MATH_MAP = buildTestRenderedMathMap(L2_SPEC);
+const L3_TEST_MATH_MAP = buildTestRenderedMathMap(L3_SPEC);
 
 function createStateAtPuzzle(targetPuzzleIndex: number): FractionsState {
   let state = initFractions(L1_SPEC);
@@ -190,6 +193,105 @@ function createL2StateAtPuzzle(targetPuzzleIndex: number): FractionsState {
     solvers[i]?.();
   }
   return state;
+}
+
+function createL3StateAtPuzzle(targetPuzzleIndex: number): FractionsState {
+  let state = initFractions(L3_SPEC);
+  const solvers: ReadonlyArray<() => void> = [
+    () => {
+      [state] = updateFractions(state, { type: 'SelectCut', cuts: 4 });
+      [state] = updateFractions(state, { type: 'SetShadedCount', shaded: 2 });
+      [state] = updateFractions(state, { type: 'SubmitAnswer' });
+      [state] = updateFractions(state, { type: 'AdvancePuzzle' });
+    },
+    () => {
+      [state] = updateFractions(state, { type: 'SelectCut', cuts: 6 });
+      [state] = updateFractions(state, { type: 'SetShadedCount', shaded: 4 });
+      [state] = updateFractions(state, { type: 'SubmitAnswer' });
+      [state] = updateFractions(state, { type: 'AdvancePuzzle' });
+    },
+    () => {
+      [state] = updateFractions(state, { type: 'SelectCut', cuts: 6 });
+      [state] = updateFractions(state, { type: 'SetShadedCount', shaded: 2 });
+      [state] = updateFractions(state, { type: 'SubmitAnswer' });
+      [state] = updateFractions(state, { type: 'AdvancePuzzle' });
+    },
+    () => {
+      [state] = updateFractions(state, { type: 'SelectCut', cuts: 4 });
+      [state] = updateFractions(state, { type: 'SetShadedCount', shaded: 3 });
+      [state] = updateFractions(state, { type: 'SubmitAnswer' });
+      [state] = updateFractions(state, { type: 'AdvancePuzzle' });
+    },
+    () => {
+      [state] = updateFractions(state, { type: 'SelectCut', cuts: 3 });
+      [state] = updateFractions(state, { type: 'SetShadedCount', shaded: 2 });
+      [state] = updateFractions(state, { type: 'SubmitAnswer' });
+      [state] = updateFractions(state, { type: 'AdvancePuzzle' });
+    },
+  ];
+
+  for (let i = 0; i < targetPuzzleIndex; i += 1) {
+    solvers[i]?.();
+  }
+  return state;
+}
+
+function assertLockedCutSlashGeometry(cutValue: number): void {
+  const lockedBtn = document.querySelector(
+    `[data-cut-value="${cutValue}"]`,
+  ) as HTMLButtonElement | null;
+  expect(lockedBtn, `Locked cut ${cutValue} button must exist`).not.toBeNull();
+  expect(lockedBtn?.disabled).toBe(true);
+  expect(lockedBtn?.getAttribute('aria-disabled')).toBe('true');
+  expect(lockedBtn?.getAttribute('data-cut-locked')).toBe('true');
+  expect(parseFloat(getComputedStyle(lockedBtn!).opacity)).toBeGreaterThanOrEqual(0.94);
+
+  const slashSvg = lockedBtn?.querySelector('.cut-key-slash');
+  expect(slashSvg?.getAttribute('viewBox')).toBe('0 0 48 48');
+  const slashLine = lockedBtn?.querySelector('.cut-key-slash line');
+  expect(slashLine?.getAttribute('x1')).toBe('10');
+  expect(slashLine?.getAttribute('y1')).toBe('10');
+  expect(slashLine?.getAttribute('x2')).toBe('38');
+  expect(slashLine?.getAttribute('y2')).toBe('38');
+  expect(lockedBtn?.querySelector('.cut-key-lock')).not.toBeNull();
+}
+
+function assertMultiSelectProofRulerAboveFirstBar(): void {
+  const firstProofBar = document.querySelector(
+    '[data-ms-proof="true"] .bar-track',
+  ) as HTMLElement | null;
+  expect(firstProofBar).not.toBeNull();
+  const firstBarTop = firstProofBar!.getBoundingClientRect().top;
+  const rulerLabels = Array.from(document.querySelectorAll('[data-ms-ruler-label]'));
+  expect(rulerLabels).toHaveLength(3);
+  for (const label of rulerLabels) {
+    expect(
+      label.getBoundingClientRect().bottom,
+      `Multi-select ruler label "${label.getAttribute('data-ms-ruler-label')}" must stay strictly above top proof bar`,
+    ).toBeLessThanOrEqual(firstBarTop + 0.5);
+  }
+}
+
+async function waitForMergingSeamsToSettleZero(expectedCount: number): Promise<void> {
+  const seams = Array.from(document.querySelectorAll('[data-merging-seam="true"]'));
+  expect(seams).toHaveLength(expectedCount);
+  await Promise.all(
+    seams.flatMap((seam) =>
+      seam.getAnimations().map((anim) => anim.finished.catch(() => undefined)),
+    ),
+  );
+  for (const seam of seams) {
+    expect(
+      parseFloat(getComputedStyle(seam).opacity),
+      'Merging odd seam must settle to computed opacity 0',
+    ).toBe(0);
+  }
+}
+
+async function setReducedMotionEmulation(reduced: boolean): Promise<void> {
+  await cdp().send('Emulation.setEmulatedMedia', {
+    features: [{ name: 'prefers-reduced-motion', value: reduced ? 'reduce' : '' }],
+  });
 }
 
 function assertTypographyAndTouchTargets(): void {
@@ -1032,6 +1134,462 @@ describe('FractionsLesson organism', () => {
     assertZeroDuplicateSvgIds();
 
     await landscapeView.unmount();
+
+    expect(consoleErrors).toEqual([]);
+    expect(pageErrors).toEqual([]);
+  });
+
+  it('enforces anti-spoiler equiv-bar guards, locked-cut slash and keyboard skip, overlay cuts, simplification seam merge, and multi-select 1/2 boss proof across all 6 Unit 2 Lesson 1 puzzles', async () => {
+    await page.viewport(1280, 900);
+    render(FractionsLesson, {
+      spec: L3_SPEC,
+      renderedMathMap: L3_TEST_MATH_MAP,
+      isGuest: true,
+      exitHref: '/learn/math/fractions-decimals-percentages/same-size-different-cuts',
+      courseHref: '/learn/math/fractions-decimals-percentages',
+      courseTitle: 'Fractions, Decimals & Percentages',
+    });
+
+    // Clean untimed header
+    await expect.element(page.getByRole('radio', { name: 'Flash' })).not.toBeInTheDocument();
+    await expect.element(page.getByText('1 of 6')).toBeVisible();
+
+    // L3-P1 (1/2 = 2/4): zero pre-commit alignment laser, zero overlay cuts, zero auto-shading on cut change
+    await expect
+      .element(page.getByText('Cut the bottom bar into fourths and shade the same amount as 1/2.'))
+      .toBeVisible();
+    expect(document.querySelectorAll('[data-lock-line="true"]')).toHaveLength(0);
+    expect(document.querySelectorAll('[data-overlay-seam="true"]')).toHaveLength(0);
+    expect(document.querySelectorAll('.gap-bracket')).toHaveLength(0);
+    await expect.element(page.getByRole('button', { name: 'Check' })).toBeDisabled();
+    assertZeroDuplicateSvgIds();
+    assertTypographyAndTouchTargets();
+    assertNoHorizontalOverflow();
+
+    // Attempt-1 wrong-cuts (cuts=2, shaded=1): bars stay separated without lock line or gap bracket
+    const p1Slider = document.querySelector('[role="slider"]') as HTMLElement | null;
+    expect(p1Slider).not.toBeNull();
+    p1Slider?.focus();
+    await userEvent.keyboard('{ArrowRight}');
+    expect(document.activeElement).toBe(p1Slider);
+    expect(p1Slider?.getAttribute('aria-valuenow')).toBe('1');
+    await page.getByRole('button', { name: 'Check' }).click();
+    await expect.element(page.getByRole('status').getByText('Check the cuts.')).toBeVisible();
+    await expect.element(page.getByRole('button', { name: 'Try Again' })).toBeVisible();
+    await expect.element(page.getByRole('button', { name: 'Continue' })).not.toBeInTheDocument();
+    expect(document.querySelector('.bar-row--user.is-slid-row')).toBeNull();
+    expect(document.querySelectorAll('[data-lock-line="true"]')).toHaveLength(0);
+    expect(document.querySelectorAll('[data-overlay-seam="true"]')).toHaveLength(0);
+    expect(document.querySelectorAll('.gap-bracket')).toHaveLength(0);
+
+    // Retry -> pick 4 cuts (zero auto-shading: remains 1), submit length mismatch -> gap bracket without lock line
+    await page.getByRole('button', { name: 'Try Again' }).click();
+    await page.getByRole('button', { name: '4 equal pieces' }).click();
+    const p1SliderAfterCut = document.querySelector('[role="slider"]') as HTMLElement | null;
+    expect(p1SliderAfterCut?.getAttribute('aria-valuenow')).toBe('1');
+    await page.getByRole('button', { name: 'Check' }).click();
+    await expect.element(page.getByRole('status').getByText('Almost matched.')).toBeVisible();
+    await expect.element(page.getByText('Too short')).toBeVisible();
+    expect(document.querySelector('.bar-row--user.is-slid-row')).not.toBeNull();
+    expect(document.querySelectorAll('.gap-bracket')).toHaveLength(1);
+    expect(document.querySelectorAll('[data-lock-line="true"]')).toHaveLength(0);
+    expect(document.querySelectorAll('[data-overlay-seam="true"]')).toHaveLength(0);
+
+    // Retry -> shade to 2/4 -> solve reveals Leaf lock line + 1/2 = 2/4 callout + dashed overlay cut
+    await page.getByRole('button', { name: 'Try Again' }).click();
+    const p1SliderSolve = document.querySelector('[role="slider"]') as HTMLElement | null;
+    p1SliderSolve?.focus();
+    await userEvent.keyboard('{ArrowRight}');
+    expect(p1SliderSolve?.getAttribute('aria-valuenow')).toBe('2');
+    await page.getByRole('button', { name: 'Check' }).click();
+    await expect.element(page.getByRole('status').getByText('Same length.')).toBeVisible();
+    await expect.element(page.getByText('1/2 = 2/4')).toBeVisible();
+    expect(document.querySelectorAll('[data-lock-line="true"]')).toHaveLength(1);
+    expect(document.querySelectorAll('[data-overlay-seam="true"]')).toHaveLength(1);
+    assertZeroDuplicateSvgIds();
+
+    await page.getByRole('button', { name: 'Continue' }).click();
+
+    // L3-P2 (2/3 without thirds): locked 3 slash + Arrow skip without focus loss + zero auto-shading + solve via 4/6
+    await expect.element(page.getByText('2 of 6')).toBeVisible();
+    assertLockedCutSlashGeometry(3);
+    expect(document.querySelectorAll('[data-lock-line="true"]')).toHaveLength(0);
+    expect(document.querySelectorAll('[data-overlay-seam="true"]')).toHaveLength(0);
+
+    const p2Cut2 = document.querySelector('[data-cut-value="2"]') as HTMLButtonElement | null;
+    p2Cut2?.focus();
+    await userEvent.keyboard('{ArrowRight}');
+    expect(document.activeElement?.getAttribute('data-cut-value')).toBe('4');
+    await userEvent.keyboard('{ArrowLeft}');
+    expect(document.activeElement?.getAttribute('data-cut-value')).toBe('2');
+    await page.getByRole('button', { name: '6 equal pieces' }).click();
+    const p2Slider = document.querySelector('[role="slider"]') as HTMLElement | null;
+    expect(p2Slider?.getAttribute('aria-valuenow')).toBe('0');
+    p2Slider?.focus();
+    await userEvent.keyboard('4');
+    expect(document.activeElement).toBe(p2Slider);
+    expect(p2Slider?.getAttribute('aria-valuenow')).toBe('4');
+    await page.getByRole('button', { name: 'Check' }).click();
+    await expect.element(page.getByRole('status').getByText('Great discovery.')).toBeVisible();
+    await expect.element(page.getByText('2/3 = 4/6')).toBeVisible();
+    expect(document.querySelectorAll('[data-lock-line="true"]')).toHaveLength(1);
+    expect(document.querySelectorAll('[data-overlay-seam="true"]')).toHaveLength(2);
+
+    await page.getByRole('button', { name: 'Continue' }).click();
+
+    // L3-P3 (1/3 without thirds): locked 3 slash + Arrow skip + solve via 2/6
+    await expect.element(page.getByText('3 of 6')).toBeVisible();
+    assertLockedCutSlashGeometry(3);
+    const p3Cut2 = document.querySelector('[data-cut-value="2"]') as HTMLButtonElement | null;
+    p3Cut2?.focus();
+    await userEvent.keyboard('{ArrowRight}');
+    expect(document.activeElement?.getAttribute('data-cut-value')).toBe('4');
+
+    await page.getByRole('button', { name: '6 equal pieces' }).click();
+    const p3Slider = document.querySelector('[role="slider"]') as HTMLElement | null;
+    p3Slider?.focus();
+    await userEvent.keyboard('2');
+    await page.getByRole('button', { name: 'Check' }).click();
+    await expect.element(page.getByRole('status').getByText('Great discovery.')).toBeVisible();
+    await expect.element(page.getByText('1/3 = 2/6')).toBeVisible();
+    expect(document.querySelectorAll('[data-lock-line="true"]')).toHaveLength(1);
+    expect(document.querySelectorAll('[data-overlay-seam="true"]')).toHaveLength(1);
+
+    await page.getByRole('button', { name: 'Continue' }).click();
+
+    // L3-P4 (6/8 -> 3/4): locked 8 slash + End skips 8 to 7 + standard-motion odd-seam merge settles to opacity 0
+    await expect.element(page.getByText('4 of 6')).toBeVisible();
+    assertLockedCutSlashGeometry(8);
+    const p4Cut2 = document.querySelector('[data-cut-value="2"]') as HTMLButtonElement | null;
+    p4Cut2?.focus();
+    await userEvent.keyboard('{End}');
+    expect(document.activeElement?.getAttribute('data-cut-value')).toBe('7');
+
+    await page.getByRole('button', { name: '4 equal pieces' }).click();
+    const p4Slider = document.querySelector('[role="slider"]') as HTMLElement | null;
+    p4Slider?.focus();
+    await userEvent.keyboard('3');
+    await page.getByRole('button', { name: 'Check' }).click();
+    await expect.element(page.getByRole('status').getByText('Clean simplification.')).toBeVisible();
+    await expect.element(page.getByText('6/8 = 3/4')).toBeVisible();
+    expect(document.querySelectorAll('[data-lock-line="true"]')).toHaveLength(1);
+    await waitForMergingSeamsToSettleZero(4);
+
+    await page.getByRole('button', { name: 'Continue' }).click();
+
+    // L3-P5 (4/6 -> 2/3): locked 6 slash + End skips 6 to 5 + odd-seam merge settles to opacity 0
+    await expect.element(page.getByText('5 of 6')).toBeVisible();
+    assertLockedCutSlashGeometry(6);
+    const p5Cut2 = document.querySelector('[data-cut-value="2"]') as HTMLButtonElement | null;
+    p5Cut2?.focus();
+    await userEvent.keyboard('{End}');
+    expect(document.activeElement?.getAttribute('data-cut-value')).toBe('5');
+
+    await page.getByRole('button', { name: '3 equal pieces' }).click();
+    const p5Slider = document.querySelector('[role="slider"]') as HTMLElement | null;
+    p5Slider?.focus();
+    await userEvent.keyboard('2');
+    await page.getByRole('button', { name: 'Check' }).click();
+    await expect.element(page.getByRole('status').getByText('Clean simplification.')).toBeVisible();
+    await expect.element(page.getByText('4/6 = 2/3')).toBeVisible();
+    await waitForMergingSeamsToSettleZero(3);
+
+    await page.getByRole('button', { name: 'Continue' }).click();
+
+    // L3-P6 Boss (multi-select-equiv): zero proof bars pre-commit & on Attempt-1 retry; 2x2 >= 56px; keyboard parity
+    await expect.element(page.getByText('6 of 6')).toBeVisible();
+    await expect.element(page.getByText('Pick every fraction equal to 1/2.')).toBeVisible();
+    expect(document.querySelectorAll('[data-ms-proof="true"]')).toHaveLength(0);
+    expect(document.querySelectorAll('[data-ms-proof-row]')).toHaveLength(0);
+    expect(document.querySelectorAll('[data-shortfall-box="true"]')).toHaveLength(0);
+    await expect.element(page.getByRole('button', { name: 'Check' })).toBeDisabled();
+    await expect.element(page.getByRole('button', { name: 'Start Over' })).toBeDisabled();
+
+    const msCards = Array.from(document.querySelectorAll('[data-ms-option]')) as HTMLElement[];
+    expect(msCards).toHaveLength(4);
+    for (const card of msCards) {
+      expect(card.getBoundingClientRect().height).toBeGreaterThanOrEqual(56 - 0.5);
+      expect(card.getAttribute('aria-pressed')).toBe('false');
+    }
+    assertTypographyAndTouchTargets();
+    assertZeroDuplicateSvgIds();
+
+    // Attempt-1 miss (2/4 only) keeps proof bars completely absent from DOM
+    await page.getByRole('button', { name: 'two fourths' }).click();
+    expect(document.querySelector('[data-ms-option="2/4"]')?.getAttribute('aria-pressed')).toBe(
+      'true',
+    );
+    await page.getByRole('button', { name: 'Check' }).click();
+    await expect.element(page.getByRole('status').getByText('Keep looking.')).toBeVisible();
+    await expect.element(page.getByRole('button', { name: 'Try Again' })).toBeVisible();
+    await expect.element(page.getByRole('button', { name: 'Continue' })).not.toBeInTheDocument();
+    expect(document.querySelectorAll('[data-ms-proof="true"]')).toHaveLength(0);
+    expect(document.querySelectorAll('[data-ms-proof-row]')).toHaveLength(0);
+
+    // Retry -> test Arrow/Space/1..4 keyboard parity + Start Over -> solve with 2/4, 4/8, 3/6
+    await page.getByRole('button', { name: 'Try Again' }).click();
+    await page.getByRole('button', { name: 'Start Over' }).click();
+    expect(document.querySelector('[data-ms-option="2/4"]')?.getAttribute('aria-pressed')).toBe(
+      'false',
+    );
+
+    const tile0 = document.querySelector('[data-ms-option="2/4"]') as HTMLButtonElement | null;
+    tile0?.focus();
+    await userEvent.keyboard('{Space}');
+    expect(document.activeElement).toBe(tile0);
+    expect(tile0?.getAttribute('aria-pressed')).toBe('true');
+
+    await userEvent.keyboard('{ArrowRight}');
+    expect(document.activeElement?.getAttribute('data-ms-option')).toBe('3/8');
+    await userEvent.keyboard('{ArrowRight}');
+    expect(document.activeElement?.getAttribute('data-ms-option')).toBe('4/8');
+    await userEvent.keyboard('{Enter}');
+    expect(document.activeElement?.getAttribute('data-ms-option')).toBe('4/8');
+    expect(document.querySelector('[data-ms-option="4/8"]')?.getAttribute('aria-pressed')).toBe(
+      'true',
+    );
+
+    await userEvent.keyboard('4');
+    expect(document.activeElement?.getAttribute('data-ms-option')).toBe('3/6');
+    expect(document.querySelector('[data-ms-option="3/6"]')?.getAttribute('aria-pressed')).toBe(
+      'true',
+    );
+
+    await page.getByRole('button', { name: 'Check' }).click();
+    await expect.element(page.getByRole('status').getByText('All matches found.')).toBeVisible();
+    expect(document.querySelectorAll('[data-ms-proof="true"]')).toHaveLength(1);
+    expect(document.querySelectorAll('[data-ms-proof-row]')).toHaveLength(4);
+    expect(document.querySelectorAll('[data-half-landmark-line="true"]')).toHaveLength(1);
+    expect(document.querySelectorAll('[data-shortfall-box="true"]')).toHaveLength(1);
+    expect(
+      document.querySelector('[data-ms-proof-row="3/8"] [data-shortfall-box="true"]'),
+    ).not.toBeNull();
+    assertMultiSelectProofRulerAboveFirstBar();
+    assertZeroDuplicateSvgIds();
+    assertTypographyAndTouchTargets();
+    assertNoHorizontalOverflow();
+
+    await page.getByRole('button', { name: 'Continue' }).click();
+
+    // 4 of 6 first-try -> Growing completion with zero raw percentages
+    await expect.element(page.getByRole('heading', { name: 'Good practice!' })).toBeVisible();
+    await expect.element(page.getByText(/%|\/\s*6/)).not.toBeInTheDocument();
+    assertTypographyAndTouchTargets();
+
+    expect(consoleErrors).toEqual([]);
+    expect(pageErrors).toEqual([]);
+  });
+
+  it('completes all 6 Unit 2 Lesson 1 puzzles on first try into Strong completion including 6/9 on L3-P2 and keyboard 1-3-4 on L3-P6', async () => {
+    await page.viewport(1280, 900);
+    render(FractionsLesson, {
+      spec: L3_SPEC,
+      renderedMathMap: L3_TEST_MATH_MAP,
+      isGuest: true,
+      exitHref: '/learn/math/fractions-decimals-percentages/same-size-different-cuts',
+      courseHref: '/learn/math/fractions-decimals-percentages',
+      courseTitle: 'Fractions, Decimals & Percentages',
+    });
+
+    // L3-P1: 2/4
+    await page.getByRole('button', { name: '4 equal pieces' }).click();
+    (document.querySelector('[role="slider"]') as HTMLElement).focus();
+    await userEvent.keyboard('2');
+    await page.getByRole('button', { name: 'Check' }).click();
+    await expect.element(page.getByText('1/2 = 2/4')).toBeVisible();
+    await page.getByRole('button', { name: 'Continue' }).click();
+
+    // L3-P2: 6/9 (alternate valid refinement without thirds)
+    await page.getByRole('button', { name: '9 equal pieces' }).click();
+    (document.querySelector('[role="slider"]') as HTMLElement).focus();
+    await userEvent.keyboard('6');
+    await page.getByRole('button', { name: 'Check' }).click();
+    await expect.element(page.getByText('2/3 = 6/9')).toBeVisible();
+    await page.getByRole('button', { name: 'Continue' }).click();
+
+    // L3-P3: 2/6
+    await page.getByRole('button', { name: '6 equal pieces' }).click();
+    (document.querySelector('[role="slider"]') as HTMLElement).focus();
+    await userEvent.keyboard('2');
+    await page.getByRole('button', { name: 'Check' }).click();
+    await expect.element(page.getByText('1/3 = 2/6')).toBeVisible();
+    await page.getByRole('button', { name: 'Continue' }).click();
+
+    // L3-P4: 3/4
+    await page.getByRole('button', { name: '4 equal pieces' }).click();
+    (document.querySelector('[role="slider"]') as HTMLElement).focus();
+    await userEvent.keyboard('3');
+    await page.getByRole('button', { name: 'Check' }).click();
+    await expect.element(page.getByText('6/8 = 3/4')).toBeVisible();
+    await page.getByRole('button', { name: 'Continue' }).click();
+
+    // L3-P5: 2/3
+    await page.getByRole('button', { name: '3 equal pieces' }).click();
+    (document.querySelector('[role="slider"]') as HTMLElement).focus();
+    await userEvent.keyboard('2');
+    await page.getByRole('button', { name: 'Check' }).click();
+    await expect.element(page.getByText('4/6 = 2/3')).toBeVisible();
+    await page.getByRole('button', { name: 'Continue' }).click();
+
+    // L3-P6: 2/4, 4/8, 3/6 via number keys 1, 3, 4
+    await userEvent.keyboard('1');
+    await userEvent.keyboard('3');
+    await userEvent.keyboard('4');
+    await page.getByRole('button', { name: 'Check' }).click();
+    await expect.element(page.getByRole('status').getByText('All matches found.')).toBeVisible();
+    assertMultiSelectProofRulerAboveFirstBar();
+    await page.getByRole('button', { name: 'Continue' }).click();
+
+    // Strong completion with zero raw percentages and course return link
+    await expect.element(page.getByRole('heading', { name: 'Nice work!' })).toBeVisible();
+    await expect
+      .element(
+        page.getByText(
+          'You split, simplified, and matched equivalent fractions without relying on hints.',
+        ),
+      )
+      .toBeVisible();
+    await expect.element(page.getByText(/100%|6\s*\/\s*6/)).not.toBeInTheDocument();
+    await expect
+      .element(page.getByRole('link', { name: 'Back to Fractions, Decimals & Percentages' }))
+      .toHaveAttribute('href', '/learn/math/fractions-decimals-percentages');
+
+    expect(consoleErrors).toEqual([]);
+    expect(pageErrors).toEqual([]);
+  });
+
+  it('settles simplification odd-seam merge to opacity 0 under prefers-reduced-motion: reduce and preserves responsive Light/Dark Mobile Portrait & Landscape containment for Unit 2 Lesson 1', async () => {
+    // Verify prefers-reduced-motion: reduce immediately ends odd merging seams at opacity 0 on L3-P4 and L3-P5
+    await page.viewport(1280, 900);
+    await setReducedMotionEmulation(true);
+    try {
+      expect(window.matchMedia('(prefers-reduced-motion: reduce)').matches).toBe(true);
+
+      const p4Reduced = await render(FractionsLesson, {
+        spec: L3_SPEC,
+        initialState: createL3StateAtPuzzle(3),
+        renderedMathMap: L3_TEST_MATH_MAP,
+        isGuest: true,
+      });
+
+      await page.getByRole('button', { name: '4 equal pieces' }).click();
+      (document.querySelector('[role="slider"]') as HTMLElement).focus();
+      await userEvent.keyboard('3');
+      await page.getByRole('button', { name: 'Check' }).click();
+      await expect.element(page.getByText('6/8 = 3/4')).toBeVisible();
+
+      const p4Seams = Array.from(document.querySelectorAll('[data-merging-seam="true"]'));
+      expect(p4Seams).toHaveLength(4);
+      for (const seam of p4Seams) {
+        const style = getComputedStyle(seam);
+        expect(style.animationName).toBe('none');
+        expect(parseFloat(style.opacity)).toBe(0);
+      }
+      const p4LockLine = document.querySelector('[data-lock-line="true"]') as HTMLElement | null;
+      expect(p4LockLine).not.toBeNull();
+      expect(getComputedStyle(p4LockLine!).animationName).toBe('none');
+
+      // Advance to L3-P5 under reduced motion and verify 3 odd seams immediately have opacity 0
+      await page.getByRole('button', { name: 'Continue' }).click();
+      await page.getByRole('button', { name: '3 equal pieces' }).click();
+      (document.querySelector('[role="slider"]') as HTMLElement).focus();
+      await userEvent.keyboard('2');
+      await page.getByRole('button', { name: 'Check' }).click();
+      await expect.element(page.getByText('4/6 = 2/3')).toBeVisible();
+
+      const p5Seams = Array.from(document.querySelectorAll('[data-merging-seam="true"]'));
+      expect(p5Seams).toHaveLength(3);
+      for (const seam of p5Seams) {
+        const style = getComputedStyle(seam);
+        expect(style.animationName).toBe('none');
+        expect(parseFloat(style.opacity)).toBe(0);
+      }
+      await p4Reduced.unmount();
+    } finally {
+      await setReducedMotionEmulation(false);
+    }
+
+    // Dark theme Mobile Portrait (390x844): L3-P2 locked cut + slider >= 44px & L3-P6 4-bar proof ruler clearance
+    document.documentElement.dataset.theme = 'dark';
+    await page.viewport(390, 844);
+
+    const p2Portrait = await render(FractionsLesson, {
+      spec: L3_SPEC,
+      initialState: createL3StateAtPuzzle(1),
+      renderedMathMap: L3_TEST_MATH_MAP,
+      isGuest: true,
+    });
+    assertLockedCutSlashGeometry(3);
+    const p2PortraitSlider = document.querySelector('[role="slider"]') as HTMLElement | null;
+    expect(p2PortraitSlider?.getBoundingClientRect().height ?? 0).toBeGreaterThanOrEqual(44 - 0.5);
+    assertTypographyAndTouchTargets();
+    assertNoHorizontalOverflow();
+    assertZeroDuplicateSvgIds();
+    await p2Portrait.unmount();
+
+    const p6Portrait = await render(FractionsLesson, {
+      spec: L3_SPEC,
+      initialState: createL3StateAtPuzzle(5),
+      renderedMathMap: L3_TEST_MATH_MAP,
+      isGuest: true,
+    });
+    assertTypographyAndTouchTargets();
+    assertNoHorizontalOverflow();
+    await userEvent.keyboard('1');
+    await userEvent.keyboard('3');
+    await userEvent.keyboard('4');
+    await page.getByRole('button', { name: 'Check' }).click();
+    await expect.element(page.getByRole('status').getByText('All matches found.')).toBeVisible();
+    assertMultiSelectProofRulerAboveFirstBar();
+    expect(document.querySelectorAll('[data-shortfall-box="true"]')).toHaveLength(1);
+    assertNoHorizontalOverflow();
+    assertZeroDuplicateSvgIds();
+    await p6Portrait.unmount();
+
+    // Light theme Mobile Landscape (844x390): L3-P2 slider >= 44px & L3-P6 4-bar proof + dock containment
+    document.documentElement.dataset.theme = 'light';
+    await page.viewport(844, 390);
+
+    const p2Landscape = await render(FractionsLesson, {
+      spec: L3_SPEC,
+      initialState: createL3StateAtPuzzle(1),
+      renderedMathMap: L3_TEST_MATH_MAP,
+      isGuest: true,
+    });
+    assertLockedCutSlashGeometry(3);
+    const p2LandscapeSlider = document.querySelector('[role="slider"]') as HTMLElement | null;
+    expect(p2LandscapeSlider?.getBoundingClientRect().height ?? 0).toBeGreaterThanOrEqual(44 - 0.5);
+    assertNoHorizontalOverflow();
+    await page.getByRole('button', { name: '6 equal pieces' }).click();
+    p2LandscapeSlider?.focus();
+    await userEvent.keyboard('4');
+    await page.getByRole('button', { name: 'Check' }).click();
+    await expect.element(page.getByRole('status').getByText('Great discovery.')).toBeVisible();
+    assertDockButtonsContained();
+    assertNoHorizontalOverflow();
+    await p2Landscape.unmount();
+
+    const p6Landscape = await render(FractionsLesson, {
+      spec: L3_SPEC,
+      initialState: createL3StateAtPuzzle(5),
+      renderedMathMap: L3_TEST_MATH_MAP,
+      isGuest: true,
+    });
+    for (const card of Array.from(document.querySelectorAll('[data-ms-option]'))) {
+      expect(card.getBoundingClientRect().height).toBeGreaterThanOrEqual(56 - 0.5);
+    }
+    assertNoHorizontalOverflow();
+    await userEvent.keyboard('1');
+    await userEvent.keyboard('3');
+    await userEvent.keyboard('4');
+    await page.getByRole('button', { name: 'Check' }).click();
+    await expect.element(page.getByRole('status').getByText('All matches found.')).toBeVisible();
+    assertMultiSelectProofRulerAboveFirstBar();
+    expect(document.querySelectorAll('[data-shortfall-box="true"]')).toHaveLength(1);
+    assertDockButtonsContained();
+    assertNoHorizontalOverflow();
+    assertZeroDuplicateSvgIds();
+    await p6Landscape.unmount();
 
     expect(consoleErrors).toEqual([]);
     expect(pageErrors).toEqual([]);

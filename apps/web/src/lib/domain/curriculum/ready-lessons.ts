@@ -77,6 +77,14 @@ export const READY_MATH_LESSONS: readonly ReadyMathLessonEntry[] = Object.freeze
     practiceHref:
       '/learn/math/fractions-decimals-percentages/fractions-on-the-number-line/practice',
   }),
+  Object.freeze({
+    id: 'math-s2-09-u2-same-size-different-cuts',
+    courseSlug: 'fractions-decimals-percentages',
+    lessonSlug: 'same-size-different-cuts',
+    title: 'Same Size, Different Cuts',
+    overviewHref: '/learn/math/fractions-decimals-percentages/same-size-different-cuts',
+    practiceHref: '/learn/math/fractions-decimals-percentages/same-size-different-cuts/practice',
+  }),
 ]);
 
 const EMPTY_READY_LESSONS: readonly ReadyMathLessonEntry[] = Object.freeze([]);

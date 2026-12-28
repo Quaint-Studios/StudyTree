@@ -164,6 +164,7 @@ describe('77-course Mathematics subject index', () => {
     expect(fractions?.readyLessonIds).toEqual([
       'math-s2-09-u1-more-cuts-make-smaller-pieces',
       'math-s2-09-u1-fractions-on-the-number-line',
+      'math-s2-09-u2-same-size-different-cuts',
     ]);
     expect(fractions?.readyLessonIds).toEqual(
       getReadyMathLessonIdsForCourse('fractions-decimals-percentages'),

@@ -164,6 +164,11 @@ export const LIVE_MATH_SEO_ENTRIES: readonly LiveMathCourseSeoEntry[] = [
         path: '/learn/math/fractions-decimals-percentages/fractions-on-the-number-line',
         updatedAt: '2026-12-28',
       },
+      {
+        lessonSlug: 'same-size-different-cuts',
+        path: '/learn/math/fractions-decimals-percentages/same-size-different-cuts',
+        updatedAt: '2026-12-28',
+      },
     ],
   },
 ];

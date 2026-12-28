@@ -200,6 +200,22 @@ describe('getAdjacentMathLessons', () => {
         statusLabel: null,
         badge: null,
       },
+      next: {
+        href: '/learn/math/fractions-decimals-percentages/same-size-different-cuts',
+        title: 'Same Size, Different Cuts',
+        meta: 'Unit 2',
+        statusLabel: null,
+        badge: 'Unit 2',
+      },
+    });
+    expect(getAdjacentMathLessons(fractions, 'same-size-different-cuts')).toEqual({
+      prev: {
+        href: '/learn/math/fractions-decimals-percentages/fractions-on-the-number-line',
+        title: 'Fractions on the Number Line',
+        meta: 'Unit 1',
+        statusLabel: null,
+        badge: 'Unit 1',
+      },
       next: null,
     });
   });

@@ -64,6 +64,18 @@ const SMOKE_ROUTES: readonly SmokeRouteCheck[] = [
     expectedStatus: 200,
     requireSecurityHeaders: true,
   },
+  {
+    method: 'GET',
+    path: '/learn/math/fractions-decimals-percentages',
+    expectedStatus: 200,
+    requireSecurityHeaders: true,
+  },
+  {
+    method: 'GET',
+    path: '/learn/math/fractions-decimals-percentages/more-cuts-make-smaller-pieces',
+    expectedStatus: 200,
+    requireSecurityHeaders: true,
+  },
   { method: 'GET', path: '/press', expectedStatus: 200, requireSecurityHeaders: true },
   { method: 'GET', path: '/press/media', expectedStatus: 200, requireSecurityHeaders: true },
   { method: 'GET', path: '/login', expectedStatus: 200, requireSecurityHeaders: true },

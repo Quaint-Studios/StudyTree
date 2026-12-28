@@ -100,6 +100,22 @@ const PRACTICE_SHELL_SOURCE = readFileSync(
   new URL('../../../lib/components/organisms/PracticeShell.svelte', import.meta.url),
   'utf8',
 );
+const FRACTIONS_LESSON_SOURCE = readFileSync(
+  new URL('../../../lib/components/organisms/FractionsLesson.svelte', import.meta.url),
+  'utf8',
+);
+const FRACTION_EXPRESSION_SOURCE = readFileSync(
+  new URL('../../../lib/components/atoms/FractionExpression.svelte', import.meta.url),
+  'utf8',
+);
+const FRACTION_BAR_SVG_SOURCE = readFileSync(
+  new URL('../../../lib/components/molecules/FractionBarSvg.svelte', import.meta.url),
+  'utf8',
+);
+const FRACTION_CUT_PICKER_SOURCE = readFileSync(
+  new URL('../../../lib/components/molecules/FractionCutPicker.svelte', import.meta.url),
+  'utf8',
+);
 const SUBITIZING_LESSON_SOURCE = readFileSync(
   new URL('../../../lib/components/organisms/SubitizingLesson.svelte', import.meta.url),
   'utf8',
@@ -421,7 +437,7 @@ describe('4-level Mathematics SSR contracts and bundle boundaries', () => {
     }
     expect(body).toContain('Mathematics curriculum questions');
     expect(body).toContain('All 6 stages (77)');
-    expect(body).toContain('1 live | 76 planned');
+    expect(body).toContain('2 live | 75 planned');
     expect(body).toContain('id="stage-1"');
     expect(body).toContain('id="stage-6"');
     expect(body).toContain('Stage 1: Early Childhood');
@@ -498,7 +514,7 @@ describe('4-level Mathematics SSR contracts and bundle boundaries', () => {
     for (const stageNum of [1, 2, 3, 4, 5, 6]) {
       expect(hostileRender.body).toContain(`id="stage-${stageNum}"`);
     }
-    expect(hostileRender.body).toContain('1 live | 76 planned');
+    expect(hostileRender.body).toContain('2 live | 75 planned');
   });
 
   it('renders /learn/math/subitizing Course Hub with 4 units, guide sections, Course + FAQPage JSON-LD, and ready actions', async () => {
@@ -969,6 +985,7 @@ describe('4-level Mathematics SSR contracts and bundle boundaries', () => {
           courseSlug: 'subitizing',
           courseTitle: 'Subitizing',
           lesson: loaded.lesson,
+          fractionsSpec: null,
           lessonHref: '/learn/math/subitizing/flash-and-five-frames',
           practiceHref: '/learn/math/subitizing/flash-and-five-frames/practice',
           exitHref: '/learn/math/subitizing/flash-and-five-frames',
@@ -1019,6 +1036,7 @@ describe('4-level Mathematics SSR contracts and bundle boundaries', () => {
           courseSlug: 'subitizing',
           courseTitle: 'Subitizing',
           lesson: loaded.lesson,
+          fractionsSpec: null,
           lessonHref: '/learn/math/subitizing/flash-and-five-frames',
           practiceHref: '/learn/math/subitizing/flash-and-five-frames/practice',
           exitHref: '/learn',
@@ -1037,6 +1055,7 @@ describe('4-level Mathematics SSR contracts and bundle boundaries', () => {
           courseSlug: 'subitizing',
           courseTitle: 'Subitizing',
           lesson: loaded.lesson,
+          fractionsSpec: null,
           lessonHref: '/learn/math/subitizing/flash-and-five-frames',
           practiceHref: '/learn/math/subitizing/flash-and-five-frames/practice',
           exitHref: '/learn/math/subitizing',
@@ -1053,6 +1072,7 @@ describe('4-level Mathematics SSR contracts and bundle boundaries', () => {
           courseSlug: 'subitizing',
           courseTitle: 'Subitizing',
           lesson: loaded.lesson,
+          fractionsSpec: null,
           lessonHref: '/learn/math/subitizing/flash-and-five-frames',
           practiceHref: '/learn/math/subitizing/flash-and-five-frames/practice',
           exitHref: '/try?returned=1',
@@ -1122,6 +1142,7 @@ describe('4-level Mathematics SSR contracts and bundle boundaries', () => {
           courseSlug: 'subitizing',
           courseTitle: 'Subitizing',
           lesson: loaded.lesson,
+          fractionsSpec: null,
           lessonHref: '/learn/math/subitizing/flash-and-five-frames',
           practiceHref: '/learn/math/subitizing/flash-and-five-frames/practice',
           exitHref: '/learn/math/subitizing/flash-and-five-frames',
@@ -1660,6 +1681,7 @@ describe('4-level Mathematics SSR contracts and bundle boundaries', () => {
           courseTitle: 'Subitizing',
           lesson: loaded.lesson,
           lessonSpec: customSpec,
+          fractionsSpec: null,
           nextLesson: null,
           lessonHref: '/learn/math/subitizing/flash-and-five-frames',
           practiceHref: '/learn/math/subitizing/flash-and-five-frames/practice',
@@ -2321,6 +2343,7 @@ describe('4-level Mathematics SSR contracts and bundle boundaries', () => {
           courseTitle: 'Subitizing',
           lesson: u2l2Detail.lesson,
           lessonSpec: u2l2Spec,
+          fractionsSpec: null,
           nextLesson: null,
           lessonHref: '/learn/math/subitizing/building-six-to-ten-ten-frame',
           practiceHref: '/learn/math/subitizing/building-six-to-ten-ten-frame/practice',
@@ -2551,7 +2574,7 @@ describe('4-level Mathematics SSR contracts and bundle boundaries', () => {
     expect(overviewRender.body).not.toMatch(/\son[a-z]+\s*=/i);
 
     const sitemapXml = buildSitemapXml('https://studytree.org');
-    expect(sitemapXml.match(/<url>/g)).toHaveLength(88);
+    expect(sitemapXml.match(/<url>/g)).toHaveLength(89);
     expect(sitemapXml).toContain(
       '<loc>https://studytree.org/learn/math/subitizing/parts-that-make-the-same-whole</loc>',
     );
@@ -2569,6 +2592,7 @@ describe('4-level Mathematics SSR contracts and bundle boundaries', () => {
           courseTitle: 'Subitizing',
           lesson: u4l1Detail.lesson,
           lessonSpec: u4l1Spec,
+          fractionsSpec: null,
           nextLesson: null,
           lessonHref: '/learn/math/subitizing/parts-that-make-the-same-whole',
           practiceHref: '/learn/math/subitizing/parts-that-make-the-same-whole/practice',
@@ -3123,5 +3147,223 @@ describe('4-level Mathematics SSR contracts and bundle boundaries', () => {
     );
     expect(finalFractionsComplete.body).not.toContain('Next Lesson');
     expect(finalFractionsComplete.body).not.toMatch(/\son[a-z]+\s*=/i);
+  });
+
+  it('loads Stage 2 Fractions Course 09 and Unit 1 Lesson 1 with SSR KaTeX overview, validated fractionsSpec, pre-rendered renderedMathMap, and fail-closed 404 guards', async () => {
+    const courseLoad = _createMathCourseLoad();
+    const lessonLoad = _createMathLessonLoad();
+    const practiceLoad = _createMathPracticeLoad();
+
+    const courseData = await courseLoad({
+      params: { course: 'fractions-decimals-percentages' },
+      locals: { user: undefined },
+      cookies: makeEmptyCookies(),
+    });
+    expect(courseData.manifest.isSynthesized).toBe(false);
+    expect(courseData.manifest.hasRichSyllabus).toBe(false);
+    expect(courseData.manifest.readyLessonCount).toBe(1);
+    expect(courseData.manifest.units).toHaveLength(6);
+
+    const courseRender = render(MathCoursePage, {
+      props: {
+        data: {
+          ...guestPageData,
+          ...courseData,
+        },
+      },
+    });
+    expect(courseRender.head).toMatch(
+      /<link\s+rel="canonical"\s+href="https:\/\/studytree\.org\/learn\/math\/fractions-decimals-percentages"\s*\/?>/,
+    );
+    expect(courseRender.head).toMatch(/<meta\s+name="robots"\s+content="index, follow"\s*\/?>/);
+    expect(courseRender.body).toContain('Why More Cuts Shrink Each Piece');
+    expect(courseRender.body).toContain('Fractions on the Number Line');
+    expect(courseRender.body).toContain(
+      'href="/learn/math/fractions-decimals-percentages/more-cuts-make-smaller-pieces"',
+    );
+    expect(courseRender.body).toContain(
+      'href="/learn/math/fractions-decimals-percentages/more-cuts-make-smaller-pieces/practice"',
+    );
+    expect(courseRender.body).not.toContain('plausible.quaintstudios.com');
+
+    try {
+      await lessonLoad({
+        params: { course: 'fractions-decimals-percentages', lesson: 'practice' },
+        locals: { user: undefined },
+        cookies: makeEmptyCookies(),
+        url: new URL(
+          'https://studytree.org/learn/math/fractions-decimals-percentages/practice?from=learn',
+        ),
+      });
+      expect.unreachable('Expected 308 redirect for Course 09 /practice shortcut');
+    } catch (err) {
+      expect(isRedirect(err)).toBe(true);
+      if (isRedirect(err)) {
+        expect(err.status).toBe(308);
+        expect(err.location).toBe(
+          '/learn/math/fractions-decimals-percentages/more-cuts-make-smaller-pieces/practice?from=learn',
+        );
+      }
+    }
+
+    const lessonData = await lessonLoad({
+      params: {
+        course: 'fractions-decimals-percentages',
+        lesson: 'more-cuts-make-smaller-pieces',
+      },
+      locals: { user: undefined },
+      cookies: makeEmptyCookies(),
+    });
+    expect(lessonData.lesson.progressLessonId).toBe('math-s2-09-u1-more-cuts-make-smaller-pieces');
+    expect(lessonData.renderedMath.excerptHtml).toContain('<span class="katex">');
+    expect(lessonData.renderedMath.excerptHtml).toContain('<math');
+    expect(lessonData.renderedMath.roundGroupDescriptionsHtml[0]).toContain('<span class="katex">');
+    expect(lessonData.renderedMath.parentGuideParagraphsHtml[0]).toContain('<span class="katex">');
+    expect(lessonData.renderedMath.faqAnswersHtml[0]).toContain('<span class="katex">');
+
+    const lessonRender = render(MathLessonPage, {
+      props: {
+        data: {
+          ...guestPageData,
+          ...lessonData,
+        },
+      },
+    });
+    expect(lessonRender.head).toMatch(
+      /<link\s+rel="canonical"\s+href="https:\/\/studytree\.org\/learn\/math\/fractions-decimals-percentages\/more-cuts-make-smaller-pieces"\s*\/?>/,
+    );
+    expect(lessonRender.head).toMatch(/<meta\s+name="robots"\s+content="index, follow"\s*\/?>/);
+    const lessonJsonLdMatches = [
+      ...lessonRender.head.matchAll(
+        /<script\b[^>]*\btype="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/g,
+      ),
+    ];
+    expect(lessonJsonLdMatches).toHaveLength(1);
+    expect(lessonJsonLdMatches[0][1]).not.toContain('$');
+    expect(lessonJsonLdMatches[0][1]).not.toContain('\\');
+    expect(lessonRender.body).toContain('<span class="katex">');
+    expect(lessonRender.body).not.toContain('plausible.quaintstudios.com');
+    expect(lessonRender.body).not.toMatch(/<[a-z][^>]*\son[a-z]+\s*=/i);
+
+    const practiceData = await practiceLoad({
+      params: {
+        course: 'fractions-decimals-percentages',
+        lesson: 'more-cuts-make-smaller-pieces',
+      },
+      url: new URL(
+        'https://studytree.org/learn/math/fractions-decimals-percentages/more-cuts-make-smaller-pieces/practice?from=course',
+      ),
+    });
+    expect(practiceData.courseSlug).toBe('fractions-decimals-percentages');
+    expect(practiceData.courseTitle).toBe('Fractions, Decimals & Percentages');
+    expect(practiceData.lesson.engine).toBe('fractions');
+    expect(practiceData.lessonSpec).toBeNull();
+    expect(practiceData.fractionsSpec).not.toBeNull();
+    expect(practiceData.fractionsSpec?.id).toBe('math-s2-09-u1-more-cuts-make-smaller-pieces');
+    expect(practiceData.fractionsSpec?.puzzles).toHaveLength(6);
+    expect(practiceData.nextLesson).toBeNull();
+    expect(practiceData.exitHref).toBe('/learn/math/fractions-decimals-percentages');
+
+    for (const key of [
+      '0',
+      '1',
+      '1/2',
+      '1/3',
+      '1/4',
+      '1/5',
+      '1/6',
+      '1/8',
+      '1/9',
+      '0/3',
+      '2/6',
+      '8/8',
+    ]) {
+      expect(Object.hasOwn(practiceData.renderedMathMap, key), `missing key ${key}`).toBe(true);
+      expect(practiceData.renderedMathMap[key], key).toContain('<span class="katex">');
+      expect(practiceData.renderedMathMap[key], key).toContain('<math');
+      expect(practiceData.renderedMathMap[key], key).not.toMatch(/\son[a-z]+\s*=/i);
+    }
+
+    // Subitizing practice still returns fractionsSpec: null and empty renderedMathMap.
+    const subitizingPractice = await practiceLoad({
+      params: { course: 'subitizing', lesson: 'flash-and-five-frames' },
+    });
+    expect(subitizingPractice.lessonSpec).not.toBeNull();
+    expect(subitizingPractice.fractionsSpec).toBeNull();
+    expect(subitizingPractice.renderedMathMap).toEqual({});
+
+    // Upcoming Course 09 L2 fails closed with 404.
+    await expectHttp404(() =>
+      practiceLoad({
+        params: {
+          course: 'fractions-decimals-percentages',
+          lesson: 'fractions-on-the-number-line',
+        },
+      }),
+    );
+
+    // Missing fractions spec loader result fails closed with 404.
+    const failClosedPracticeLoad = _createMathPracticeLoad({
+      loadFractionsSpec: async () => null,
+    });
+    await expectHttp404(() =>
+      failClosedPracticeLoad({
+        params: {
+          course: 'fractions-decimals-percentages',
+          lesson: 'more-cuts-make-smaller-pieces',
+        },
+      }),
+    );
+
+    // SSR PracticeShell + MathPracticePage render FractionsLesson with zero pre-commit shutter segments,
+    // pre-rendered KaTeX HTML, zero inline event handlers, and zero client katex imports.
+    for (const source of [
+      FRACTION_EXPRESSION_SOURCE,
+      FRACTION_BAR_SVG_SOURCE,
+      FRACTION_CUT_PICKER_SOURCE,
+      FRACTIONS_LESSON_SOURCE,
+      PRACTICE_SHELL_SOURCE,
+      MATH_PRACTICE_PAGE_SOURCE,
+    ]) {
+      expect(source).not.toMatch(/from\s+['"]katex|import\s+['"]katex/);
+    }
+
+    const practiceShellSsr = render(PracticeShell, {
+      props: {
+        lesson: practiceData.lesson,
+        lessonHref: practiceData.lessonHref,
+        exitHref: practiceData.exitHref,
+        courseHref: `/learn/math/${practiceData.courseSlug}`,
+        courseTitle: practiceData.courseTitle,
+        fractionsSpec: practiceData.fractionsSpec ?? undefined,
+        renderedMathMap: practiceData.renderedMathMap,
+        nextLesson: practiceData.nextLesson,
+      },
+    });
+    expect(practiceShellSsr.body).toContain('Which piece is bigger: 1/4 or 1/8?');
+    expect(practiceShellSsr.body).toContain('<span class="katex">');
+    expect(practiceShellSsr.body).toContain('<math');
+    expect(practiceShellSsr.body).toContain('bar-shutter');
+    expect(practiceShellSsr.body).toContain('data-veiled="true"');
+    expect(practiceShellSsr.body).not.toContain('bar-seg');
+    expect(practiceShellSsr.body).not.toContain('cut-seam');
+    expect(practiceShellSsr.body).not.toContain('Display timing');
+    expect(practiceShellSsr.body).not.toContain(
+      'Interactive practice for this lesson is not available yet.',
+    );
+    expect(practiceShellSsr.body).not.toMatch(/<[a-z][^>]*\son[a-z]+\s*=/i);
+
+    const practicePageSsr = render(MathPracticePage, {
+      props: {
+        data: {
+          ...guestPageData,
+          ...practiceData,
+        },
+      },
+    });
+    expect(practicePageSsr.body).toContain('Which piece is bigger: 1/4 or 1/8?');
+    expect(practicePageSsr.body).toContain('<span class="katex">');
+    expect(practicePageSsr.body).not.toContain('bar-seg');
+    expect(practicePageSsr.body).not.toMatch(/<[a-z][^>]*\son[a-z]+\s*=/i);
   });
 });

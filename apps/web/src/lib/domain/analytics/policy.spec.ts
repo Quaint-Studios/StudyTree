@@ -67,6 +67,15 @@ describe('child-directed Stage 1, Stage 2, and practice analytics route policy',
       '/learn/math/subitizing/%70ractice',
       '/learn/math/subitizing%2fpractice',
       '/learn/math/subitizing%2Fpractice/',
+      '/learn/math/fractions-decimals-percentages',
+      '/learn/math/fractions-decimals-percentages/',
+      '/learn/math/fractions-decimals-percentages/more-cuts-make-smaller-pieces',
+      '/learn/math/fractions-decimals-percentages/more-cuts-make-smaller-pieces/',
+      '/learn/math/fractions-decimals-percentages/more-cuts-make-smaller-pieces/practice',
+      '/learn/math/fractions-decimals-percentages/more-cuts-make-smaller-pieces/practice/',
+      '/learn/math/fractions-decimals-percentages/more-cuts-make-smaller-pieces/practice?from=learn',
+      '/LEARN/MATH/FRACTIONS-DECIMALS-PERCENTAGES/MORE-CUTS-MAKE-SMALLER-PIECES/PRACTICE',
+      '/learn/math/%66ractions-decimals-percentages/more-cuts-make-smaller-pieces',
     ];
 
     for (const pathname of blockedVariants) {

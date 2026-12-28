@@ -46,13 +46,18 @@ describe('getAdjacentMathCourses', () => {
     expect(startOfStage2?.prev?.statusLabel).toBe('Open syllabus');
     expect(startOfStage2?.next?.statusLabel).toBe('Open syllabus');
 
+    const liveCourseHrefs = new Set([
+      '/learn/math/subitizing',
+      '/learn/math/fractions-decimals-percentages',
+    ]);
+
     for (const course of MATH_COURSES) {
       const nav = getAdjacentMathCourses(course.slug);
       expect(nav, course.slug).not.toBeNull();
       if (!nav) continue;
 
       if (nav.prev) {
-        if (nav.prev.href === '/learn/math/subitizing') {
+        if (liveCourseHrefs.has(nav.prev.href)) {
           expect(nav.prev.statusLabel).toBeNull();
         } else {
           expect(nav.prev.statusLabel, `${course.slug} prev`).toBe('Open syllabus');
@@ -61,10 +66,31 @@ describe('getAdjacentMathCourses', () => {
       }
 
       if (nav.next) {
-        expect(nav.next.statusLabel, `${course.slug} next`).toBe('Open syllabus');
+        if (liveCourseHrefs.has(nav.next.href)) {
+          expect(nav.next.statusLabel).toBeNull();
+        } else {
+          expect(nav.next.statusLabel, `${course.slug} next`).toBe('Open syllabus');
+        }
         expect(nav.next.statusLabel).not.toBe('Live');
       }
     }
+
+    const arithmeticNav = getAdjacentMathCourses('arithmetic');
+    expect(arithmeticNav?.next).toEqual({
+      href: '/learn/math/fractions-decimals-percentages',
+      title: '09. Fractions, Decimals & Percentages',
+      meta: 'Stage 2',
+      statusLabel: null,
+      badge: null,
+    });
+    const orderOfOpsNav = getAdjacentMathCourses('order-of-operations');
+    expect(orderOfOpsNav?.prev).toEqual({
+      href: '/learn/math/fractions-decimals-percentages',
+      title: '09. Fractions, Decimals & Percentages',
+      meta: 'Stage 2',
+      statusLabel: null,
+      badge: null,
+    });
   });
 
   it('returns prev-only navigation for the final catalog course and null for unknown or prototype slugs', () => {
@@ -152,6 +178,11 @@ describe('getAdjacentMathLessons', () => {
       ],
     };
     expect(getAdjacentMathLessons(singleLessonManifest, 'flash-and-five-frames')).toBeNull();
+
+    const fractions = await loadMathCourseManifest('fractions-decimals-percentages');
+    expect(fractions).not.toBeNull();
+    if (!fractions) return;
+    expect(getAdjacentMathLessons(fractions, 'more-cuts-make-smaller-pieces')).toBeNull();
   });
 
   it('links adjacent navigable lessons across units and omits live status labels', async () => {

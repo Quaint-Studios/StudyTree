@@ -1,0 +1,294 @@
+/**
+ * Lazy-loaded Course, Unit, and Lesson manifest for Stage 2 Course 09:
+ * Fractions, Decimals & Percentages.
+ */
+
+import type { LessonOverviewContent } from '#lib/domain/curriculum/catalog.ts';
+import {
+  getMathCourseBySlug,
+  getMathCourseHref,
+  getMathLessonHref,
+  getMathLessonPracticeHref,
+} from '#lib/domain/curriculum/math-courses.ts';
+import type {
+  CurriculumCourseManifest,
+  CurriculumUnit,
+} from '#lib/domain/curriculum/math-manifests.ts';
+
+const fractionsCourse = getMathCourseBySlug('fractions-decimals-percentages');
+if (!fractionsCourse) {
+  throw new Error(
+    'Missing canonical Fractions, Decimals & Percentages course summary in MATH_COURSES.',
+  );
+}
+
+const COURSE_SLUG = fractionsCourse.slug;
+const MORE_CUTS_LESSON_SLUG = 'more-cuts-make-smaller-pieces';
+const FRACTIONS_REVIEW_URL =
+  'https://github.com/Quaint-Studios/StudyTree/blob/main/curriculum/mathematics/stage-2/09-fractions-decimals-percentages/README.md';
+
+export const MORE_CUTS_OVERVIEW_CONTENT: LessonOverviewContent = {
+  seoTitle: 'Why More Cuts Shrink Each Piece: Fractions Lesson | StudyTree',
+  seoDescription:
+    'Discover why cutting a whole into more equal pieces shrinks each unit fraction across 6 visual bar puzzles for ages 6 to 11. Free with no login.',
+  excerpt:
+    'With whole numbers, 8 is always bigger than 4, so many learners expect $\\frac{1}{8}$ to be bigger than $\\frac{1}{4}$. Sharing one bar equally among more people flips that pattern: more equal cuts make every single piece smaller.',
+  facts: [
+    { label: 'Length', value: '6 interactive puzzles (~6 min)' },
+    { label: 'Focus', value: 'Unit fractions and equal cuts' },
+    { label: 'Pacing', value: 'Untimed answers' },
+  ],
+  roundGroupsHeading: 'What happens in the 6 puzzles',
+  roundGroups: [
+    {
+      tag: 'Puzzles 1 to 2',
+      title: 'Predicting unit sizes and checking equal fourths',
+      description:
+        'Predict whether $\\frac{1}{4}$ or $\\frac{1}{8}$ is larger before veiled shutters slide open, then test whether shading 1 of 4 uneven pieces still equals $\\frac{1}{4}$.',
+    },
+    {
+      tag: 'Puzzles 3 to 4',
+      title: 'Slicing mystery bars and fitting between bounds',
+      description:
+        'Pick equal cut counts and shade directly to match an unlabeled $\\frac{1}{3}$ target (or equivalent $\\frac{2}{6}$), then build a single unit piece strictly between $\\frac{1}{6}$ and $\\frac{1}{3}$.',
+    },
+    {
+      tag: 'Puzzles 5 to 6',
+      title: 'Beating whole-number bias and ordering unit fractions',
+      description:
+        'Compare $\\frac{1}{9}$ against $\\frac{1}{5}$ without peeking first, then arrange $\\frac{1}{8}$, $\\frac{1}{5}$, and $\\frac{1}{3}$ from smallest to largest and verify with an aligned bar staircase.',
+    },
+  ],
+  parentGuideHeading: 'For parents and instructors',
+  parentGuideParagraphs: [
+    'This lesson uses equal-width horizontal fraction bars flush at 0 rather than circular pies so piece widths compare cleanly along one line. Shutters stay closed while a learner thinks through $\\frac{1}{4}$ versus $\\frac{1}{8}$ or $\\frac{1}{9}$ versus $\\frac{1}{5}$, then sweep open to prove the size relationship visually.',
+    'Every puzzle stays untimed. On a first miss, StudyTree offers a calm conceptual nudge and Try Again without spoiling the visual proof, revealing aligned bars and equal-fourths references once solved or after a second try.',
+  ],
+  curriculumFitHeading: 'Where this fits in Mathematics',
+  curriculumFitNoPrereqsLead: 'Opens Stage 2 Fractions.',
+  curriculumFitNoPrereqsBody:
+    'Builds on equal-group arithmetic to establish equal partitioning and unit-fraction size before number lines and fraction equivalence.',
+  curriculumFitFooter: 'Part of Stage 2: Elementary School in Mathematics',
+  faqHeading: 'Common questions about unit fractions',
+  faqs: [
+    {
+      id: 'more-cuts-faq-inverse',
+      question: 'Why is 1/4 larger than 1/8 when 8 is greater than 4?',
+      answer:
+        'The bottom number (denominator) counts how many equal pieces share one whole. Cutting the same bar into 8 equal parts makes each piece half as wide as cutting it into 4 parts, so two $\\frac{1}{8}$ pieces fit inside one $\\frac{1}{4}$ piece.',
+    },
+    {
+      id: 'more-cuts-faq-bars',
+      question: 'Why does StudyTree use horizontal fraction bars instead of circular pizza pies?',
+      answer:
+        'Aligned horizontal bars keep every whole the exact same length from 0 to 1, making odd denominators like $\\frac{1}{3}$, $\\frac{1}{5}$, and $\\frac{1}{9}$ easy to compare side by side and connecting straight into number lines.',
+    },
+    {
+      id: 'more-cuts-faq-veiled',
+      question: 'Why do some puzzles hide the fraction bars until a learner answers?',
+      answer:
+        'Hiding the bars during prediction encourages children to reason about what the denominator means instead of glancing at the longest shaded rectangle first. As soon as they commit, the shutters open to show why $\\frac{1}{5}$ is wider than $\\frac{1}{9}$.',
+    },
+  ],
+  ctaTitle: 'Ready to try Why More Cuts Shrink Each Piece?',
+  ctaSubtitle: '6 untimed visual puzzles, calm proof reveals, jump right in.',
+};
+
+const FRACTIONS_UNITS: readonly CurriculumUnit[] = [
+  {
+    id: 'math-c09-u1',
+    unitNumber: 1,
+    label: 'Unit 1',
+    title: 'Unit fractions, equal partitioning, and number lines',
+    description:
+      'Partition wholes into equal parts, read m/n as m copies of the unit fraction 1/n, and locate fractions accurately as points on a number line.',
+    status: 'ready',
+    lessons: [
+      {
+        id: 'math-s2-09-u1-more-cuts-make-smaller-pieces',
+        progressLessonId: 'math-s2-09-u1-more-cuts-make-smaller-pieces',
+        slug: MORE_CUTS_LESSON_SLUG,
+        courseSlug: COURSE_SLUG,
+        unitNumber: 1,
+        lessonNumber: 1,
+        title: 'Why More Cuts Shrink Each Piece',
+        subtitle: '6 untimed puzzles',
+        description:
+          'Discover why cutting the same whole into more equal pieces shrinks each share, spot unequal cuts, and order unit fractions.',
+        status: 'ready',
+        engine: 'fractions',
+        specId: MORE_CUTS_LESSON_SLUG,
+        overviewHref: getMathLessonHref(COURSE_SLUG, MORE_CUTS_LESSON_SLUG),
+        practiceHref: getMathLessonPracticeHref(COURSE_SLUG, MORE_CUTS_LESSON_SLUG),
+        updatedAt: '2026-12-28',
+        ogImageKey: 'general',
+        timeRequired: 'PT6M',
+        reviewStatus: 'in-review',
+        reviewUrl: FRACTIONS_REVIEW_URL,
+        educationalLevel: 'Grades 3 to 5 (UK KS2)',
+        teaches: [
+          'Equal partitioning of a whole into unit fractions',
+          'Inverse denominator size (why more equal cuts shrink each piece)',
+          'Ordering unit fractions by piece width',
+        ],
+        overviewContent: MORE_CUTS_OVERVIEW_CONTENT,
+      },
+      {
+        id: 'math-s2-09-u1-fractions-on-the-number-line',
+        progressLessonId: 'math-s2-09-u1-fractions-on-the-number-line',
+        slug: 'fractions-on-the-number-line',
+        courseSlug: COURSE_SLUG,
+        unitNumber: 1,
+        lessonNumber: 2,
+        title: 'Fractions on the Number Line',
+        subtitle: 'Counting equal spaces on 0 to 1 and 0 to 2 rails',
+        description:
+          'Count equal spaces instead of tick marks and place fractions onto bare 0 to 1 and 0 to 2 number lines.',
+        status: 'upcoming',
+        engine: null,
+        overviewHref: null,
+        practiceHref: null,
+      },
+    ],
+  },
+  {
+    id: 'math-c09-u2',
+    unitNumber: 2,
+    label: 'Unit 2',
+    title: 'Equivalent fractions, comparing, and mixed numbers',
+    description:
+      'Generate and simplify equivalent fractions using GCF, compare and order fractions using benchmarks like 1/2 and 1, and convert between improper fractions and mixed numbers.',
+    status: 'upcoming',
+    lessons: [],
+  },
+  {
+    id: 'math-c09-u3',
+    unitNumber: 3,
+    label: 'Unit 3',
+    title: 'Adding and subtracting fractions and mixed numbers',
+    description:
+      'Combine fractions with like denominators first, then use visual fraction strips and LCM to build common denominators for unlike fractions and mixed numbers.',
+    status: 'upcoming',
+    lessons: [],
+  },
+  {
+    id: 'math-c09-u4',
+    unitNumber: 4,
+    label: 'Unit 4',
+    title: 'Multiplying and dividing fractions visually',
+    description:
+      'Model fraction multiplication through scaling and 2D area rectangles, divide whole numbers and unit fractions, and use grouping bars to explain why dividing by c/d matches multiplying by d/c.',
+    status: 'upcoming',
+    lessons: [],
+  },
+  {
+    id: 'math-c09-u5',
+    unitNumber: 5,
+    label: 'Unit 5',
+    title: 'Decimal place value and four-operation decimal arithmetic',
+    description:
+      'Extend place value to tenths, hundredths, and thousandths, track powers-of-10 shifts, compare and round decimals, and perform addition, subtraction, multiplication, and division with estimation checks.',
+    status: 'upcoming',
+    lessons: [],
+  },
+  {
+    id: 'math-c09-u6',
+    unitNumber: 6,
+    label: 'Unit 6',
+    title: 'Percentages and benchmark conversions',
+    description:
+      'Interpret percentages as parts per hundred (p% = p/100), move fluently among benchmark fractions, decimals, and percents, and find a percent of a quantity.',
+    status: 'upcoming',
+    lessons: [],
+  },
+] as const;
+
+let readyLessonCount = 0;
+let totalLessonCount = 0;
+for (const unit of FRACTIONS_UNITS) {
+  totalLessonCount += unit.lessons.length;
+  for (const lesson of unit.lessons) {
+    if (lesson.status === 'ready') {
+      readyLessonCount += 1;
+    }
+  }
+}
+
+export const FRACTIONS_DECIMALS_PERCENTAGES_MANIFEST: CurriculumCourseManifest = {
+  course: fractionsCourse,
+  isSynthesized: false,
+  hasRichSyllabus: false,
+  updatedAt: '2026-12-28',
+  ogImageKey: 'general',
+  typicalAgeRange: '6-11',
+  courseWorkload: 'PT6M',
+  seoTitle: 'Fractions, Decimals & Percentages: Free Math Course | StudyTree',
+  seoDescription:
+    'Build intuition for unit fractions, number lines, equivalence, decimals, and percentages for ages 6 to 11 with free interactive lessons.',
+  excerpt:
+    'Fractions, decimals, and percentages are three ways to describe the same rational quantities on a number line. This course builds meaning from unit fractions and visual fraction strips through fraction division, all four decimal operations, and everyday percent calculations.',
+  educationalLevel: 'Elementary School (Ages 6 to 11)',
+  courseHref: getMathCourseHref(COURSE_SLUG),
+  featuredLessonSlug: MORE_CUTS_LESSON_SLUG,
+  readyLessonCount,
+  totalLessonCount,
+  units: FRACTIONS_UNITS,
+  prerequisiteBridgeNotes: {
+    'math-c14-integers-rational-numbers':
+      'Extends positive fractions and decimals onto signed rational numbers across the full number line.',
+    'math-c15-ratios-rates-proportions':
+      'Builds directly on equivalent fractions and percentages to compare ratios and unit rates.',
+  },
+  milestones: [
+    'Places fractions, mixed numbers, and decimals to thousandths accurately on a shared number line.',
+    'Adds, subtracts, multiplies, and divides fractions while justifying each method with fraction bars or area models.',
+    'Computes all four decimal operations accurately and uses estimation to verify decimal-point placement.',
+    'Converts fluently among fractions, decimals, and percentages and finds percentages of everyday quantities.',
+  ],
+  misconceptions: [
+    {
+      title: 'Adding numerators and denominators straight across (1/3 + 2/5 = 3/8)',
+      explanation:
+        'Treating top and bottom numbers as separate whole numbers produces an answer smaller than one of the addends. Lining up fraction strips shows thirds and fifths have different piece sizes and must be cut into common fifteenths first.',
+    },
+    {
+      title: 'Assuming a larger denominator always means a larger fraction',
+      explanation:
+        'Because 8 is greater than 4, children often claim 1/8 is bigger than 1/4. Sharing one bar equally among 8 people versus 4 people makes it clear that more cuts produce smaller pieces.',
+    },
+    {
+      title: 'Comparing decimals by digit count (claiming 0.45 is greater than 0.7)',
+      explanation:
+        'Reading 0.45 as "point forty-five" makes it look larger than "point seven." Rewriting 0.7 as 0.70 and shading both on a 100-square grid shows that 70 hundredths exceeds 45 hundredths.',
+    },
+    {
+      title: 'Believing multiplication always makes bigger and division always makes smaller',
+      explanation:
+        'Whole-number habits break when learners see 6 x 1/2 = 3 or 3 divided by 1/4 = 12. Asking "How many quarter-bars fit inside 3 whole bars?" grounds fraction division in real counting instead of blind rules.',
+    },
+  ],
+  faqs: [
+    {
+      question: 'Why does dividing by a fraction like 1/4 make the answer larger?',
+      answer:
+        'Division asks how many groups of a given size fit inside the starting amount. Since four 1/4-sized pieces fit inside every 1 whole, 3 divided by 1/4 counts 12 quarter-sized pieces in total.',
+    },
+    {
+      question: 'How can parents help a child stop adding fraction denominators together?',
+      answer:
+        'Think of the denominator as a unit label, just like apples or inches. Adding 1 third and 2 thirds gives 3 thirds (the unit name stays the same), while 1 third and 2 fifths need a shared unit name like fifteenths before you can add.',
+    },
+    {
+      question: 'Why do students think 0.45 is bigger than 0.7, and how do you fix it?',
+      answer:
+        'Students often import whole-number comparison habits and compare 45 against 7. Lining up tenths and hundredths on a 100-grid or writing 0.70 beside 0.45 lets them compare equal-sized hundredths directly.',
+    },
+    {
+      question: 'When should students learn the reciprocal rule for dividing fractions?',
+      answer:
+        'Introduce multiplying by the reciprocal only after students solve division problems with visual fraction bars and common denominators. Seeing several concrete examples where dividing by 2/3 equals multiplying by 3/2 prevents flipping the wrong fraction.',
+    },
+  ],
+};
+
+export default FRACTIONS_DECIMALS_PERCENTAGES_MANIFEST;

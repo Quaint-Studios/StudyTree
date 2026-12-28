@@ -13,6 +13,7 @@ import {
   loadMathCourseManifest,
   type CurriculumCourseManifest,
 } from '#lib/domain/curriculum/math-manifests.ts';
+import { FRACTIONS_DECIMALS_PERCENTAGES_MANIFEST } from '#lib/domain/curriculum/manifests/fractions-decimals-percentages.ts';
 import { SUBITIZING_MANIFEST } from '#lib/domain/curriculum/manifests/subitizing.ts';
 import {
   DEFAULT_FAMILY_SETTINGS,
@@ -1023,7 +1024,7 @@ describe('auth and workspace route SSR privacy and UI contracts', () => {
     expect(activeDashboard.body).toContain('Parental consent confirmed');
     expect(activeDashboard.body).toContain('Practice as Mia');
     expect(activeDashboard.body).toContain('Practice as Leo');
-    expect(activeDashboard.body).toContain('1 of 4 lessons completed');
+    expect(activeDashboard.body).toContain('1 of 5 lessons completed');
     expect(activeDashboard.body).toContain('Not started yet');
     expect(activeDashboard.body).toContain('Export JSON');
     expect(activeDashboard.body).toContain('Preview behavior');
@@ -1353,6 +1354,7 @@ describe('site-wide SSR SEO, privacy, manifest, and structured data contracts', 
           courseSlug: SUBITIZING_MANIFEST.course.slug,
           courseTitle: SUBITIZING_MANIFEST.course.title,
           lesson: subitizingLesson,
+          fractionsSpec: null,
           lessonHref: '/learn/math/subitizing/flash-and-five-frames',
           practiceHref: '/learn/math/subitizing/flash-and-five-frames/practice',
         },
@@ -1376,6 +1378,7 @@ describe('site-wide SSR SEO, privacy, manifest, and structured data contracts', 
           courseSlug: SUBITIZING_MANIFEST.course.slug,
           courseTitle: SUBITIZING_MANIFEST.course.title,
           lesson: u2l2Lesson,
+          fractionsSpec: null,
           lessonHref: '/learn/math/subitizing/building-six-to-ten-ten-frame',
           practiceHref: '/learn/math/subitizing/building-six-to-ten-ten-frame/practice',
         },
@@ -1399,8 +1402,31 @@ describe('site-wide SSR SEO, privacy, manifest, and structured data contracts', 
           courseSlug: SUBITIZING_MANIFEST.course.slug,
           courseTitle: SUBITIZING_MANIFEST.course.title,
           lesson: u4l1Lesson,
+          fractionsSpec: null,
           lessonHref: '/learn/math/subitizing/parts-that-make-the-same-whole',
           practiceHref: '/learn/math/subitizing/parts-that-make-the-same-whole/practice',
+        },
+      },
+    });
+    const fractionsUnit1 = FRACTIONS_DECIMALS_PERCENTAGES_MANIFEST.units[0];
+    const fractionsL1Lesson = fractionsUnit1.lessons[0];
+    const fractionsCourseRender = render(MathCoursePage, {
+      props: {
+        data: {
+          ...guestLayoutData,
+          manifest: FRACTIONS_DECIMALS_PERCENTAGES_MANIFEST,
+          lessonProgressById: {},
+        },
+      },
+    });
+    const fractionsL1LessonRender = render(MathLessonPage, {
+      props: {
+        data: {
+          ...guestLayoutData,
+          manifest: FRACTIONS_DECIMALS_PERCENTAGES_MANIFEST,
+          unit: fractionsUnit1,
+          lesson: fractionsL1Lesson,
+          lessonProgress: null,
         },
       },
     });
@@ -1425,6 +1451,8 @@ describe('site-wide SSR SEO, privacy, manifest, and structured data contracts', 
       u2l2Practice: u2l2PracticeRender.head,
       u4l1Lesson: u4l1LessonRender.head,
       u4l1Practice: u4l1PracticeRender.head,
+      fractionsCourse: fractionsCourseRender.head,
+      fractionsL1Lesson: fractionsL1LessonRender.head,
       press: render(PressPage).head,
       privacy: render(PrivacyPage).head,
       terms: render(TermsPage).head,
@@ -1505,6 +1533,17 @@ describe('site-wide SSR SEO, privacy, manifest, and structured data contracts', 
         'https://studytree.org/learn/math/subitizing/parts-that-make-the-same-whole/practice',
       robots: 'noindex, follow',
       imageUrl: OG_IMAGES.subitizing.url,
+    });
+    assertUniqueHeadMetadata(routeRenders.fractionsCourse, {
+      canonical: 'https://studytree.org/learn/math/fractions-decimals-percentages',
+      robots: 'index, follow',
+      imageUrl: OG_IMAGES.general.url,
+    });
+    assertUniqueHeadMetadata(routeRenders.fractionsL1Lesson, {
+      canonical:
+        'https://studytree.org/learn/math/fractions-decimals-percentages/more-cuts-make-smaller-pieces',
+      robots: 'index, follow',
+      imageUrl: OG_IMAGES.general.url,
     });
     assertUniqueHeadMetadata(routeRenders.press, {
       canonical: 'https://studytree.org/press',
@@ -1771,6 +1810,22 @@ describe('site-wide SSR SEO, privacy, manifest, and structured data contracts', 
     expect(u4l1PracticeRender.body).not.toContain('plausible.quaintstudios.com');
     expect(u4l1PracticeRender.body).not.toMatch(/\son[a-z]+\s*=/i);
     expect(extractJsonLdScripts(routeRenders.u4l1Practice)).toHaveLength(0);
+
+    expect(fractionsCourseRender.body).toContain('Fractions, Decimals &amp; Percentages');
+    expect(fractionsCourseRender.body).toContain('Why More Cuts Shrink Each Piece');
+    expect(fractionsCourseRender.body).toContain(
+      'href="/learn/math/fractions-decimals-percentages/more-cuts-make-smaller-pieces"',
+    );
+    expect(fractionsCourseRender.body).toContain(
+      'href="/learn/math/fractions-decimals-percentages/more-cuts-make-smaller-pieces/practice"',
+    );
+    expect(fractionsCourseRender.body).not.toContain('plausible.quaintstudios.com');
+    expect(fractionsL1LessonRender.body).toContain('Why More Cuts Shrink Each Piece');
+    expect(fractionsL1LessonRender.body).toContain('What happens in the 6 puzzles');
+    expect(fractionsL1LessonRender.body).toContain(
+      'href="/learn/math/fractions-decimals-percentages/more-cuts-make-smaller-pieces/practice"',
+    );
+    expect(fractionsL1LessonRender.body).not.toContain('plausible.quaintstudios.com');
 
     const pressGraph = parseSingleJsonLdGraph(routeRenders.press)['@graph'];
     assertEducationalOrganizationNode(pressGraph, { expectPressContact: true });

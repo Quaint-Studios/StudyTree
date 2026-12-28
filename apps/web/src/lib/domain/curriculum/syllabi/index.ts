@@ -31,10 +31,9 @@ export const INDEXABLE_MATH_SYLLABUS_META: readonly IndexableSyllabusMeta[] = [
   { courseSlug: 'shape-identification', stageNumber: 1, updatedAt: '2026-12-20' },
   { courseSlug: 'comparative-measurement', stageNumber: 1, updatedAt: '2026-12-20' },
 
-  // Stage 2: Elementary School (7 Open Syllabi)
+  // Stage 2: Elementary School (6 Open Syllabi)
   { courseSlug: 'number-sense-place-value', stageNumber: 2, updatedAt: '2026-12-21' },
   { courseSlug: 'arithmetic', stageNumber: 2, updatedAt: '2026-12-21' },
-  { courseSlug: 'fractions-decimals-percentages', stageNumber: 2, updatedAt: '2026-12-21' },
   { courseSlug: 'order-of-operations', stageNumber: 2, updatedAt: '2026-12-21' },
   { courseSlug: 'elementary-measurement', stageNumber: 2, updatedAt: '2026-12-21' },
   { courseSlug: 'elementary-geometry', stageNumber: 2, updatedAt: '2026-12-21' },

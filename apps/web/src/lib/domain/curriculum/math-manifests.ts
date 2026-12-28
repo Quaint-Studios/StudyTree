@@ -109,8 +109,12 @@ type BespokeCourseManifestModule = {
 
 type CourseManifestLoader = () => Promise<BespokeCourseManifestModule>;
 
-const BESPOKE_MANIFEST_LOADERS: ReadonlyMap<string, CourseManifestLoader> = new Map([
+const BESPOKE_MANIFEST_LOADERS: ReadonlyMap<string, CourseManifestLoader> = new Map<
+  string,
+  CourseManifestLoader
+>([
   ['subitizing', () => import('./manifests/subitizing.ts')],
+  ['fractions-decimals-percentages', () => import('./manifests/fractions-decimals-percentages.ts')],
 ]);
 
 /**
@@ -142,6 +146,18 @@ export const LIVE_MATH_SEO_ENTRIES: readonly LiveMathCourseSeoEntry[] = [
         lessonSlug: 'parts-that-make-the-same-whole',
         path: '/learn/math/subitizing/parts-that-make-the-same-whole',
         updatedAt: '2026-12-25',
+      },
+    ],
+  },
+  {
+    courseSlug: 'fractions-decimals-percentages',
+    path: '/learn/math/fractions-decimals-percentages',
+    updatedAt: '2026-12-28',
+    readyLessons: [
+      {
+        lessonSlug: 'more-cuts-make-smaller-pieces',
+        path: '/learn/math/fractions-decimals-percentages/more-cuts-make-smaller-pieces',
+        updatedAt: '2026-12-28',
       },
     ],
   },

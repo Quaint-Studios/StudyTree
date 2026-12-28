@@ -1,8 +1,10 @@
 <script lang="ts">
   import { resolve } from '$app/paths';
   import type { CurriculumLessonDetail } from '#lib/domain/curriculum/math-manifests.ts';
+  import type { FractionsLessonSpec } from '#lib/domain/exercises/fractions/index.ts';
   import type { SubitizingLessonSpec } from '#lib/domain/exercises/subitizing/index.ts';
   import Button from '#lib/components/atoms/Button.svelte';
+  import FractionsLesson from '#lib/components/organisms/FractionsLesson.svelte';
   import type { PracticeNextLessonLink } from '#lib/components/organisms/PracticeSessionChrome.svelte';
   import SubitizingLesson from '#lib/components/organisms/SubitizingLesson.svelte';
 
@@ -15,6 +17,7 @@
     isGuest?: boolean;
     activeChildName?: string | null;
     spec?: SubitizingLessonSpec;
+    fractionsSpec?: FractionsLessonSpec;
     renderedMathMap?: Readonly<Record<string, string>>;
     nextLesson?: PracticeNextLessonLink | null;
   };
@@ -28,6 +31,7 @@
     isGuest = true,
     activeChildName = null,
     spec,
+    fractionsSpec,
     renderedMathMap = {},
     nextLesson = null,
   }: Props = $props();
@@ -39,13 +43,7 @@
   );
   const resolvedExitHref = $derived(exitHref ?? lessonHref);
   const resolvedCourseHref = $derived(courseHref ?? `/learn/math/${lesson.courseSlug}`);
-  const sessionKey = $derived(spec?.id ?? lesson.progressLessonId);
-
-  // Preserve the pre-rendered SSR math map at the route shell boundary for symbolic engines.
-  const preRenderedMathMap = $derived(renderedMathMap);
-  $effect(() => {
-    void preRenderedMathMap;
-  });
+  const sessionKey = $derived(spec?.id ?? fractionsSpec?.id ?? lesson.progressLessonId);
 </script>
 
 {#snippet unavailableFallback()}
@@ -72,8 +70,19 @@
         courseHref={resolvedCourseHref}
         {courseTitle}
       />
-    {:else if lesson.engine === 'fractions'}
-      {@render unavailableFallback()}
+    {:else if lesson.engine === 'fractions' && fractionsSpec}
+      <FractionsLesson
+        lessonId={lesson.progressLessonId}
+        spec={fractionsSpec}
+        {renderedMathMap}
+        {isGuest}
+        {activeChildName}
+        {nextLesson}
+        exitHref={resolvedExitHref}
+        overviewHref={lessonHref}
+        courseHref={resolvedCourseHref}
+        {courseTitle}
+      />
     {:else}
       {@render unavailableFallback()}
     {/if}

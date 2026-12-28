@@ -1,6 +1,7 @@
 <script lang="ts">
   import SeoHead from '#lib/components/atoms/SeoHead.svelte';
   import PracticeShell from '#lib/components/organisms/PracticeShell.svelte';
+  import type { FractionsLessonSpec } from '#lib/domain/exercises/fractions/index.ts';
   import type { SubitizingLessonSpec } from '#lib/domain/exercises/subitizing/index.ts';
   import { resolveOgImageByKey } from '#lib/domain/seo/metadata.ts';
   import type { PageData } from './$types';
@@ -12,10 +13,11 @@
 
   type PracticePageData = Omit<
     PageData,
-    'exitHref' | 'lessonSpec' | 'nextLesson' | 'renderedMathMap'
+    'exitHref' | 'fractionsSpec' | 'lessonSpec' | 'nextLesson' | 'renderedMathMap'
   > & {
     readonly exitHref?: string;
     readonly lessonSpec?: SubitizingLessonSpec | null;
+    readonly fractionsSpec?: FractionsLessonSpec | null;
     readonly renderedMathMap?: Readonly<Record<string, string>>;
     readonly nextLesson?: NextLessonLink | null;
   };
@@ -53,6 +55,7 @@
   isGuest={!data.user}
   {activeChildName}
   spec={data.lessonSpec ?? undefined}
+  fractionsSpec={data.fractionsSpec ?? undefined}
   renderedMathMap={data.renderedMathMap ?? {}}
   nextLesson={data.nextLesson ?? null}
 />

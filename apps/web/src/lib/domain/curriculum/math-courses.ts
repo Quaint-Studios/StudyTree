@@ -73,6 +73,8 @@ export interface MathStageQuickJumpItem {
 
 const SUBITIZING_REVIEW_URL =
   'https://github.com/Quaint-Studios/StudyTree/blob/main/curriculum/mathematics/stage-1/01-subitizing/README.md';
+const FRACTIONS_REVIEW_URL =
+  'https://github.com/Quaint-Studios/StudyTree/blob/main/curriculum/mathematics/stage-2/09-fractions-decimals-percentages/README.md';
 
 export const MATH_ALL_STAGE_DEFINITIONS: readonly MathStageDefinition[] = [
   {
@@ -341,9 +343,13 @@ export const MATH_COURSES: readonly CurriculumCourseSummary[] = [
     description:
       'Build intuition for equivalent fractions, fraction multiplication and division, four-operation decimal arithmetic, and percentages.',
     unitCount: 6,
-    status: 'upcoming',
+    status: 'ready',
     prerequisiteIds: ['math-c08-arithmetic'],
     schoolEquivalents: 'Grades 3 to 6 Fractions, Decimals & Percentages (UK KS2)',
+    reviewStatus: 'in-review',
+    reviewUrl: FRACTIONS_REVIEW_URL,
+    featuredLessonSlug: 'more-cuts-make-smaller-pieces',
+    readyLessonIds: getReadyMathLessonIdsForCourse('fractions-decimals-percentages'),
     aliases: [
       'fractions',
       'decimals',

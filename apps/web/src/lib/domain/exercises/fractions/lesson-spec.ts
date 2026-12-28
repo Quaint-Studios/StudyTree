@@ -369,7 +369,10 @@ const FRACTIONS_SPEC_ALIASES: Readonly<Record<string, FractionsSpecId>> = Object
 
 export type FractionsSpecLoaderMap = Partial<Record<FractionsSpecId, () => Promise<unknown>>>;
 
-const DEFAULT_FRACTIONS_SPEC_LOADERS: FractionsSpecLoaderMap = Object.freeze({});
+const DEFAULT_FRACTIONS_SPEC_LOADERS: FractionsSpecLoaderMap = Object.freeze({
+  'more-cuts-make-smaller-pieces': () =>
+    import('@curriculum/mathematics/stage-2/09-fractions-decimals-percentages/u1-l1-more-cuts-make-smaller-pieces.json'),
+});
 const defaultSpecCache = new Map<FractionsSpecId, FractionsLessonSpec>();
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {

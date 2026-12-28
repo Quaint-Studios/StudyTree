@@ -59,6 +59,15 @@ export const READY_MATH_LESSONS: readonly ReadyMathLessonEntry[] = Object.freeze
     overviewHref: '/learn/math/subitizing/parts-that-make-the-same-whole',
     practiceHref: '/learn/math/subitizing/parts-that-make-the-same-whole/practice',
   }),
+  Object.freeze({
+    id: 'math-s2-09-u1-more-cuts-make-smaller-pieces',
+    courseSlug: 'fractions-decimals-percentages',
+    lessonSlug: 'more-cuts-make-smaller-pieces',
+    title: 'Why More Cuts Shrink Each Piece',
+    overviewHref: '/learn/math/fractions-decimals-percentages/more-cuts-make-smaller-pieces',
+    practiceHref:
+      '/learn/math/fractions-decimals-percentages/more-cuts-make-smaller-pieces/practice',
+  }),
 ]);
 
 const EMPTY_READY_LESSONS: readonly ReadyMathLessonEntry[] = Object.freeze([]);

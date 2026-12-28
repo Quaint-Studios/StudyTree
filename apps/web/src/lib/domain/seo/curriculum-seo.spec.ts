@@ -272,12 +272,12 @@ describe('automated curriculum SEO evaluation suite', () => {
     expect(STAGE_SYLLABUS_LOADERS.size).toBe(6);
 
     const bespokeSlugs = listBespokeMathCourseSlugs();
-    expect(bespokeSlugs).toEqual(['subitizing']);
+    expect(bespokeSlugs).toEqual(['subitizing', 'fractions-decimals-percentages']);
     const liveRegistrySlugs = LIVE_MATH_SEO_ENTRIES.map((entry) => entry.courseSlug);
     expect(liveRegistrySlugs).toEqual(bespokeSlugs);
 
     const loadedSyllabi = await loadAllRegisteredSyllabi();
-    expect(loadedSyllabi).toHaveLength(76);
+    expect(loadedSyllabi).toHaveLength(75);
     const loadedSyllabusMap = new Map<
       string,
       { readonly stageNumber: MathStageNumber; readonly syllabus: MathCourseSyllabus }
@@ -290,7 +290,7 @@ describe('automated curriculum SEO evaluation suite', () => {
       loadedSyllabusMap.set(item.syllabus.courseSlug, item);
     }
 
-    expect(INDEXABLE_MATH_SYLLABUS_META).toHaveLength(76);
+    expect(INDEXABLE_MATH_SYLLABUS_META).toHaveLength(75);
     expect(INDEXABLE_MATH_SYLLABUS_META.map((meta) => meta.courseSlug)).toEqual(
       MATH_COURSES.filter((course) => !bespokeSlugs.includes(course.slug)).map(
         (course) => course.slug,
@@ -308,7 +308,7 @@ describe('automated curriculum SEO evaluation suite', () => {
 
     const sitemapRoutes = getPublicSitemapRoutes();
     expect(PUBLIC_SITEMAP_ROUTES).toEqual(sitemapRoutes);
-    expect(sitemapRoutes).toHaveLength(88);
+    expect(sitemapRoutes).toHaveLength(89);
     const sitemapByPath = new Map(sitemapRoutes.map((route) => [route.path, route]));
 
     for (const route of sitemapRoutes) {
@@ -395,8 +395,8 @@ describe('automated curriculum SEO evaluation suite', () => {
       expect(sitemapByPath.has(path), `missing course in sitemap: ${path}`).toBe(true);
     }
     expect(unauthoredCount).toBe(0);
-    expect(expectedLivePaths.size).toBe(5);
-    expect(expectedSyllabusPaths.size).toBe(76);
+    expect(expectedLivePaths.size).toBe(7);
+    expect(expectedSyllabusPaths.size).toBe(75);
   });
 
   it('validates SEO metadata budgets, ISO dates/durations, OG image keys, and syllabus hygiene across all authored content', async () => {
@@ -498,7 +498,7 @@ describe('automated curriculum SEO evaluation suite', () => {
     }
 
     const loadedSyllabi = await loadAllRegisteredSyllabi();
-    expect(loadedSyllabi).toHaveLength(76);
+    expect(loadedSyllabi).toHaveLength(75);
 
     for (const { stageNumber, syllabus } of loadedSyllabi) {
       const course = getMathCourseBySlug(syllabus.courseSlug);
@@ -611,7 +611,7 @@ describe('automated curriculum SEO evaluation suite', () => {
     }
 
     const loadedSyllabi = await loadAllRegisteredSyllabi();
-    expect(loadedSyllabi).toHaveLength(76);
+    expect(loadedSyllabi).toHaveLength(75);
 
     for (const { syllabus } of loadedSyllabi) {
       const course = getMathCourseBySlug(syllabus.courseSlug);

@@ -11,6 +11,7 @@
 
   type Props = {
     title: string;
+    mobileTitle?: string;
     meta: string;
     current: number;
     total: number;
@@ -53,6 +54,7 @@
 
   let {
     title,
+    mobileTitle,
     meta,
     current,
     total,
@@ -120,7 +122,12 @@
     </div>
 
     <div class="lesson-header__center">
-      <span class="lesson-header__title">{title}</span>
+      {#if mobileTitle && mobileTitle !== title}
+        <span class="lesson-header__title lesson-header__title--desktop">{title}</span>
+        <span class="lesson-header__title lesson-header__title--mobile">{mobileTitle}</span>
+      {:else}
+        <span class="lesson-header__title">{title}</span>
+      {/if}
       <span class="lesson-header__meta">{meta}</span>
     </div>
 
@@ -222,6 +229,12 @@
     font-weight: 700;
     color: var(--color-text);
     white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .lesson-header__title--mobile {
+    display: none;
   }
 
   .lesson-header__meta {
@@ -441,6 +454,14 @@
     .lesson-header__top {
       min-height: 56px;
       padding: 6px 12px 4px;
+    }
+
+    .lesson-header__title--desktop {
+      display: none;
+    }
+
+    .lesson-header__title--mobile {
+      display: inline;
     }
 
     .lesson-header__meta,

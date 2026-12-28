@@ -10,6 +10,11 @@ import {
   type CurriculumLessonDetail,
 } from '#lib/domain/curriculum/math-manifests.ts';
 import { getAdjacentMathLessons } from '#lib/domain/curriculum/sequence.ts';
+import {
+  collectFractionsSpecLatexKeys,
+  loadFractionsLessonSpec,
+} from '#lib/domain/exercises/fractions/lesson-spec.ts';
+import type { FractionsLessonSpec } from '#lib/domain/exercises/fractions/types.ts';
 import { loadSubitizingLessonSpec } from '#lib/domain/exercises/subitizing/lesson-spec.ts';
 import type { SubitizingLessonSpec } from '#lib/domain/exercises/subitizing/types.ts';
 import { renderLatexToHtml } from '#lib/server/math/katex.ts';
@@ -36,6 +41,7 @@ export interface NextPracticeLesson {
 export interface MathPracticeLoadDeps {
   readonly loadDetail?: typeof loadMathLessonDetail;
   readonly loadSpec?: typeof loadSubitizingLessonSpec;
+  readonly loadFractionsSpec?: typeof loadFractionsLessonSpec;
 }
 
 const SAFE_MATH_PRACTICE_HREF_PATTERN =
@@ -185,6 +191,7 @@ export function _resolveNextReadyPracticeLesson(
 export function _createMathPracticeLoad(deps: MathPracticeLoadDeps = {}) {
   const loadDetail = deps.loadDetail ?? loadMathLessonDetail;
   const loadSpec = deps.loadSpec ?? loadSubitizingLessonSpec;
+  const loadFractionsSpec = deps.loadFractionsSpec ?? loadFractionsLessonSpec;
 
   return async ({ params, url }: MathPracticeLoadEvent) => {
     const loaded = await loadDetail(params.course, params.lesson);
@@ -193,15 +200,28 @@ export function _createMathPracticeLoad(deps: MathPracticeLoadDeps = {}) {
     }
 
     let lessonSpec: SubitizingLessonSpec | null = null;
+    let fractionsSpec: FractionsLessonSpec | null = null;
+    let renderedMathMap: Readonly<Record<string, string>> = _preRenderPracticeMathMap();
+
     if (loaded.lesson.engine === 'subitizing') {
       const resolvedSpec = await loadSpec(loaded.lesson.specId ?? loaded.lesson.slug);
       if (!resolvedSpec) {
         error(404, 'Practice workspace not found');
       }
       lessonSpec = resolvedSpec;
+    } else if (loaded.lesson.engine === 'fractions') {
+      const resolvedFractionsSpec = await loadFractionsSpec(
+        loaded.lesson.specId ?? loaded.lesson.slug,
+      );
+      if (!resolvedFractionsSpec) {
+        error(404, 'Practice workspace not found');
+      }
+      fractionsSpec = resolvedFractionsSpec;
+      renderedMathMap = _preRenderPracticeMathMap(
+        collectFractionsSpecLatexKeys(resolvedFractionsSpec),
+      );
     }
 
-    const renderedMathMap = _preRenderPracticeMathMap();
     const courseSlug = loaded.manifest.course.slug;
     const lessonSlug = loaded.lesson.slug;
     const lessonHref = getMathLessonHref(courseSlug, lessonSlug);
@@ -218,6 +238,7 @@ export function _createMathPracticeLoad(deps: MathPracticeLoadDeps = {}) {
       courseTitle: loaded.manifest.course.title,
       lesson: loaded.lesson,
       lessonSpec,
+      fractionsSpec,
       renderedMathMap,
       nextLesson,
       lessonHref,

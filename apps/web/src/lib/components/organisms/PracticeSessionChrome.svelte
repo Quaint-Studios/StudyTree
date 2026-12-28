@@ -20,6 +20,7 @@
   export interface PracticeCompletionState {
     readonly tier: LessonCompletionTier;
     readonly title: string;
+    readonly kicker?: string;
     readonly body: string;
     readonly primaryLabel: string;
     readonly secondaryActionLabel?: string;
@@ -48,6 +49,7 @@
   type Props = {
     lessonId: string;
     title: string;
+    mobileTitle?: string;
     meta: string;
     progressCurrent: number;
     progressTotal: number;
@@ -69,6 +71,7 @@
     promptBar?: Snippet;
     stage?: Snippet;
     answerZone?: Snippet;
+    footerDock?: Snippet;
     overlay?: Snippet;
     class?: string;
   };
@@ -153,6 +156,7 @@
   let {
     lessonId,
     title,
+    mobileTitle,
     meta,
     progressCurrent,
     progressTotal,
@@ -174,6 +178,7 @@
     promptBar,
     stage,
     answerZone,
+    footerDock,
     overlay,
     class: className = '',
   }: Props = $props();
@@ -375,6 +380,7 @@
 
   <LessonHeader
     {title}
+    {mobileTitle}
     {meta}
     current={progressCurrent}
     total={progressTotal}
@@ -428,6 +434,10 @@
             <CelebrationVfx kind="ring" triggerKey={completionVfxKey} />
           {/if}
         </div>
+
+        {#if completion.kicker}
+          <span class="complete-kicker">{completion.kicker}</span>
+        {/if}
 
         <h2 id="complete-heading" class="complete-title">{completion.title}</h2>
         <p class="complete-body">{completion.body}</p>
@@ -538,6 +548,30 @@
           </div>
         {/if}
       </main>
+    {:else if footerDock}
+      <main
+        class="lesson-main lesson-main--docked"
+        class:lesson-main--spacious={stageVariant === 'spacious'}
+        aria-label={title}
+      >
+        <div class="docked-stage-column">
+          {#if promptBar}
+            <div class="prompt-bar prompt-bar--docked">
+              {@render promptBar()}
+            </div>
+          {/if}
+
+          {#if stage}
+            <div class="stage-slot stage-slot--docked">
+              {@render stage()}
+            </div>
+          {/if}
+        </div>
+
+        <div class="footer-dock-slot">
+          {@render footerDock()}
+        </div>
+      </main>
     {:else}
       <main
         class="lesson-main"
@@ -644,6 +678,74 @@
     max-width: 760px;
     padding: 14px 24px 20px;
     gap: 14px;
+  }
+
+  .lesson-main--docked {
+    max-width: none;
+    padding: 0;
+    gap: 0;
+    justify-content: flex-start;
+  }
+
+  .docked-stage-column {
+    flex: 1 1 auto;
+    width: 100%;
+    max-width: 760px;
+    margin: 0 auto;
+    padding: 14px 24px 20px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 14px;
+    min-height: 0;
+  }
+
+  .prompt-bar--docked {
+    height: auto;
+    min-height: 54px;
+    margin-bottom: 0;
+    justify-content: center;
+  }
+
+  .stage-slot--docked {
+    margin-bottom: 0;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+
+  .footer-dock-slot {
+    width: 100%;
+    flex-shrink: 0;
+    margin-top: auto;
+  }
+
+  .practice-session-chrome[data-stage-variant='spacious'] :global(.lesson-header__meta),
+  .practice-session-chrome[data-stage-variant='spacious'] :global(.overview-link),
+  .practice-session-chrome[data-stage-variant='spacious'] :global(.progress-count),
+  .practice-session-chrome[data-stage-variant='spacious'] .complete-sync,
+  .practice-session-chrome[data-stage-variant='spacious'] .complete-sync__retry,
+  .practice-session-chrome[data-stage-variant='spacious'] :global(.guest-strip__status),
+  .practice-session-chrome[data-stage-variant='spacious'] :global(.guest-strip__checkbox),
+  .practice-session-chrome[data-stage-variant='spacious'] :global(.guest-strip__error),
+  .practice-session-chrome[data-stage-variant='spacious'] :global(.guest-strip__note) {
+    font-size: 14px;
+  }
+
+  .practice-session-chrome[data-stage-variant='spacious'] :global(.guest-strip__row .btn) {
+    min-height: 44px;
+    font-size: 14px;
+  }
+
+  .complete-kicker {
+    font-family: var(--font-sans);
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--color-brand-subtle-fg);
+    background-color: var(--color-brand-subtle);
+    border: 1px solid var(--color-brand-subtle-border);
+    padding: 4px 12px;
+    border-radius: var(--radius-full);
   }
 
   .prompt-bar {
@@ -833,6 +935,25 @@
       gap: 10px;
     }
 
+    .lesson-main--docked {
+      padding: 0;
+      gap: 0;
+    }
+
+    .docked-stage-column {
+      padding: 8px 14px 10px;
+      gap: 8px;
+      justify-content: flex-start;
+    }
+
+    .prompt-bar--docked {
+      min-height: 52px;
+    }
+
+    .stage-slot--docked {
+      flex: 1 1 auto;
+    }
+
     .prompt-bar {
       height: 44px;
       margin-bottom: 8px;
@@ -877,13 +998,26 @@
       row-gap: 8px;
     }
 
-    .lesson-main--spacious {
+    .lesson-main--spacious:not(.lesson-main--docked) {
       max-width: 844px;
       padding: 6px 16px 8px;
       grid-template-rows: auto minmax(0, 1fr);
       grid-template-columns: minmax(0, 1.32fr) minmax(0, 0.68fr);
       column-gap: 16px;
       row-gap: 8px;
+    }
+
+    .practice-session-chrome[data-stage-variant='spacious'] :global(.lesson-header__top) {
+      min-height: 46px;
+      padding: 1px 16px;
+    }
+
+    .practice-session-chrome[data-stage-variant='spacious'] :global(.lesson-header__meta) {
+      display: none;
+    }
+
+    .practice-session-chrome[data-stage-variant='spacious'] :global(.lesson-header__progress) {
+      padding: 0 16px 5px;
     }
 
     .prompt-bar {
@@ -897,7 +1031,7 @@
       min-width: 0;
     }
 
-    .lesson-main--spacious .stage-slot {
+    .lesson-main--spacious:not(.lesson-main--docked) .stage-slot {
       height: 100%;
       min-height: 0;
       display: flex;
@@ -918,6 +1052,44 @@
     .answer-slot--feedback .landscape-feedback {
       display: block;
       width: 100%;
+    }
+
+    .lesson-main--docked {
+      flex: 1 1 auto;
+      min-height: 0;
+      max-width: 100%;
+      padding: 6px 14px 8px;
+      display: grid;
+      grid-template-columns: minmax(420px, 1.32fr) minmax(240px, 0.68fr);
+      grid-template-rows: 42px minmax(0, 1fr) 134px;
+      grid-template-areas:
+        'prompt controls'
+        'visual controls'
+        'visual dock';
+      align-content: stretch;
+      align-items: stretch;
+      column-gap: 14px;
+      row-gap: 6px;
+      overflow: hidden;
+    }
+
+    .lesson-main--docked .docked-stage-column,
+    .lesson-main--docked .stage-slot--docked {
+      display: contents;
+    }
+
+    .lesson-main--docked .prompt-bar--docked {
+      grid-area: prompt;
+      min-height: 0;
+      height: 42px;
+      justify-content: flex-start;
+      padding: 0 4px;
+    }
+
+    .lesson-main--docked .footer-dock-slot {
+      grid-area: dock;
+      height: 134px;
+      margin: 0;
     }
   }
 

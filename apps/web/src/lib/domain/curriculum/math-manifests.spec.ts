@@ -7,6 +7,7 @@ import {
 } from '#lib/domain/curriculum/catalog.ts';
 import { isValidCurriculumSlug } from '#lib/domain/curriculum/dag.ts';
 import { MATH_COURSES } from '#lib/domain/curriculum/math-courses.ts';
+import { MORE_CUTS_OVERVIEW_CONTENT } from '#lib/domain/curriculum/manifests/fractions-decimals-percentages.ts';
 import {
   hasBespokeMathCourseManifest,
   loadMathCourseManifest,
@@ -143,6 +144,62 @@ describe('lazy per-course Mathematics manifests', () => {
     });
   });
 
+  it('lazy-loads the bespoke Fractions, Decimals & Percentages manifest with Unit 1 Lesson 1 ready and Units 2..6 upcoming', async () => {
+    expect(hasBespokeMathCourseManifest('fractions-decimals-percentages')).toBe(true);
+
+    const manifest = await loadMathCourseManifest('fractions-decimals-percentages');
+    expect(manifest).not.toBeNull();
+    expect(manifest?.isSynthesized).toBe(false);
+    expect(manifest?.hasRichSyllabus).toBe(false);
+    expect(manifest?.course.slug).toBe('fractions-decimals-percentages');
+    expect(manifest?.courseHref).toBe('/learn/math/fractions-decimals-percentages');
+    expect(manifest?.featuredLessonSlug).toBe('more-cuts-make-smaller-pieces');
+    expect(manifest?.units).toHaveLength(6);
+    expect(manifest?.readyLessonCount).toBe(1);
+    expect(manifest?.totalLessonCount).toBe(2);
+    expect(manifest?.units[0]?.status).toBe('ready');
+    for (let idx = 1; idx < 6; idx += 1) {
+      expect(manifest?.units[idx]?.status, `Unit ${idx + 1}`).toBe('upcoming');
+    }
+
+    const l1 = await loadMathLessonDetail(
+      'fractions-decimals-percentages',
+      'more-cuts-make-smaller-pieces',
+    );
+    expect(l1).not.toBeNull();
+    expect(l1?.unit.unitNumber).toBe(1);
+    expect(l1?.lesson.id).toBe('math-s2-09-u1-more-cuts-make-smaller-pieces');
+    expect(l1?.lesson.progressLessonId).toBe('math-s2-09-u1-more-cuts-make-smaller-pieces');
+    expect(l1?.lesson.title).toBe('Why More Cuts Shrink Each Piece');
+    expect(l1?.lesson.subtitle).toBe('6 untimed puzzles');
+    expect(l1?.lesson.engine).toBe('fractions');
+    expect(l1?.lesson.specId).toBe('more-cuts-make-smaller-pieces');
+    expect(l1?.lesson.status).toBe('ready');
+    expect(l1?.lesson.timeRequired).toBe('PT6M');
+    expect(l1?.lesson.educationalLevel).toBe('Grades 3 to 5 (UK KS2)');
+    expect(l1?.lesson.overviewHref).toBe(
+      '/learn/math/fractions-decimals-percentages/more-cuts-make-smaller-pieces',
+    );
+    expect(l1?.lesson.practiceHref).toBe(
+      '/learn/math/fractions-decimals-percentages/more-cuts-make-smaller-pieces/practice',
+    );
+    expect(l1?.lesson.overviewContent).toEqual(MORE_CUTS_OVERVIEW_CONTENT);
+
+    const l2 = await loadMathLessonDetail(
+      'fractions-decimals-percentages',
+      'fractions-on-the-number-line',
+    );
+    expect(l2).not.toBeNull();
+    expect(l2?.lesson.status).toBe('upcoming');
+    expect(l2?.lesson.engine).toBeNull();
+    expect(l2?.lesson.overviewHref).toBeNull();
+    expect(l2?.lesson.practiceHref).toBeNull();
+
+    expect(
+      manifest ? getAdjacentMathLessons(manifest, 'more-cuts-make-smaller-pieces') : undefined,
+    ).toBeNull();
+  });
+
   it('lazy-loads authored Open Syllabus manifests across Stages 1 to 6 for all non-bespoke courses', async () => {
     const algebraManifest = await loadMathCourseManifest('algebra-i');
     expect(algebraManifest).not.toBeNull();
@@ -175,7 +232,9 @@ describe('lazy per-course Mathematics manifests', () => {
       const manifest = await loadMathCourseManifest(course.slug);
       expect(manifest, course.slug).not.toBeNull();
       expect(manifest?.isSynthesized, course.slug).toBe(false);
-      expect(manifest?.hasRichSyllabus, course.slug).toBe(course.slug !== 'subitizing');
+      expect(manifest?.hasRichSyllabus, course.slug).toBe(
+        !hasBespokeMathCourseManifest(course.slug),
+      );
       expect(manifest?.units).toHaveLength(course.unitCount);
     }
   });

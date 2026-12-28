@@ -1,0 +1,193 @@
+{
+  "schemaVersion": 2,
+  "id": "math-s2-09-u1-more-cuts-make-smaller-pieces",
+  "slug": "more-cuts-make-smaller-pieces",
+  "subject": "mathematics",
+  "stage": 2,
+  "unitNumber": 1,
+  "lessonNumber": 1,
+  "title": "Why More Cuts Shrink Each Piece",
+  "mobileTitle": "Why More Cuts Shrink Pieces",
+  "meta": "Stage 2 | Unit 1 | Lesson 1",
+  "license": "CC-BY-SA-4.0",
+  "reviewStatus": "in-review",
+  "prerequisites": [],
+  "dualCue": {
+    "a": "leaf-solid",
+    "b": "sky-hatch"
+  },
+  "completion": {
+    "strongTitle": "Nice work!",
+    "strongBody": "You sized unit pieces, spotted unequal cuts, and ordered fractions by piece width.",
+    "growingTitle": "Good practice!",
+    "growingBody": "You worked through tricky cuts and mystery bars and checked each proof closely.",
+    "trickyTitle": "That set was tricky.",
+    "trickyBody": "Comparing piece sizes takes practice. Give this set another run now that you have seen the visual proofs."
+  },
+  "puzzles": [
+    {
+      "id": "L1-P1",
+      "kind": "veiled-compare",
+      "diagnosticTag": "whole-number-bias",
+      "prompt": "Which piece is bigger: 1/4 or 1/8?",
+      "top": { "num": 1, "den": 4 },
+      "bot": { "num": 1, "den": 8 },
+      "proofMode": "slide-double-eighth",
+      "proofPill": "2 pieces of 1/8 = 1/4",
+      "choices": [
+        { "value": "1/4", "label": "1/4 is bigger" },
+        { "value": "1/8", "label": "1/8 is bigger" },
+        { "value": "same", "label": "Same size" }
+      ],
+      "correctValue": "1/4",
+      "katexKeys": ["1/4", "1/8"],
+      "hit": {
+        "title": "You got it.",
+        "body": "Fewer cuts leave bigger pieces. Two 1/8 pieces fit inside one 1/4 piece."
+      },
+      "miss1": {
+        "title": "Picture the cuts first.",
+        "body": "Both bars start the exact same length. Does cutting into more pieces make each piece bigger or smaller?"
+      },
+      "miss2": {
+        "title": "Take a closer look.",
+        "body": "Cutting the same whole into 8 pieces makes each piece smaller. Two 1/8 pieces fit inside one 1/4."
+      }
+    },
+    {
+      "id": "L1-P2",
+      "kind": "broken-claim",
+      "diagnosticTag": "unequal-partition",
+      "context": "Maya shaded 1 of 4 pieces and called it 1/4.",
+      "prompt": "Is the shaded piece equal to 1/4?",
+      "pieces": [14, 34, 20, 32],
+      "referenceLabel": "Equal fourths",
+      "stackLabel": "Maya's 4 pieces",
+      "choices": [
+        { "value": "yes", "label": "Yes, it is 1/4" },
+        { "value": "no", "label": "No, it is not 1/4" }
+      ],
+      "correctValue": "no",
+      "katexKeys": ["1/4"],
+      "hit": {
+        "title": "Good catch.",
+        "body": "1 of 4 pieces only guarantees 1/4 when all 4 pieces are the same size. Maya's shaded piece is smaller than 1/4."
+      },
+      "miss": {
+        "title": "Compare the piece sizes.",
+        "body": "Counting 1 of 4 pieces only makes 1/4 when all 4 pieces match. Compare Maya's shaded piece to one equal 1/4 above."
+      }
+    },
+    {
+      "id": "L1-P3",
+      "kind": "mystery-bar",
+      "diagnosticTag": "unequal-partition",
+      "prompt": "Slice and shade your bar to match the exact target length.",
+      "cutOptions": [2, 3, 4, 5, 6, 8],
+      "lockedCuts": [],
+      "targetNum": 1,
+      "targetDen": 3,
+      "katexKeys": ["1/3", "2/6"],
+      "hitExact": {
+        "title": "Exact match.",
+        "body": "You split the whole into 3 equal pieces and shaded 1/3."
+      },
+      "hitEquivalent": {
+        "title": "Exact match.",
+        "bodyTemplate": "Your {shaded}/{cuts} bar covers the exact same length as 1/3."
+      },
+      "missShort": {
+        "title": "A bit too short.",
+        "body": "Look at the gap between your shaded bar and the target, then adjust your cuts or shading."
+      },
+      "missLong": {
+        "title": "A bit too long.",
+        "body": "Your shaded bar passes the target edge. Try adjusting your cuts or shading."
+      }
+    },
+    {
+      "id": "L1-P4",
+      "kind": "open-constraint",
+      "diagnosticTag": "whole-number-bias",
+      "prompt": "Build a single piece smaller than 1/3, but bigger than 1/6.",
+      "cutOptions": [2, 3, 4, 5, 6, 8],
+      "lockedCuts": [],
+      "upperNum": 1,
+      "upperDen": 3,
+      "lowerNum": 1,
+      "lowerDen": 6,
+      "katexKeys": ["1/3", "1/4", "1/5", "1/6"],
+      "hit": {
+        "title": "Nice fit.",
+        "bodyTemplate": "1/{cuts} has more cuts than 1/3 and fewer cuts than 1/6, so it sits right between them."
+      },
+      "missNotUnit": {
+        "title": "Use one piece.",
+        "body": "Shade just 1 piece, then pick a number of cuts that makes it fit between 1/3 and 1/6."
+      },
+      "missTooBig": {
+        "title": "Too big.",
+        "body": "Your piece is not smaller than 1/3. Try cutting the whole into more equal pieces."
+      },
+      "missTooSmall": {
+        "title": "Too small.",
+        "body": "Your piece is not bigger than 1/6. Try using fewer equal pieces."
+      }
+    },
+    {
+      "id": "L1-P5",
+      "kind": "veiled-compare",
+      "diagnosticTag": "whole-number-bias",
+      "prompt": "Which piece is bigger: 1/9 or 1/5?",
+      "top": { "num": 1, "den": 9 },
+      "bot": { "num": 1, "den": 5 },
+      "proofMode": "compare-edges",
+      "winnerPct": 20,
+      "proofPill": "1/5 is wider than 1/9",
+      "choices": [
+        { "value": "1/9", "label": "1/9 is bigger" },
+        { "value": "1/5", "label": "1/5 is bigger" },
+        { "value": "same", "label": "Same size" }
+      ],
+      "correctValue": "1/5",
+      "katexKeys": ["1/9", "1/5"],
+      "hit": {
+        "title": "Sharp eye.",
+        "body": "Splitting the whole into 5 pieces leaves wider pieces than splitting it into 9."
+      },
+      "miss1": {
+        "title": "Watch out for big bottom numbers.",
+        "body": "9 is larger than 5, so ask what happens to each piece when the same whole is cut into 9 parts instead of 5."
+      },
+      "miss2": {
+        "title": "See why 1/5 is bigger.",
+        "body": "More cuts shrink each piece, so 1/5 is nearly twice as wide as 1/9."
+      }
+    },
+    {
+      "id": "L1-P6",
+      "kind": "order-three",
+      "diagnosticTag": "whole-number-bias",
+      "prompt": "Order these unit fractions from smallest to largest.",
+      "tiles": [
+        { "id": "1/3", "num": 1, "den": 3, "tone": "leaf" },
+        { "id": "1/8", "num": 1, "den": 8, "tone": "sky" },
+        { "id": "1/5", "num": 1, "den": 5, "tone": "amber" }
+      ],
+      "correctOrder": ["1/8", "1/5", "1/3"],
+      "katexKeys": ["1/2", "1/3", "1/5", "1/8"],
+      "hit": {
+        "title": "Clean staircase.",
+        "body": "Eighths have the most cuts, fifths sit in the middle, and thirds leave the widest piece."
+      },
+      "miss1": {
+        "title": "Check the order again.",
+        "body": "More equal cuts make each unit piece smaller. Place the most-cut fraction in Smallest."
+      },
+      "miss2": {
+        "title": "Compare the bar lengths.",
+        "body": "Look at how wide 1/8, 1/5, and 1/3 really are, then swap any tiles out of order."
+      }
+    }
+  ]
+}

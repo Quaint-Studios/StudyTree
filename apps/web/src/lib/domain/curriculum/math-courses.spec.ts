@@ -156,6 +156,19 @@ describe('77-course Mathematics subject index', () => {
       SUBITIZING_DEFAULT_SPEC.reviewStatus === 'in-review' ? 'in-review' : 'reviewed',
     );
     expect(subitizing?.reviewUrl).toBe(SUBITIZING_DEFAULT_SPEC.reviewUrl);
+
+    const fractions = getMathCourseBySlug('fractions-decimals-percentages');
+    expect(fractions).not.toBeNull();
+    expect(fractions?.status).toBe('ready');
+    expect(fractions?.featuredLessonSlug).toBe('more-cuts-make-smaller-pieces');
+    expect(fractions?.readyLessonIds).toEqual(['math-s2-09-u1-more-cuts-make-smaller-pieces']);
+    expect(fractions?.readyLessonIds).toEqual(
+      getReadyMathLessonIdsForCourse('fractions-decimals-percentages'),
+    );
+    expect(fractions?.reviewStatus).toBe('in-review');
+    expect(fractions?.reviewUrl).toBe(
+      'https://github.com/Quaint-Studios/StudyTree/blob/main/curriculum/mathematics/stage-2/09-fractions-decimals-percentages/README.md',
+    );
   });
 
   it('resolves prototype-safe lookups, URL helpers, and course DAG traversals', () => {
@@ -371,7 +384,7 @@ describe('77-course Mathematics subject index', () => {
         stageNumber: 2,
         shortTitle: 'Elementary School',
         courseCount: 7,
-        liveCount: 0,
+        liveCount: 1,
         ageLabel: 'Ages 6-11',
         topicSummary: 'Arithmetic, fractions & geometry',
       },
@@ -416,7 +429,7 @@ describe('77-course Mathematics subject index', () => {
     const totalLive = MATH_STAGE_QUICK_JUMP_ITEMS.reduce((sum, item) => sum + item.liveCount, 0);
     expect(totalCourses).toBe(77);
     expect(totalCourses).toBe(MATH_COURSES.length);
-    expect(totalLive).toBe(1);
+    expect(totalLive).toBe(2);
 
     const customSubset = getMathStageQuickJumpItems(
       MATH_COURSES.filter((course) => course.stageNumber === 4).map((course, idx) =>

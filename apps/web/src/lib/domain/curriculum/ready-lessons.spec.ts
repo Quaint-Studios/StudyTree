@@ -111,6 +111,24 @@ describe('static ready Mathematics lesson registry', () => {
       'math-s1-01-u4-parts-that-make-the-same-whole',
     ]);
 
+    const moreCutsLesson = getReadyMathLessonById('math-s2-09-u1-more-cuts-make-smaller-pieces');
+    expect(moreCutsLesson).toEqual({
+      id: 'math-s2-09-u1-more-cuts-make-smaller-pieces',
+      courseSlug: 'fractions-decimals-percentages',
+      lessonSlug: 'more-cuts-make-smaller-pieces',
+      title: 'Why More Cuts Shrink Each Piece',
+      overviewHref: '/learn/math/fractions-decimals-percentages/more-cuts-make-smaller-pieces',
+      practiceHref:
+        '/learn/math/fractions-decimals-percentages/more-cuts-make-smaller-pieces/practice',
+    });
+    expect(getReadyMathLessonsForCourse('fractions-decimals-percentages')).toEqual([
+      moreCutsLesson,
+    ]);
+    expect(getReadyMathLessonIdsForCourse('fractions-decimals-percentages')).toEqual([
+      'math-s2-09-u1-more-cuts-make-smaller-pieces',
+    ]);
+    expect(READY_MATH_LESSONS).toHaveLength(5);
+
     for (const missingKey of [
       '',
       'unknown-lesson',

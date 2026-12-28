@@ -1112,8 +1112,28 @@ describe('Fractions lesson schema validation and security boundaries', () => {
       expect(await loadFractionsLessonSpec(badId)).toBeNull();
     }
 
-    // Default internal loader map starts empty until lesson files ship.
-    expect(await loadFractionsLessonSpec('more-cuts-make-smaller-pieces')).toBeNull();
+    // Default loader loads and validates live Unit 1 Lesson 1 by slug and canonical ID,
+    // while keeping unshipped Lessons 2..4 fail-closed to null.
+    const liveL1BySlug = await loadFractionsLessonSpec('more-cuts-make-smaller-pieces');
+    expect(liveL1BySlug).not.toBeNull();
+    expect(liveL1BySlug).toEqual(validateFractionsLessonSpec(createLesson1Raw()));
+    expect(liveL1BySlug?.puzzles).toHaveLength(6);
+
+    const liveL1ByCanonicalId = await loadFractionsLessonSpec(
+      'math-s2-09-u1-more-cuts-make-smaller-pieces',
+    );
+    expect(liveL1ByCanonicalId).toEqual(liveL1BySlug);
+
+    for (const unshippedId of [
+      'fractions-on-the-number-line',
+      'math-s2-09-u1-fractions-on-the-number-line',
+      'same-size-different-cuts',
+      'math-s2-09-u2-same-size-different-cuts',
+      'benchmark-comparing',
+      'math-s2-09-u2-benchmark-comparing',
+    ]) {
+      expect(await loadFractionsLessonSpec(unshippedId), unshippedId).toBeNull();
+    }
 
     // Accepts allowlisted slug and canonical lesson ID via injected loader map.
     const loaders = {

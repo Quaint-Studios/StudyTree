@@ -1,0 +1,1242 @@
+/**
+ * Pure Elm-inspired MVU state machine for Stage 2 Fractions interactive lessons.
+ *
+ * - Strictly zero Svelte, DOM, Worker, Node, or KaTeX dependencies.
+ * - Exhaustive discriminated unions with compile-time `assertNever` checking.
+ * - Enforces anti-spoiler visual invariants, Attempt-1 non-spoiling retry vs
+ *   Attempt-2+ reveal vs immediate binary counterexample reveal, and exact
+ *   single-record per-puzzle attempt accounting.
+ */
+
+import { PRECOMPUTED_STAR_POOL_SIZE } from '#lib/domain/exercises/celebration-vfx.ts';
+import {
+  classifyFractionsAttempt,
+  computeFractionsCompletionTier,
+} from '#lib/domain/exercises/fractions/diagnostics.ts';
+import {
+  computeBrokenClaimGeometry,
+  computeDuelProofGeometry,
+  computeEqualBarGeometry,
+  computeGapBracketGeometry,
+  computeMultiSelectProofGeometry,
+  computeNumberLineGeometry,
+  computeOrderThreeProofGeometry,
+  computeTickMistakeGeometry,
+  isNumberLineHit,
+  roundNumberLineValue,
+  roundPct,
+  stepNumberLineValue,
+} from '#lib/domain/exercises/fractions/geometry.ts';
+import type {
+  FractionsAttemptRecord,
+  FractionsEffect,
+  FractionsFeedback,
+  FractionsLessonSpec,
+  FractionsMissDetail,
+  FractionsMsg,
+  FractionsPuzzleSpec,
+  FractionsState,
+  FractionsTransition,
+  FractionsVisualState,
+  OrderSlotIndex,
+  OrderSlotsTuple,
+} from '#lib/domain/exercises/fractions/types.ts';
+
+const EMPTY_EFFECTS: readonly FractionsEffect[] = Object.freeze([]);
+const EMPTY_SLOTS: OrderSlotsTuple = Object.freeze([null, null, null] as const);
+
+function assertNever(value: never): never {
+  throw new Error(`Unhandled fractions message: ${JSON.stringify(value)}`);
+}
+
+export interface InitFractionsOptions {
+  readonly sessionNumber?: number;
+}
+
+export function isBinaryCounterexamplePuzzle(puzzle: FractionsPuzzleSpec): boolean {
+  return puzzle.kind === 'broken-claim' || puzzle.kind === 'tick-mistake';
+}
+
+export function isChoicePuzzle(puzzle: FractionsPuzzleSpec): boolean {
+  return (
+    puzzle.kind === 'veiled-compare' ||
+    puzzle.kind === 'broken-claim' ||
+    puzzle.kind === 'tick-mistake' ||
+    puzzle.kind === 'duel-compare'
+  );
+}
+
+export function isConstructiveBarPuzzle(puzzle: FractionsPuzzleSpec): boolean {
+  return (
+    puzzle.kind === 'mystery-bar' ||
+    puzzle.kind === 'open-constraint' ||
+    puzzle.kind === 'equiv-bar'
+  );
+}
+
+export function getCurrentFractionsPuzzle(state: FractionsState): FractionsPuzzleSpec {
+  return state.spec.puzzles[state.puzzleIndex];
+}
+
+export function getDefaultCutsForPuzzle(puzzle: FractionsPuzzleSpec): number {
+  if (
+    puzzle.kind === 'mystery-bar' ||
+    puzzle.kind === 'open-constraint' ||
+    puzzle.kind === 'equiv-bar'
+  ) {
+    const firstUnlocked = puzzle.cutOptions.find((cut) => !puzzle.lockedCuts.includes(cut));
+    return firstUnlocked ?? 2;
+  }
+  return 2;
+}
+
+export function canSubmitFractionsAnswer(state: FractionsState): boolean {
+  if (state.phase !== 'active') {
+    return false;
+  }
+  const puzzle = getCurrentFractionsPuzzle(state);
+  switch (puzzle.kind) {
+    case 'veiled-compare':
+    case 'broken-claim':
+    case 'tick-mistake':
+    case 'duel-compare':
+      return state.selectedChoice !== null;
+    case 'mystery-bar':
+    case 'open-constraint':
+    case 'equiv-bar':
+      return state.shaded >= 1;
+    case 'number-line':
+      return state.pinPlaced;
+    case 'multi-select-equiv':
+      return state.selectedMultiIds.length >= 1;
+    case 'order-three':
+      return (
+        state.orderSlots[0] !== null && state.orderSlots[1] !== null && state.orderSlots[2] !== null
+      );
+  }
+}
+
+export function initFractions(
+  spec: FractionsLessonSpec,
+  options: InitFractionsOptions = {},
+): FractionsState {
+  if (!Array.isArray(spec.puzzles) || spec.puzzles.length === 0) {
+    throw new Error('Cannot initialize fractions engine: spec must contain at least one puzzle.');
+  }
+  const sessionNumber =
+    typeof options.sessionNumber === 'number' && Number.isInteger(options.sessionNumber)
+      ? Math.max(1, options.sessionNumber)
+      : 1;
+  const firstPuzzle = spec.puzzles[0];
+
+  return {
+    spec,
+    sessionNumber,
+    puzzleIndex: 0,
+    puzzleAttempt: 1,
+    phase: 'active',
+    selectedChoice: null,
+    cuts: getDefaultCutsForPuzzle(firstPuzzle),
+    shaded: 0,
+    pinPlaced: false,
+    pinValue: 0,
+    selectedMultiIds: [],
+    orderSlots: EMPTY_SLOTS,
+    feedback: null,
+    attempts: [],
+    currentPuzzleFirstTryCorrect: null,
+    currentPuzzleFirstDiagnostic: null,
+    currentPuzzleSubmissions: 0,
+    vfxTriggerCount: 0,
+    completionTier: null,
+  };
+}
+
+function interpolateTemplate(
+  template: string,
+  values: Readonly<Record<string, string | number>>,
+): string {
+  let result = template;
+  for (const [key, val] of Object.entries(values)) {
+    result = result.replaceAll(`{${key}}`, String(val));
+  }
+  return result;
+}
+
+interface EvaluationResult {
+  readonly isCorrect: boolean;
+  readonly title: string;
+  readonly body: string;
+  readonly missDetail: FractionsMissDetail | null;
+}
+
+function evaluatePuzzleSubmission(
+  state: FractionsState,
+  puzzle: FractionsPuzzleSpec,
+  submissionNumber: number,
+): EvaluationResult {
+  switch (puzzle.kind) {
+    case 'broken-claim':
+    case 'tick-mistake': {
+      const isCorrect = state.selectedChoice === puzzle.correctValue;
+      const copy = isCorrect ? puzzle.hit : puzzle.miss;
+      return {
+        isCorrect,
+        title: copy.title,
+        body: copy.body,
+        missDetail: isCorrect ? null : 'wrong-choice',
+      };
+    }
+
+    case 'veiled-compare':
+    case 'duel-compare': {
+      const isCorrect = state.selectedChoice === puzzle.correctValue;
+      const copy = isCorrect ? puzzle.hit : submissionNumber === 1 ? puzzle.miss1 : puzzle.miss2;
+      return {
+        isCorrect,
+        title: copy.title,
+        body: copy.body,
+        missDetail: isCorrect ? null : 'wrong-choice',
+      };
+    }
+
+    case 'mystery-bar': {
+      const isCorrect = state.shaded * puzzle.targetDen === puzzle.targetNum * state.cuts;
+      if (isCorrect) {
+        if (state.cuts === puzzle.targetDen && state.shaded === puzzle.targetNum) {
+          return {
+            isCorrect: true,
+            title: puzzle.hitExact.title,
+            body: puzzle.hitExact.body,
+            missDetail: null,
+          };
+        }
+        return {
+          isCorrect: true,
+          title: puzzle.hitEquivalent.title,
+          body: interpolateTemplate(puzzle.hitEquivalent.bodyTemplate, {
+            shaded: state.shaded,
+            cuts: state.cuts,
+          }),
+          missDetail: null,
+        };
+      }
+      const isShort = state.shaded * puzzle.targetDen < puzzle.targetNum * state.cuts;
+      const copy = isShort ? puzzle.missShort : puzzle.missLong;
+      return {
+        isCorrect: false,
+        title: copy.title,
+        body: copy.body,
+        missDetail: isShort ? 'short' : 'long',
+      };
+    }
+
+    case 'open-constraint': {
+      const isUnit = state.shaded === 1;
+      const strictlyAboveLower = state.cuts * puzzle.lowerNum < puzzle.lowerDen;
+      const strictlyBelowUpper = puzzle.upperDen < state.cuts * puzzle.upperNum;
+      if (isUnit && strictlyAboveLower && strictlyBelowUpper) {
+        return {
+          isCorrect: true,
+          title: puzzle.hit.title,
+          body: interpolateTemplate(puzzle.hit.bodyTemplate, { cuts: state.cuts }),
+          missDetail: null,
+        };
+      }
+      if (!isUnit) {
+        return {
+          isCorrect: false,
+          title: puzzle.missNotUnit.title,
+          body: puzzle.missNotUnit.body,
+          missDetail: 'not-unit',
+        };
+      }
+      if (!strictlyBelowUpper) {
+        return {
+          isCorrect: false,
+          title: puzzle.missTooBig.title,
+          body: puzzle.missTooBig.body,
+          missDetail: 'too-big',
+        };
+      }
+      return {
+        isCorrect: false,
+        title: puzzle.missTooSmall.title,
+        body: puzzle.missTooSmall.body,
+        missDetail: 'too-small',
+      };
+    }
+
+    case 'number-line': {
+      const isCorrect = isNumberLineHit(state.pinValue, puzzle.targetVal, puzzle.tolerance);
+      if (isCorrect) {
+        return {
+          isCorrect: true,
+          title: puzzle.hit.title,
+          body: puzzle.hit.body,
+          missDetail: null,
+        };
+      }
+      switch (puzzle.nlMode) {
+        case 'half-warmup': {
+          const isLeft = state.pinValue < 0.5;
+          const copy = isLeft ? puzzle.missLeft : puzzle.missRight;
+          return {
+            isCorrect: false,
+            title: copy.title,
+            body: copy.body,
+            missDetail: isLeft ? 'left-of-half' : 'right-of-half',
+          };
+        }
+        case 'three-fourths': {
+          if (state.pinValue < 0.5) {
+            return {
+              isCorrect: false,
+              title: puzzle.missBelowHalf.title,
+              body: puzzle.missBelowHalf.body,
+              missDetail: 'below-half',
+            };
+          }
+          if (state.pinValue < puzzle.targetVal) {
+            return {
+              isCorrect: false,
+              title: puzzle.missBetweenHalfTarget.title,
+              body: puzzle.missBetweenHalfTarget.body,
+              missDetail: 'between-half-target',
+            };
+          }
+          return {
+            isCorrect: false,
+            title: puzzle.missAboveTarget.title,
+            body: puzzle.missAboveTarget.body,
+            missDetail: 'above-target',
+          };
+        }
+        case 'two-fifths': {
+          if (state.pinValue > 0.5) {
+            return {
+              isCorrect: false,
+              title: puzzle.missAboveHalf.title,
+              body: puzzle.missAboveHalf.body,
+              missDetail: 'above-half',
+            };
+          }
+          if (state.pinValue > puzzle.targetVal) {
+            return {
+              isCorrect: false,
+              title: puzzle.missCloseToHalf.title,
+              body: puzzle.missCloseToHalf.body,
+              missDetail: 'close-to-half',
+            };
+          }
+          return {
+            isCorrect: false,
+            title: puzzle.missTooFarLeft.title,
+            body: puzzle.missTooFarLeft.body,
+            missDetail: 'too-far-left',
+          };
+        }
+        case 'five-fourths': {
+          if (state.pinValue <= 1.0) {
+            return {
+              isCorrect: false,
+              title: puzzle.missAtOrBelowOne.title,
+              body: puzzle.missAtOrBelowOne.body,
+              missDetail: 'at-or-below-one',
+            };
+          }
+          if (state.pinValue < puzzle.targetVal) {
+            return {
+              isCorrect: false,
+              title: puzzle.missJustPastOne.title,
+              body: puzzle.missJustPastOne.body,
+              missDetail: 'just-past-one',
+            };
+          }
+          return {
+            isCorrect: false,
+            title: puzzle.missTooFarPastOne.title,
+            body: puzzle.missTooFarPastOne.body,
+            missDetail: 'too-far-past-one',
+          };
+        }
+        case 'three-halves': {
+          if (state.pinValue <= 1.0) {
+            return {
+              isCorrect: false,
+              title: puzzle.missAtOrBelowOne.title,
+              body: puzzle.missAtOrBelowOne.body,
+              missDetail: 'at-or-below-one',
+            };
+          }
+          if (state.pinValue < puzzle.targetVal) {
+            return {
+              isCorrect: false,
+              title: puzzle.missTooCloseOne.title,
+              body: puzzle.missTooCloseOne.body,
+              missDetail: 'too-close-one',
+            };
+          }
+          return {
+            isCorrect: false,
+            title: puzzle.missTooCloseTwo.title,
+            body: puzzle.missTooCloseTwo.body,
+            missDetail: 'too-close-two',
+          };
+        }
+
+        default:
+          return assertNever(puzzle);
+      }
+    }
+
+    case 'equiv-bar': {
+      const isShort = state.shaded * puzzle.refDen < puzzle.refNum * state.cuts;
+      const isEqual = state.shaded * puzzle.refDen === puzzle.refNum * state.cuts;
+
+      switch (puzzle.mode) {
+        case 'exact-fourths': {
+          if (state.cuts === puzzle.exactDen && isEqual) {
+            return {
+              isCorrect: true,
+              title: puzzle.hit.title,
+              body: puzzle.hit.body,
+              missDetail: null,
+            };
+          }
+          if (state.cuts !== puzzle.exactDen) {
+            return {
+              isCorrect: false,
+              title: puzzle.missWrongCuts.title,
+              body: puzzle.missWrongCuts.body,
+              missDetail: 'wrong-cuts',
+            };
+          }
+          return {
+            isCorrect: false,
+            title: puzzle.missShade.title,
+            body: puzzle.missShade.body,
+            missDetail: isShort ? 'short' : 'long',
+          };
+        }
+
+        case 'forbidden-thirds':
+        case 'forbidden-thirds-one': {
+          if (
+            state.cuts > puzzle.refDen &&
+            state.cuts % puzzle.refDen === 0 &&
+            !puzzle.lockedCuts.includes(state.cuts) &&
+            state.shaded > 0 &&
+            isEqual
+          ) {
+            return {
+              isCorrect: true,
+              title: puzzle.hit.title,
+              body: interpolateTemplate(puzzle.hit.bodyTemplate, {
+                mult: state.cuts / puzzle.refDen,
+                shaded: state.shaded,
+                cuts: state.cuts,
+              }),
+              missDetail: null,
+            };
+          }
+          const copy = isShort ? puzzle.missShort : puzzle.missLong;
+          return {
+            isCorrect: false,
+            title: copy.title,
+            body: copy.body,
+            missDetail: isShort ? 'short' : 'long',
+          };
+        }
+
+        case 'simplify-eighths':
+        case 'simplify-sixths': {
+          if (
+            state.cuts < puzzle.refDen &&
+            !puzzle.lockedCuts.includes(state.cuts) &&
+            state.shaded > 0 &&
+            isEqual
+          ) {
+            return {
+              isCorrect: true,
+              title: puzzle.hit.title,
+              body: puzzle.hit.body,
+              missDetail: null,
+            };
+          }
+          const copy = isShort ? puzzle.missShort : puzzle.missLong;
+          return {
+            isCorrect: false,
+            title: copy.title,
+            body: copy.body,
+            missDetail: isShort ? 'short' : 'long',
+          };
+        }
+
+        default:
+          return assertNever(puzzle);
+      }
+    }
+
+    case 'multi-select-equiv': {
+      let hasWrong = false;
+      let missingCount = 0;
+      for (const opt of puzzle.options) {
+        const picked = state.selectedMultiIds.includes(opt.id);
+        if (picked && !opt.isHalf) {
+          hasWrong = true;
+        }
+        if (!picked && opt.isHalf) {
+          missingCount += 1;
+        }
+      }
+      const isCorrect = !hasWrong && missingCount === 0;
+      if (isCorrect) {
+        return {
+          isCorrect: true,
+          title: puzzle.hit.title,
+          body: puzzle.hit.body,
+          missDetail: null,
+        };
+      }
+      if (submissionNumber === 1) {
+        const copy = hasWrong ? puzzle.miss1Wrong : puzzle.miss1Missing;
+        return {
+          isCorrect: false,
+          title: copy.title,
+          body: copy.body,
+          missDetail: hasWrong ? 'wrong-pick' : 'missing-match',
+        };
+      }
+      return {
+        isCorrect: false,
+        title: puzzle.miss2.title,
+        body: puzzle.miss2.body,
+        missDetail: hasWrong ? 'wrong-pick' : 'missing-match',
+      };
+    }
+
+    case 'order-three': {
+      const isCorrect =
+        state.orderSlots[0] === puzzle.correctOrder[0] &&
+        state.orderSlots[1] === puzzle.correctOrder[1] &&
+        state.orderSlots[2] === puzzle.correctOrder[2];
+      const copy = isCorrect ? puzzle.hit : submissionNumber === 1 ? puzzle.miss1 : puzzle.miss2;
+      return {
+        isCorrect,
+        title: copy.title,
+        body: copy.body,
+        missDetail: isCorrect ? null : 'wrong-order',
+      };
+    }
+  }
+}
+
+function upsertAttemptRecord(
+  attempts: readonly FractionsAttemptRecord[],
+  record: FractionsAttemptRecord,
+): readonly FractionsAttemptRecord[] {
+  const lastIndex = attempts.length - 1;
+  if (lastIndex >= 0 && attempts[lastIndex].puzzleId === record.puzzleId) {
+    return [...attempts.slice(0, lastIndex), record];
+  }
+  return [...attempts, record];
+}
+
+function isWorkspaceAtDefaults(state: FractionsState, puzzle: FractionsPuzzleSpec): boolean {
+  return (
+    state.selectedChoice === null &&
+    state.cuts === getDefaultCutsForPuzzle(puzzle) &&
+    state.shaded === 0 &&
+    state.pinPlaced === false &&
+    state.pinValue === 0 &&
+    state.selectedMultiIds.length === 0 &&
+    state.orderSlots[0] === null &&
+    state.orderSlots[1] === null &&
+    state.orderSlots[2] === null
+  );
+}
+
+/**
+ * Pure MVU transition function returning `[nextState, effects]`.
+ * Invalid or redundant messages return `[state, EMPTY_EFFECTS]` preserving referential equality.
+ */
+export function updateFractions(state: FractionsState, msg: FractionsMsg): FractionsTransition {
+  switch (msg.type) {
+    case 'SelectChoice': {
+      if (state.phase !== 'active') {
+        return [state, EMPTY_EFFECTS];
+      }
+      const puzzle = getCurrentFractionsPuzzle(state);
+      if (
+        puzzle.kind !== 'veiled-compare' &&
+        puzzle.kind !== 'broken-claim' &&
+        puzzle.kind !== 'tick-mistake' &&
+        puzzle.kind !== 'duel-compare'
+      ) {
+        return [state, EMPTY_EFFECTS];
+      }
+      const validChoice = puzzle.choices.some((choice) => choice.value === msg.value);
+      if (!validChoice || state.selectedChoice === msg.value) {
+        return [state, EMPTY_EFFECTS];
+      }
+      return [{ ...state, selectedChoice: msg.value }, EMPTY_EFFECTS];
+    }
+
+    case 'SelectCut': {
+      if (state.phase !== 'active') {
+        return [state, EMPTY_EFFECTS];
+      }
+      const puzzle = getCurrentFractionsPuzzle(state);
+      if (
+        puzzle.kind !== 'mystery-bar' &&
+        puzzle.kind !== 'open-constraint' &&
+        puzzle.kind !== 'equiv-bar'
+      ) {
+        return [state, EMPTY_EFFECTS];
+      }
+      if (
+        typeof msg.cuts !== 'number' ||
+        !Number.isInteger(msg.cuts) ||
+        !puzzle.cutOptions.includes(msg.cuts) ||
+        puzzle.lockedCuts.includes(msg.cuts) ||
+        state.cuts === msg.cuts
+      ) {
+        return [state, EMPTY_EFFECTS];
+      }
+      const nextShaded = Math.min(state.shaded, msg.cuts);
+      return [{ ...state, cuts: msg.cuts, shaded: nextShaded }, EMPTY_EFFECTS];
+    }
+
+    case 'ToggleSegment': {
+      if (state.phase !== 'active') {
+        return [state, EMPTY_EFFECTS];
+      }
+      const puzzle = getCurrentFractionsPuzzle(state);
+      if (!isConstructiveBarPuzzle(puzzle)) {
+        return [state, EMPTY_EFFECTS];
+      }
+      if (
+        typeof msg.segmentIndex !== 'number' ||
+        !Number.isInteger(msg.segmentIndex) ||
+        msg.segmentIndex < 0 ||
+        msg.segmentIndex >= state.cuts
+      ) {
+        return [state, EMPTY_EFFECTS];
+      }
+      const clickedCount = msg.segmentIndex + 1;
+      const nextShaded = clickedCount === state.shaded ? clickedCount - 1 : clickedCount;
+      if (nextShaded === state.shaded) {
+        return [state, EMPTY_EFFECTS];
+      }
+      return [{ ...state, shaded: nextShaded }, EMPTY_EFFECTS];
+    }
+
+    case 'SetShadedCount': {
+      if (state.phase !== 'active') {
+        return [state, EMPTY_EFFECTS];
+      }
+      const puzzle = getCurrentFractionsPuzzle(state);
+      if (!isConstructiveBarPuzzle(puzzle)) {
+        return [state, EMPTY_EFFECTS];
+      }
+      if (
+        typeof msg.shaded !== 'number' ||
+        !Number.isInteger(msg.shaded) ||
+        msg.shaded < 0 ||
+        msg.shaded > state.cuts ||
+        msg.shaded === state.shaded
+      ) {
+        return [state, EMPTY_EFFECTS];
+      }
+      return [{ ...state, shaded: msg.shaded }, EMPTY_EFFECTS];
+    }
+
+    case 'SetNumberLinePos': {
+      if (state.phase !== 'active') {
+        return [state, EMPTY_EFFECTS];
+      }
+      const puzzle = getCurrentFractionsPuzzle(state);
+      if (puzzle.kind !== 'number-line') {
+        return [state, EMPTY_EFFECTS];
+      }
+      if (typeof msg.value !== 'number' || !Number.isFinite(msg.value)) {
+        return [state, EMPTY_EFFECTS];
+      }
+      const snapped = roundNumberLineValue(msg.value, puzzle.maxVal);
+      if (state.pinPlaced && state.pinValue === snapped) {
+        return [state, EMPTY_EFFECTS];
+      }
+      return [{ ...state, pinPlaced: true, pinValue: snapped }, EMPTY_EFFECTS];
+    }
+
+    case 'StepNumberLine': {
+      if (state.phase !== 'active') {
+        return [state, EMPTY_EFFECTS];
+      }
+      const puzzle = getCurrentFractionsPuzzle(state);
+      if (puzzle.kind !== 'number-line') {
+        return [state, EMPTY_EFFECTS];
+      }
+      const nextValue = stepNumberLineValue(
+        state.pinValue,
+        state.pinPlaced,
+        puzzle.maxVal,
+        msg.direction,
+        Boolean(msg.fine),
+      );
+      if (state.pinPlaced && state.pinValue === nextValue) {
+        return [state, EMPTY_EFFECTS];
+      }
+      return [{ ...state, pinPlaced: true, pinValue: nextValue }, EMPTY_EFFECTS];
+    }
+
+    case 'ToggleMultiSelect': {
+      if (state.phase !== 'active') {
+        return [state, EMPTY_EFFECTS];
+      }
+      const puzzle = getCurrentFractionsPuzzle(state);
+      if (puzzle.kind !== 'multi-select-equiv') {
+        return [state, EMPTY_EFFECTS];
+      }
+      const existsInSpec = puzzle.options.some((opt) => opt.id === msg.id);
+      if (!existsInSpec) {
+        return [state, EMPTY_EFFECTS];
+      }
+      const isSelected = state.selectedMultiIds.includes(msg.id);
+      const nextSet = new Set(state.selectedMultiIds);
+      if (isSelected) {
+        nextSet.delete(msg.id);
+      } else {
+        nextSet.add(msg.id);
+      }
+      const nextSelected = puzzle.options.map((opt) => opt.id).filter((id) => nextSet.has(id));
+      return [{ ...state, selectedMultiIds: nextSelected }, EMPTY_EFFECTS];
+    }
+
+    case 'PlaceOrderTile': {
+      if (state.phase !== 'active') {
+        return [state, EMPTY_EFFECTS];
+      }
+      const puzzle = getCurrentFractionsPuzzle(state);
+      if (puzzle.kind !== 'order-three') {
+        return [state, EMPTY_EFFECTS];
+      }
+      const validTile = puzzle.tiles.some((tile) => tile.id === msg.tileId);
+      if (!validTile) {
+        return [state, EMPTY_EFFECTS];
+      }
+
+      const prevSlot = state.orderSlots.indexOf(msg.tileId);
+      let targetSlot: OrderSlotIndex;
+      if (msg.slotIndex !== undefined) {
+        if (msg.slotIndex !== 0 && msg.slotIndex !== 1 && msg.slotIndex !== 2) {
+          return [state, EMPTY_EFFECTS];
+        }
+        targetSlot = msg.slotIndex;
+      } else {
+        if (prevSlot !== -1) {
+          return [state, EMPTY_EFFECTS];
+        }
+        const emptyIdx = state.orderSlots.indexOf(null);
+        if (emptyIdx === -1) {
+          return [state, EMPTY_EFFECTS];
+        }
+        targetSlot = emptyIdx as OrderSlotIndex;
+      }
+
+      if (state.orderSlots[targetSlot] === msg.tileId) {
+        return [state, EMPTY_EFFECTS];
+      }
+
+      const nextSlots: [string | null, string | null, string | null] = [
+        state.orderSlots[0],
+        state.orderSlots[1],
+        state.orderSlots[2],
+      ];
+      const occupant = nextSlots[targetSlot];
+      if (prevSlot !== -1) {
+        nextSlots[prevSlot] = occupant;
+      }
+      nextSlots[targetSlot] = msg.tileId;
+
+      return [{ ...state, orderSlots: nextSlots }, EMPTY_EFFECTS];
+    }
+
+    case 'RemoveOrderSlot': {
+      if (state.phase !== 'active') {
+        return [state, EMPTY_EFFECTS];
+      }
+      const puzzle = getCurrentFractionsPuzzle(state);
+      if (puzzle.kind !== 'order-three') {
+        return [state, EMPTY_EFFECTS];
+      }
+      if (
+        (msg.slotIndex !== 0 && msg.slotIndex !== 1 && msg.slotIndex !== 2) ||
+        state.orderSlots[msg.slotIndex] === null
+      ) {
+        return [state, EMPTY_EFFECTS];
+      }
+      const nextSlots: [string | null, string | null, string | null] = [
+        state.orderSlots[0],
+        state.orderSlots[1],
+        state.orderSlots[2],
+      ];
+      nextSlots[msg.slotIndex] = null;
+      return [{ ...state, orderSlots: nextSlots }, EMPTY_EFFECTS];
+    }
+
+    case 'ResetPuzzle': {
+      if (state.phase !== 'active') {
+        return [state, EMPTY_EFFECTS];
+      }
+      const puzzle = getCurrentFractionsPuzzle(state);
+      if (isWorkspaceAtDefaults(state, puzzle)) {
+        return [state, EMPTY_EFFECTS];
+      }
+      return [
+        {
+          ...state,
+          selectedChoice: null,
+          cuts: getDefaultCutsForPuzzle(puzzle),
+          shaded: 0,
+          pinPlaced: false,
+          pinValue: 0,
+          selectedMultiIds: [],
+          orderSlots: EMPTY_SLOTS,
+        },
+        EMPTY_EFFECTS,
+      ];
+    }
+
+    case 'SubmitAnswer': {
+      if (!canSubmitFractionsAnswer(state)) {
+        return [state, EMPTY_EFFECTS];
+      }
+      const puzzle = getCurrentFractionsPuzzle(state);
+      const nextSubmissions = state.currentPuzzleSubmissions + 1;
+      const evaluation = evaluatePuzzleSubmission(state, puzzle, nextSubmissions);
+      const classifiedDiagnostic = classifyFractionsAttempt({
+        puzzle,
+        isCorrect: evaluation.isCorrect,
+        selectedChoice: state.selectedChoice,
+        cuts: state.cuts,
+        shaded: state.shaded,
+        pinValue: state.pinValue,
+        selectedMultiIds: state.selectedMultiIds,
+        orderSlots: state.orderSlots,
+      });
+
+      const firstTryCorrect =
+        state.currentPuzzleFirstTryCorrect === null
+          ? evaluation.isCorrect
+          : state.currentPuzzleFirstTryCorrect;
+      const firstDiagnostic =
+        state.currentPuzzleFirstDiagnostic === null && !evaluation.isCorrect
+          ? classifiedDiagnostic
+          : state.currentPuzzleFirstDiagnostic;
+
+      const isBinary = isBinaryCounterexamplePuzzle(puzzle);
+      const isAttempt1NonBinaryMiss =
+        !evaluation.isCorrect && !isBinary && state.puzzleAttempt === 1;
+
+      if (isAttempt1NonBinaryMiss) {
+        const retryFeedback: FractionsFeedback = {
+          outcome: 'retry',
+          isRetry: true,
+          revealProof: false,
+          allowTryAgainOnReveal: false,
+          title: evaluation.title,
+          body: evaluation.body,
+          diagnosticCode: classifiedDiagnostic,
+          missDetail: evaluation.missDetail,
+        };
+        return [
+          {
+            ...state,
+            phase: 'feedback',
+            feedback: retryFeedback,
+            currentPuzzleFirstTryCorrect: firstTryCorrect,
+            currentPuzzleFirstDiagnostic: firstDiagnostic,
+            currentPuzzleSubmissions: nextSubmissions,
+          },
+          EMPTY_EFFECTS,
+        ];
+      }
+
+      const settledDiagnostic = evaluation.isCorrect
+        ? firstDiagnostic
+        : (classifiedDiagnostic ?? firstDiagnostic);
+      const feedback: FractionsFeedback = evaluation.isCorrect
+        ? {
+            outcome: 'correct',
+            isRetry: false,
+            revealProof: true,
+            allowTryAgainOnReveal: false,
+            title: evaluation.title,
+            body: evaluation.body,
+            diagnosticCode: null,
+            missDetail: null,
+          }
+        : {
+            outcome: 'reveal-miss',
+            isRetry: false,
+            revealProof: true,
+            allowTryAgainOnReveal: true,
+            title: evaluation.title,
+            body: evaluation.body,
+            diagnosticCode: settledDiagnostic,
+            missDetail: evaluation.missDetail,
+          };
+
+      const attemptRecord: FractionsAttemptRecord = {
+        puzzleId: puzzle.id,
+        kind: puzzle.kind,
+        firstTryCorrect,
+        attemptsOnPuzzle: nextSubmissions,
+        solved: evaluation.isCorrect,
+        diagnosticCode: settledDiagnostic,
+      };
+      const nextAttempts = upsertAttemptRecord(state.attempts, attemptRecord);
+
+      if (evaluation.isCorrect) {
+        const nextVfxCount = state.vfxTriggerCount + 1;
+        return [
+          {
+            ...state,
+            phase: 'feedback',
+            feedback,
+            attempts: nextAttempts,
+            currentPuzzleFirstTryCorrect: firstTryCorrect,
+            currentPuzzleFirstDiagnostic: firstDiagnostic,
+            currentPuzzleSubmissions: nextSubmissions,
+            vfxTriggerCount: nextVfxCount,
+          },
+          [{ type: 'TriggerBurstVfx', triggerCount: nextVfxCount }],
+        ];
+      }
+
+      return [
+        {
+          ...state,
+          phase: 'feedback',
+          feedback,
+          attempts: nextAttempts,
+          currentPuzzleFirstTryCorrect: firstTryCorrect,
+          currentPuzzleFirstDiagnostic: firstDiagnostic,
+          currentPuzzleSubmissions: nextSubmissions,
+        },
+        EMPTY_EFFECTS,
+      ];
+    }
+
+    case 'RetryPuzzle': {
+      if (
+        state.phase !== 'feedback' ||
+        state.feedback === null ||
+        (!state.feedback.isRetry && !state.feedback.allowTryAgainOnReveal)
+      ) {
+        return [state, EMPTY_EFFECTS];
+      }
+      const puzzle = getCurrentFractionsPuzzle(state);
+      return [
+        {
+          ...state,
+          phase: 'active',
+          puzzleAttempt: state.puzzleAttempt + 1,
+          selectedChoice: isChoicePuzzle(puzzle) ? null : state.selectedChoice,
+          feedback: null,
+        },
+        EMPTY_EFFECTS,
+      ];
+    }
+
+    case 'AdvancePuzzle': {
+      if (state.phase !== 'feedback' || state.feedback === null || state.feedback.isRetry) {
+        return [state, EMPTY_EFFECTS];
+      }
+      const nextIndex = state.puzzleIndex + 1;
+      if (nextIndex >= state.spec.puzzles.length) {
+        const tier = computeFractionsCompletionTier(state.attempts, state.spec.puzzles.length);
+        const celebrateStars = tier === 'strong';
+        const nextVfxCount = celebrateStars ? state.vfxTriggerCount + 1 : state.vfxTriggerCount;
+        const effects: readonly FractionsEffect[] = celebrateStars
+          ? [
+              {
+                type: 'TriggerCompletionStars',
+                poolIndex: (state.sessionNumber - 1 + nextVfxCount) % PRECOMPUTED_STAR_POOL_SIZE,
+              },
+            ]
+          : EMPTY_EFFECTS;
+
+        return [
+          {
+            ...state,
+            phase: 'complete',
+            feedback: null,
+            vfxTriggerCount: nextVfxCount,
+            completionTier: tier,
+          },
+          effects,
+        ];
+      }
+
+      const nextPuzzle = state.spec.puzzles[nextIndex];
+      return [
+        {
+          ...state,
+          puzzleIndex: nextIndex,
+          puzzleAttempt: 1,
+          phase: 'active',
+          selectedChoice: null,
+          cuts: getDefaultCutsForPuzzle(nextPuzzle),
+          shaded: 0,
+          pinPlaced: false,
+          pinValue: 0,
+          selectedMultiIds: [],
+          orderSlots: EMPTY_SLOTS,
+          feedback: null,
+          currentPuzzleFirstTryCorrect: null,
+          currentPuzzleFirstDiagnostic: null,
+          currentPuzzleSubmissions: 0,
+        },
+        EMPTY_EFFECTS,
+      ];
+    }
+
+    case 'RestartLesson': {
+      const restarted = initFractions(state.spec, { sessionNumber: state.sessionNumber + 1 });
+      return [restarted, EMPTY_EFFECTS];
+    }
+
+    default:
+      return assertNever(msg);
+  }
+}
+
+/**
+ * Pure anti-spoiler visual view-state selector.
+ *
+ * Enforces all pre-commit and Attempt-1 non-spoiling invariants at the domain layer
+ * so UI components never accidentally reveal shutters, proof bars, target ticks,
+ * hop arcs, or alignment guides ahead of commit or solve.
+ */
+export function getFractionsVisualState(state: FractionsState): FractionsVisualState {
+  const puzzle = getCurrentFractionsPuzzle(state);
+  const isCommitted = state.phase === 'feedback';
+  const isCorrect = isCommitted && state.feedback?.outcome === 'correct';
+  const isRetryMiss = isCommitted && state.feedback?.isRetry === true;
+  const revealProof = isCommitted && state.feedback?.revealProof === true;
+
+  switch (puzzle.kind) {
+    case 'veiled-compare': {
+      const topPct = roundPct((puzzle.top.num / puzzle.top.den) * 100);
+      const botPct = roundPct((puzzle.bot.num / puzzle.bot.den) * 100);
+      const winnerPct =
+        puzzle.winnerPct ??
+        (puzzle.proofMode === 'slide-double-eighth' ? 25 : Math.max(topPct, botPct));
+
+      return {
+        kind: 'veiled-compare',
+        revealProof,
+        showSegments: revealProof,
+        showCuts: revealProof,
+        shutterClosed: !revealProof,
+        winnerPct: revealProof ? winnerPct : null,
+        proofPill: revealProof ? puzzle.proofPill : null,
+        topBar: revealProof
+          ? computeEqualBarGeometry({ cuts: puzzle.top.den, shaded: puzzle.top.num, tone: 'leaf' })
+          : null,
+        botBar: revealProof
+          ? computeEqualBarGeometry({ cuts: puzzle.bot.den, shaded: puzzle.bot.num, tone: 'sky' })
+          : null,
+        ghostSlice:
+          revealProof && puzzle.proofMode === 'slide-double-eighth'
+            ? { leftPct: 12.5, widthPct: 12.5 }
+            : null,
+      };
+    }
+
+    case 'broken-claim': {
+      return {
+        kind: 'broken-claim',
+        revealProof,
+        showReferenceBar: revealProof,
+        showStackedLadder: revealProof,
+        geometry: computeBrokenClaimGeometry(puzzle.pieces),
+      };
+    }
+
+    case 'mystery-bar': {
+      const targetPct = roundPct((puzzle.targetNum / puzzle.targetDen) * 100);
+      const userBar = computeEqualBarGeometry({
+        cuts: state.cuts,
+        shaded: state.shaded,
+        tone: 'sky',
+      });
+      const isMiss = isCommitted && !isCorrect;
+      const gapDirection: 'short' | 'long' | null = isMiss
+        ? state.feedback?.missDetail === 'short'
+          ? 'short'
+          : 'long'
+        : null;
+
+      return {
+        kind: 'mystery-bar',
+        revealProof,
+        revealTargetValue: revealProof,
+        showAlignmentGuide: isCommitted,
+        showLockLine: isCorrect,
+        showUserBadge: isCorrect,
+        gapDirection,
+        gapBracket: isMiss ? computeGapBracketGeometry(userBar.shadedPct, targetPct) : null,
+        targetPct,
+        userBar,
+      };
+    }
+
+    case 'open-constraint': {
+      const upperBar = computeEqualBarGeometry({
+        cuts: puzzle.upperDen,
+        shaded: puzzle.upperNum,
+        tone: 'leaf',
+      });
+      const userBar = computeEqualBarGeometry({
+        cuts: state.cuts,
+        shaded: state.shaded,
+        tone: 'sky',
+      });
+      const missDetail = isCommitted ? (state.feedback?.missDetail ?? null) : null;
+      const showUpperBoundGuide =
+        isCorrect || (isCommitted && missDetail === 'too-big' && state.cuts <= puzzle.upperDen);
+      const showLowerBoundBar = revealProof;
+      const showLowerBoundGuide = isCorrect || (revealProof && missDetail === 'too-small');
+      const showAlignmentGuide =
+        isCommitted && (isCorrect || showUpperBoundGuide || showLowerBoundGuide);
+
+      return {
+        kind: 'open-constraint',
+        revealProof,
+        showAlignmentGuide,
+        showUpperBoundGuide,
+        showLowerBoundBar,
+        showLowerBoundGuide,
+        upperBar,
+        userBar,
+        lowerBar: showLowerBoundBar
+          ? computeEqualBarGeometry({
+              cuts: puzzle.lowerDen,
+              shaded: puzzle.lowerNum,
+              tone: 'leaf',
+            })
+          : null,
+      };
+    }
+
+    case 'tick-mistake': {
+      return {
+        kind: 'tick-mistake',
+        revealProof,
+        showProofArcs: revealProof,
+        showTrueFractionMarker: revealProof,
+        geometry: computeTickMistakeGeometry(puzzle, revealProof),
+      };
+    }
+
+    case 'number-line': {
+      const geometry = computeNumberLineGeometry({
+        puzzle,
+        pinPlaced: state.pinPlaced,
+        pinValue: state.pinValue,
+        isCorrect,
+        isRetryMiss,
+        revealProof,
+        missDetail: isCommitted ? (state.feedback?.missDetail ?? null) : null,
+      });
+
+      return {
+        kind: 'number-line',
+        revealProof,
+        pinPlaced: state.pinPlaced,
+        showProofArcs: revealProof,
+        showTargetTick: revealProof,
+        showPreCommitReadout: false,
+        geometry,
+      };
+    }
+
+    case 'equiv-bar': {
+      const isMiss = isCommitted && !isCorrect;
+      const missDetail = isCommitted ? (state.feedback?.missDetail ?? null) : null;
+      const showSlide = isCorrect || (isMiss && missDetail !== 'wrong-cuts');
+      const mergeOddRefSeams =
+        isCorrect && (puzzle.mode === 'simplify-eighths' || puzzle.mode === 'simplify-sixths');
+
+      let overlayFractions: readonly number[] = [];
+      if (isCorrect) {
+        if (puzzle.mode === 'exact-fourths') {
+          overlayFractions = [0.5];
+        } else if (puzzle.mode === 'forbidden-thirds') {
+          overlayFractions = [1 / 3, 2 / 3];
+        } else if (puzzle.mode === 'forbidden-thirds-one') {
+          overlayFractions = [1 / 3];
+        }
+      }
+
+      const refBar = computeEqualBarGeometry({
+        cuts: puzzle.refDen,
+        shaded: puzzle.refNum,
+        tone: 'leaf',
+        mergeOddSeams: mergeOddRefSeams,
+      });
+      const userBar = computeEqualBarGeometry({
+        cuts: state.cuts,
+        shaded: state.shaded,
+        tone: 'sky',
+        overlayFractions,
+      });
+
+      return {
+        kind: 'equiv-bar',
+        revealProof,
+        showAlignmentGuide: showSlide,
+        showLockLine: isCorrect,
+        mergeOddRefSeams,
+        pulseCutPicker: isMiss && missDetail === 'wrong-cuts',
+        gapBracket:
+          showSlide && isMiss
+            ? computeGapBracketGeometry(userBar.shadedPct, refBar.shadedPct)
+            : null,
+        refBar,
+        userBar,
+      };
+    }
+
+    case 'multi-select-equiv': {
+      return {
+        kind: 'multi-select-equiv',
+        revealProof,
+        showProofBars: revealProof,
+        proof: revealProof ? computeMultiSelectProofGeometry(puzzle) : null,
+      };
+    }
+
+    case 'duel-compare': {
+      return {
+        kind: 'duel-compare',
+        revealProof,
+        showProofBars: revealProof,
+        proof: revealProof ? computeDuelProofGeometry(puzzle) : null,
+      };
+    }
+
+    case 'order-three': {
+      return {
+        kind: 'order-three',
+        revealProof,
+        showProofBars: revealProof,
+        proof: revealProof ? computeOrderThreeProofGeometry(puzzle, state.orderSlots) : null,
+      };
+    }
+  }
+}

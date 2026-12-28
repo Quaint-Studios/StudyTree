@@ -1112,8 +1112,8 @@ describe('Fractions lesson schema validation and security boundaries', () => {
       expect(await loadFractionsLessonSpec(badId)).toBeNull();
     }
 
-    // Default loader loads and validates live Unit 1 Lesson 1 by slug and canonical ID,
-    // while keeping unshipped Lessons 2..4 fail-closed to null.
+    // Default loader loads and validates live Unit 1 Lessons 1 and 2 by slug and canonical ID,
+    // while keeping unshipped Unit 2 Lessons 1 and 2 fail-closed to null.
     const liveL1BySlug = await loadFractionsLessonSpec('more-cuts-make-smaller-pieces');
     expect(liveL1BySlug).not.toBeNull();
     expect(liveL1BySlug).toEqual(validateFractionsLessonSpec(createLesson1Raw()));
@@ -1124,9 +1124,17 @@ describe('Fractions lesson schema validation and security boundaries', () => {
     );
     expect(liveL1ByCanonicalId).toEqual(liveL1BySlug);
 
-    for (const unshippedId of [
-      'fractions-on-the-number-line',
+    const liveL2BySlug = await loadFractionsLessonSpec('fractions-on-the-number-line');
+    expect(liveL2BySlug).not.toBeNull();
+    expect(liveL2BySlug).toEqual(validateFractionsLessonSpec(createLesson2Raw()));
+    expect(liveL2BySlug?.puzzles).toHaveLength(6);
+
+    const liveL2ByCanonicalId = await loadFractionsLessonSpec(
       'math-s2-09-u1-fractions-on-the-number-line',
+    );
+    expect(liveL2ByCanonicalId).toEqual(liveL2BySlug);
+
+    for (const unshippedId of [
       'same-size-different-cuts',
       'math-s2-09-u2-same-size-different-cuts',
       'benchmark-comparing',
@@ -1705,7 +1713,8 @@ describe('Fractions MVU engine interactions, anti-spoiler invariants, and attemp
       }
     }
 
-    // Verify pure diagnostic classifier returns null on correct answers and geometry helpers validate cleanly.
+    // Verify pure diagnostic classifier returns null on correct answers, classifies
+    // endpoint-counting-on-number-line across Lesson 2 number-line modes, and validates geometry.
     expect(
       classifyFractionsAttempt({
         puzzle: l1.puzzles[0],
@@ -1718,6 +1727,56 @@ describe('Fractions MVU engine interactions, anti-spoiler invariants, and attemp
         orderSlots: [null, null, null],
       }),
     ).toBeNull();
+
+    const l2Spec = getAllCanonicalSpecs()[1];
+    expect(
+      classifyFractionsAttempt({
+        puzzle: l2Spec.puzzles[1],
+        isCorrect: false,
+        selectedChoice: 'yes',
+        cuts: 2,
+        shaded: 0,
+        pinValue: 0,
+        selectedMultiIds: [],
+        orderSlots: [null, null, null],
+      }),
+    ).toBe('endpoint-counting-on-number-line');
+    expect(
+      classifyFractionsAttempt({
+        puzzle: l2Spec.puzzles[2],
+        isCorrect: false,
+        selectedChoice: null,
+        cuts: 2,
+        shaded: 0,
+        pinValue: 0.4,
+        selectedMultiIds: [],
+        orderSlots: [null, null, null],
+      }),
+    ).toBe('endpoint-counting-on-number-line');
+    expect(
+      classifyFractionsAttempt({
+        puzzle: l2Spec.puzzles[3],
+        isCorrect: false,
+        selectedChoice: null,
+        cuts: 2,
+        shaded: 0,
+        pinValue: 0.65,
+        selectedMultiIds: [],
+        orderSlots: [null, null, null],
+      }),
+    ).toBe('endpoint-counting-on-number-line');
+    expect(
+      classifyFractionsAttempt({
+        puzzle: l2Spec.puzzles[5],
+        isCorrect: false,
+        selectedChoice: null,
+        cuts: 2,
+        shaded: 0,
+        pinValue: 0.9,
+        selectedMultiIds: [],
+        orderSlots: [null, null, null],
+      }),
+    ).toBe('endpoint-counting-on-number-line');
 
     expect(
       verifyEqualBarGeometry(

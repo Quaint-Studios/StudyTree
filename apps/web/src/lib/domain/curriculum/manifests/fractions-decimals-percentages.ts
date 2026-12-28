@@ -24,6 +24,7 @@ if (!fractionsCourse) {
 
 const COURSE_SLUG = fractionsCourse.slug;
 const MORE_CUTS_LESSON_SLUG = 'more-cuts-make-smaller-pieces';
+const NUMBER_LINE_LESSON_SLUG = 'fractions-on-the-number-line';
 const FRACTIONS_REVIEW_URL =
   'https://github.com/Quaint-Studios/StudyTree/blob/main/curriculum/mathematics/stage-2/09-fractions-decimals-percentages/README.md';
 
@@ -94,6 +95,73 @@ export const MORE_CUTS_OVERVIEW_CONTENT: LessonOverviewContent = {
   ctaSubtitle: '6 untimed visual puzzles, calm proof reveals, jump right in.',
 };
 
+export const NUMBER_LINE_OVERVIEW_CONTENT: LessonOverviewContent = {
+  seoTitle: 'Fractions on the Number Line: Stage 2 Lesson | StudyTree',
+  seoDescription:
+    'Count equal spaces to place fractions on 0 to 1 and 0 to 2 number lines across 6 interactive puzzles for ages 6 to 11. Free with no login.',
+  excerpt:
+    'Every fraction names an exact point on a number line, not just a shaded piece of a bar. Counting equal spaces from 0 instead of tick marks lets you place $\\frac{1}{2}$, $\\frac{3}{4}$, and $\\frac{2}{5}$ between 0 and 1, and continue smoothly past 1 to $\\frac{5}{4}$ and $\\frac{3}{2}$.',
+  facts: [
+    { label: 'Length', value: '6 interactive puzzles (~6 min)' },
+    { label: 'Focus', value: 'Number lines (0 to 1 and 0 to 2)' },
+    { label: 'Pacing', value: 'Untimed answers' },
+  ],
+  roundGroupsHeading: 'What happens in the 6 puzzles',
+  roundGroups: [
+    {
+      tag: 'Puzzles 1 to 2',
+      title: 'Warming up with halves and spotting tick-mark traps',
+      description:
+        'Place $\\frac{1}{2}$ on a bare 0 to 1 line without pre-drawn tick marks, then check whether drawing 4 interior ticks really marks $\\frac{1}{4}$ or creates 5 equal spaces ending at $\\frac{4}{5}$.',
+    },
+    {
+      tag: 'Puzzles 3 to 4',
+      title: 'Estimating fourths and fifths between 0 and 1',
+      description:
+        'Locate $\\frac{3}{4}$ and $\\frac{2}{5}$ on bare 0 to 1 number lines using mental halfway landmarks before parabolic jump arcs confirm each equal interval.',
+    },
+    {
+      tag: 'Puzzles 5 to 6',
+      title: 'Continuing past 1 whole on 0 to 2 number lines',
+      description:
+        'Step beyond 1 whole to place $\\frac{5}{4}$ and $\\frac{3}{2}$ on bare 0 to 2 rails, seeing how $\\frac{4}{4}$ and $\\frac{2}{2}$ reach 1 before one more unit jump lands on target.',
+    },
+  ],
+  parentGuideHeading: 'For parents and instructors',
+  parentGuideParagraphs: [
+    'Many children look at a number line and count tick marks instead of the equal spaces between them, so four marks inside 0 to 1 look like fourths even though they make five spaces. Keeping the rail bare before each answer invites learners to estimate distance from 0 before jump arcs reveal the exact equal intervals.',
+    'Every puzzle stays untimed. On a first miss, StudyTree offers a calm spatial cue such as a $\\frac{1}{2}$ landmark or the span from 0 to 1 without spoiling the target tick, then reveals full jump proofs once solved or on a second try.',
+  ],
+  curriculumFitHeading: 'Where this fits in Mathematics',
+  curriculumFitNoPrereqsLead: 'Continues Stage 2 Fractions.',
+  curriculumFitNoPrereqsBody:
+    'Builds directly on Why More Cuts Shrink Each Piece by turning unit-fraction bar lengths into measured jumps along 0 to 1 and 0 to 2 number lines before fraction equivalence.',
+  curriculumFitFooter: 'Part of Stage 2: Elementary School in Mathematics',
+  faqHeading: 'Common questions about fractions on a number line',
+  faqs: [
+    {
+      id: 'number-line-faq-spaces',
+      question: 'Why do 4 tick marks between 0 and 1 make fifths instead of fourths?',
+      answer:
+        'Each interior tick cuts the line into one more section, just like cutting a ribbon 4 times creates 5 pieces. Fractions measure equal spaces starting from 0, so the fourth interior tick lands at $\\frac{4}{5}$ while $\\frac{1}{4}$ stops after 1 of 4 equal spaces.',
+    },
+    {
+      id: 'number-line-faq-bare',
+      question: 'Why does StudyTree start with a bare number line instead of pre-drawn ticks?',
+      answer:
+        'When ticks are pre-drawn, learners can count marks mechanically without thinking about fraction size. Placing $\\frac{3}{4}$ or $\\frac{2}{5}$ on a bare line builds real mental benchmarks around $\\frac{1}{2}$ and 1 before jump arcs confirm the exact spot.',
+    },
+    {
+      id: 'number-line-faq-past-one',
+      question: 'How can a fraction like 5/4 or 3/2 be larger than 1?',
+      answer:
+        'A fraction counts repeated jumps of one unit size from 0. Four jumps of $\\frac{1}{4}$ reach 1 whole ($\\frac{4}{4}$), so a fifth jump lands at $\\frac{5}{4}$, and three jumps of $\\frac{1}{2}$ reach halfway between 1 and 2 at $\\frac{3}{2}$.',
+    },
+  ],
+  ctaTitle: 'Ready to try Fractions on the Number Line?',
+  ctaSubtitle: '6 untimed number-line puzzles, calm jump proofs, jump right in.',
+};
+
 const FRACTIONS_UNITS: readonly CurriculumUnit[] = [
   {
     id: 'math-c09-u1',
@@ -136,18 +204,31 @@ const FRACTIONS_UNITS: readonly CurriculumUnit[] = [
       {
         id: 'math-s2-09-u1-fractions-on-the-number-line',
         progressLessonId: 'math-s2-09-u1-fractions-on-the-number-line',
-        slug: 'fractions-on-the-number-line',
+        slug: NUMBER_LINE_LESSON_SLUG,
         courseSlug: COURSE_SLUG,
         unitNumber: 1,
         lessonNumber: 2,
         title: 'Fractions on the Number Line',
-        subtitle: 'Counting equal spaces on 0 to 1 and 0 to 2 rails',
+        subtitle: '6 untimed puzzles',
         description:
           'Count equal spaces instead of tick marks and place fractions onto bare 0 to 1 and 0 to 2 number lines.',
-        status: 'upcoming',
-        engine: null,
-        overviewHref: null,
-        practiceHref: null,
+        status: 'ready',
+        engine: 'fractions',
+        specId: NUMBER_LINE_LESSON_SLUG,
+        overviewHref: getMathLessonHref(COURSE_SLUG, NUMBER_LINE_LESSON_SLUG),
+        practiceHref: getMathLessonPracticeHref(COURSE_SLUG, NUMBER_LINE_LESSON_SLUG),
+        updatedAt: '2026-12-28',
+        ogImageKey: 'general',
+        timeRequired: 'PT6M',
+        reviewStatus: 'in-review',
+        reviewUrl: FRACTIONS_REVIEW_URL,
+        educationalLevel: 'Grades 3 to 5 (UK KS2)',
+        teaches: [
+          'Counting equal unit intervals instead of interior tick marks',
+          'Estimating proper fractions (1/2, 3/4, 2/5) on bare 0 to 1 number lines',
+          'Placing fractions greater than 1 (5/4, 3/2) on 0 to 2 number lines',
+        ],
+        overviewContent: NUMBER_LINE_OVERVIEW_CONTENT,
       },
     ],
   },
@@ -221,7 +302,7 @@ export const FRACTIONS_DECIMALS_PERCENTAGES_MANIFEST: CurriculumCourseManifest =
   updatedAt: '2026-12-28',
   ogImageKey: 'general',
   typicalAgeRange: '6-11',
-  courseWorkload: 'PT6M',
+  courseWorkload: 'PT12M',
   seoTitle: 'Fractions, Decimals & Percentages: Free Math Course | StudyTree',
   seoDescription:
     'Build intuition for unit fractions, number lines, equivalence, decimals, and percentages for ages 6 to 11 with free interactive lessons.',

@@ -68,6 +68,15 @@ export const READY_MATH_LESSONS: readonly ReadyMathLessonEntry[] = Object.freeze
     practiceHref:
       '/learn/math/fractions-decimals-percentages/more-cuts-make-smaller-pieces/practice',
   }),
+  Object.freeze({
+    id: 'math-s2-09-u1-fractions-on-the-number-line',
+    courseSlug: 'fractions-decimals-percentages',
+    lessonSlug: 'fractions-on-the-number-line',
+    title: 'Fractions on the Number Line',
+    overviewHref: '/learn/math/fractions-decimals-percentages/fractions-on-the-number-line',
+    practiceHref:
+      '/learn/math/fractions-decimals-percentages/fractions-on-the-number-line/practice',
+  }),
 ]);
 
 const EMPTY_READY_LESSONS: readonly ReadyMathLessonEntry[] = Object.freeze([]);

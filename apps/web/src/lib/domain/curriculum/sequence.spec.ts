@@ -182,7 +182,26 @@ describe('getAdjacentMathLessons', () => {
     const fractions = await loadMathCourseManifest('fractions-decimals-percentages');
     expect(fractions).not.toBeNull();
     if (!fractions) return;
-    expect(getAdjacentMathLessons(fractions, 'more-cuts-make-smaller-pieces')).toBeNull();
+    expect(getAdjacentMathLessons(fractions, 'more-cuts-make-smaller-pieces')).toEqual({
+      prev: null,
+      next: {
+        href: '/learn/math/fractions-decimals-percentages/fractions-on-the-number-line',
+        title: 'Fractions on the Number Line',
+        meta: 'Unit 1',
+        statusLabel: null,
+        badge: null,
+      },
+    });
+    expect(getAdjacentMathLessons(fractions, 'fractions-on-the-number-line')).toEqual({
+      prev: {
+        href: '/learn/math/fractions-decimals-percentages/more-cuts-make-smaller-pieces',
+        title: 'Why More Cuts Shrink Each Piece',
+        meta: 'Unit 1',
+        statusLabel: null,
+        badge: null,
+      },
+      next: null,
+    });
   });
 
   it('links adjacent navigable lessons across units and omits live status labels', async () => {

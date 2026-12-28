@@ -1,6 +1,6 @@
 # Fractions, Decimals & Percentages (StudyTree Stage 2 Math, Units 1 to 2)
 
-*In Review: cleared for early StudyTree interactive practice in Elementary School Mathematics starting with Unit 1 Lesson 1 (Why More Cuts Shrink Each Piece); still needs an elementary math educator pass before we drop the public "In Review" tag.*
+*In Review: cleared for early StudyTree interactive practice in Elementary School Mathematics across Unit 1 Lesson 1 (Why More Cuts Shrink Each Piece) and Unit 1 Lesson 2 (Fractions on the Number Line); still needs an elementary math educator pass before we drop the public "In Review" tag.*
 
 Children enter elementary school with years of reliable experience using whole numbers, where 8 is always larger than 4 and counting individual objects always gives the right total. When fractions arrive, those same habits collide with continuous rational quantities. Researchers call this pattern the whole-number bias [1, 2]. Rather than drilling symbol rules in isolation, StudyTree starts Stage 2 fractions by grounding fraction symbols directly in continuous length along aligned horizontal bars and number lines [3, 4].
 
@@ -19,13 +19,21 @@ Unit 1 Lesson 1 (*Why More Cuts Shrink Each Piece*) opens with six untimed puzzl
 - Constructive bar puzzles invite learners to slice a whole into equal pieces using discrete cut controls and shade to match an unlabeled target (`1/3`, accepting equivalent `2/6`) or fit a single unit piece strictly between `1/3` and `1/6`.
 - A three-fraction ordering challenge closes the set by arranging `1/8`, `1/5`, and `1/3` from smallest to largest before revealing the parallel bar staircase.
 
-## Number lines, equivalence, and benchmark comparing (Units 1 and 2)
+## Fractions on the number line (Unit 1, Lesson 2)
+
+Unit 1 Lesson 2 (*Fractions on the Number Line*) moves unit lengths onto bare `0` to `1` and `0` to `2` number lines across six untimed puzzles:
+
+- A bare `0` to `1` warm-up asks learners to place `1/2` with no pre-drawn ticks, ghost pins, or helper bars before two equal parabolic jump arcs confirm the midpoint.
+- A tick-counting counterexample checks whether drawing `4` interior ticks between `0` and `1` and pinning the 4th mark really shows `1/4`, revealing `5` equal spaces (`4/5`) beside the true `1/4` point [13, 14].
+- Two bare `0` to `1` estimations (`3/4` and `2/5`) invite mental `1/2` landmarking; a first miss drops only a non-spoiling `1/2` cue before full denominator ticks and jump arcs appear on solve or a second try.
+- Two bare `0` to `2` puzzles (`5/4` and `3/2`) extend fraction iteration past `1` whole, separating the whole-unit jumps (`4/4 = 1`, `2/2 = 1`) from the extra fractional jump past `1` [11, 12].
+
+## Equivalence and benchmark comparing (Unit 2)
 
 Longitudinal studies across the United States and the United Kingdom show that elementary fraction magnitude knowledge uniquely predicts high school algebra and overall mathematics achievement years later, even after accounting for whole-number arithmetic and general cognitive factors [4]. Measurement-centered number-line interventions consistently lift conceptual understanding and magnitude comparison for elementary learners [11, 12].
 
-Across the rest of Units 1 and 2, the course extends unit fractions along three connected steps:
+Across Unit 2, the course extends unit fractions and number lines along two connected steps:
 
-- **Number lines (`0` to `1` and `0` to `2`):** Counting equal spaces from `0` instead of interior tick marks [13, 14] and iterating unit lengths past `1` whole into improper fractions such as `5/4` and `3/2`.
 - **Equivalence through repartitioning:** Splitting or merging equal cuts on an unchanged whole bar so learners see why `1/2 = 2/4`, `2/3 = 4/6`, and `6/8 = 3/4` preserve the exact same shaded length [8, 15].
 - **Benchmark and residual comparing:** Comparing unlike fractions against `1/2` and `1` (including missing-piece gaps like `5/6` vs. `7/8`) before unrolling aligned bars to verify [16].
 
@@ -40,7 +48,7 @@ Four recurring error patterns guide feedback and visual proofs across Units 1 an
 
 ## What still needs educator eyes
 
-Before removing the public "In Review" tag on studytree.org, we want elementary math educators (Grades 3 to 5 / UK KS2) to pressure-test whether the Attempt-1 non-spoiling nudges give enough conceptual guidance without giving away the bar proof early, whether the open-constraint puzzle (`1/6 < ? < 1/3`) lands cleanly for third graders, and whether the six-puzzle pacing feels calm and complete for a single practice session.
+Before removing the public "In Review" tag on studytree.org, we want elementary math educators (Grades 3 to 5 / UK KS2) to pressure-test whether the Attempt-1 non-spoiling nudges give enough conceptual guidance without giving away the bar or jump proofs early, whether the open-constraint puzzle (`1/6 < ? < 1/3`) and bare number-line tolerances (`3/4`, `2/5`, `5/4`, `3/2`) land cleanly for third through fifth graders, and whether the six-puzzle pacing feels calm and complete for a single practice session.
 
 ## Sources
 

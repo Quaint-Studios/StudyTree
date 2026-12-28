@@ -1,0 +1,199 @@
+{
+  "schemaVersion": 2,
+  "id": "math-s2-09-u1-fractions-on-the-number-line",
+  "slug": "fractions-on-the-number-line",
+  "subject": "mathematics",
+  "stage": 2,
+  "unitNumber": 1,
+  "lessonNumber": 2,
+  "title": "Fractions on the Number Line",
+  "mobileTitle": "Fractions on the Number Line",
+  "meta": "Stage 2 | Unit 1 | Lesson 2",
+  "license": "CC-BY-SA-4.0",
+  "reviewStatus": "in-review",
+  "prerequisites": ["math-s2-09-u1-more-cuts-make-smaller-pieces"],
+  "dualCue": {
+    "a": "leaf-solid",
+    "b": "sky-hatch"
+  },
+  "completion": {
+    "strongTitle": "Nice work!",
+    "strongBody": "You counted equal spaces instead of tick marks and placed fractions cleanly past 1.",
+    "growingTitle": "Good practice!",
+    "growingBody": "You estimated on bare number lines and checked each jump proof along the way.",
+    "trickyTitle": "That set was tricky.",
+    "trickyBody": "Bare number lines take practice. Try this set again now that you have seen the jump proofs."
+  },
+  "puzzles": [
+    {
+      "id": "L2-P1",
+      "kind": "number-line",
+      "diagnosticTag": "endpoint-counting-on-number-line",
+      "prompt": "Place 1/2 on the number line.",
+      "maxVal": 1,
+      "endpoints": [0, 1],
+      "targetVal": 0.5,
+      "tolerance": 0.05,
+      "targetNum": 1,
+      "targetDen": 2,
+      "nlMode": "half-warmup",
+      "katexKeys": ["1/2"],
+      "hit": {
+        "title": "Dead center.",
+        "body": "Two equal jumps of 1/2 cover the full span from 0 to 1."
+      },
+      "missLeft": {
+        "title": "A little too far left.",
+        "body": "1/2 splits the distance from 0 to 1 into two equal halves. Slide closer to the middle."
+      },
+      "missRight": {
+        "title": "A little too far right.",
+        "body": "1/2 splits the distance from 0 to 1 into two equal halves. Slide back toward the middle."
+      }
+    },
+    {
+      "id": "L2-P2",
+      "kind": "tick-mistake",
+      "diagnosticTag": "endpoint-counting-on-number-line",
+      "context": "Leo drew 4 ticks between 0 and 1 and put his pin on the 4th tick.",
+      "prompt": "Wait, is that really 1/4?",
+      "interiorTicks": 4,
+      "pinFraction": [4, 5],
+      "trueFraction": [1, 4],
+      "choices": [
+        { "value": "yes", "label": "Yes, that is 1/4" },
+        { "value": "no", "label": "No, count equal spaces not ticks" }
+      ],
+      "correctValue": "no",
+      "katexKeys": ["1/4", "4/5"],
+      "hit": {
+        "title": "Great catch.",
+        "body": "Fractions count equal spaces from 0, not tick marks. Four inside ticks create 5 spaces, putting the pin at 4/5."
+      },
+      "miss": {
+        "title": "Count the spaces between ticks.",
+        "body": "Four marks inside 0 to 1 create 5 equal spaces. One fourth stops after 1 of 4 equal spaces."
+      }
+    },
+    {
+      "id": "L2-P3",
+      "kind": "number-line",
+      "diagnosticTag": "endpoint-counting-on-number-line",
+      "prompt": "Place 3/4 on the number line.",
+      "maxVal": 1,
+      "endpoints": [0, 1],
+      "targetVal": 0.75,
+      "tolerance": 0.045,
+      "targetNum": 3,
+      "targetDen": 4,
+      "nlMode": "three-fourths",
+      "katexKeys": ["1/2", "1/4", "3/4"],
+      "hit": {
+        "title": "Right on target.",
+        "body": "Three equal jumps of 1/4 from 0 land right on 3/4."
+      },
+      "missBelowHalf": {
+        "title": "Too far left.",
+        "body": "3/4 is past 1/2. Imagine 4 equal jumps from 0 to 1, and stop at 3."
+      },
+      "missBetweenHalfTarget": {
+        "title": "Almost there.",
+        "body": "You passed 1/2, but stopped a little early. Aim halfway between 1/2 and 1."
+      },
+      "missAboveTarget": {
+        "title": "A little too far right.",
+        "body": "Leave room for one more 1/4 jump before 1."
+      }
+    },
+    {
+      "id": "L2-P4",
+      "kind": "number-line",
+      "diagnosticTag": "endpoint-counting-on-number-line",
+      "prompt": "Place 2/5 on the number line.",
+      "maxVal": 1,
+      "endpoints": [0, 1],
+      "targetVal": 0.4,
+      "tolerance": 0.045,
+      "targetNum": 2,
+      "targetDen": 5,
+      "nlMode": "two-fifths",
+      "katexKeys": ["1/2", "1/5", "2/5"],
+      "hit": {
+        "title": "Spot on.",
+        "body": "Two equal jumps of 1/5 land just below 1/2."
+      },
+      "missAboveHalf": {
+        "title": "Past halfway.",
+        "body": "Half of 5 is 2.5, so 2/5 sits just to the left of 1/2."
+      },
+      "missCloseToHalf": {
+        "title": "A touch too close to 1/2.",
+        "body": "Slide slightly left so 5 equal jumps fit cleanly from 0 to 1."
+      },
+      "missTooFarLeft": {
+        "title": "A bit too far left.",
+        "body": "2/5 is closer to 1/2 than to 0. Imagine 5 equal jumps and stop after 2."
+      }
+    },
+    {
+      "id": "L2-P5",
+      "kind": "number-line",
+      "diagnosticTag": "endpoint-counting-on-number-line",
+      "prompt": "Place 5/4 on the number line.",
+      "maxVal": 2,
+      "endpoints": [0, 1, 2],
+      "targetVal": 1.25,
+      "tolerance": 0.06,
+      "targetNum": 5,
+      "targetDen": 4,
+      "nlMode": "five-fourths",
+      "katexKeys": ["1/4", "4/4", "5/4"],
+      "hit": {
+        "title": "Well done.",
+        "body": "Four fourths reach 1 whole, and one more 1/4 lands right on 5/4."
+      },
+      "missAtOrBelowOne": {
+        "title": "Keep going past 1.",
+        "body": "4/4 already fills all the way to 1. Where does one more 1/4 land?"
+      },
+      "missJustPastOne": {
+        "title": "A little close to 1.",
+        "body": "Make one full 1/4 jump past 1."
+      },
+      "missTooFarPastOne": {
+        "title": "Too far past 1.",
+        "body": "5/4 is only one 1/4 past 1, so it sits before halfway to 2."
+      }
+    },
+    {
+      "id": "L2-P6",
+      "kind": "number-line",
+      "diagnosticTag": "endpoint-counting-on-number-line",
+      "prompt": "Place 3/2 on the number line.",
+      "maxVal": 2,
+      "endpoints": [0, 1, 2],
+      "targetVal": 1.5,
+      "tolerance": 0.06,
+      "targetNum": 3,
+      "targetDen": 2,
+      "nlMode": "three-halves",
+      "katexKeys": ["1/2", "2/2", "3/2", "4/2"],
+      "hit": {
+        "title": "Boss cleared.",
+        "body": "Two halves reach 1, and one more 1/2 lands halfway between 1 and 2 at 3/2."
+      },
+      "missAtOrBelowOne": {
+        "title": "Keep going past 1.",
+        "body": "Two halves already reach 1 whole. Where does a third half land?"
+      },
+      "missTooCloseOne": {
+        "title": "Not far enough past 1.",
+        "body": "Each jump is a full 1/2. Aim halfway between 1 and 2."
+      },
+      "missTooCloseTwo": {
+        "title": "Too close to 2.",
+        "body": "4/2 reaches 2 whole units, so 3/2 sits halfway between 1 and 2."
+      }
+    }
+  ]
+}

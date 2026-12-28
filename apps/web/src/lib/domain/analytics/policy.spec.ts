@@ -76,6 +76,13 @@ describe('child-directed Stage 1, Stage 2, and practice analytics route policy',
       '/learn/math/fractions-decimals-percentages/more-cuts-make-smaller-pieces/practice?from=learn',
       '/LEARN/MATH/FRACTIONS-DECIMALS-PERCENTAGES/MORE-CUTS-MAKE-SMALLER-PIECES/PRACTICE',
       '/learn/math/%66ractions-decimals-percentages/more-cuts-make-smaller-pieces',
+      '/learn/math/fractions-decimals-percentages/fractions-on-the-number-line',
+      '/learn/math/fractions-decimals-percentages/fractions-on-the-number-line/',
+      '/learn/math/fractions-decimals-percentages/fractions-on-the-number-line/practice',
+      '/learn/math/fractions-decimals-percentages/fractions-on-the-number-line/practice/',
+      '/learn/math/fractions-decimals-percentages/fractions-on-the-number-line/practice?from=learn',
+      '/LEARN/MATH/FRACTIONS-DECIMALS-PERCENTAGES/FRACTIONS-ON-THE-NUMBER-LINE/PRACTICE',
+      '/learn/math/%66ractions-decimals-percentages/fractions-on-the-number-line',
     ];
 
     for (const pathname of blockedVariants) {

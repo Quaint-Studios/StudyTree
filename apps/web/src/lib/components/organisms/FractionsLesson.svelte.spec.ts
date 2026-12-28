@@ -1,22 +1,26 @@
 import '../../../app.css';
+import { tick } from 'svelte';
 import { page, userEvent } from 'vitest/browser';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import rawL1Spec from '@curriculum/mathematics/stage-2/09-fractions-decimals-percentages/u1-l1-more-cuts-make-smaller-pieces.json';
+import rawL2Spec from '@curriculum/mathematics/stage-2/09-fractions-decimals-percentages/u1-l2-fractions-on-the-number-line.json';
 import {
   collectFractionsSpecLatexKeys,
   initFractions,
   updateFractions,
   validateFractionsLessonSpec,
+  type FractionsLessonSpec,
   type FractionsState,
 } from '#lib/domain/exercises/fractions/index.ts';
 import FractionCutPicker from '#lib/components/molecules/FractionCutPicker.svelte';
 import FractionsLesson from '#lib/components/organisms/FractionsLesson.svelte';
 
 const L1_SPEC = validateFractionsLessonSpec(rawL1Spec);
+const L2_SPEC = validateFractionsLessonSpec(rawL2Spec);
 
-function buildTestRenderedMathMap(): Readonly<Record<string, string>> {
-  const latexKeys = collectFractionsSpecLatexKeys(L1_SPEC);
+function buildTestRenderedMathMap(spec: FractionsLessonSpec): Readonly<Record<string, string>> {
+  const latexKeys = collectFractionsSpecLatexKeys(spec);
   const rendered: Record<string, string> = {};
   for (const key of Object.keys(latexKeys)) {
     if (key.includes('/')) {
@@ -31,7 +35,8 @@ function buildTestRenderedMathMap(): Readonly<Record<string, string>> {
   return rendered;
 }
 
-const TEST_MATH_MAP = buildTestRenderedMathMap();
+const TEST_MATH_MAP = buildTestRenderedMathMap(L1_SPEC);
+const L2_TEST_MATH_MAP = buildTestRenderedMathMap(L2_SPEC);
 
 function createStateAtPuzzle(targetPuzzleIndex: number): FractionsState {
   let state = initFractions(L1_SPEC);
@@ -76,6 +81,115 @@ function assertZeroDuplicateSvgIds(): void {
     .map((el) => el.getAttribute('id'))
     .filter((id): id is string => typeof id === 'string' && id.length > 0);
   expect(svgIds.length, 'SVG IDs must be unique').toBe(new Set(svgIds).size);
+}
+
+function assertNoHorizontalOverflow(): void {
+  expect(
+    document.documentElement.scrollWidth,
+    'Document must have 0px horizontal overflow',
+  ).toBeLessThanOrEqual(window.innerWidth + 0.5);
+}
+
+function assertTopLanePillsDoNotCollide(): void {
+  const pills = Array.from(document.querySelectorAll('.nl-top-lane .proof-pill'))
+    .map((el) => el.getBoundingClientRect())
+    .sort((a, b) => a.left - b.left);
+  for (let i = 1; i < pills.length; i += 1) {
+    expect(
+      pills[i - 1].right,
+      'Number line callout pills must not collide horizontally',
+    ).toBeLessThanOrEqual(pills[i].left + 0.5);
+  }
+}
+
+function assertDockButtonsContained(): void {
+  const dockEl = document.querySelector('.action-dock') as HTMLElement | null;
+  expect(dockEl).not.toBeNull();
+  const dockRect = dockEl!.getBoundingClientRect();
+  const buttons = Array.from(
+    document.querySelectorAll('.action-dock button:not(:disabled)'),
+  ) as HTMLElement[];
+  expect(buttons.length).toBeGreaterThan(0);
+  for (const btn of buttons) {
+    const rect = btn.getBoundingClientRect();
+    expect(rect.height).toBeGreaterThanOrEqual(44 - 0.5);
+    expect(rect.bottom).toBeLessThanOrEqual(dockRect.bottom + 0.5);
+  }
+}
+
+async function dispatchRailDrag(
+  rail: HTMLElement,
+  startRatio: number,
+  endRatio: number,
+): Promise<void> {
+  const rect = rail.getBoundingClientRect();
+  const startX = rect.left + rect.width * startRatio;
+  const endX = rect.left + rect.width * endRatio;
+  const clientY = rect.top + rect.height / 2;
+  rail.dispatchEvent(
+    new PointerEvent('pointerdown', {
+      bubbles: true,
+      cancelable: true,
+      pointerId: 1,
+      clientX: startX,
+      clientY,
+    }),
+  );
+  rail.dispatchEvent(
+    new PointerEvent('pointermove', {
+      bubbles: true,
+      cancelable: true,
+      pointerId: 1,
+      clientX: endX,
+      clientY,
+    }),
+  );
+  rail.dispatchEvent(
+    new PointerEvent('pointerup', {
+      bubbles: true,
+      cancelable: true,
+      pointerId: 1,
+      clientX: endX,
+      clientY,
+    }),
+  );
+  await tick();
+}
+
+function createL2StateAtPuzzle(targetPuzzleIndex: number): FractionsState {
+  let state = initFractions(L2_SPEC);
+  const solvers: ReadonlyArray<() => void> = [
+    () => {
+      [state] = updateFractions(state, { type: 'SetNumberLinePos', value: 0.5 });
+      [state] = updateFractions(state, { type: 'SubmitAnswer' });
+      [state] = updateFractions(state, { type: 'AdvancePuzzle' });
+    },
+    () => {
+      [state] = updateFractions(state, { type: 'SelectChoice', value: 'no' });
+      [state] = updateFractions(state, { type: 'SubmitAnswer' });
+      [state] = updateFractions(state, { type: 'AdvancePuzzle' });
+    },
+    () => {
+      [state] = updateFractions(state, { type: 'SetNumberLinePos', value: 0.75 });
+      [state] = updateFractions(state, { type: 'SubmitAnswer' });
+      [state] = updateFractions(state, { type: 'AdvancePuzzle' });
+    },
+    () => {
+      [state] = updateFractions(state, { type: 'SetNumberLinePos', value: 0.4 });
+      [state] = updateFractions(state, { type: 'SubmitAnswer' });
+      [state] = updateFractions(state, { type: 'AdvancePuzzle' });
+    },
+    () => {
+      [state] = updateFractions(state, { type: 'SetNumberLinePos', value: 1.25 });
+      [state] = updateFractions(state, { type: 'SubmitAnswer' });
+      [state] = updateFractions(state, { type: 'AdvancePuzzle' });
+    },
+  ];
+
+  for (let i = 0; i < targetPuzzleIndex; i += 1) {
+    solvers[i]?.();
+  }
+  return state;
 }
 
 function assertTypographyAndTouchTargets(): void {
@@ -545,6 +659,379 @@ describe('FractionsLesson organism', () => {
     await userEvent.keyboard('{ArrowRight}');
     expect(onSelectCut).toHaveBeenCalledWith(4);
     expect(document.activeElement?.getAttribute('data-cut-value')).toBe('4');
+
+    expect(consoleErrors).toEqual([]);
+    expect(pageErrors).toEqual([]);
+  });
+
+  it('enforces bare pre-commit rails, keyboard-from-0 parity, Attempt-1 non-spoiling landmarks, tick-mistake counterexample, and 0..2 crossing across all 6 Unit 1 Lesson 2 puzzles', async () => {
+    await page.viewport(1280, 900);
+    render(FractionsLesson, {
+      spec: L2_SPEC,
+      renderedMathMap: L2_TEST_MATH_MAP,
+      isGuest: true,
+      exitHref: '/learn/math/fractions-decimals-percentages/fractions-on-the-number-line',
+      courseHref: '/learn/math/fractions-decimals-percentages',
+      courseTitle: 'Fractions, Decimals & Percentages',
+    });
+
+    // Clean untimed header
+    await expect.element(page.getByRole('radio', { name: 'Flash' })).not.toBeInTheDocument();
+    await expect.element(page.getByText('1 of 6')).toBeVisible();
+
+    // L2-P1: Bare 0..1 pre-commit has 0 ghost pins, 0 interior/proof ticks, 0 hop arcs, 0 numeric readout
+    await expect.element(page.getByText('Place 1/2 on the number line.')).toBeVisible();
+    expect(document.querySelectorAll('[data-nl-pin]')).toHaveLength(0);
+    expect(document.querySelectorAll('[data-nl-tick="major"]')).toHaveLength(2);
+    expect(
+      document.querySelectorAll(
+        '[data-nl-tick="interior"], [data-nl-tick="proof"], [data-nl-tick="attempt1-landmark"], [data-nl-tick="target"]',
+      ),
+    ).toHaveLength(0);
+    expect(document.querySelectorAll('[data-hop-arc]')).toHaveLength(0);
+    expect(document.querySelectorAll('.nl-top-lane .proof-pill')).toHaveLength(0);
+    await expect.element(page.getByRole('button', { name: 'Check' })).toBeDisabled();
+    await expect.element(page.getByRole('button', { name: 'Start Over' })).toBeDisabled();
+    assertZeroDuplicateSvgIds();
+    assertTypographyAndTouchTargets();
+    assertNoHorizontalOverflow();
+
+    // Keyboard ArrowRight starts from 0 (NOT 50%), supports Shift fine steps, Home/End, and retains focus
+    const p1Slider = document.querySelector('[role="slider"]') as HTMLElement | null;
+    expect(p1Slider).not.toBeNull();
+    expect(p1Slider?.getAttribute('aria-valuemin')).toBe('0');
+    expect(p1Slider?.getAttribute('aria-valuemax')).toBe('1');
+    expect(p1Slider?.getAttribute('aria-valuenow')).toBe('0');
+    expect(p1Slider?.getAttribute('aria-valuetext')).toBe('Pin not placed yet');
+
+    p1Slider?.focus();
+    await userEvent.keyboard('{ArrowRight}');
+    expect(document.activeElement).toBe(p1Slider);
+    expect(p1Slider?.getAttribute('aria-valuenow')).toBe('0.05');
+    expect(p1Slider?.getAttribute('aria-valuetext')).toBe('Pin placed on number line');
+    expect(document.querySelectorAll('[data-nl-pin="user"]')).toHaveLength(1);
+
+    await userEvent.keyboard('{Shift>}{ArrowRight}{/Shift}');
+    expect(document.activeElement).toBe(p1Slider);
+    expect(p1Slider?.getAttribute('aria-valuenow')).toBe('0.06');
+
+    await userEvent.keyboard('{End}');
+    expect(document.activeElement).toBe(p1Slider);
+    expect(p1Slider?.getAttribute('aria-valuenow')).toBe('1');
+
+    await userEvent.keyboard('{Home}');
+    expect(document.activeElement).toBe(p1Slider);
+    expect(p1Slider?.getAttribute('aria-valuenow')).toBe('0');
+
+    // Step to 0.30 and press Enter directly on slider -> Attempt-1 non-spoiling miss
+    for (let step = 0; step < 6; step += 1) {
+      await userEvent.keyboard('{ArrowRight}');
+      expect(document.activeElement).toBe(p1Slider);
+    }
+    expect(p1Slider?.getAttribute('aria-valuenow')).toBe('0.3');
+
+    await userEvent.keyboard('{Enter}');
+    await expect
+      .element(page.getByRole('status').getByText('A little too far left.'))
+      .toBeVisible();
+    await expect.element(page.getByRole('button', { name: 'Try Again' })).toBeVisible();
+    await expect.element(page.getByRole('button', { name: 'Continue' })).not.toBeInTheDocument();
+    expect(document.querySelectorAll('[data-nl-span-highlight="true"]')).toHaveLength(1);
+    expect(document.querySelectorAll('[data-hop-arc]')).toHaveLength(0);
+    expect(
+      document.querySelectorAll('[data-nl-tick="proof"], [data-nl-tick="target"]'),
+    ).toHaveLength(0);
+
+    // Press Enter on slider in feedback -> Try Again without double-triggering
+    await userEvent.keyboard('{Enter}');
+    await expect.element(page.getByRole('button', { name: 'Check' })).toBeVisible();
+    expect(document.activeElement).toBe(p1Slider);
+
+    // Step 0.30 -> 0.50 and press Enter -> Attempt-2 solve reveals 2 equal hop arcs
+    for (let step = 0; step < 4; step += 1) {
+      await userEvent.keyboard('{ArrowRight}');
+    }
+    expect(p1Slider?.getAttribute('aria-valuenow')).toBe('0.5');
+    await userEvent.keyboard('{Enter}');
+    await expect.element(page.getByRole('status').getByText('Dead center.')).toBeVisible();
+    expect(document.querySelectorAll('[data-hop-arc]')).toHaveLength(2);
+    expect(document.querySelectorAll('[data-nl-tick="target"]')).toHaveLength(1);
+    expect(document.querySelectorAll('[data-nl-proof-pill="target"]')).toHaveLength(1);
+    assertZeroDuplicateSvgIds();
+
+    // Press Enter on slider in correct feedback -> advances cleanly to 2 of 6 without skipping
+    await userEvent.keyboard('{Enter}');
+    await expect.element(page.getByText('2 of 6')).toBeVisible();
+
+    // L2-P2: Leo's tick-mistake counterexample
+    await expect
+      .element(page.getByText('Leo drew 4 ticks between 0 and 1 and put his pin on the 4th tick.'))
+      .toBeVisible();
+    await expect.element(page.getByText('Wait, is that really 1/4?')).toBeVisible();
+    expect(document.querySelectorAll('[data-nl-tick="interior"]')).toHaveLength(4);
+    expect(document.querySelectorAll('[data-nl-pin="leo"]')).toHaveLength(1);
+    await expect.element(page.getByText('1/4 ?')).toBeVisible();
+    expect(document.querySelectorAll('[data-hop-arc]')).toHaveLength(0);
+    await expect.element(page.getByText('True 1/4')).not.toBeInTheDocument();
+    assertTypographyAndTouchTargets();
+
+    await page.getByRole('radio', { name: 'No, count equal spaces not ticks' }).click();
+    await page.getByRole('button', { name: 'Check' }).click();
+    await expect.element(page.getByRole('status').getByText('Great catch.')).toBeVisible();
+    expect(document.querySelectorAll('[data-hop-arc]')).toHaveLength(5);
+    expect(document.querySelectorAll('[data-hop-tone="amber"]')).toHaveLength(4);
+    expect(document.querySelectorAll('[data-hop-tone="muted"]')).toHaveLength(1);
+    await expect.element(page.getByText('True 1/4')).toBeVisible();
+    await expect.element(page.getByText('Pin is 4/5 (5 spaces)')).toBeVisible();
+    const truePin = document.querySelector('[data-nl-pin="true-target"]') as HTMLElement | null;
+    expect(truePin?.style.left).toBe('25%');
+    assertTopLanePillsDoNotCollide();
+
+    await page.getByRole('button', { name: 'Continue' }).click();
+
+    // L2-P3: Place 3/4 -> Attempt-1 miss far off shows calm 1/2 landmark without leaking hop arcs or 3/4 tick
+    await expect.element(page.getByText('3 of 6')).toBeVisible();
+    const p3Slider = document.querySelector('[role="slider"]') as HTMLElement | null;
+    expect(p3Slider).not.toBeNull();
+    p3Slider?.focus();
+    for (let step = 0; step < 4; step += 1) {
+      await userEvent.keyboard('{ArrowRight}');
+    }
+    await page.getByRole('button', { name: 'Check' }).click();
+    await expect.element(page.getByRole('status').getByText('Too far left.')).toBeVisible();
+    const halfLandmarkTick = document.querySelector(
+      '[data-nl-tick="attempt1-landmark"]',
+    ) as HTMLElement | null;
+    expect(halfLandmarkTick).not.toBeNull();
+    expect(halfLandmarkTick?.style.left).toBe('50%');
+    expect(document.querySelector('[data-nl-landmark-pill="true"]')).not.toBeNull();
+    expect(document.querySelectorAll('[data-hop-arc]')).toHaveLength(0);
+    expect(
+      document.querySelectorAll('[data-nl-tick="proof"], [data-nl-tick="target"]'),
+    ).toHaveLength(0);
+
+    // Retry and solve 3/4 -> 3 equal hop arcs
+    await page.getByRole('button', { name: 'Try Again' }).click();
+    p3Slider?.focus();
+    for (let step = 0; step < 11; step += 1) {
+      await userEvent.keyboard('{ArrowRight}');
+    }
+    await page.getByRole('button', { name: 'Check' }).click();
+    await expect.element(page.getByRole('status').getByText('Right on target.')).toBeVisible();
+    expect(document.querySelectorAll('[data-hop-arc]')).toHaveLength(3);
+
+    await page.getByRole('button', { name: 'Continue' }).click();
+
+    // L2-P4: Place 2/5 via pointer drag + Start Over reset + pointer placement
+    await expect.element(page.getByText('4 of 6')).toBeVisible();
+    const p4Slider = document.querySelector('[role="slider"]') as HTMLElement | null;
+    expect(p4Slider).not.toBeNull();
+    await dispatchRailDrag(p4Slider!, 0.1, 0.4);
+    expect(document.querySelectorAll('[data-nl-pin="user"]')).toHaveLength(1);
+    await page.getByRole('button', { name: 'Start Over' }).click();
+    expect(document.querySelectorAll('[data-nl-pin="user"]')).toHaveLength(0);
+    await expect.element(page.getByRole('button', { name: 'Check' })).toBeDisabled();
+
+    await dispatchRailDrag(p4Slider!, 0.2, 0.4);
+    await page.getByRole('button', { name: 'Check' }).click();
+    await expect.element(page.getByRole('status').getByText('Spot on.')).toBeVisible();
+    expect(document.querySelectorAll('[data-hop-arc]')).toHaveLength(2);
+
+    await page.getByRole('button', { name: 'Continue' }).click();
+
+    // L2-P5: Place 5/4 on bare 0..2 -> Attempt-1 miss below 1 shows 4/4 = 1 landmark, solve reveals 5 arcs crossing 1
+    await expect.element(page.getByText('5 of 6')).toBeVisible();
+    expect(document.querySelectorAll('[data-nl-tick="major"]')).toHaveLength(3);
+    const p5Slider = document.querySelector('[role="slider"]') as HTMLElement | null;
+    expect(p5Slider?.getAttribute('aria-valuemax')).toBe('2');
+
+    await dispatchRailDrag(p5Slider!, 0.2, 0.4);
+    await page.getByRole('button', { name: 'Check' }).click();
+    await expect.element(page.getByRole('status').getByText('Keep going past 1.')).toBeVisible();
+    await expect.element(page.getByText('4/4 = 1')).toBeVisible();
+    expect(document.querySelectorAll('[data-hop-arc]')).toHaveLength(0);
+
+    await page.getByRole('button', { name: 'Try Again' }).click();
+    await dispatchRailDrag(p5Slider!, 0.4, 0.625);
+    await page.getByRole('button', { name: 'Check' }).click();
+    await expect.element(page.getByRole('status').getByText('Well done.')).toBeVisible();
+    expect(document.querySelectorAll('[data-hop-arc]')).toHaveLength(5);
+    expect(document.querySelectorAll('[data-hop-tone="leaf"]')).toHaveLength(4);
+    expect(document.querySelectorAll('[data-hop-tone="sky"]')).toHaveLength(1);
+    await expect.element(page.getByText('4/4 = 1')).toBeVisible();
+    assertTopLanePillsDoNotCollide();
+
+    await page.getByRole('button', { name: 'Continue' }).click();
+
+    // L2-P6: Boss 3/2 on 0..2
+    await expect.element(page.getByText('6 of 6')).toBeVisible();
+    const p6Slider = document.querySelector('[role="slider"]') as HTMLElement | null;
+    await dispatchRailDrag(p6Slider!, 0.5, 0.75);
+    await page.getByRole('button', { name: 'Check' }).click();
+    await expect.element(page.getByRole('status').getByText('Boss cleared.')).toBeVisible();
+    expect(document.querySelectorAll('[data-hop-arc]')).toHaveLength(3);
+    expect(document.querySelectorAll('[data-hop-tone="leaf"]')).toHaveLength(2);
+    expect(document.querySelectorAll('[data-hop-tone="sky"]')).toHaveLength(1);
+    await expect.element(page.getByText('2/2 = 1')).toBeVisible();
+    assertTopLanePillsDoNotCollide();
+    assertZeroDuplicateSvgIds();
+
+    await page.getByRole('button', { name: 'Continue' }).click();
+
+    // 3 of 6 first-try -> Growing completion with zero raw numeric scores
+    await expect.element(page.getByRole('heading', { name: 'Good practice!' })).toBeVisible();
+    await expect.element(page.getByText(/%|\/\s*6/)).not.toBeInTheDocument();
+    assertTypographyAndTouchTargets();
+
+    expect(consoleErrors).toEqual([]);
+    expect(pageErrors).toEqual([]);
+  });
+
+  it('solves all 6 Unit 1 Lesson 2 puzzles on first try into Strong completion with zero raw percentages', async () => {
+    await page.viewport(1280, 900);
+    render(FractionsLesson, {
+      spec: L2_SPEC,
+      renderedMathMap: L2_TEST_MATH_MAP,
+      isGuest: true,
+      exitHref: '/learn/math/fractions-decimals-percentages/fractions-on-the-number-line',
+      courseHref: '/learn/math/fractions-decimals-percentages',
+      courseTitle: 'Fractions, Decimals & Percentages',
+    });
+
+    // L2-P1: 1/2
+    const p1 = document.querySelector('[role="slider"]') as HTMLElement;
+    await dispatchRailDrag(p1, 0.2, 0.5);
+    await page.getByRole('button', { name: 'Check' }).click();
+    await expect.element(page.getByRole('status').getByText('Dead center.')).toBeVisible();
+    await page.getByRole('button', { name: 'Continue' }).click();
+
+    // L2-P2: No
+    await page.getByRole('radio', { name: 'No, count equal spaces not ticks' }).click();
+    await page.getByRole('button', { name: 'Check' }).click();
+    await expect.element(page.getByRole('status').getByText('Great catch.')).toBeVisible();
+    await page.getByRole('button', { name: 'Continue' }).click();
+
+    // L2-P3: 3/4
+    const p3 = document.querySelector('[role="slider"]') as HTMLElement;
+    await dispatchRailDrag(p3, 0.5, 0.75);
+    await page.getByRole('button', { name: 'Check' }).click();
+    await expect.element(page.getByRole('status').getByText('Right on target.')).toBeVisible();
+    await page.getByRole('button', { name: 'Continue' }).click();
+
+    // L2-P4: 2/5
+    const p4 = document.querySelector('[role="slider"]') as HTMLElement;
+    await dispatchRailDrag(p4, 0.2, 0.4);
+    await page.getByRole('button', { name: 'Check' }).click();
+    await expect.element(page.getByRole('status').getByText('Spot on.')).toBeVisible();
+    await page.getByRole('button', { name: 'Continue' }).click();
+
+    // L2-P5: 5/4 (0.625 of 0..2)
+    const p5 = document.querySelector('[role="slider"]') as HTMLElement;
+    await dispatchRailDrag(p5, 0.5, 0.625);
+    await page.getByRole('button', { name: 'Check' }).click();
+    await expect.element(page.getByRole('status').getByText('Well done.')).toBeVisible();
+    await page.getByRole('button', { name: 'Continue' }).click();
+
+    // L2-P6: 3/2 (0.75 of 0..2)
+    const p6 = document.querySelector('[role="slider"]') as HTMLElement;
+    await dispatchRailDrag(p6, 0.5, 0.75);
+    await page.getByRole('button', { name: 'Check' }).click();
+    await expect.element(page.getByRole('status').getByText('Boss cleared.')).toBeVisible();
+    await page.getByRole('button', { name: 'Continue' }).click();
+
+    // Strong completion with zero raw percentages and course return link
+    await expect.element(page.getByRole('heading', { name: 'Nice work!' })).toBeVisible();
+    await expect
+      .element(
+        page.getByText(
+          'You counted equal spaces instead of tick marks and placed fractions cleanly past 1.',
+        ),
+      )
+      .toBeVisible();
+    await expect.element(page.getByText(/100%|6\s*\/\s*6/)).not.toBeInTheDocument();
+    await expect
+      .element(page.getByRole('link', { name: 'Back to Fractions, Decimals & Percentages' }))
+      .toHaveAttribute('href', '/learn/math/fractions-decimals-percentages');
+
+    expect(consoleErrors).toEqual([]);
+    expect(pageErrors).toEqual([]);
+  });
+
+  it('maintains >= 44px rail hit targets, non-colliding pills, 0px overflow, and Mobile Landscape dock containment across Lesson 2 in Light and Dark themes', async () => {
+    // Mobile Portrait (390x844) in Dark theme on L2-P2 and L2-P5
+    document.documentElement.dataset.theme = 'dark';
+    await page.viewport(390, 844);
+
+    const p2Portrait = await render(FractionsLesson, {
+      spec: L2_SPEC,
+      initialState: createL2StateAtPuzzle(1),
+      renderedMathMap: L2_TEST_MATH_MAP,
+      isGuest: true,
+    });
+    assertTypographyAndTouchTargets();
+    assertNoHorizontalOverflow();
+    await page.getByRole('radio', { name: 'No, count equal spaces not ticks' }).click();
+    await page.getByRole('button', { name: 'Check' }).click();
+    await expect.element(page.getByText('True 1/4')).toBeVisible();
+    await expect.element(page.getByText('Pin is 4/5 (5 spaces)')).toBeVisible();
+    assertTopLanePillsDoNotCollide();
+    assertNoHorizontalOverflow();
+    assertZeroDuplicateSvgIds();
+    await p2Portrait.unmount();
+
+    const p5Portrait = await render(FractionsLesson, {
+      spec: L2_SPEC,
+      initialState: createL2StateAtPuzzle(4),
+      renderedMathMap: L2_TEST_MATH_MAP,
+      isGuest: true,
+    });
+    const portraitRail = document.querySelector('[role="slider"]') as HTMLElement | null;
+    expect(portraitRail).not.toBeNull();
+    expect(portraitRail!.getBoundingClientRect().height).toBeGreaterThanOrEqual(44 - 0.5);
+    await dispatchRailDrag(portraitRail!, 0.5, 0.625);
+    await page.getByRole('button', { name: 'Check' }).click();
+    await expect.element(page.getByText('4/4 = 1')).toBeVisible();
+    assertTopLanePillsDoNotCollide();
+    assertNoHorizontalOverflow();
+    await p5Portrait.unmount();
+
+    // Mobile Landscape (844x390) in Light theme across L2-P1 (Attempt-2 reveal-miss) and L2-P2 (longest copy)
+    document.documentElement.dataset.theme = 'light';
+    await page.viewport(844, 390);
+
+    const landscapeView = await render(FractionsLesson, {
+      spec: L2_SPEC,
+      renderedMathMap: L2_TEST_MATH_MAP,
+      isGuest: true,
+    });
+
+    const landscapeRail = document.querySelector('[role="slider"]') as HTMLElement | null;
+    expect(landscapeRail).not.toBeNull();
+    expect(landscapeRail!.getBoundingClientRect().height).toBeGreaterThanOrEqual(44 - 0.5);
+    assertNoHorizontalOverflow();
+
+    // Attempt-1 miss + Attempt-2 reveal-miss on L2-P1 confirms target marker + dock containment
+    await dispatchRailDrag(landscapeRail!, 0.1, 0.2);
+    await page.getByRole('button', { name: 'Check' }).click();
+    assertDockButtonsContained();
+    await page.getByRole('button', { name: 'Try Again' }).click();
+    await page.getByRole('button', { name: 'Check' }).click();
+    expect(document.querySelectorAll('[data-hop-arc]')).toHaveLength(2);
+    expect(document.querySelectorAll('[data-nl-pin="target"]')).toHaveLength(1);
+    assertDockButtonsContained();
+    assertNoHorizontalOverflow();
+
+    // Advance to L2-P2 on Mobile Landscape and verify longest feedback copy keeps Continue inside dock
+    await page.getByRole('button', { name: 'Continue' }).click();
+    await page.getByRole('radio', { name: 'No, count equal spaces not ticks' }).click();
+    await page.getByRole('button', { name: 'Check' }).click();
+    await expect.element(page.getByRole('status').getByText('Great catch.')).toBeVisible();
+    assertDockButtonsContained();
+    assertTopLanePillsDoNotCollide();
+    assertNoHorizontalOverflow();
+    assertZeroDuplicateSvgIds();
+
+    await landscapeView.unmount();
 
     expect(consoleErrors).toEqual([]);
     expect(pageErrors).toEqual([]);

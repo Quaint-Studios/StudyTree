@@ -13,11 +13,13 @@
     type FractionsLessonSpec,
     type FractionsMsg,
     type FractionsState,
+    type NumberLineStepDirection,
     type OrderSlotIndex,
   } from '#lib/domain/exercises/fractions/index.ts';
   import FractionExpression from '#lib/components/atoms/FractionExpression.svelte';
   import FractionBarSvg from '#lib/components/molecules/FractionBarSvg.svelte';
   import FractionCutPicker from '#lib/components/molecules/FractionCutPicker.svelte';
+  import FractionNumberLineSvg from '#lib/components/molecules/FractionNumberLineSvg.svelte';
   import PracticeSessionChrome, {
     type PracticeCompletionState,
     type PracticeNextLessonLink,
@@ -140,6 +142,7 @@
         lessonState.orderSlots[1] !== null ||
         lessonState.orderSlots[2] !== null),
   );
+  const canResetNumberLine = $derived(lessonState.phase === 'active' && lessonState.pinPlaced);
 
   const progressCurrent = $derived(
     isComplete ? lessonState.spec.puzzles.length : lessonState.puzzleIndex + 1,
@@ -271,6 +274,25 @@
 
   function handleSetShaded(shaded: number) {
     dispatch({ type: 'SetShadedCount', shaded });
+  }
+
+  function handleSetNumberLinePos(value: number) {
+    dispatch({ type: 'SetNumberLinePos', value });
+  }
+
+  function handleStepNumberLine(direction: NumberLineStepDirection, fine: boolean) {
+    dispatch({ type: 'StepNumberLine', direction, fine });
+  }
+
+  function handleFeedbackEnter() {
+    if (!isFeedback) {
+      return;
+    }
+    if (isCorrectFeedback || isChoiceRevealMiss) {
+      handleAdvance();
+    } else {
+      handleRetry();
+    }
   }
 
   function handleStartOver() {
@@ -921,6 +943,61 @@
             onSelectCut={handleSelectCut}
             onStartOver={handleStartOver}
           />
+        </div>
+      {:else if currentPuzzle.kind === 'number-line' && visualState.kind === 'number-line'}
+        <div class="stage-visual">
+          <FractionNumberLineSvg
+            variant="number-line"
+            numberLineGeometry={visualState.geometry}
+            targetNum={currentPuzzle.targetNum}
+            targetDen={currentPuzzle.targetDen}
+            pinPlaced={visualState.pinPlaced}
+            pinValue={lessonState.pinValue}
+            interactive={lessonState.phase === 'active'}
+            isMiss={isFeedback && !isCorrectFeedback}
+            isCorrect={isCorrectFeedback}
+            showProofArcs={visualState.showProofArcs}
+            {commitAnimKey}
+            sliderId="{safePrefix}-nl-rail"
+            {renderedMathMap}
+            onSetPos={handleSetNumberLinePos}
+            onStep={handleStepNumberLine}
+            onSubmit={handleSubmit}
+            onFeedbackEnter={handleFeedbackEnter}
+          />
+        </div>
+
+        <div class="stage-controls">
+          <div class="controls-footer-row">
+            <span class="nl-caption">Tap or drag along the line</span>
+            <button
+              type="button"
+              class="kc-btn kc-btn--outline kc-btn--quiet"
+              disabled={!canResetNumberLine}
+              onclick={handleStartOver}
+            >
+              Start Over
+            </button>
+          </div>
+        </div>
+      {:else if currentPuzzle.kind === 'tick-mistake' && visualState.kind === 'tick-mistake'}
+        <div class="stage-visual">
+          <div class="claim-wrap">
+            <p class="claim-context">{currentPuzzle.context}</p>
+            <FractionNumberLineSvg
+              variant="tick-mistake"
+              tickMistakeGeometry={visualState.geometry}
+              pinFraction={currentPuzzle.pinFraction}
+              trueFraction={currentPuzzle.trueFraction}
+              showProofArcs={visualState.showProofArcs}
+              {commitAnimKey}
+              {renderedMathMap}
+            />
+          </div>
+        </div>
+
+        <div class="stage-controls">
+          {@render choiceControls(currentPuzzle.choices)}
         </div>
       {:else if currentPuzzle.kind === 'order-three' && visualState.kind === 'order-three'}
         {@const tileById = new Map(currentPuzzle.tiles.map((tile) => [tile.id, tile]))}
@@ -1971,6 +2048,22 @@
     text-align: center;
   }
 
+  .controls-footer-row {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    width: 100%;
+  }
+
+  .nl-caption {
+    font-family: var(--font-sans);
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--color-text-secondary);
+    text-align: center;
+  }
+
   .race-wrap {
     width: 100%;
     display: flex;
@@ -2357,6 +2450,11 @@
       min-height: 0;
       justify-content: center;
       gap: 6px;
+    }
+
+    .controls-footer-row {
+      flex-direction: column;
+      gap: 8px;
     }
 
     .bars-stage {

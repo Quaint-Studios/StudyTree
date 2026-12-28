@@ -121,13 +121,25 @@ describe('static ready Mathematics lesson registry', () => {
       practiceHref:
         '/learn/math/fractions-decimals-percentages/more-cuts-make-smaller-pieces/practice',
     });
+    const numberLineLesson = getReadyMathLessonById('math-s2-09-u1-fractions-on-the-number-line');
+    expect(numberLineLesson).toEqual({
+      id: 'math-s2-09-u1-fractions-on-the-number-line',
+      courseSlug: 'fractions-decimals-percentages',
+      lessonSlug: 'fractions-on-the-number-line',
+      title: 'Fractions on the Number Line',
+      overviewHref: '/learn/math/fractions-decimals-percentages/fractions-on-the-number-line',
+      practiceHref:
+        '/learn/math/fractions-decimals-percentages/fractions-on-the-number-line/practice',
+    });
     expect(getReadyMathLessonsForCourse('fractions-decimals-percentages')).toEqual([
       moreCutsLesson,
+      numberLineLesson,
     ]);
     expect(getReadyMathLessonIdsForCourse('fractions-decimals-percentages')).toEqual([
       'math-s2-09-u1-more-cuts-make-smaller-pieces',
+      'math-s2-09-u1-fractions-on-the-number-line',
     ]);
-    expect(READY_MATH_LESSONS).toHaveLength(5);
+    expect(READY_MATH_LESSONS).toHaveLength(6);
 
     for (const missingKey of [
       '',

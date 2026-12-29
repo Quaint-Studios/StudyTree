@@ -26,6 +26,7 @@ const COURSE_SLUG = fractionsCourse.slug;
 const MORE_CUTS_LESSON_SLUG = 'more-cuts-make-smaller-pieces';
 const NUMBER_LINE_LESSON_SLUG = 'fractions-on-the-number-line';
 const SAME_SIZE_LESSON_SLUG = 'same-size-different-cuts';
+const BENCHMARK_COMPARING_LESSON_SLUG = 'benchmark-comparing';
 const FRACTIONS_REVIEW_URL =
   'https://github.com/Quaint-Studios/StudyTree/blob/main/curriculum/mathematics/stage-2/09-fractions-decimals-percentages/README.md';
 
@@ -230,6 +231,73 @@ export const SAME_SIZE_OVERVIEW_CONTENT: LessonOverviewContent = {
   ctaSubtitle: '6 untimed equivalence puzzles, calm visual proofs, jump right in.',
 };
 
+export const BENCHMARK_COMPARING_OVERVIEW_CONTENT: LessonOverviewContent = {
+  seoTitle: 'Smart Comparing and Benchmarks: Fractions Lesson | StudyTree',
+  seoDescription:
+    'Compare unlike fractions using 1/2 landmarks, piece width, and gaps to 1 across 6 visual puzzles for ages 6 to 11. Free with no login.',
+  excerpt:
+    'You do not need common denominators for every fraction comparison. Checking each fraction against $\\frac{1}{2}$, comparing equal piece counts like $\\frac{3}{5}$ and $\\frac{3}{8}$, or measuring the missing gap to 1 whole lets you decide quickly and accurately before aligned bars verify your answer.',
+  facts: [
+    { label: 'Length', value: '6 interactive puzzles (~6 min)' },
+    { label: 'Focus', value: 'Benchmarks (1/2 and 1) and ordering' },
+    { label: 'Pacing', value: 'Untimed answers' },
+  ],
+  roundGroupsHeading: 'What happens in the 6 puzzles',
+  roundGroups: [
+    {
+      tag: 'Puzzles 1 to 2',
+      title: 'Splitting unlike fractions across a 1/2 landmark',
+      description:
+        'Compare $\\frac{3}{8}$ against $\\frac{4}{6}$ and $\\frac{5}{8}$ against $\\frac{2}{5}$ without bars on screen first, checking which fraction stays below $\\frac{1}{2}$ and which crosses past it.',
+    },
+    {
+      tag: 'Puzzles 3 to 4',
+      title: 'Comparing piece width and missing gaps to 1 whole',
+      description:
+        'Predict whether $\\frac{3}{5}$ or $\\frac{3}{8}$ reaches farther when both have 3 pieces, then compare $\\frac{5}{6}$ and $\\frac{7}{8}$ by spotting whether $\\frac{1}{6}$ or $\\frac{1}{8}$ leaves a smaller gap to 1.',
+    },
+    {
+      tag: 'Puzzles 5 to 6',
+      title: 'Spotting hidden ties and ordering unlike fractions',
+      description:
+        'Catch that $\\frac{4}{8}$ and $\\frac{3}{6}$ both land right on $\\frac{1}{2}$, then arrange $\\frac{4}{9}$, $\\frac{1}{2}$, and $\\frac{7}{8}$ from smallest to largest and confirm with a three-bar race.',
+    },
+  ],
+  parentGuideHeading: 'For parents and instructors',
+  parentGuideParagraphs: [
+    'Cross-multiplying by rote hides what fractions actually mean. Comparing against landmarks like $\\frac{1}{2}$ and 1 builds real number sense: noticing that $\\frac{3}{8}$ sits below $\\frac{1}{2}$ while $\\frac{4}{6}$ sits above it settles the comparison immediately, and seeing that $\\frac{7}{8}$ is missing only $\\frac{1}{8}$ from 1 whole shows why it beats $\\frac{5}{6}$.',
+    'Every puzzle stays untimed and holds back visual bars until a learner commits. On a first miss, StudyTree offers a calm landmark nudge and Try Again without revealing the answer, then rolls out $\\frac{1}{2}$ split lines, residual gap calipers, or aligned proof bars once solved or after a second try.',
+  ],
+  curriculumFitHeading: 'Where this fits in Mathematics',
+  curriculumFitNoPrereqsLead: 'Completes Unit 2 of Stage 2 Fractions.',
+  curriculumFitNoPrereqsBody:
+    'Combines unit-fraction piece width, number-line magnitude, and fraction equivalence into flexible mental comparing strategies before fraction addition and subtraction.',
+  curriculumFitFooter: 'Part of Stage 2: Elementary School in Mathematics',
+  faqHeading: 'Common questions about comparing fractions',
+  faqs: [
+    {
+      id: 'benchmark-faq-half',
+      question: 'How does using 1/2 as a landmark help compare unlike fractions?',
+      answer:
+        'When one fraction falls below $\\frac{1}{2}$ and the other crosses past $\\frac{1}{2}$, you can tell which is larger right away without changing denominators. Half of 8 is 4, so $\\frac{3}{8}$ is less than $\\frac{1}{2}$, while half of 6 is 3, so $\\frac{4}{6}$ is greater than $\\frac{1}{2}$.',
+    },
+    {
+      id: 'benchmark-faq-residual',
+      question: 'Why is 7/8 larger than 5/6 when both are just 1 piece short of 1 whole?',
+      answer:
+        'Think about the empty gap left before reaching 1 whole. $\\frac{5}{6}$ is missing $\\frac{1}{6}$ and $\\frac{7}{8}$ is missing $\\frac{1}{8}$. Because eighths are smaller pieces than sixths, $\\frac{7}{8}$ has a smaller missing gap and reaches closer to 1.',
+    },
+    {
+      id: 'benchmark-faq-hidden-bars',
+      question: 'Why do duel puzzles hide the fraction bars until after a choice is made?',
+      answer:
+        'Keeping the bars hidden while deciding nudges learners to reason with $\\frac{1}{2}$, piece size, and missing gaps instead of eyeballing the longest bar first. Right after they answer, aligned bars and landmark lines appear to confirm the reasoning visually.',
+    },
+  ],
+  ctaTitle: 'Ready to try Smart Comparing and Benchmarks?',
+  ctaSubtitle: '6 untimed benchmark puzzles, calm visual proofs, jump right in.',
+};
+
 const FRACTIONS_UNITS: readonly CurriculumUnit[] = [
   {
     id: 'math-c09-u1',
@@ -341,18 +409,31 @@ const FRACTIONS_UNITS: readonly CurriculumUnit[] = [
       {
         id: 'math-s2-09-u2-benchmark-comparing',
         progressLessonId: 'math-s2-09-u2-benchmark-comparing',
-        slug: 'benchmark-comparing',
+        slug: BENCHMARK_COMPARING_LESSON_SLUG,
         courseSlug: COURSE_SLUG,
         unitNumber: 2,
         lessonNumber: 2,
         title: 'Smart Comparing and Benchmarks',
-        subtitle: 'Comparing unlike fractions with 1/2 and 1',
+        subtitle: '6 untimed puzzles',
         description:
           'Compare unlike fractions using 1/2 landmarks, same-numerator width, and missing-piece gaps before verifying with aligned bars.',
-        status: 'upcoming',
-        engine: null,
-        overviewHref: null,
-        practiceHref: null,
+        status: 'ready',
+        engine: 'fractions',
+        specId: BENCHMARK_COMPARING_LESSON_SLUG,
+        overviewHref: getMathLessonHref(COURSE_SLUG, BENCHMARK_COMPARING_LESSON_SLUG),
+        practiceHref: getMathLessonPracticeHref(COURSE_SLUG, BENCHMARK_COMPARING_LESSON_SLUG),
+        updatedAt: '2026-12-28',
+        ogImageKey: 'general',
+        timeRequired: 'PT6M',
+        reviewStatus: 'in-review',
+        reviewUrl: FRACTIONS_REVIEW_URL,
+        educationalLevel: 'Grades 3 to 5 (UK KS2)',
+        teaches: [
+          'Comparing unlike fractions using 1/2 as a mental benchmark',
+          'Reasoning about same-numerator piece width and residual gaps to 1 whole',
+          'Recognizing hidden equivalent ties and ordering unlike fractions against 1/2 and 1',
+        ],
+        overviewContent: BENCHMARK_COMPARING_OVERVIEW_CONTENT,
       },
     ],
   },
@@ -416,7 +497,7 @@ export const FRACTIONS_DECIMALS_PERCENTAGES_MANIFEST: CurriculumCourseManifest =
   updatedAt: '2026-12-28',
   ogImageKey: 'general',
   typicalAgeRange: '6-11',
-  courseWorkload: 'PT18M',
+  courseWorkload: 'PT24M',
   seoTitle: 'Fractions, Decimals & Percentages: Free Math Course | StudyTree',
   seoDescription:
     'Build intuition for unit fractions, number lines, equivalence, decimals, and percentages for ages 6 to 11 with free interactive lessons.',

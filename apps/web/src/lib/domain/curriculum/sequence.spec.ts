@@ -216,6 +216,22 @@ describe('getAdjacentMathLessons', () => {
         statusLabel: null,
         badge: 'Unit 1',
       },
+      next: {
+        href: '/learn/math/fractions-decimals-percentages/benchmark-comparing',
+        title: 'Smart Comparing and Benchmarks',
+        meta: 'Unit 2',
+        statusLabel: null,
+        badge: null,
+      },
+    });
+    expect(getAdjacentMathLessons(fractions, 'benchmark-comparing')).toEqual({
+      prev: {
+        href: '/learn/math/fractions-decimals-percentages/same-size-different-cuts',
+        title: 'Same Size, Different Cuts',
+        meta: 'Unit 2',
+        statusLabel: null,
+        badge: null,
+      },
       next: null,
     });
   });

@@ -23,6 +23,8 @@
     animateMerge?: boolean;
     animateOverlay?: boolean;
     revealFillRace?: boolean;
+    residualPct?: number;
+    animateResidual?: boolean;
     shortfallRangePct?: readonly [number, number] | null;
     animateShortfall?: boolean;
     interactive?: boolean;
@@ -53,6 +55,8 @@
     animateMerge = false,
     animateOverlay = false,
     revealFillRace = false,
+    residualPct = 0,
+    animateResidual = false,
     shortfallRangePct = null,
     animateShortfall = false,
     interactive = false,
@@ -371,6 +375,14 @@
             ></div>
           {/each}
         </div>
+      {/if}
+
+      {#if residualPct > 0}
+        <div
+          class="residual-box {animateResidual ? 'residual-box--animate' : ''}"
+          data-residual-box="true"
+          style:width="calc({residualPct}% - 5px)"
+        ></div>
       {/if}
 
       {#if shortfallRangePct}
@@ -696,6 +708,31 @@
     }
   }
 
+  .residual-box {
+    position: absolute;
+    top: 3px;
+    bottom: 3px;
+    right: 3px;
+    z-index: 30;
+    border: 2.5px dashed var(--color-warning-dot);
+    background-color: rgba(217, 119, 6, 0.16);
+    border-radius: 6px;
+    pointer-events: none;
+  }
+
+  .residual-box--animate {
+    animation: residual-fade-in 280ms ease-out 360ms both;
+  }
+
+  @keyframes residual-fade-in {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+
   .shortfall-box {
     position: absolute;
     top: 3px;
@@ -820,6 +857,7 @@
     .bar-fill--ghost-animate,
     .bar-fill--animate-race,
     .cut-seam--overlay-animate,
+    .residual-box--animate,
     .shortfall-box--animate {
       animation: none;
     }

@@ -81,6 +81,25 @@
     }
   }
 
+  function getDuelHalfLandmarkCallout(
+    left: { readonly num: number; readonly den: number },
+    right: { readonly num: number; readonly den: number },
+  ): string {
+    const leftExpr = `${left.num}/${left.den}`;
+    const rightExpr = `${right.num}/${right.den}`;
+    const leftBelowHalf = left.num * 2 < left.den;
+    const leftAboveHalf = left.num * 2 > left.den;
+    const rightBelowHalf = right.num * 2 < right.den;
+    const rightAboveHalf = right.num * 2 > right.den;
+    if (leftBelowHalf && rightAboveHalf) {
+      return `${leftExpr} < 1/2 < ${rightExpr}`;
+    }
+    if (rightBelowHalf && leftAboveHalf) {
+      return `${rightExpr} < 1/2 < ${leftExpr}`;
+    }
+    return '1/2 landmark';
+  }
+
   let {
     lessonId,
     spec,
@@ -250,11 +269,24 @@
     if (lessonState.phase !== 'active' || choices.length === 0) {
       return;
     }
+    if (event.key === 'Enter') {
+      const currentChoice = choices[index];
+      if (currentChoice && lessonState.selectedChoice === currentChoice.value && canSubmit) {
+        event.preventDefault();
+        event.stopPropagation();
+        handleSubmit();
+      }
+      return;
+    }
     let nextIndex: number | null = null;
     if (event.key === 'ArrowRight' || event.key === 'ArrowDown') {
       nextIndex = (index + 1) % choices.length;
     } else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') {
       nextIndex = (index - 1 + choices.length) % choices.length;
+    } else if (event.key === 'Home') {
+      nextIndex = 0;
+    } else if (event.key === 'End') {
+      nextIndex = choices.length - 1;
     }
     if (nextIndex !== null) {
       event.preventDefault();
@@ -514,6 +546,25 @@
         target.isContentEditable)
     ) {
       return;
+    }
+
+    if (
+      lessonState.phase === 'active' &&
+      (currentPuzzle.kind === 'veiled-compare' ||
+        currentPuzzle.kind === 'broken-claim' ||
+        currentPuzzle.kind === 'tick-mistake' ||
+        currentPuzzle.kind === 'duel-compare')
+    ) {
+      if (/^[1-9]$/.test(event.key)) {
+        const choiceIndex = Number(event.key) - 1;
+        const choice = currentPuzzle.choices[choiceIndex];
+        if (choice) {
+          event.preventDefault();
+          dispatch({ type: 'SelectChoice', value: choice.value });
+          focusElementById(`${safePrefix}-choice-${choiceIndex}`);
+        }
+        return;
+      }
     }
 
     if (currentPuzzle.kind === 'multi-select-equiv' && lessonState.phase === 'active') {
@@ -1245,6 +1296,202 @@
             <span class="nl-caption">2/4, 4/8, and 3/6 align dead-on 1/2.</span>
           </div>
         {/if}
+      {:else if currentPuzzle.kind === 'duel-compare' && visualState.kind === 'duel-compare'}
+        {@const leftExpr = `${currentPuzzle.left.num}/${currentPuzzle.left.den}`}
+        {@const rightExpr = `${currentPuzzle.right.num}/${currentPuzzle.right.den}`}
+        {#if !visualState.showProofBars || !visualState.proof}
+          <div class="stage-visual">
+            <div class="duel-grid" data-duel-cards="true">
+              <div class="duel-card" data-duel-card="left" data-duel-tone={currentPuzzle.left.tone}>
+                <div
+                  class="duel-card-stripe duel-card-stripe--{currentPuzzle.left.tone}"
+                  aria-hidden="true"
+                >
+                  {#if currentPuzzle.left.tone === 'sky'}
+                    {@render skyStripeHatchSvg(
+                      `${safePrefix}-duel-card-left-${sanitizeDomToken(leftExpr)}`,
+                    )}
+                  {/if}
+                </div>
+                <FractionExpression exprKey={leftExpr} {renderedMathMap} size="lg" />
+              </div>
+
+              <span class="duel-vs" data-duel-vs="true">vs</span>
+
+              <div
+                class="duel-card"
+                data-duel-card="right"
+                data-duel-tone={currentPuzzle.right.tone}
+              >
+                <div
+                  class="duel-card-stripe duel-card-stripe--{currentPuzzle.right.tone}"
+                  aria-hidden="true"
+                >
+                  {#if currentPuzzle.right.tone === 'sky'}
+                    {@render skyStripeHatchSvg(
+                      `${safePrefix}-duel-card-right-${sanitizeDomToken(rightExpr)}`,
+                    )}
+                  {/if}
+                </div>
+                <FractionExpression exprKey={rightExpr} {renderedMathMap} size="lg" />
+              </div>
+            </div>
+          </div>
+        {:else}
+          {@const proof = visualState.proof}
+          {@const isEqualLock = proof.proofStyle === 'equal-half-lock'}
+          {@const isResidual = proof.proofStyle === 'residual-to-one'}
+          {@const isHalfLandmark = proof.proofStyle === 'half-landmark'}
+          <div class="stage-visual">
+            <div class="bars-stage" data-duel-proof={proof.proofStyle}>
+              {#if isHalfLandmark || isEqualLock}
+                <div class="callout-lane">
+                  {#key commitAnimKey}
+                    <div
+                      class="proof-pill {isEqualLock
+                        ? 'proof-pill--leaf'
+                        : 'proof-pill--amber'} proof-pill--fade-fast"
+                      data-duel-callout={proof.proofStyle}
+                      style:left="50%"
+                    >
+                      {isEqualLock
+                        ? 'Both equal 1/2'
+                        : getDuelHalfLandmarkCallout(currentPuzzle.left, currentPuzzle.right)}
+                    </div>
+                  {/key}
+                </div>
+
+                <div class="duel-ruler-header" aria-label="Fraction ruler from 0 to 1">
+                  <span class="duel-ruler-label duel-ruler-label--left" data-duel-ruler-label="0">
+                    <FractionExpression exprKey="0" {renderedMathMap} size="sm" />
+                  </span>
+                  <span
+                    class="duel-ruler-label {isEqualLock
+                      ? 'duel-ruler-label--half-leaf'
+                      : 'duel-ruler-label--half-amber'}"
+                    data-duel-ruler-label="1/2"
+                    style:left="50%"
+                  >
+                    <FractionExpression exprKey="1/2" {renderedMathMap} size="sm" />
+                  </span>
+                  <span class="duel-ruler-label duel-ruler-label--right" data-duel-ruler-label="1">
+                    <FractionExpression exprKey="1" {renderedMathMap} size="sm" />
+                  </span>
+                </div>
+
+                <div class="bars-body">
+                  <div class="bars-guides-layer">
+                    {#key commitAnimKey}
+                      <div
+                        class="guide-vline {isEqualLock
+                          ? 'guide-vline--leaf'
+                          : ''} guide-vline--grow-immediate"
+                        data-duel-guide={isEqualLock ? 'equal-half' : 'half-landmark'}
+                        style:left="50%"
+                      ></div>
+                    {/key}
+                  </div>
+
+                  <div class="bar-row" data-duel-bar-row="left">
+                    <FractionBarSvg
+                      tone={proof.leftBar.tone}
+                      geometry={proof.leftBar}
+                      revealFillRace={true}
+                      animateRace={true}
+                      raceDelayMs={180}
+                    />
+                    <div class="bar-badge bar-badge--{proof.leftBar.tone}">
+                      <FractionExpression exprKey={leftExpr} {renderedMathMap} size="md" />
+                    </div>
+                  </div>
+
+                  <div class="bar-row" data-duel-bar-row="right">
+                    <FractionBarSvg
+                      tone={proof.rightBar.tone}
+                      geometry={proof.rightBar}
+                      revealFillRace={true}
+                      animateRace={true}
+                      raceDelayMs={240}
+                    />
+                    <div class="bar-badge bar-badge--{proof.rightBar.tone}">
+                      <FractionExpression exprKey={rightExpr} {renderedMathMap} size="md" />
+                    </div>
+                  </div>
+                </div>
+              {:else if isResidual}
+                <div class="callout-lane">
+                  {#key commitAnimKey}
+                    {#if proof.leftResidualLabel}
+                      <div
+                        class="proof-pill proof-pill--amber proof-pill--right proof-pill--fade-residual"
+                        data-residual-label="left"
+                      >
+                        {proof.leftResidualLabel}
+                      </div>
+                    {/if}
+                  {/key}
+                </div>
+
+                <div class="bars-body">
+                  <div class="bars-guides-layer">
+                    <div
+                      class="guide-vline guide-vline--subtle"
+                      data-duel-guide="one-whole"
+                      style:left="100%"
+                    ></div>
+                  </div>
+
+                  <div class="bar-row" data-duel-bar-row="left">
+                    <FractionBarSvg
+                      tone={proof.leftBar.tone}
+                      geometry={proof.leftBar}
+                      revealFillRace={true}
+                      animateRace={true}
+                      raceDelayMs={0}
+                      residualPct={proof.leftResidualPct}
+                      animateResidual={true}
+                    />
+                    <div class="bar-badge bar-badge--{proof.leftBar.tone}">
+                      <FractionExpression exprKey={leftExpr} {renderedMathMap} size="md" />
+                    </div>
+                  </div>
+
+                  <div class="bar-row" data-duel-bar-row="right">
+                    <FractionBarSvg
+                      tone={proof.rightBar.tone}
+                      geometry={proof.rightBar}
+                      revealFillRace={true}
+                      animateRace={true}
+                      raceDelayMs={60}
+                      residualPct={proof.rightResidualPct}
+                      animateResidual={true}
+                    />
+                    <div class="bar-badge bar-badge--{proof.rightBar.tone}">
+                      <FractionExpression exprKey={rightExpr} {renderedMathMap} size="md" />
+                    </div>
+                  </div>
+                </div>
+
+                <div class="callout-lane">
+                  {#key commitAnimKey}
+                    {#if proof.rightResidualLabel}
+                      <div
+                        class="proof-pill proof-pill--amber proof-pill--right proof-pill--fade-residual-late"
+                        data-residual-label="right"
+                      >
+                        {proof.rightResidualLabel}
+                      </div>
+                    {/if}
+                  {/key}
+                </div>
+              {/if}
+            </div>
+          </div>
+        {/if}
+
+        <div class="stage-controls">
+          {@render choiceControls(currentPuzzle.choices)}
+        </div>
       {:else if currentPuzzle.kind === 'order-three' && visualState.kind === 'order-three'}
         {@const tileById = new Map(currentPuzzle.tiles.map((tile) => [tile.id, tile]))}
         {@const unplacedTiles = currentPuzzle.tiles.filter(
@@ -1769,8 +2016,26 @@
     transform: translateY(-50%);
   }
 
+  .proof-pill--right {
+    left: auto;
+    right: 0;
+    transform: translateY(-50%);
+  }
+
   .proof-pill--fade {
     animation: fade-in-quick 220ms ease-out 240ms both;
+  }
+
+  .proof-pill--fade-fast {
+    animation: fade-in-quick 200ms ease-out both;
+  }
+
+  .proof-pill--fade-residual {
+    animation: fade-in-quick 240ms ease-out 360ms both;
+  }
+
+  .proof-pill--fade-residual-late {
+    animation: fade-in-quick 240ms ease-out 400ms both;
   }
 
   @keyframes fade-in-quick {
@@ -1817,22 +2082,24 @@
   }
 
   .guide-vline {
+    --guide-shift: -1px;
     position: absolute;
     top: -4px;
     bottom: -4px;
     width: 0;
     border-left: 2.5px dashed var(--color-warning-dot);
-    transform: translateX(-1px);
+    transform: translateX(var(--guide-shift));
     transform-origin: top center;
   }
 
   .guide-vline--leaf {
+    --guide-shift: -1.5px;
     border-left: none;
     width: 3px;
     background-color: var(--manip-a-top);
     box-shadow: 0 0 0 1px var(--manip-a-lip);
     border-radius: 2px;
-    transform: translateX(-1.5px);
+    transform: translateX(var(--guide-shift));
   }
 
   .guide-vline--subtle {
@@ -1852,6 +2119,10 @@
     animation: guide-grow-in 240ms ease-out 300ms both;
   }
 
+  .guide-vline--grow-immediate {
+    animation: guide-grow-in 220ms ease-out both;
+  }
+
   .guide-vline--fade {
     animation: fade-in-quick 240ms ease-out 220ms both;
   }
@@ -1859,11 +2130,11 @@
   @keyframes guide-grow-in {
     from {
       opacity: 0;
-      transform: translateX(-1.5px) scaleY(0.1);
+      transform: translateX(var(--guide-shift, -1px)) scaleY(0.1);
     }
     to {
       opacity: 1;
-      transform: translateX(-1.5px) scaleY(1);
+      transform: translateX(var(--guide-shift, -1px)) scaleY(1);
     }
   }
 
@@ -1952,6 +2223,113 @@
   .bar-badge--quad {
     height: 44px;
     border-radius: 10px;
+  }
+
+  /* Duel Fraction Cards & Post-Commit Benchmark Proof Ruler */
+  .duel-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    align-items: center;
+    gap: 16px;
+    width: 100%;
+    max-width: 468px;
+    margin: 0 auto;
+  }
+
+  .duel-card {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    height: 152px;
+    border-radius: 18px;
+    background-color: var(--color-surface);
+    color: var(--color-text);
+    border: 1.5px solid var(--color-border);
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.05);
+    overflow: hidden;
+  }
+
+  .duel-card-stripe {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 10px;
+    overflow: hidden;
+  }
+
+  .duel-card-stripe--leaf {
+    background-color: var(--manip-a-top);
+  }
+
+  .duel-card-stripe--sky {
+    background-color: var(--manip-b-top);
+  }
+
+  .duel-card-stripe--amber {
+    background-color: var(--manip-c-top);
+  }
+
+  .duel-vs {
+    font-family: var(--font-display);
+    font-size: 16px;
+    font-weight: 700;
+    color: var(--color-text-secondary);
+    line-height: 1;
+    text-align: center;
+    padding: 0 2px;
+  }
+
+  .duel-ruler-header {
+    position: relative;
+    height: 44px;
+    width: calc(100% - 86px);
+    z-index: var(--z-badge);
+    flex-shrink: 0;
+  }
+
+  .duel-ruler-label {
+    position: absolute;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    font-family: var(--font-display);
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--color-text-secondary);
+    background-color: var(--color-surface);
+    padding: 2px 8px;
+    border-radius: 6px;
+    border: 1px solid var(--color-border-subtle);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 26px;
+    white-space: nowrap;
+  }
+
+  .duel-ruler-label--left {
+    left: 0;
+    transform: translateY(-50%);
+  }
+
+  .duel-ruler-label--right {
+    right: 0;
+    left: auto;
+    transform: translateY(-50%);
+  }
+
+  .duel-ruler-label--half-amber {
+    background-color: var(--color-miss-bg);
+    color: var(--color-miss-fg);
+    border-color: var(--color-miss-border);
+  }
+
+  .duel-ruler-label--half-leaf {
+    background-color: var(--color-success-subtle);
+    color: var(--color-success-fg);
+    border-color: var(--color-success-border);
   }
 
   /* Multi-Select Equivalent Tile Grid & 1/2 Landmark Proof Ruler */
@@ -2737,8 +3115,17 @@
       height: 42px;
     }
 
-    .ms-ruler-header {
+    .ms-ruler-header,
+    .duel-ruler-header {
       width: calc(100% - 70px);
+    }
+
+    .duel-grid {
+      gap: 10px;
+    }
+
+    .duel-vs {
+      font-size: 14px;
     }
 
     .claim-context {
@@ -2906,13 +3293,28 @@
       padding: 8px 12px;
     }
 
-    .ms-ruler-header {
+    .ms-ruler-header,
+    .duel-ruler-header {
       height: 40px;
       width: calc(100% - 72px);
     }
 
-    .ms-ruler-label {
+    .ms-ruler-label,
+    .duel-ruler-label {
       padding: 1px 6px;
+    }
+
+    .duel-grid {
+      gap: 12px;
+      max-width: 388px;
+    }
+
+    .duel-card {
+      height: 122px;
+    }
+
+    .duel-vs {
+      font-size: 14px;
     }
 
     .claim-context {
@@ -3109,7 +3511,11 @@
     }
 
     .proof-pill--fade,
+    .proof-pill--fade-fast,
+    .proof-pill--fade-residual,
+    .proof-pill--fade-residual-late,
     .guide-vline--grow,
+    .guide-vline--grow-immediate,
     .guide-vline--fade,
     .gap-bracket,
     .a2-reveal-fade {

@@ -1,6 +1,6 @@
 # Fractions, Decimals & Percentages (StudyTree Stage 2 Math, Units 1 to 2)
 
-*In Review: cleared for early StudyTree interactive practice in Elementary School Mathematics across Unit 1 Lesson 1 (Why More Cuts Shrink Each Piece), Unit 1 Lesson 2 (Fractions on the Number Line), and Unit 2 Lesson 1 (Same Size, Different Cuts); still needs an elementary math educator pass before we drop the public "In Review" tag.*
+*In Review: cleared for early StudyTree interactive practice in Elementary School Mathematics across Unit 1 Lesson 1 (Why More Cuts Shrink Each Piece), Unit 1 Lesson 2 (Fractions on the Number Line), Unit 2 Lesson 1 (Same Size, Different Cuts), and Unit 2 Lesson 2 (Smart Comparing and Benchmarks); still needs an elementary math educator pass before we drop the public "In Review" tag.*
 
 Children enter elementary school with years of reliable experience using whole numbers, where 8 is always larger than 4 and counting individual objects always gives the right total. When fractions arrive, those same habits collide with continuous rational quantities. Researchers call this pattern the whole-number bias [1, 2]. Rather than drilling symbol rules in isolation, StudyTree starts Stage 2 fractions by grounding fraction symbols directly in continuous length along aligned horizontal bars and number lines [3, 4].
 
@@ -39,11 +39,14 @@ Unit 2 Lesson 1 (*Same Size, Different Cuts*) introduces fraction equivalence th
 
 ## Benchmark comparing (Unit 2, Lesson 2)
 
+Unit 2 Lesson 2 (*Smart Comparing and Benchmarks*) turns fraction equivalence into mental magnitude comparison across six untimed puzzles:
+
+- Two duel comparisons (`3/8` vs. `4/6`, then `5/8` vs. `2/5`) hold all bars back until learners commit using `1/2` as a landmark, then reveal aligned bars split across an amber `1/2` landmark line [16].
+- A veiled same-numerator trap (`3/5` vs. `3/8`) tests whether learners compare piece width rather than denominator size before opening shutters to show three wider fifths outreaching three eighths [1, 16].
+- A close-to-1 duel (`5/6` vs. `7/8`) invites residual reasoning about the missing gap to `1` whole before revealing dashed gap calipers (`1/6 left` vs. `1/8 left`), followed by a hidden equality check (`4/8 = 3/6`) that locks both bars onto `1/2` [16].
+- A three-fraction finale asks learners to order `4/9`, `1/2`, and `7/8` from smallest to largest before revealing a parallel bar race against `0`, `1/2`, and `1`.
+
 Longitudinal studies across the United States and the United Kingdom show that elementary fraction magnitude knowledge uniquely predicts high school algebra and overall mathematics achievement years later, even after accounting for whole-number arithmetic and general cognitive factors [4]. Measurement-centered number-line interventions consistently lift conceptual understanding and magnitude comparison for elementary learners [11, 12].
-
-To close Unit 2, Lesson 2 will extend equivalence into mental magnitude strategies:
-
-- **Benchmark and residual comparing:** Comparing unlike fractions against `1/2` and `1` (including missing-piece gaps like `5/6` vs. `7/8`) before unrolling aligned bars to verify [16].
 
 ## Where learners get stuck
 
@@ -56,7 +59,7 @@ Four recurring error patterns guide feedback and visual proofs across Units 1 an
 
 ## What still needs educator eyes
 
-Before removing the public "In Review" tag on studytree.org, we want elementary math educators (Grades 3 to 5 / UK KS2) to pressure-test whether the Attempt-1 non-spoiling nudges give enough conceptual guidance without giving away the bar, jump, or seam-merge proofs early, whether the open-constraint puzzle (`1/6 < ? < 1/3`), bare number-line tolerances (`3/4`, `2/5`, `5/4`, `3/2`), and locked-denominator equivalence builds (`2/3`, `1/3`, `6/8`, `4/6`) land cleanly for third through fifth graders, and whether the six-puzzle pacing feels calm and complete for a single practice session.
+Before removing the public "In Review" tag on studytree.org, we want elementary math educators (Grades 3 to 5 / UK KS2) to pressure-test whether the Attempt-1 non-spoiling nudges give enough conceptual guidance without giving away the bar, jump, seam-merge, or benchmark proofs early, whether the open-constraint puzzle (`1/6 < ? < 1/3`), bare number-line tolerances (`3/4`, `2/5`, `5/4`, `3/2`), locked-denominator equivalence builds (`2/3`, `1/3`, `6/8`, `4/6`), and mental benchmark duels (`3/8` vs. `4/6`, `5/6` vs. `7/8`, `4/8 = 3/6`) land cleanly for third through fifth graders, and whether the six-puzzle pacing feels calm and complete for a single practice session.
 
 ## Sources
 

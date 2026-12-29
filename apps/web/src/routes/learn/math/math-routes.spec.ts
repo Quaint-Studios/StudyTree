@@ -2578,7 +2578,7 @@ describe('4-level Mathematics SSR contracts and bundle boundaries', () => {
     expect(overviewRender.body).not.toMatch(/\son[a-z]+\s*=/i);
 
     const sitemapXml = buildSitemapXml('https://studytree.org');
-    expect(sitemapXml.match(/<url>/g)).toHaveLength(91);
+    expect(sitemapXml.match(/<url>/g)).toHaveLength(92);
     expect(sitemapXml).toContain(
       '<loc>https://studytree.org/learn/math/subitizing/parts-that-make-the-same-whole</loc>',
     );
@@ -3153,7 +3153,7 @@ describe('4-level Mathematics SSR contracts and bundle boundaries', () => {
     expect(finalFractionsComplete.body).not.toMatch(/\son[a-z]+\s*=/i);
   });
 
-  it('loads Stage 2 Fractions Course 09, Unit 1 Lessons 1 and 2, and Unit 2 Lesson 1 with SSR KaTeX overviews, validated fractionsSpecs, Next Lesson handoffs, pre-rendered renderedMathMaps, and fail-closed 404 guards', async () => {
+  it('loads Stage 2 Fractions Course 09 and all 4 Unit 1 and Unit 2 lessons with SSR KaTeX overviews, validated fractionsSpecs, Next Lesson handoffs, pre-rendered renderedMathMaps, and fail-closed 404 guards', async () => {
     const courseLoad = _createMathCourseLoad();
     const lessonLoad = _createMathLessonLoad();
     const practiceLoad = _createMathPracticeLoad();
@@ -3165,7 +3165,7 @@ describe('4-level Mathematics SSR contracts and bundle boundaries', () => {
     });
     expect(courseData.manifest.isSynthesized).toBe(false);
     expect(courseData.manifest.hasRichSyllabus).toBe(false);
-    expect(courseData.manifest.readyLessonCount).toBe(3);
+    expect(courseData.manifest.readyLessonCount).toBe(4);
     expect(courseData.manifest.units).toHaveLength(6);
 
     const courseRender = render(MathCoursePage, {
@@ -3183,6 +3183,7 @@ describe('4-level Mathematics SSR contracts and bundle boundaries', () => {
     expect(courseRender.body).toContain('Why More Cuts Shrink Each Piece');
     expect(courseRender.body).toContain('Fractions on the Number Line');
     expect(courseRender.body).toContain('Same Size, Different Cuts');
+    expect(courseRender.body).toContain('Smart Comparing and Benchmarks');
     expect(courseRender.body).toContain(
       'href="/learn/math/fractions-decimals-percentages/more-cuts-make-smaller-pieces"',
     );
@@ -3200,6 +3201,12 @@ describe('4-level Mathematics SSR contracts and bundle boundaries', () => {
     );
     expect(courseRender.body).toContain(
       'href="/learn/math/fractions-decimals-percentages/same-size-different-cuts/practice"',
+    );
+    expect(courseRender.body).toContain(
+      'href="/learn/math/fractions-decimals-percentages/benchmark-comparing"',
+    );
+    expect(courseRender.body).toContain(
+      'href="/learn/math/fractions-decimals-percentages/benchmark-comparing/practice"',
     );
     expect(courseRender.body).not.toContain('plausible.quaintstudios.com');
 
@@ -3505,10 +3512,13 @@ describe('4-level Mathematics SSR contracts and bundle boundaries', () => {
     expect(l3LessonRender.body).toContain(
       'href="/learn/math/fractions-decimals-percentages/fractions-on-the-number-line"',
     );
+    expect(l3LessonRender.body).toContain(
+      'href="/learn/math/fractions-decimals-percentages/benchmark-comparing"',
+    );
     expect(l3LessonRender.body).not.toContain('plausible.quaintstudios.com');
     expect(l3LessonRender.body).not.toMatch(/<[a-z][^>]*\son[a-z]+\s*=/i);
 
-    // Unit 2 Lesson 1 practice loads validated fractionsSpec + SSR KaTeX renderedMathMap with nextLesson: null.
+    // Unit 2 Lesson 1 practice loads validated fractionsSpec + SSR KaTeX renderedMathMap and hands off to Unit 2 Lesson 2.
     const l3PracticeData = await practiceLoad({
       params: {
         course: 'fractions-decimals-percentages',
@@ -3525,8 +3535,25 @@ describe('4-level Mathematics SSR contracts and bundle boundaries', () => {
     expect(l3PracticeData.fractionsSpec).not.toBeNull();
     expect(l3PracticeData.fractionsSpec?.id).toBe('math-s2-09-u2-same-size-different-cuts');
     expect(l3PracticeData.fractionsSpec?.puzzles).toHaveLength(6);
-    expect(l3PracticeData.nextLesson).toBeNull();
+    expect(l3PracticeData.nextLesson).toEqual({
+      title: 'Smart Comparing and Benchmarks',
+      href: '/learn/math/fractions-decimals-percentages/benchmark-comparing/practice',
+    });
     expect(l3PracticeData.exitHref).toBe('/learn/math/fractions-decimals-percentages');
+
+    const l3PracticeFromLearn = await practiceLoad({
+      params: {
+        course: 'fractions-decimals-percentages',
+        lesson: 'same-size-different-cuts',
+      },
+      url: new URL(
+        'https://studytree.org/learn/math/fractions-decimals-percentages/same-size-different-cuts/practice?from=learn',
+      ),
+    });
+    expect(l3PracticeFromLearn.nextLesson).toEqual({
+      title: 'Smart Comparing and Benchmarks',
+      href: '/learn/math/fractions-decimals-percentages/benchmark-comparing/practice?from=learn',
+    });
 
     for (const key of [
       '1/2',
@@ -3615,6 +3642,161 @@ describe('4-level Mathematics SSR contracts and bundle boundaries', () => {
     expect(l3PracticePageSsr.body).not.toContain('plausible.quaintstudios.com');
     expect(l3PracticePageSsr.body).not.toMatch(/<[a-z][^>]*\son[a-z]+\s*=/i);
 
+    // Unit 2 Lesson 2 overview renders SSR KaTeX prose and plain-text JSON-LD with zero Plausible.
+    const l4LessonData = await lessonLoad({
+      params: {
+        course: 'fractions-decimals-percentages',
+        lesson: 'benchmark-comparing',
+      },
+      locals: { user: undefined },
+      cookies: makeEmptyCookies(),
+    });
+    expect(l4LessonData.lesson.progressLessonId).toBe('math-s2-09-u2-benchmark-comparing');
+    expect(l4LessonData.renderedMath.excerptHtml).toContain('<span class="katex">');
+    expect(l4LessonData.renderedMath.excerptHtml).toContain('<math');
+    expect(l4LessonData.renderedMath.roundGroupDescriptionsHtml[0]).toContain(
+      '<span class="katex">',
+    );
+    expect(l4LessonData.renderedMath.parentGuideParagraphsHtml[0]).toContain(
+      '<span class="katex">',
+    );
+    expect(l4LessonData.renderedMath.faqAnswersHtml[0]).toContain('<span class="katex">');
+
+    const l4LessonRender = render(MathLessonPage, {
+      props: {
+        data: {
+          ...guestPageData,
+          ...l4LessonData,
+        },
+      },
+    });
+    expect(l4LessonRender.head).toMatch(
+      /<link\s+rel="canonical"\s+href="https:\/\/studytree\.org\/learn\/math\/fractions-decimals-percentages\/benchmark-comparing"\s*\/?>/,
+    );
+    expect(l4LessonRender.head).toMatch(/<meta\s+name="robots"\s+content="index, follow"\s*\/?>/);
+    const l4JsonLdMatches = [
+      ...l4LessonRender.head.matchAll(
+        /<script\b[^>]*\btype="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/g,
+      ),
+    ];
+    expect(l4JsonLdMatches).toHaveLength(1);
+    expect(l4JsonLdMatches[0][1]).not.toContain('$');
+    expect(l4JsonLdMatches[0][1]).not.toContain('\\');
+    expect(l4LessonRender.body).toContain('Smart Comparing and Benchmarks');
+    expect(l4LessonRender.body).toContain('<span class="katex">');
+    expect(l4LessonRender.body).toContain(
+      'href="/learn/math/fractions-decimals-percentages/same-size-different-cuts"',
+    );
+    expect(l4LessonRender.body).not.toContain('plausible.quaintstudios.com');
+    expect(l4LessonRender.body).not.toMatch(/<[a-z][^>]*\son[a-z]+\s*=/i);
+
+    // Unit 2 Lesson 2 practice loads validated fractionsSpec + SSR KaTeX renderedMathMap with nextLesson: null.
+    const l4PracticeData = await practiceLoad({
+      params: {
+        course: 'fractions-decimals-percentages',
+        lesson: 'benchmark-comparing',
+      },
+      url: new URL(
+        'https://studytree.org/learn/math/fractions-decimals-percentages/benchmark-comparing/practice?from=course',
+      ),
+    });
+    expect(l4PracticeData.courseSlug).toBe('fractions-decimals-percentages');
+    expect(l4PracticeData.courseTitle).toBe('Fractions, Decimals & Percentages');
+    expect(l4PracticeData.lesson.engine).toBe('fractions');
+    expect(l4PracticeData.lessonSpec).toBeNull();
+    expect(l4PracticeData.fractionsSpec).not.toBeNull();
+    expect(l4PracticeData.fractionsSpec?.id).toBe('math-s2-09-u2-benchmark-comparing');
+    expect(l4PracticeData.fractionsSpec?.puzzles).toHaveLength(6);
+    expect(l4PracticeData.fractionsSpec?.isCourseFinale).toBe(true);
+    expect(l4PracticeData.nextLesson).toBeNull();
+    expect(l4PracticeData.exitHref).toBe('/learn/math/fractions-decimals-percentages');
+
+    for (const key of [
+      '0',
+      '1',
+      '1/2',
+      '1/6',
+      '1/8',
+      '2/5',
+      '3/5',
+      '3/6',
+      '3/8',
+      '4/6',
+      '4/8',
+      '4/9',
+      '5/6',
+      '5/8',
+      '7/8',
+    ]) {
+      expect(Object.hasOwn(l4PracticeData.renderedMathMap, key), `missing L4 key ${key}`).toBe(
+        true,
+      );
+      expect(l4PracticeData.renderedMathMap[key], key).toContain('<span class="katex">');
+      expect(l4PracticeData.renderedMathMap[key], key).toContain('<math');
+      expect(l4PracticeData.renderedMathMap[key], key).not.toMatch(/\son[a-z]+\s*=/i);
+    }
+
+    const l4PracticeShellSsr = render(PracticeShell, {
+      props: {
+        lesson: l4PracticeData.lesson,
+        lessonHref: l4PracticeData.lessonHref,
+        exitHref: l4PracticeData.exitHref,
+        courseHref: `/learn/math/${l4PracticeData.courseSlug}`,
+        courseTitle: l4PracticeData.courseTitle,
+        fractionsSpec: l4PracticeData.fractionsSpec ?? undefined,
+        renderedMathMap: l4PracticeData.renderedMathMap,
+        nextLesson: l4PracticeData.nextLesson,
+      },
+    });
+    expect(l4PracticeShellSsr.body).toContain('Which fraction is bigger: 3/8 or 4/6?');
+    expect(l4PracticeShellSsr.body).toContain('data-puzzle-id="L4-P1"');
+    expect(l4PracticeShellSsr.body).toContain('data-puzzle-kind="duel-compare"');
+    expect(l4PracticeShellSsr.body).toContain('data-duel-cards="true"');
+    expect(l4PracticeShellSsr.body).toContain('data-duel-card="left"');
+    expect(l4PracticeShellSsr.body).toContain('data-duel-card="right"');
+    expect(l4PracticeShellSsr.body).toContain('data-duel-vs="true"');
+    expect(l4PracticeShellSsr.body).toContain('<span class="katex">');
+    expect(l4PracticeShellSsr.body).toContain('<math');
+    expect(l4PracticeShellSsr.body).not.toContain('data-duel-proof=');
+    expect(l4PracticeShellSsr.body).not.toContain('bar-track');
+    expect(l4PracticeShellSsr.body).not.toContain('bar-seg');
+    expect(l4PracticeShellSsr.body).not.toContain('residual-box');
+    expect(l4PracticeShellSsr.body).not.toContain('guide-vline');
+    expect(l4PracticeShellSsr.body).not.toContain('stage-visual--unsupported');
+    expect(l4PracticeShellSsr.body).not.toContain('Display timing');
+    expect(l4PracticeShellSsr.body).not.toContain(
+      'Interactive practice for this lesson is not available yet.',
+    );
+    expect(l4PracticeShellSsr.body).not.toMatch(/<[a-z][^>]*\son[a-z]+\s*=/i);
+
+    const l4PracticePageSsr = render(MathPracticePage, {
+      props: {
+        data: {
+          ...guestPageData,
+          ...l4PracticeData,
+        },
+      },
+    });
+    expect(l4PracticePageSsr.head).toMatch(
+      /<meta\s+name="robots"\s+content="noindex, follow"\s*\/?>/,
+    );
+    expect(l4PracticePageSsr.body).toContain('Which fraction is bigger: 3/8 or 4/6?');
+    expect(l4PracticePageSsr.body).toContain('data-puzzle-id="L4-P1"');
+    expect(l4PracticePageSsr.body).toContain('data-puzzle-kind="duel-compare"');
+    expect(l4PracticePageSsr.body).toContain('data-duel-cards="true"');
+    expect(l4PracticePageSsr.body).toContain('<span class="katex">');
+    expect(l4PracticePageSsr.body).toContain('<math');
+    expect(l4PracticePageSsr.body).not.toContain('data-duel-proof=');
+    expect(l4PracticePageSsr.body).not.toContain('bar-track');
+    expect(l4PracticePageSsr.body).not.toContain('residual-box');
+    expect(l4PracticePageSsr.body).not.toContain('stage-visual--unsupported');
+    expect(l4PracticePageSsr.body).not.toContain('Display timing');
+    expect(l4PracticePageSsr.body).not.toContain(
+      'Interactive practice for this lesson is not available yet.',
+    );
+    expect(l4PracticePageSsr.body).not.toContain('plausible.quaintstudios.com');
+    expect(l4PracticePageSsr.body).not.toMatch(/<[a-z][^>]*\son[a-z]+\s*=/i);
+
     for (const key of [
       '0',
       '1',
@@ -3643,12 +3825,12 @@ describe('4-level Mathematics SSR contracts and bundle boundaries', () => {
     expect(subitizingPractice.fractionsSpec).toBeNull();
     expect(subitizingPractice.renderedMathMap).toEqual({});
 
-    // Upcoming Unit 2 Lesson 2 fails closed with 404.
+    // Unknown or unbuilt fractions lesson slug fails closed with 404.
     await expectHttp404(() =>
       practiceLoad({
         params: {
           course: 'fractions-decimals-percentages',
-          lesson: 'benchmark-comparing',
+          lesson: 'adding-unlike-fractions',
         },
       }),
     );

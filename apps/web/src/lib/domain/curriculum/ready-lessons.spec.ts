@@ -140,17 +140,28 @@ describe('static ready Mathematics lesson registry', () => {
       overviewHref: '/learn/math/fractions-decimals-percentages/same-size-different-cuts',
       practiceHref: '/learn/math/fractions-decimals-percentages/same-size-different-cuts/practice',
     });
+    const benchmarkLesson = getReadyMathLessonById('math-s2-09-u2-benchmark-comparing');
+    expect(benchmarkLesson).toEqual({
+      id: 'math-s2-09-u2-benchmark-comparing',
+      courseSlug: 'fractions-decimals-percentages',
+      lessonSlug: 'benchmark-comparing',
+      title: 'Smart Comparing and Benchmarks',
+      overviewHref: '/learn/math/fractions-decimals-percentages/benchmark-comparing',
+      practiceHref: '/learn/math/fractions-decimals-percentages/benchmark-comparing/practice',
+    });
     expect(getReadyMathLessonsForCourse('fractions-decimals-percentages')).toEqual([
       moreCutsLesson,
       numberLineLesson,
       sameSizeLesson,
+      benchmarkLesson,
     ]);
     expect(getReadyMathLessonIdsForCourse('fractions-decimals-percentages')).toEqual([
       'math-s2-09-u1-more-cuts-make-smaller-pieces',
       'math-s2-09-u1-fractions-on-the-number-line',
       'math-s2-09-u2-same-size-different-cuts',
+      'math-s2-09-u2-benchmark-comparing',
     ]);
-    expect(READY_MATH_LESSONS).toHaveLength(7);
+    expect(READY_MATH_LESSONS).toHaveLength(8);
 
     for (const missingKey of [
       '',

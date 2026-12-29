@@ -1,0 +1,199 @@
+{
+  "schemaVersion": 2,
+  "id": "math-s2-09-u2-benchmark-comparing",
+  "slug": "benchmark-comparing",
+  "subject": "mathematics",
+  "stage": 2,
+  "unitNumber": 2,
+  "lessonNumber": 2,
+  "title": "Smart Comparing and Benchmarks",
+  "mobileTitle": "Smart Comparing",
+  "meta": "Stage 2 | Unit 2 | Lesson 2",
+  "license": "CC-BY-SA-4.0",
+  "reviewStatus": "in-review",
+  "prerequisites": ["math-s2-09-u2-same-size-different-cuts"],
+  "isCourseFinale": true,
+  "dualCue": {
+    "a": "leaf-solid",
+    "b": "sky-hatch"
+  },
+  "completion": {
+    "strongTitle": "Stage 2 Fractions complete!",
+    "strongKicker": "All 4 Lessons Finished",
+    "strongBody": "You used 1/2 landmarks, same-numerator width, and missing-piece gaps to compare fractions without guessing.",
+    "growingTitle": "Good practice!",
+    "growingKicker": "All 4 Lessons Finished",
+    "growingBody": "You practiced mental comparing strategies and checked each visual proof carefully.",
+    "trickyTitle": "That set was tricky.",
+    "trickyBody": "Comparing fractions without bars takes practice. Run this set again to sharpen your landmark instincts."
+  },
+  "puzzles": [
+    {
+      "id": "L4-P1",
+      "kind": "duel-compare",
+      "proofStyle": "half-landmark",
+      "diagnosticTag": "whole-number-bias",
+      "prompt": "Which fraction is bigger: 3/8 or 4/6?",
+      "left": { "num": 3, "den": 8, "tone": "leaf" },
+      "right": { "num": 4, "den": 6, "tone": "sky" },
+      "choices": [
+        { "value": "3/8", "label": "3/8 is bigger" },
+        { "value": "4/6", "label": "4/6 is bigger" },
+        { "value": "equal", "label": "They are equal" }
+      ],
+      "correctValue": "4/6",
+      "katexKeys": ["1/2", "3/8", "4/6"],
+      "hit": {
+        "title": "Smart landmark check.",
+        "body": "3/8 is less than 1/2, while 4/6 is greater than 1/2."
+      },
+      "miss1": {
+        "title": "Try using 1/2 as a landmark.",
+        "body": "Compare 3/8 to half of 8, and compare 4/6 to half of 6."
+      },
+      "miss2": {
+        "title": "Use 1/2 as a landmark.",
+        "body": "Half of 8 is 4, so 3/8 falls below 1/2. Half of 6 is 3, so 4/6 crosses past 1/2."
+      }
+    },
+    {
+      "id": "L4-P2",
+      "kind": "duel-compare",
+      "proofStyle": "half-landmark",
+      "diagnosticTag": "whole-number-bias",
+      "prompt": "Which fraction is bigger: 5/8 or 2/5?",
+      "left": { "num": 5, "den": 8, "tone": "leaf" },
+      "right": { "num": 2, "den": 5, "tone": "sky" },
+      "choices": [
+        { "value": "5/8", "label": "5/8 is bigger" },
+        { "value": "2/5", "label": "2/5 is bigger" },
+        { "value": "equal", "label": "They are equal" }
+      ],
+      "correctValue": "5/8",
+      "katexKeys": ["1/2", "5/8", "2/5"],
+      "hit": {
+        "title": "Clean split.",
+        "body": "5/8 crosses past 1/2, while 2/5 stays below 1/2."
+      },
+      "miss1": {
+        "title": "Check both against 1/2.",
+        "body": "Ask which fraction crosses past half of its pieces and which stays below half."
+      },
+      "miss2": {
+        "title": "Compare each to 1/2.",
+        "body": "Half of 8 is 4, so 5/8 passes 1/2. Half of 5 is 2.5, so 2/5 stops short."
+      }
+    },
+    {
+      "id": "L4-P3",
+      "kind": "veiled-compare",
+      "diagnosticTag": "whole-number-bias",
+      "prompt": "Both have 3 pieces. Which is bigger: 3/5 or 3/8?",
+      "top": { "num": 3, "den": 5 },
+      "bot": { "num": 3, "den": 8 },
+      "proofMode": "compare-edges",
+      "winnerPct": 60,
+      "proofPill": "3 wider fifths beat 3 eighths",
+      "choices": [
+        { "value": "3/5", "label": "3/5 is bigger" },
+        { "value": "3/8", "label": "3/8 is bigger" },
+        { "value": "equal", "label": "They are equal" }
+      ],
+      "correctValue": "3/5",
+      "katexKeys": ["3/5", "3/8"],
+      "hit": {
+        "title": "Same count, bigger pieces.",
+        "body": "Fifths are wider than eighths, so 3 fifths reach much farther than 3 eighths."
+      },
+      "miss1": {
+        "title": "Compare the piece sizes.",
+        "body": "Both bars shade 3 pieces. Which single piece is wider: one fifth or one eighth?"
+      },
+      "miss2": {
+        "title": "Look at the width of 3 pieces.",
+        "body": "Cutting into 5 pieces leaves wider slices than cutting into 8, so 3/5 is much longer than 3/8."
+      }
+    },
+    {
+      "id": "L4-P4",
+      "kind": "duel-compare",
+      "proofStyle": "residual-to-one",
+      "diagnosticTag": "whole-number-bias",
+      "prompt": "Both are 1 piece short of 1 whole. Which is bigger: 5/6 or 7/8?",
+      "left": { "num": 5, "den": 6, "tone": "leaf" },
+      "right": { "num": 7, "den": 8, "tone": "sky" },
+      "choices": [
+        { "value": "5/6", "label": "5/6 is bigger" },
+        { "value": "7/8", "label": "7/8 is bigger" },
+        { "value": "equal", "label": "They are equal" }
+      ],
+      "correctValue": "7/8",
+      "katexKeys": ["5/6", "7/8", "1/6", "1/8"],
+      "hit": {
+        "title": "Sharp reasoning.",
+        "body": "Because 1/8 is smaller than 1/6, 7/8 is missing less and reaches closer to 1."
+      },
+      "miss1": {
+        "title": "Compare the missing piece.",
+        "body": "Each fraction is 1 piece away from 1 whole. Which missing gap is smaller: 1/6 or 1/8?"
+      },
+      "miss2": {
+        "title": "Check the missing piece.",
+        "body": "1/8 is a smaller gap than 1/6, so 7/8 is closer to 1 whole than 5/6."
+      }
+    },
+    {
+      "id": "L4-P5",
+      "kind": "duel-compare",
+      "proofStyle": "equal-half-lock",
+      "diagnosticTag": "numerator-only-comparison",
+      "prompt": "Which fraction is bigger: 4/8 or 3/6?",
+      "left": { "num": 4, "den": 8, "tone": "leaf" },
+      "right": { "num": 3, "den": 6, "tone": "sky" },
+      "choices": [
+        { "value": "4/8", "label": "4/8 is bigger" },
+        { "value": "3/6", "label": "3/6 is bigger" },
+        { "value": "equal", "label": "They are equal" }
+      ],
+      "correctValue": "equal",
+      "katexKeys": ["1/2", "4/8", "3/6"],
+      "hit": {
+        "title": "Spotted the tie.",
+        "body": "Both 4/8 and 3/6 cover exactly half of the whole, so they are equal."
+      },
+      "miss1": {
+        "title": "Check both against 1/2.",
+        "body": "Do not assume one must be bigger. How does 4 compare to 8, and how does 3 compare to 6?"
+      },
+      "miss2": {
+        "title": "Both land right on 1/2.",
+        "body": "4 is half of 8 and 3 is half of 6, so 4/8 and 3/6 cover the exact same length."
+      }
+    },
+    {
+      "id": "L4-P6",
+      "kind": "order-three",
+      "diagnosticTag": "numerator-only-comparison",
+      "prompt": "Order these fractions from smallest to largest.",
+      "tiles": [
+        { "id": "7/8", "num": 7, "den": 8, "tone": "amber" },
+        { "id": "4/9", "num": 4, "den": 9, "tone": "leaf" },
+        { "id": "1/2", "num": 1, "den": 2, "tone": "sky" }
+      ],
+      "correctOrder": ["4/9", "1/2", "7/8"],
+      "katexKeys": ["4/9", "1/2", "7/8"],
+      "hit": {
+        "title": "Perfect order.",
+        "body": "4/9 sits just under 1/2, while 7/8 reaches almost all the way to 1."
+      },
+      "miss1": {
+        "title": "Use 1/2 and 1 as guides.",
+        "body": "Check which fraction sits just below 1/2 and which reaches almost to 1 whole, then swap your tiles."
+      },
+      "miss2": {
+        "title": "Check the bar lengths.",
+        "body": "Compare each bar against 1/2 and 1, then swap the tiles that are out of order."
+      }
+    }
+  ]
+}

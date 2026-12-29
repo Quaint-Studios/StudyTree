@@ -8,6 +8,7 @@ import {
 import { isValidCurriculumSlug } from '#lib/domain/curriculum/dag.ts';
 import { MATH_COURSES } from '#lib/domain/curriculum/math-courses.ts';
 import {
+  BENCHMARK_COMPARING_OVERVIEW_CONTENT,
   MORE_CUTS_OVERVIEW_CONTENT,
   NUMBER_LINE_OVERVIEW_CONTENT,
   SAME_SIZE_OVERVIEW_CONTENT,
@@ -148,7 +149,7 @@ describe('lazy per-course Mathematics manifests', () => {
     });
   });
 
-  it('lazy-loads the bespoke Fractions, Decimals & Percentages manifest with Unit 1 Lessons 1 and 2 and Unit 2 Lesson 1 ready and Unit 2 Lesson 2 and Units 3..6 upcoming', async () => {
+  it('lazy-loads the bespoke Fractions, Decimals & Percentages manifest with Unit 1 and Unit 2 ready and Units 3..6 upcoming', async () => {
     expect(hasBespokeMathCourseManifest('fractions-decimals-percentages')).toBe(true);
 
     const manifest = await loadMathCourseManifest('fractions-decimals-percentages');
@@ -158,9 +159,9 @@ describe('lazy per-course Mathematics manifests', () => {
     expect(manifest?.course.slug).toBe('fractions-decimals-percentages');
     expect(manifest?.courseHref).toBe('/learn/math/fractions-decimals-percentages');
     expect(manifest?.featuredLessonSlug).toBe('more-cuts-make-smaller-pieces');
-    expect(manifest?.courseWorkload).toBe('PT18M');
+    expect(manifest?.courseWorkload).toBe('PT24M');
     expect(manifest?.units).toHaveLength(6);
-    expect(manifest?.readyLessonCount).toBe(3);
+    expect(manifest?.readyLessonCount).toBe(4);
     expect(manifest?.totalLessonCount).toBe(4);
     expect(manifest?.units[0]?.status).toBe('ready');
     expect(manifest?.units[1]?.status).toBe('ready');
@@ -240,10 +241,22 @@ describe('lazy per-course Mathematics manifests', () => {
     const l4 = await loadMathLessonDetail('fractions-decimals-percentages', 'benchmark-comparing');
     expect(l4).not.toBeNull();
     expect(l4?.unit.unitNumber).toBe(2);
-    expect(l4?.lesson.status).toBe('upcoming');
-    expect(l4?.lesson.engine).toBeNull();
-    expect(l4?.lesson.overviewHref).toBeNull();
-    expect(l4?.lesson.practiceHref).toBeNull();
+    expect(l4?.lesson.id).toBe('math-s2-09-u2-benchmark-comparing');
+    expect(l4?.lesson.progressLessonId).toBe('math-s2-09-u2-benchmark-comparing');
+    expect(l4?.lesson.title).toBe('Smart Comparing and Benchmarks');
+    expect(l4?.lesson.subtitle).toBe('6 untimed puzzles');
+    expect(l4?.lesson.engine).toBe('fractions');
+    expect(l4?.lesson.specId).toBe('benchmark-comparing');
+    expect(l4?.lesson.status).toBe('ready');
+    expect(l4?.lesson.timeRequired).toBe('PT6M');
+    expect(l4?.lesson.educationalLevel).toBe('Grades 3 to 5 (UK KS2)');
+    expect(l4?.lesson.overviewHref).toBe(
+      '/learn/math/fractions-decimals-percentages/benchmark-comparing',
+    );
+    expect(l4?.lesson.practiceHref).toBe(
+      '/learn/math/fractions-decimals-percentages/benchmark-comparing/practice',
+    );
+    expect(l4?.lesson.overviewContent).toEqual(BENCHMARK_COMPARING_OVERVIEW_CONTENT);
 
     expect(
       manifest ? getAdjacentMathLessons(manifest, 'more-cuts-make-smaller-pieces') : null,
@@ -284,6 +297,23 @@ describe('lazy per-course Mathematics manifests', () => {
         meta: 'Unit 1',
         statusLabel: null,
         badge: 'Unit 1',
+      },
+      next: {
+        href: '/learn/math/fractions-decimals-percentages/benchmark-comparing',
+        title: 'Smart Comparing and Benchmarks',
+        meta: 'Unit 2',
+        statusLabel: null,
+        badge: null,
+      },
+    });
+
+    expect(manifest ? getAdjacentMathLessons(manifest, 'benchmark-comparing') : null).toEqual({
+      prev: {
+        href: '/learn/math/fractions-decimals-percentages/same-size-different-cuts',
+        title: 'Same Size, Different Cuts',
+        meta: 'Unit 2',
+        statusLabel: null,
+        badge: null,
       },
       next: null,
     });

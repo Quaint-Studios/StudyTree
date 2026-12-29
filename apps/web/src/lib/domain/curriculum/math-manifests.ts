@@ -169,6 +169,11 @@ export const LIVE_MATH_SEO_ENTRIES: readonly LiveMathCourseSeoEntry[] = [
         path: '/learn/math/fractions-decimals-percentages/same-size-different-cuts',
         updatedAt: '2026-12-28',
       },
+      {
+        lessonSlug: 'benchmark-comparing',
+        path: '/learn/math/fractions-decimals-percentages/benchmark-comparing',
+        updatedAt: '2026-12-28',
+      },
     ],
   },
 ];

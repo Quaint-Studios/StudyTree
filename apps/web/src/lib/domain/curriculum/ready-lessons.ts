@@ -85,6 +85,14 @@ export const READY_MATH_LESSONS: readonly ReadyMathLessonEntry[] = Object.freeze
     overviewHref: '/learn/math/fractions-decimals-percentages/same-size-different-cuts',
     practiceHref: '/learn/math/fractions-decimals-percentages/same-size-different-cuts/practice',
   }),
+  Object.freeze({
+    id: 'math-s2-09-u2-benchmark-comparing',
+    courseSlug: 'fractions-decimals-percentages',
+    lessonSlug: 'benchmark-comparing',
+    title: 'Smart Comparing and Benchmarks',
+    overviewHref: '/learn/math/fractions-decimals-percentages/benchmark-comparing',
+    practiceHref: '/learn/math/fractions-decimals-percentages/benchmark-comparing/practice',
+  }),
 ]);
 
 const EMPTY_READY_LESSONS: readonly ReadyMathLessonEntry[] = Object.freeze([]);

@@ -289,14 +289,14 @@ describe('SEO structured data (JSON-LD) builders', () => {
     const courseGraph = buildMathCourseJsonLd({
       slug: 'subitizing',
       title: 'Subitizing',
-      description: 'Recognize small quantities of 1 to 8 at a glance.',
+      description: 'Recognize small quantities of 2 to 8 at a glance.',
       educationalLevel: 'Pre-K to Grade 1',
       typicalAgeRange: '2-6',
       courseWorkload: 'PT15M',
       ogImageKey: 'subitizing',
       lessons: [
         {
-          title: 'Flash & Five-Frames (1 to 8)',
+          title: 'Flash & Five-Frames (2 to 8)',
           description: 'Eight untimed interactive rounds.',
           status: 'ready',
           overviewHref: '/learn/math/subitizing/flash-and-five-frames',
@@ -357,7 +357,7 @@ describe('SEO structured data (JSON-LD) builders', () => {
       expect(courseNode.hasPart).toEqual([
         {
           '@type': 'LearningResource',
-          name: 'Flash & Five-Frames (1 to 8)',
+          name: 'Flash & Five-Frames (2 to 8)',
           description: 'Eight untimed interactive rounds.',
           url: 'https://studytree.org/learn/math/subitizing/flash-and-five-frames',
         },
@@ -528,7 +528,7 @@ describe('SEO structured data (JSON-LD) builders', () => {
       courseSlug: 'subitizing',
       courseTitle: 'Subitizing',
       lessonSlug: 'flash-and-five-frames',
-      title: 'Flash & Five-Frames (1 to 8)',
+      title: 'Flash & Five-Frames (2 to 8)',
       description: SUBITIZING_OVERVIEW_CONTENT.seoDescription,
       educationalLevel: 'Pre-K to Grade 1',
       typicalAgeRange: '2-6',
@@ -555,7 +555,7 @@ describe('SEO structured data (JSON-LD) builders', () => {
       expect(resource.isPartOf).toEqual({
         '@id': 'https://studytree.org/learn/math/subitizing#course',
       });
-      expect(resource.name).toBe('Flash & Five-Frames (1 to 8)');
+      expect(resource.name).toBe('Flash & Five-Frames (2 to 8)');
       expect(resource.url).toBe(
         'https://studytree.org/learn/math/subitizing/flash-and-five-frames',
       );
@@ -582,7 +582,7 @@ describe('SEO structured data (JSON-LD) builders', () => {
         'Learn',
         'Mathematics',
         'Subitizing',
-        'Flash & Five-Frames (1 to 8)',
+        'Flash & Five-Frames (2 to 8)',
       ]);
       expect(breadcrumb.itemListElement.map((item) => item.item)).toEqual([
         'https://studytree.org/',

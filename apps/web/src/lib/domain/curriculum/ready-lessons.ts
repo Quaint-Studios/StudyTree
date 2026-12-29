@@ -31,7 +31,7 @@ export const READY_MATH_LESSONS: readonly ReadyMathLessonEntry[] = Object.freeze
     id: 'math-s1-01-subitizing',
     courseSlug: 'subitizing',
     lessonSlug: 'flash-and-five-frames',
-    title: 'Flash & Five-Frames (1 to 8)',
+    title: 'Flash & Five-Frames (2 to 8)',
     overviewHref: '/learn/math/subitizing/flash-and-five-frames',
     practiceHref: '/learn/math/subitizing/flash-and-five-frames/practice',
   }),

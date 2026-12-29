@@ -83,15 +83,16 @@ export function computeCompletionTier(params: {
 
 function chooseFeedbackHint(params: {
   readonly correct: boolean;
+  readonly pickedAnswer: number;
   readonly round: SubitizingRoundSpec;
   readonly stimulus: StimulusSpec;
   readonly diagnosticCode: DiagnosticCode | null;
-  readonly queuedRemediation: boolean;
+  readonly queuedRemediationRound: SubitizingRoundSpec | null;
 }): FeedbackHintKind {
-  const { correct, round, stimulus, diagnosticCode, queuedRemediation } = params;
+  const { correct, pickedAnswer, round, stimulus, diagnosticCode, queuedRemediationRound } = params;
 
-  if (diagnosticCode === 'serial-counting-regression' && queuedRemediation) {
-    return 'step-down';
+  if (diagnosticCode === 'serial-counting-regression' && queuedRemediationRound !== null) {
+    return queuedRemediationRound.targetCount < round.targetCount ? 'step-down' : 'tidy-retry';
   }
 
   if (correct) {
@@ -105,6 +106,12 @@ function chooseFeedbackHint(params: {
   }
 
   if (stimulus.parts !== null) {
+    if (
+      round.uniformStimulusColor !== true &&
+      (pickedAnswer === stimulus.parts[0] || pickedAnswer === stimulus.parts[1])
+    ) {
+      return 'miss-single-part';
+    }
     return 'miss-parts';
   }
   return 'miss-reveal';
@@ -176,6 +183,20 @@ export function buildRoundStimulus(round: SubitizingRoundSpec, seed: number): St
   return generateStimulus(round, seed);
 }
 
+export function getActiveTeachSpec(state: SubitizingState): SubitizingTeachSpec | null {
+  const primary = state.spec.teach ?? null;
+  const variants = state.spec.teachVariants;
+  if (!variants || variants.length === 0) {
+    return primary;
+  }
+  if (state.roundIndex === 0 && state.attempts.length === 0 && state.feedback === null) {
+    return primary;
+  }
+  const round = getCurrentRound(state);
+  const matched = variants.find((variant) => variant.layout === round.layout);
+  return matched ?? primary;
+}
+
 /**
  * Returns the stimulus to display for the current state and phase:
  * - Teach phase renders the worked-example frame for `teachStep`.
@@ -187,8 +208,11 @@ export function buildRoundStimulus(round: SubitizingRoundSpec, seed: number): St
  * - `uniformStimulusColor` rounds mask Group B as Group A during stimulus flash/ask and reveal on final feedback.
  */
 export function getVisibleStimulus(state: SubitizingState): StimulusSpec | null {
-  if (state.phase === 'teach' && state.spec.teach !== undefined) {
-    return buildTeachStimulus(state.spec.teach, state.teachStep);
+  if (state.phase === 'teach') {
+    const activeTeach = getActiveTeachSpec(state);
+    if (activeTeach !== null) {
+      return buildTeachStimulus(activeTeach, state.teachStep);
+    }
   }
 
   const isRetryFeedback = state.phase === 'feedback' && state.feedback?.isRetry === true;
@@ -495,20 +519,32 @@ function evaluateSubmittedAnswer(
 
   let nextRounds = state.rounds;
   let nextRemediationCount = state.remediationCount;
+  let queuedRemediationRound: SubitizingRoundSpec | null = null;
 
   if (canInsertRemediation) {
-    nextRemediationCount = state.remediationCount + 1;
-    const remediationRound = buildRemediationRound(
+    const candidate = buildRemediationRound(
       diagnosticCode,
       round,
-      nextRemediationCount,
+      state.remediationCount + 1,
       state.spec.timing,
     );
-    nextRounds = [
-      ...state.rounds.slice(0, state.roundIndex + 1),
-      remediationRound,
-      ...state.rounds.slice(state.roundIndex + 1),
-    ];
+    const upcomingRound = state.rounds[state.roundIndex + 1];
+    const duplicatesUpcoming =
+      upcomingRound !== undefined &&
+      upcomingRound.layout === candidate.layout &&
+      upcomingRound.targetCount === candidate.targetCount &&
+      upcomingRound.shape === candidate.shape &&
+      (upcomingRound.taskMode ?? 'keypad') === (candidate.taskMode ?? 'keypad');
+
+    if (!duplicatesUpcoming) {
+      nextRemediationCount = state.remediationCount + 1;
+      queuedRemediationRound = candidate;
+      nextRounds = [
+        ...state.rounds.slice(0, state.roundIndex + 1),
+        candidate,
+        ...state.rounds.slice(state.roundIndex + 1),
+      ];
+    }
   }
 
   const attempt: AttemptRecord = {
@@ -526,14 +562,19 @@ function evaluateSubmittedAnswer(
 
   const hintKind = chooseFeedbackHint({
     correct,
+    pickedAnswer: answer,
     round,
     stimulus: state.stimulus,
     diagnosticCode,
-    queuedRemediation: canInsertRemediation,
+    queuedRemediationRound,
   });
   const customTitle = !correct && round.missTitle !== undefined ? round.missTitle : undefined;
   const customSubtitle =
-    hintKind === 'step-down' ? undefined : correct ? round.correctFeedback : round.missFeedback;
+    hintKind === 'step-down' || hintKind === 'tidy-retry'
+      ? undefined
+      : correct
+        ? round.correctFeedback
+        : round.missFeedback;
 
   const feedback: FeedbackSummary = {
     correct,
@@ -627,7 +668,11 @@ export function updateSubitizing(state: SubitizingState, msg: SubitizingMsg): Su
     }
 
     case 'OpenTeach': {
-      if (state.spec.teach === undefined || state.phase === 'teach' || state.phase === 'complete') {
+      if (
+        getActiveTeachSpec(state) === null ||
+        state.phase === 'teach' ||
+        state.phase === 'complete'
+      ) {
         return { state, effects: [] };
       }
       const effects: SubitizingEffect[] =

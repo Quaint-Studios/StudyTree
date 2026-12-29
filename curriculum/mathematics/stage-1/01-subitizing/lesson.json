@@ -5,8 +5,8 @@
   "subject": "mathematics",
   "stage": 1,
   "lessonNumber": 1,
-  "title": "Subitizing",
-  "meta": "Stage 1 | Lesson 1",
+  "title": "Flash & Five-Frames",
+  "meta": "Stage 1 | Unit 1 | Lesson 1",
   "license": "CC-BY-SA-4.0",
   "reviewStatus": "in-review",
   "reviewUrl": "https://github.com/Quaint-Studios/StudyTree/blob/main/curriculum/mathematics/stage-1/01-subitizing/README.md",
@@ -33,6 +33,20 @@
     "step1ButtonLabel": "Show Next",
     "ctaLabel": "Start Practice"
   },
+  "teachVariants": [
+    {
+      "id": "teach-l1-ten-frame",
+      "badge": "See it first",
+      "layout": "ten-frame",
+      "targetCount": 6,
+      "parts": [5, 1],
+      "shape": "cushion",
+      "step1Caption": "First, a full top row of 5.",
+      "caption": "A full top row is 5. One more on the bottom makes 6!",
+      "step1ButtonLabel": "Show Next",
+      "ctaLabel": "Back to Practice"
+    }
+  ],
   "rounds": [
     {
       "id": "r1-scatter-2",

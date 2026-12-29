@@ -22,8 +22,8 @@ interface SubitizingLessonMeta {
 const SUBITIZING_LESSONS: readonly SubitizingLessonMeta[] = [
   {
     slug: 'flash-and-five-frames',
-    title: 'Flash & Five-Frames (1 to 8)',
-    meta: 'Stage 1 | Lesson 1',
+    title: 'Flash & Five-Frames (2 to 8)',
+    meta: 'Stage 1 | Unit 1 | Lesson 1',
     overviewPath: '/learn/math/subitizing/flash-and-five-frames',
     practicePath: '/learn/math/subitizing/flash-and-five-frames/practice',
     roundCount: 9,
@@ -489,8 +489,8 @@ test.describe('Mathematics Subitizing 4-lesson E2E, responsive layout, and priva
       page.getByRole('link', { name: 'Lesson curriculum note is in review on GitHub' }),
     ).toHaveCount(0);
     await expect(page.getByText('In Review', { exact: true })).toHaveCount(0);
-    await expect(page.getByText('Subitizing', { exact: true }).first()).toBeVisible();
-    await expect(page.getByText('Stage 1 | Lesson 1')).toBeVisible();
+    await expect(page.getByText('Flash & Five-Frames', { exact: true }).first()).toBeVisible();
+    await expect(page.getByText('Stage 1 | Unit 1 | Lesson 1')).toBeVisible();
     await expect(page.getByText('1 of 9')).toBeVisible();
 
     await page.goto(SUBITIZING_COURSE_PATH);
@@ -566,13 +566,23 @@ test.describe('Mathematics Subitizing 4-lesson E2E, responsive layout, and priva
     await answerKeypadAndNext(page, 4);
     await answerKeypadAndNext(page, 5, { expectedSubtitle: '3 and 2 make 5.' });
 
-    // R6: Ten-frame 6 with 10 keypad buttons
+    // R6: Ten-frame 6 with context-aware Ten-Frame See Example and 10 keypad buttons
+    await waitForKeypadReady(page, 6);
+    await page.getByRole('button', { name: 'See Example' }).click();
+    await expect(page.getByText('First, a full top row of 5.')).toBeVisible();
+    await page.getByRole('button', { name: 'Show Next' }).click();
+    await expect(
+      page.getByText('A full top row is 5. One more on the bottom makes 6!'),
+    ).toBeVisible();
+    await page.getByRole('button', { name: 'Back to Practice' }).click();
+
     await answerKeypadAndNext(page, 6, {
       expectedSubtitle: '5 and 1 make 6.',
       afterAnswer: async () => {
         await expect(
           page.locator('.study-frame svg[aria-label="Ten-frame display"]'),
         ).toBeVisible();
+        await expect(page.locator('.study-frame .part-bracket')).toHaveCount(2);
         await expect(page.getByRole('button', { name: 'Choose 10' })).toBeVisible();
       },
     });
@@ -1001,8 +1011,8 @@ test.describe('Mathematics Subitizing 4-lesson E2E, responsive layout, and priva
     await setDisplayMode(page, 'steady', false);
     await setDisplayMode(page, 'flash', false);
 
-    // Ready phase: verify Show Dots CTA >= 52px and flat matte surfaces in Light & Dark themes.
-    const showDotsBtn = page.getByRole('button', { name: 'Show Dots' });
+    // Ready phase: verify Show Counters CTA >= 52px and flat matte surfaces in Light & Dark themes.
+    const showDotsBtn = page.getByRole('button', { name: 'Show Counters' });
     expect((await requireBox(showDotsBtn)).height).toBeGreaterThanOrEqual(52 - 0.5);
     const keypadBox = await requireBox(page.locator('.keypad-grid'));
     const frameReady = await requireBox(page.locator('.study-frame'));
@@ -1401,7 +1411,7 @@ test.describe('Mathematics Subitizing 4-lesson E2E, responsive layout, and priva
 
       const frameBefore = await requireBox(page.locator('.study-frame'));
       await page.getByRole('button', { name: 'Start Practice' }).click();
-      await expect(page.getByText('How many dots did you see?')).toBeVisible();
+      await expect(page.getByText('How many counters do you see?')).toBeVisible();
       const frameAsk = await requireBox(page.locator('.study-frame'));
       expect(Math.abs(frameAsk.y - frameBefore.y)).toBeLessThanOrEqual(0.5);
 
@@ -1540,7 +1550,7 @@ test.describe('Mathematics Subitizing 4-lesson E2E, responsive layout, and priva
     await key1.click();
     await waitForFeedbackSettled(page, false, 'Try Again');
     await assertFeedbackLayoutClean(page, false, 'Try Again');
-    await expect(page.getByRole('status').getByText('Almost there.')).toBeVisible();
+    await expect(page.getByRole('status').getByText('Not quite yet.')).toBeVisible();
     await expect(
       page.getByRole('status').getByText('Take another quick look and try again.'),
     ).toBeVisible();
@@ -1579,7 +1589,7 @@ test.describe('Mathematics Subitizing 4-lesson E2E, responsive layout, and priva
     await assertFeedbackLayoutClean(page, false, 'Try Again');
     await expect(page.getByRole('status').getByText('Not quite yet.')).toBeVisible();
     await expect(
-      page.getByRole('status').getByText('Look closely at the groups and try again.'),
+      page.getByRole('status').getByText('Look closely at the parts and try again.'),
     ).toBeVisible();
     await expect(page.locator('.study-frame .well-empty-outline')).toHaveCount(0);
     await expect(page.locator('.study-frame .part-bracket')).toHaveCount(0);

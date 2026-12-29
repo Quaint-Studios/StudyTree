@@ -112,7 +112,7 @@
   elevated
   headingId="child-profiles-heading"
   title="Child learning profiles"
-  description="Each child gets their own calm progress tracker inside your private database. Zero emails, photos, or numeric scores."
+  description="Each child gets their own progress tracker inside your private database. Zero emails, photos, or numeric scores."
   headerNote="Each device can stay signed into a different child profile at the same time."
 >
   {#snippet headerAction()}

@@ -66,11 +66,13 @@ describe('HeroShowcase molecule', () => {
     await expect.element(viewCourseLink).toBeVisible();
     await expect.element(viewCourseLink).toHaveAttribute('href', '/learn/math/subitizing');
 
-    await expect.element(page.getByRole('button', { name: 'Show Dots' })).not.toBeInTheDocument();
+    await expect
+      .element(page.getByRole('button', { name: 'Show Counters' }))
+      .not.toBeInTheDocument();
     await expect.element(page.getByText('Ready to see how many?')).not.toBeInTheDocument();
 
     const keyFive = page.getByRole('button', { name: 'Choose 5' });
-    await expect.element(page.getByText('How many dots did you see?')).toBeVisible();
+    await expect.element(page.getByText('How many counters did you see?')).toBeVisible();
     await expect.element(keyFive).toBeEnabled();
 
     await keyFive.click();
@@ -82,8 +84,10 @@ describe('HeroShowcase molecule', () => {
     await expect.element(tryAgainBtn).toBeVisible();
 
     await tryAgainBtn.click();
-    await expect.element(page.getByRole('button', { name: 'Show Dots' })).not.toBeInTheDocument();
-    await expect.element(page.getByText('How many dots did you see?')).toBeVisible();
+    await expect
+      .element(page.getByRole('button', { name: 'Show Counters' }))
+      .not.toBeInTheDocument();
+    await expect.element(page.getByText('How many counters did you see?')).toBeVisible();
     await expect.element(keyFive).toBeEnabled();
 
     trackSpy.mockClear();
@@ -106,9 +110,11 @@ describe('HeroShowcase molecule', () => {
     render(HeroShowcase);
 
     await page.getByRole('button', { name: /Mathematics/ }).click();
-    await expect.element(page.getByRole('button', { name: 'Show Dots' })).not.toBeInTheDocument();
+    await expect
+      .element(page.getByRole('button', { name: 'Show Counters' }))
+      .not.toBeInTheDocument();
 
-    await expect.element(page.getByText('How many dots did you see?')).toBeVisible();
+    await expect.element(page.getByText('How many counters did you see?')).toBeVisible();
     const keyThree = page.getByRole('button', { name: 'Choose 3' });
     await expect.element(keyThree).toBeEnabled();
 
@@ -149,9 +155,11 @@ describe('HeroShowcase molecule', () => {
 
     await page.getByRole('button', { name: /Mathematics/ }).click();
 
-    await expect.element(page.getByRole('button', { name: 'Show Dots' })).not.toBeInTheDocument();
+    await expect
+      .element(page.getByRole('button', { name: 'Show Counters' }))
+      .not.toBeInTheDocument();
     await expect.element(page.getByRole('button', { name: 'Peek Again' })).not.toBeInTheDocument();
-    await expect.element(page.getByText('How many dots did you see?')).toBeVisible();
+    await expect.element(page.getByText('How many counters did you see?')).toBeVisible();
     await expect
       .element(page.getByRole('img', { name: 'Five-frame showing 3 green and 2 blue tokens' }))
       .toBeVisible();
@@ -162,7 +170,7 @@ describe('HeroShowcase molecule', () => {
     await expect.element(page.getByText('Yes, 5! 3 and 2 make 5.')).toBeVisible();
 
     await page.getByRole('button', { name: 'Try Again' }).click();
-    await expect.element(page.getByText('How many dots did you see?')).toBeVisible();
+    await expect.element(page.getByText('How many counters did you see?')).toBeVisible();
     await expect.element(keyFive).toBeEnabled();
   });
 });

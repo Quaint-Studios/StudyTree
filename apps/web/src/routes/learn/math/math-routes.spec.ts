@@ -590,7 +590,7 @@ describe('4-level Mathematics SSR contracts and bundle boundaries', () => {
     expect(body).toContain('Units &amp; lessons');
     expect(body).toContain('Unit 1');
     expect(body).toContain('Unit 4');
-    expect(body).toContain('Flash &amp; Five-Frames (1 to 8)');
+    expect(body).toContain('Flash &amp; Five-Frames (2 to 8)');
     expect(body).toContain('Parts That Make the Same Whole');
     expect(body).toContain('href="/learn/math/subitizing/flash-and-five-frames"');
     expect(body).toContain('href="/learn/math/subitizing/flash-and-five-frames/practice"');
@@ -681,7 +681,7 @@ describe('4-level Mathematics SSR contracts and bundle boundaries', () => {
     expect(syntheticStub.body).not.toContain('Common questions');
   });
 
-  it('renders authored Open Syllabus course pages across Stages 1, 4, and 6 with LearningResource syllabus JSON-LD, FAQPage, calm syllabus cards, minimal CTA, and SequencePager', async () => {
+  it('renders authored Open Syllabus course pages across Stages 1, 4, and 6 with LearningResource syllabus JSON-LD, FAQPage, syllabus cards, minimal CTA, and SequencePager', async () => {
     const sampleSlugs = ['counting-cardinality', 'algebra-i', 'representation-theory'] as const;
 
     for (const slug of sampleSlugs) {
@@ -931,7 +931,7 @@ describe('4-level Mathematics SSR contracts and bundle boundaries', () => {
     });
     expect(learningResource?.['timeRequired']).toBe('PT5M');
     expect(learningResource?.['typicalAgeRange']).toBe('2-6');
-    expect(learningResource?.['name']).toBe('Flash & Five-Frames (1 to 8)');
+    expect(learningResource?.['name']).toBe('Flash & Five-Frames (2 to 8)');
     expect(learningResource?.['isAccessibleForFree']).toBe(true);
     expect(learningResource?.['license']).toBe(CC_BY_SA_4_URL);
     expect(learningResource?.['provider']).toEqual({ '@id': STUDY_TREE_ORG_ID });
@@ -1874,7 +1874,7 @@ describe('4-level Mathematics SSR contracts and bundle boundaries', () => {
     expect(initialTeachRender.body).toContain('First, 3 green counters.');
     expect(initialTeachRender.body).toContain('Show Next');
     expect(initialTeachRender.body).not.toContain('Start Practice');
-    expect(initialTeachRender.body).not.toContain('Show Dots');
+    expect(initialTeachRender.body).not.toContain('Show Counters');
     expect(initialTeachRender.body).not.toContain('See Example');
     expect(initialTeachRender.body).toContain('part-bracket');
     expect(initialTeachRender.body).toContain('token-snap-settle');
@@ -1926,12 +1926,13 @@ describe('4-level Mathematics SSR contracts and bundle boundaries', () => {
       },
     });
     expect(repeatReadyRender.body).toContain('Ready to see how many?');
-    expect(repeatReadyRender.body).toContain('Show Dots');
+    expect(repeatReadyRender.body).toContain('Show Counters');
     expect(repeatReadyRender.body).toContain('See Example');
 
     const specWithoutTeach: SubitizingLessonSpec = {
       ...SUBITIZING_DEFAULT_SPEC,
       teach: undefined,
+      teachVariants: undefined,
     };
     const noTeachRender = render(SubitizingLesson, {
       props: {
@@ -1941,7 +1942,7 @@ describe('4-level Mathematics SSR contracts and bundle boundaries', () => {
       },
     });
     expect(noTeachRender.body).toContain('Ready to see how many?');
-    expect(noTeachRender.body).toContain('Show Dots');
+    expect(noTeachRender.body).toContain('Show Counters');
     expect(noTeachRender.body).not.toContain('See Example');
 
     const flashingState = updateSubitizing(step2State, { type: 'StartPractice' }).state;
@@ -2658,7 +2659,7 @@ describe('4-level Mathematics SSR contracts and bundle boundaries', () => {
     });
     expect(r1Render.body).toContain('Which tray also makes 5?');
     expect(r1Render.body).toContain('twin-stage--single');
-    expect(r1Render.body).not.toContain('Show Dots');
+    expect(r1Render.body).not.toContain('Show Counters');
     expect(r1Render.body).not.toContain('Peek Again');
     expect(r1Render.body).not.toContain('part-bracket');
     expect(r1Render.body.match(/class="match-card-btn\b/g)).toHaveLength(2);
@@ -2726,7 +2727,7 @@ describe('4-level Mathematics SSR contracts and bundle boundaries', () => {
     expect(r3Render.body).toContain('Clear');
     expect(r3Render.body).toContain('role="button"');
     expect(r3Render.body).toContain('aria-pressed="false"');
-    expect(r3Render.body).not.toContain('Show Dots');
+    expect(r3Render.body).not.toContain('Show Counters');
     expect(r3Render.body).not.toContain('Peek Again');
     assertUniqueSvgIds(r3Render.body, 16);
     expect(r3Render.body).not.toMatch(/\son[a-z]+\s*=/i);

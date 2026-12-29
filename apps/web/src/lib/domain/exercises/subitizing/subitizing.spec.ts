@@ -7,6 +7,7 @@ import {
   classifyAttempt,
   computeCompletionTier,
   generateStimulus,
+  getActiveTeachSpec,
   getCurrentRound,
   getVisibleStimulus,
   initSubitizing,
@@ -1747,21 +1748,33 @@ describe('Subitizing MVU engine transitions, safety guards, and completion tiers
     expect(missReveal.state.feedback?.isRetry).toBe(false);
     expect(missReveal.state.feedback?.hintKind).toBe('miss-reveal');
 
-    // miss-parts on conceptual miss with parts (Attempt 1 retries without spoiling; Attempt 2 reveals parts)
-    const missPartsAttempt1 = playCurrentRound(
+    // miss-single-part when learner picks one of the two color counts (3 on 3+2=5)
+    const missSinglePartAttempt1 = playCurrentRound(
       initSubitizing({ spec: singleRoundSpec(SUBITIZING_DEFAULT_SPEC.rounds[4]), seed: 1 }).state,
       3,
     );
-    expect(missPartsAttempt1.state.feedback?.isRetry).toBe(true);
-    expect(missPartsAttempt1.state.feedback?.hintKind).toBe('retry-flash');
-    expect(missPartsAttempt1.state.feedback?.parts).toBeNull();
-    expect(getVisibleStimulus(missPartsAttempt1.state)).toBeNull();
+    expect(missSinglePartAttempt1.state.feedback?.isRetry).toBe(true);
+    expect(missSinglePartAttempt1.state.feedback?.hintKind).toBe('retry-flash');
+    expect(missSinglePartAttempt1.state.feedback?.parts).toBeNull();
+    expect(getVisibleStimulus(missSinglePartAttempt1.state)).toBeNull();
+    const missSinglePartRetry = updateSubitizing(missSinglePartAttempt1.state, {
+      type: 'RetryRound',
+    });
+    const missSinglePart = playCurrentRound(missSinglePartRetry.state, 3);
+    expect(missSinglePart.state.feedback?.isRetry).toBe(false);
+    expect(missSinglePart.state.feedback?.hintKind).toBe('miss-single-part');
+
+    // miss-parts when learner picks a non-part wrong count (4 on 3+2=5)
+    const missPartsAttempt1 = playCurrentRound(
+      initSubitizing({ spec: singleRoundSpec(SUBITIZING_DEFAULT_SPEC.rounds[4]), seed: 1 }).state,
+      4,
+    );
     const missPartsRetry = updateSubitizing(missPartsAttempt1.state, { type: 'RetryRound' });
-    const missParts = playCurrentRound(missPartsRetry.state, 3);
+    const missParts = playCurrentRound(missPartsRetry.state, 4);
     expect(missParts.state.feedback?.isRetry).toBe(false);
     expect(missParts.state.feedback?.hintKind).toBe('miss-parts');
 
-    // step-down on serial-counting-regression with queued remediation
+    // step-down on serial-counting-regression when target actually shrinks (3 -> 2)
     const stepDown = playCurrentRound(
       initSubitizing({ spec: singleRoundSpec(SUBITIZING_DEFAULT_SPEC.rounds[1]), seed: 1 }).state,
       3,
@@ -1769,6 +1782,18 @@ describe('Subitizing MVU engine transitions, safety guards, and completion tiers
     );
     expect(stepDown.state.feedback?.hintKind).toBe('step-down');
     expect(stepDown.state.remediationCount).toBe(1);
+    expect(stepDown.state.rounds[1]?.targetCount).toBe(2);
+
+    // tidy-retry on serial-counting-regression at minimum quantity (2 -> 2) without claiming a smaller group
+    const tidyRetry = playCurrentRound(
+      initSubitizing({ spec: singleRoundSpec(SUBITIZING_DEFAULT_SPEC.rounds[0]), seed: 1 }).state,
+      2,
+      { peeks: 2, latencyMs: 1200 },
+    );
+    expect(tidyRetry.state.feedback?.hintKind).toBe('tidy-retry');
+    expect(tidyRetry.state.remediationCount).toBe(1);
+    expect(tidyRetry.state.rounds[1]?.targetCount).toBe(2);
+    expect(tidyRetry.state.rounds[1]?.layout).toBe('canonical-dice');
 
     // Growing completion (50% accuracy) emits zero TriggerCompletionStars effects.
     const twoRoundSpec: SubitizingLessonSpec = {
@@ -2772,7 +2797,7 @@ describe('Subitizing MVU engine transitions, safety guards, and completion tiers
     expect(state.remediationCount).toBe(0);
     expect(updateSubitizing(state, { type: 'AdvanceRound' }).state).toBe(state);
 
-    // RetryRound on a Flash serial-counting miss re-flashes and surfaces the calm Steady nudge.
+    // RetryRound on a Flash serial-counting miss re-flashes and surfaces the Steady nudge.
     const flashRetry = updateSubitizing(state, { type: 'RetryRound' });
     state = flashRetry.state;
     expect(state.roundAttempt).toBe(2);
@@ -2991,5 +3016,59 @@ describe('Subitizing MVU engine transitions, safety guards, and completion tiers
     expect(steadyAcceptState.attempts[0]?.usedSteadyMode).toBe(true);
     expect(steadyAcceptState.attempts[0]?.diagnosticCode).toBeNull();
     expect(steadyAcceptState.remediationCount).toBe(0);
+  });
+
+  it('prevents duplicate back-to-back remediation rounds and selects layout-matched teachVariants cleanly', () => {
+    // Missing R3 (4 dice) off-by-one skips inserting a duplicate 4-scatter before base R4 (4 scatter).
+    let { state } = initSubitizing({ spec: SUBITIZING_DEFAULT_SPEC, seed: 31 });
+    ({ state } = playCurrentRound(state, 2));
+    ({ state } = updateSubitizing(state, { type: 'AdvanceRound' }));
+    ({ state } = playCurrentRound(state, 3));
+    ({ state } = updateSubitizing(state, { type: 'AdvanceRound' }));
+
+    expect(getCurrentRound(state).id).toBe('r3-dice-4');
+    ({ state } = playCurrentRound(state, 3, { latencyMs: 900 }));
+    expect(state.feedback?.isRetry).toBe(true);
+    ({ state } = updateSubitizing(state, { type: 'RetryRound' }));
+    ({ state } = playCurrentRound(state, 3, { latencyMs: 900 }));
+    expect(state.feedback?.isRetry).toBe(false);
+    expect(state.feedback?.diagnosticCode).toBe('off-by-one-boundary-slip');
+    expect(state.remediationCount).toBe(0);
+    expect(state.rounds).toHaveLength(9);
+
+    // Advance to R6 (ten-frame 6) and confirm See Example resolves the ten-frame teach variant.
+    ({ state } = updateSubitizing(state, { type: 'AdvanceRound' }));
+    ({ state } = playCurrentRound(state, 4));
+    ({ state } = updateSubitizing(state, { type: 'AdvanceRound' }));
+    ({ state } = playCurrentRound(state, 5));
+    ({ state } = updateSubitizing(state, { type: 'AdvanceRound' }));
+    expect(getCurrentRound(state).layout).toBe('ten-frame');
+    expect(getActiveTeachSpec(state)?.id).toBe('teach-l1-ten-frame');
+
+    ({ state } = updateSubitizing(state, { type: 'OpenTeach' }));
+    expect(state.phase).toBe('teach');
+    expect(getVisibleStimulus(state)?.kind).toBe('ten-frame');
+    ({ state } = updateSubitizing(state, { type: 'AdvanceTeach' }));
+    expect(getVisibleStimulus(state)?.targetCount).toBe(6);
+
+    // Schema validator rejects empty, duplicate-id, and duplicate-layout teachVariants.
+    expect(() =>
+      parseSubitizingLessonSpec({ ...SUBITIZING_DEFAULT_SPEC, teachVariants: [] }),
+    ).toThrow(/non-empty array/i);
+    expect(() =>
+      parseSubitizingLessonSpec({
+        ...SUBITIZING_DEFAULT_SPEC,
+        teachVariants: [SUBITIZING_DEFAULT_SPEC.teach!],
+      }),
+    ).toThrow(/duplicate teach variant id/i);
+    expect(() =>
+      parseSubitizingLessonSpec({
+        ...SUBITIZING_DEFAULT_SPEC,
+        teachVariants: [
+          SUBITIZING_DEFAULT_SPEC.teachVariants![0],
+          { ...SUBITIZING_DEFAULT_SPEC.teachVariants![0], id: 'teach-l1-ten-frame-dup' },
+        ],
+      }),
+    ).toThrow(/duplicate teach variant layout/i);
   });
 });

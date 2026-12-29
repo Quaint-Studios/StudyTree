@@ -127,7 +127,7 @@ describe('getAdjacentMathLessons', () => {
     expect(getAdjacentMathLessons(subitizing, 'seeing-five-as-parts')).toEqual({
       prev: {
         href: '/learn/math/subitizing/flash-and-five-frames',
-        title: 'Flash & Five-Frames (1 to 8)',
+        title: 'Flash & Five-Frames (2 to 8)',
         meta: 'Unit 1',
         statusLabel: null,
         badge: 'Unit 1',

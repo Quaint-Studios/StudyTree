@@ -113,6 +113,7 @@ export interface SubitizingLessonSpec {
   readonly maxRemediationRounds: number;
   readonly timing: SubitizingTimingConfig;
   readonly teach?: SubitizingTeachSpec;
+  readonly teachVariants?: readonly SubitizingTeachSpec[];
   readonly completion?: SubitizingCompletionCopySpec;
   readonly rounds: readonly SubitizingRoundSpec[];
   readonly provenance: SubitizingLessonProvenance;
@@ -197,7 +198,9 @@ export type FeedbackHintKind =
   | 'layout-confirm'
   | 'miss-reveal'
   | 'miss-parts'
+  | 'miss-single-part'
   | 'step-down'
+  | 'tidy-retry'
   | 'retry-flash'
   | 'retry-steady'
   | 'retry-constructive';

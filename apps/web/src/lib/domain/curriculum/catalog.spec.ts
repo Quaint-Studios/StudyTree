@@ -44,7 +44,7 @@ describe('curriculum catalog', () => {
     expect(upcoming.every((subject) => subject.statusLabel === 'Soon')).toBe(true);
     expect(getSubjectById('math')?.trackTitle).toBe('Foundations of Mathematics');
     expect(getSubjectById('math')?.stages).toBe(
-      'Pre-K to Advanced Level (77 planned courses; Stage 1 live)',
+      'Pre-K to Advanced Level (77 courses; Stages 1 and 2 live)',
     );
   });
 
@@ -118,9 +118,10 @@ describe('curriculum catalog', () => {
     expect(featured?.slug).toBe(SUBITIZING_DEFAULT_SPEC.slug);
     expect(featured?.stageNumber).toBe(SUBITIZING_DEFAULT_SPEC.stage);
     expect(featured?.lessonNumber).toBe(SUBITIZING_DEFAULT_SPEC.lessonNumber);
-    expect(featured?.title).toBe(SUBITIZING_DEFAULT_SPEC.title);
-    expect(featured?.kicker).toBe(SUBITIZING_DEFAULT_SPEC.meta);
-    expect(featured?.meta).toBe(`Foundations of Mathematics | ${SUBITIZING_DEFAULT_SPEC.meta}`);
+    expect(featured?.title).toBe('Subitizing');
+    expect(featured?.featuredLessonTitle).toBe(SUBITIZING_DEFAULT_SPEC.title);
+    expect(featured?.kicker).toBe('Stage 1 | Lesson 1');
+    expect(featured?.meta).toBe('Foundations of Mathematics | Stage 1 | Lesson 1');
     expect(featured?.status).toBe('ready');
     expect(featured?.href).toBe('/learn/math/subitizing/flash-and-five-frames/practice');
     expect(featured?.courseHref).toBe('/learn/math/subitizing');
@@ -174,7 +175,7 @@ describe('curriculum catalog', () => {
     );
     expect(SUBITIZING_OVERVIEW_CONTENT.seoTitle.length).toBeLessThanOrEqual(65);
     expect(SUBITIZING_OVERVIEW_CONTENT.seoDescription).toBe(
-      'Learn what subitizing is and practice instant dot recognition across 9 calm interactive rounds with five-frames, ten-frames, and parent tips for ages 2 to 6.',
+      'Learn what subitizing is and practice instant counter recognition across 9 interactive rounds with five-frames, ten-frames, and parent tips for ages 2 to 6.',
     );
     expect(SUBITIZING_OVERVIEW_CONTENT.facts).toHaveLength(3);
     expect(SUBITIZING_OVERVIEW_CONTENT.facts[0]).toEqual({
@@ -182,13 +183,16 @@ describe('curriculum catalog', () => {
       value: '9 interactive rounds (~5 min)',
     });
     expect(SUBITIZING_OVERVIEW_CONTENT.roundGroupsHeading).toBe('What happens in the 9 rounds');
-    expect(SUBITIZING_OVERVIEW_CONTENT.roundGroups).toHaveLength(3);
+    expect(SUBITIZING_OVERVIEW_CONTENT.roundGroups).toHaveLength(4);
+    expect(SUBITIZING_OVERVIEW_CONTENT.roundGroups[0]?.tag).toBe('Rounds 1 to 4');
+    expect(SUBITIZING_OVERVIEW_CONTENT.roundGroups[1]?.tag).toBe('Round 5');
     expect(SUBITIZING_OVERVIEW_CONTENT.roundGroups[2]).toEqual({
-      tag: 'Rounds 6 to 9',
+      tag: 'Rounds 6 to 8',
       title: 'Building 6, 7, and 8 with ten-frames',
       description:
-        'A full top row of 5 anchors the eye while the second row adds 1, 2, or 3 more, laying calm visual groundwork for addition and place value.',
+        'A full top row of 5 anchors the eye while the second row adds 1, 2, or 3 more, laying clear visual groundwork for addition and place value.',
     });
+    expect(SUBITIZING_OVERVIEW_CONTENT.roundGroups[3]?.tag).toBe('Round 9');
     expect(SUBITIZING_OVERVIEW_CONTENT.parentGuideParagraphs).toHaveLength(2);
     expect(SUBITIZING_OVERVIEW_CONTENT.faqs).toHaveLength(4);
     expect(
@@ -198,7 +202,7 @@ describe('curriculum catalog', () => {
     ).toBe(false);
     expect(SUBITIZING_OVERVIEW_CONTENT.ctaTitle).toBe('Ready to try Subitizing?');
     expect(SUBITIZING_OVERVIEW_CONTENT.ctaSubtitle).toBe(
-      '9 untimed rounds, calm visual practice, jump right in.',
+      '9 untimed rounds, visual practice, jump right in.',
     );
 
     expect(SEEING_FIVE_AS_PARTS_OVERVIEW_CONTENT.seoTitle).toBe(
@@ -217,7 +221,7 @@ describe('curriculum catalog', () => {
       'Ready to practice Seeing 5 as Parts?',
     );
     expect(SEEING_FIVE_AS_PARTS_OVERVIEW_CONTENT.ctaSubtitle).toBe(
-      '8 untimed rounds, calm visual practice, jump right in.',
+      '8 untimed rounds, visual practice, jump right in.',
     );
 
     expect(BUILDING_SIX_TO_TEN_OVERVIEW_CONTENT.seoTitle).toBe(
@@ -237,7 +241,7 @@ describe('curriculum catalog', () => {
       'Ready to practice Building 6 to 10?',
     );
     expect(BUILDING_SIX_TO_TEN_OVERVIEW_CONTENT.ctaSubtitle).toBe(
-      '8 untimed rounds, calm visual practice, jump right in.',
+      '8 untimed rounds, visual practice, jump right in.',
     );
 
     expect(PARTS_SAME_WHOLE_OVERVIEW_CONTENT.seoTitle).toBe(
@@ -257,7 +261,7 @@ describe('curriculum catalog', () => {
       'Ready to practice Parts That Make the Same Whole?',
     );
     expect(PARTS_SAME_WHOLE_OVERVIEW_CONTENT.ctaSubtitle).toBe(
-      '8 untimed rounds, calm visual practice, jump right in.',
+      '8 untimed rounds, visual practice, jump right in.',
     );
   });
 

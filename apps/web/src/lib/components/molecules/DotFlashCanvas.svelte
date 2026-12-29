@@ -296,7 +296,7 @@
     {#if veilClosed && phase === 'ready'}
       <button type="button" class="show-dots-cta" onclick={onStartFlash}>
         <Eye size={20} strokeWidth={2.35} aria-hidden="true" />
-        <span>Show Dots</span>
+        <span>Show Counters</span>
       </button>
     {:else if veilClosed && (phase === 'awaiting-answer' || stimulus === null)}
       <svg

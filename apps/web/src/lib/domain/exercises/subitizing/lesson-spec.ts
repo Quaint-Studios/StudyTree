@@ -64,6 +64,7 @@ const ALLOWED_ROOT_KEYS = new Set([
   'maxRemediationRounds',
   'timing',
   'teach',
+  'teachVariants',
   'completion',
   'rounds',
   'provenance',
@@ -746,6 +747,32 @@ export function parseSubitizingLessonSpec(raw: unknown): SubitizingLessonSpec {
   }
 
   const teach = raw.teach !== undefined ? parseTeachSpec(raw.teach) : undefined;
+  let teachVariants: readonly SubitizingTeachSpec[] | undefined;
+  if (raw.teachVariants !== undefined) {
+    if (!Array.isArray(raw.teachVariants) || raw.teachVariants.length === 0) {
+      throw new Error('Invalid subitizing lesson spec: teachVariants must be a non-empty array.');
+    }
+    const parsedVariants: SubitizingTeachSpec[] = [];
+    const seenVariantIds = new Set<string>(teach ? [teach.id] : []);
+    const seenVariantLayouts = new Set<StimulusLayoutKind>();
+    for (const rawVariant of raw.teachVariants) {
+      const variant = parseTeachSpec(rawVariant);
+      if (seenVariantIds.has(variant.id)) {
+        throw new Error(
+          `Invalid subitizing lesson spec: duplicate teach variant id "${variant.id}".`,
+        );
+      }
+      if (seenVariantLayouts.has(variant.layout)) {
+        throw new Error(
+          `Invalid subitizing lesson spec: duplicate teach variant layout "${variant.layout}".`,
+        );
+      }
+      seenVariantIds.add(variant.id);
+      seenVariantLayouts.add(variant.layout);
+      parsedVariants.push(variant);
+    }
+    teachVariants = parsedVariants;
+  }
   const completion =
     raw.completion !== undefined ? parseCompletionCopySpec(raw.completion) : undefined;
 
@@ -785,6 +812,7 @@ export function parseSubitizingLessonSpec(raw: unknown): SubitizingLessonSpec {
   return {
     ...baseSpec,
     ...(teach !== undefined ? { teach } : {}),
+    ...(teachVariants !== undefined ? { teachVariants } : {}),
     ...(completion !== undefined ? { completion } : {}),
   };
 }

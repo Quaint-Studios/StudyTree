@@ -65,7 +65,7 @@ export const MORE_CUTS_OVERVIEW_CONTENT: LessonOverviewContent = {
   parentGuideHeading: 'For parents and instructors',
   parentGuideParagraphs: [
     'This lesson uses equal-width horizontal fraction bars flush at 0 rather than circular pies so piece widths compare cleanly along one line. Shutters stay closed while a learner thinks through $\\frac{1}{4}$ versus $\\frac{1}{8}$ or $\\frac{1}{9}$ versus $\\frac{1}{5}$, then sweep open to prove the size relationship visually.',
-    'Every puzzle stays untimed. On a first miss, StudyTree offers a calm conceptual nudge and Try Again without spoiling the visual proof, revealing aligned bars and equal-fourths references once solved or after a second try.',
+    'Every puzzle stays untimed. On a first miss, StudyTree offers a conceptual nudge and Try Again without spoiling the visual proof, revealing aligned bars and equal-fourths references once solved or after a second try.',
   ],
   curriculumFitHeading: 'Where this fits in Mathematics',
   curriculumFitNoPrereqsLead: 'Opens Stage 2 Fractions.',
@@ -94,7 +94,7 @@ export const MORE_CUTS_OVERVIEW_CONTENT: LessonOverviewContent = {
     },
   ],
   ctaTitle: 'Ready to try Why More Cuts Shrink Each Piece?',
-  ctaSubtitle: '6 untimed visual puzzles, calm proof reveals, jump right in.',
+  ctaSubtitle: '6 untimed visual puzzles, clear proof reveals, jump right in.',
 };
 
 export const NUMBER_LINE_OVERVIEW_CONTENT: LessonOverviewContent = {
@@ -132,7 +132,7 @@ export const NUMBER_LINE_OVERVIEW_CONTENT: LessonOverviewContent = {
   parentGuideHeading: 'For parents and instructors',
   parentGuideParagraphs: [
     'Many children look at a number line and count tick marks instead of the equal spaces between them, so four marks inside 0 to 1 look like fourths even though they make five spaces. Keeping the rail bare before each answer invites learners to estimate distance from 0 before jump arcs reveal the exact equal intervals.',
-    'Every puzzle stays untimed. On a first miss, StudyTree offers a calm spatial cue such as a $\\frac{1}{2}$ landmark or the span from 0 to 1 without spoiling the target tick, then reveals full jump proofs once solved or on a second try.',
+    'Every puzzle stays untimed. On a first miss, StudyTree offers a spatial cue such as a $\\frac{1}{2}$ landmark or the span from 0 to 1 without spoiling the target tick, then reveals full jump proofs once solved or on a second try.',
   ],
   curriculumFitHeading: 'Where this fits in Mathematics',
   curriculumFitNoPrereqsLead: 'Continues Stage 2 Fractions.',
@@ -161,7 +161,7 @@ export const NUMBER_LINE_OVERVIEW_CONTENT: LessonOverviewContent = {
     },
   ],
   ctaTitle: 'Ready to try Fractions on the Number Line?',
-  ctaSubtitle: '6 untimed number-line puzzles, calm jump proofs, jump right in.',
+  ctaSubtitle: '6 untimed number-line puzzles, visual jump proofs, jump right in.',
 };
 
 export const SAME_SIZE_OVERVIEW_CONTENT: LessonOverviewContent = {
@@ -199,7 +199,7 @@ export const SAME_SIZE_OVERVIEW_CONTENT: LessonOverviewContent = {
   parentGuideHeading: 'For parents and instructors',
   parentGuideParagraphs: [
     'Children often memorize a rule like "multiply the top and bottom by the same number" without realizing the total shaded length never changes. Locking out familiar denominators like thirds, eighths, or sixths invites learners to test real cut counts and discover why splitting or merging equal slices keeps the quantity identical.',
-    'Every puzzle stays untimed with zero pre-commit alignment lasers. On a first miss, StudyTree offers a calm conceptual nudge and Try Again without giving away the answer, then reveals dashed overlay cuts, merged seams, or parallel $\\frac{1}{2}$ landmark bars once solved or after a second try.',
+    'Every puzzle stays untimed with zero pre-commit alignment lasers. On a first miss, StudyTree offers a conceptual nudge and Try Again without giving away the answer, then reveals dashed overlay cuts, merged seams, or parallel $\\frac{1}{2}$ landmark bars once solved or after a second try.',
   ],
   curriculumFitHeading: 'Where this fits in Mathematics',
   curriculumFitNoPrereqsLead: 'Opens Unit 2 of Stage 2 Fractions.',
@@ -228,7 +228,7 @@ export const SAME_SIZE_OVERVIEW_CONTENT: LessonOverviewContent = {
     },
   ],
   ctaTitle: 'Ready to try Same Size, Different Cuts?',
-  ctaSubtitle: '6 untimed equivalence puzzles, calm visual proofs, jump right in.',
+  ctaSubtitle: '6 untimed equivalence puzzles, visual proofs, jump right in.',
 };
 
 export const BENCHMARK_COMPARING_OVERVIEW_CONTENT: LessonOverviewContent = {
@@ -266,7 +266,7 @@ export const BENCHMARK_COMPARING_OVERVIEW_CONTENT: LessonOverviewContent = {
   parentGuideHeading: 'For parents and instructors',
   parentGuideParagraphs: [
     'Cross-multiplying by rote hides what fractions actually mean. Comparing against landmarks like $\\frac{1}{2}$ and 1 builds real number sense: noticing that $\\frac{3}{8}$ sits below $\\frac{1}{2}$ while $\\frac{4}{6}$ sits above it settles the comparison immediately, and seeing that $\\frac{7}{8}$ is missing only $\\frac{1}{8}$ from 1 whole shows why it beats $\\frac{5}{6}$.',
-    'Every puzzle stays untimed and holds back visual bars until a learner commits. On a first miss, StudyTree offers a calm landmark nudge and Try Again without revealing the answer, then rolls out $\\frac{1}{2}$ split lines, residual gap calipers, or aligned proof bars once solved or after a second try.',
+    'Every puzzle stays untimed and holds back visual bars until a learner commits. On a first miss, StudyTree offers a landmark nudge and Try Again without revealing the answer, then rolls out $\\frac{1}{2}$ split lines, residual gap calipers, or aligned proof bars once solved or after a second try.',
   ],
   curriculumFitHeading: 'Where this fits in Mathematics',
   curriculumFitNoPrereqsLead: 'Completes Unit 2 of Stage 2 Fractions.',
@@ -295,7 +295,7 @@ export const BENCHMARK_COMPARING_OVERVIEW_CONTENT: LessonOverviewContent = {
     },
   ],
   ctaTitle: 'Ready to try Smart Comparing and Benchmarks?',
-  ctaSubtitle: '6 untimed benchmark puzzles, calm visual proofs, jump right in.',
+  ctaSubtitle: '6 untimed benchmark puzzles, visual proofs, jump right in.',
 };
 
 const FRACTIONS_UNITS: readonly CurriculumUnit[] = [

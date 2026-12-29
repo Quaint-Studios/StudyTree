@@ -102,7 +102,7 @@
   --color-neutral-fg: #57544d;
   --color-neutral-dot: #757168;
 
-  /* Child Profile Avatar Palette (Calm Light) */
+  /* Child Profile Avatar Palette (Light) */
   --av-sage-bg: #eaf6e3;
   --av-sage-bd: #bfe2ae;
   --av-sage-fg: #275c11;
@@ -358,7 +358,7 @@
   --color-neutral-fg: #e3e0d8;
   --color-neutral-dot: #918d84;
 
-  /* Child Profile Avatar Palette (Calm Dark) */
+  /* Child Profile Avatar Palette (Dark) */
   --av-sage-bg: #182913;
   --av-sage-bd: #2e5222;
   --av-sage-fg: #9ae478;

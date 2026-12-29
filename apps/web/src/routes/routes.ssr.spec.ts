@@ -919,7 +919,7 @@ describe('auth and workspace route SSR privacy and UI contracts', () => {
     });
   });
 
-  it('/family and /family/consent render Direct Notice, active dashboard with calm badges, and token-safe confirmation', () => {
+  it('/family and /family/consent render Direct Notice, active dashboard with preset badges, and token-safe confirmation', () => {
     const parentBase = {
       user: { id: 'usr_parent', name: 'Jordan Parent', email: 'parent@studytree.example' },
       roles: ['learner', 'parent'] as Role[],
@@ -1757,7 +1757,7 @@ describe('site-wide SSR SEO, privacy, manifest, and structured data contracts', 
     expect(learningResource?.['isPartOf']).toEqual({
       '@id': 'https://studytree.org/learn/math/subitizing#course',
     });
-    expect(learningResource?.['name']).toBe('Flash & Five-Frames (1 to 8)');
+    expect(learningResource?.['name']).toBe('Flash & Five-Frames (2 to 8)');
     expect(learningResource?.['isAccessibleForFree']).toBe(true);
     expect(learningResource?.['license']).toBe(CC_BY_SA_4_URL);
     expect(learningResource?.['provider']).toEqual({ '@id': STUDY_TREE_ORG_ID });

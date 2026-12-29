@@ -6,6 +6,7 @@
     SUBITIZING_OVERVIEW_HREF,
   } from '#lib/domain/curriculum/catalog.ts';
   import {
+    getActiveTeachSpec,
     getCurrentRound,
     getVisibleStimulus,
     initSubitizing,
@@ -86,7 +87,7 @@
   const matchCardButtons: Array<HTMLButtonElement | null> = [];
 
   const currentRound = $derived(getCurrentRound(lessonState));
-  const activeTeach = $derived(lessonState.spec.teach ?? null);
+  const activeTeach = $derived(getActiveTeachSpec(lessonState));
   const isTeach = $derived(lessonState.phase === 'teach' && activeTeach !== null);
   const isFeedback = $derived(lessonState.phase === 'feedback' && lessonState.feedback !== null);
   const isRetryFeedback = $derived(isFeedback && lessonState.feedback?.isRetry === true);
@@ -192,7 +193,7 @@
       ) {
         return 'Take a look at the parts';
       }
-      return 'Take a quick look';
+      return 'Here is the group';
     }
     if (currentRound.prompt !== undefined) {
       return currentRound.prompt;
@@ -206,10 +207,15 @@
     if (isConstructive) {
       return 'How many more to fill 5?';
     }
-    return 'How many dots did you see?';
+    return lessonState.steadyMode
+      ? 'How many counters do you see?'
+      : 'How many counters did you see?';
   });
 
-  function buildFeedbackCopy(feedback: FeedbackSummary | null): {
+  function buildFeedbackCopy(
+    feedback: FeedbackSummary | null,
+    hasVisibleParts: boolean,
+  ): {
     tone: 'success' | 'miss';
     title: string;
     subtitle: string | undefined;
@@ -223,7 +229,7 @@
         case 'retry-flash':
           return {
             tone: 'miss',
-            title: 'Almost there.',
+            title: 'Not quite yet.',
             subtitle: 'Take another quick look and try again.',
           };
         case 'retry-constructive':
@@ -237,7 +243,9 @@
           return {
             tone: 'miss',
             title: 'Not quite yet.',
-            subtitle: 'Look closely at the groups and try again.',
+            subtitle: hasVisibleParts
+              ? 'Look closely at the parts and try again.'
+              : 'Look closely at the group and try again.',
           };
       }
     }
@@ -278,7 +286,7 @@
         return {
           tone,
           title,
-          subtitle: 'Take a quick look.',
+          subtitle: 'Take a moment to see the whole group.',
         };
       case 'miss-parts':
         return {
@@ -286,7 +294,15 @@
           title,
           subtitle: feedback.parts
             ? `See the two parts: ${feedback.parts[0]} and ${feedback.parts[1]} make ${feedback.expectedAnswer}.`
-            : 'Take a quick look.',
+            : 'Take a moment to see the whole group.',
+        };
+      case 'miss-single-part':
+        return {
+          tone,
+          title,
+          subtitle: feedback.parts
+            ? `You counted one color. Together, ${feedback.parts[0]} and ${feedback.parts[1]} make ${feedback.expectedAnswer}.`
+            : 'Take a moment to see the whole group.',
         };
       case 'step-down':
         return {
@@ -294,10 +310,16 @@
           title,
           subtitle: "Let's try a smaller group together.",
         };
+      case 'tidy-retry':
+        return {
+          tone,
+          title,
+          subtitle: "Let's try this group in a tidy pattern together.",
+        };
       case 'retry-flash':
         return {
           tone: 'miss',
-          title: 'Almost there.',
+          title: 'Not quite yet.',
           subtitle: 'Take another quick look and try again.',
         };
       case 'retry-constructive':
@@ -310,12 +332,17 @@
         return {
           tone: 'miss',
           title: 'Not quite yet.',
-          subtitle: 'Look closely at the groups and try again.',
+          subtitle: hasVisibleParts
+            ? 'Look closely at the parts and try again.'
+            : 'Look closely at the group and try again.',
         };
     }
   }
 
-  const feedbackCopy = $derived(buildFeedbackCopy(lessonState.feedback));
+  const hasVisiblePartsForRetry = $derived(
+    currentRound.parts !== undefined && currentRound.uniformStimulusColor !== true,
+  );
+  const feedbackCopy = $derived(buildFeedbackCopy(lessonState.feedback, hasVisiblePartsForRetry));
 
   const chromeFeedback = $derived<PracticeFeedbackState | null>(
     isFeedback
@@ -366,7 +393,7 @@
       title: 'That one was tricky.',
       body: lessonState.steadyMode
         ? (copy?.trickySteadyBody ??
-          "You stuck with it to the end. Let's practice smaller groups together.")
+          'You stuck with it to the end. Try another run in Steady view whenever you are ready.')
         : (copy?.trickyFlashBody ??
           'You stuck with it to the end. Steady view lets you look as long as you need.'),
       primaryLabel: lessonState.steadyMode ? 'Try Again' : 'Try Steady View',
@@ -686,7 +713,7 @@
     }
   }
 
-  // Schedule a gentle idle highlight on empty interactive wells and clean up on any change.
+  // Schedule a subtle idle highlight on empty interactive wells and clean up on any change.
   $effect(() => {
     const canPulse =
       isConstructive && lessonState.phase === 'awaiting-answer' && placedCount < neededToReachWhole;
@@ -994,7 +1021,7 @@
           tone="info"
           compact
           title="Want more time to look?"
-          message="Switch to Steady view to keep the dots visible as long as you need."
+          message="Switch to Steady view to keep the counters visible as long as you need."
           class="steady-nudge-banner"
         >
           {#snippet action()}

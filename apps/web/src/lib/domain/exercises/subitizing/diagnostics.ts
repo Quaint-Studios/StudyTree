@@ -133,7 +133,7 @@ export function buildRemediationRound(
 
   switch (code) {
     case 'serial-counting-regression': {
-      const stepDownTarget = failedRound.targetCount >= 3 ? 3 : 2;
+      const stepDownTarget = failedRound.targetCount > 2 ? failedRound.targetCount - 1 : 2;
       return {
         id: `${suffix}-step-down-${stepDownTarget}`,
         layout: 'canonical-dice',

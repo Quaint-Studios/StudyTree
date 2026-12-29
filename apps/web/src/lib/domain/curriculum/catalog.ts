@@ -132,7 +132,7 @@ export const SUBJECTS: readonly CurriculumSubject[] = [
     icon: 'pi',
     status: 'active',
     statusLabel: 'In Progress',
-    stages: 'Pre-K to Advanced Level (77 planned courses; Stage 1 live)',
+    stages: 'Pre-K to Advanced Level (77 courses; Stages 1 and 2 live)',
     previewCourses: ['Number Sense', 'Algebra I & II', 'Calculus', 'Linear Algebra', 'Topology'],
     href: '/learn/math',
     trackTitle: 'Foundations of Mathematics',
@@ -411,11 +411,11 @@ export const MATH_CURRICULUM_LESSONS: readonly CurriculumLesson[] = [
     lessonNumber: SUBITIZING_DEFAULT_SPEC.lessonNumber,
     stageLabel: `Stage ${SUBITIZING_DEFAULT_SPEC.stage}`,
     lessonLabel: `Lesson ${SUBITIZING_DEFAULT_SPEC.lessonNumber}`,
-    kicker: SUBITIZING_DEFAULT_SPEC.meta,
-    meta: `${MATH_TRACK_TITLE} | ${SUBITIZING_DEFAULT_SPEC.meta}`,
-    title: SUBITIZING_DEFAULT_SPEC.title,
+    kicker: `Stage ${SUBITIZING_DEFAULT_SPEC.stage} | Lesson ${SUBITIZING_DEFAULT_SPEC.lessonNumber}`,
+    meta: `${MATH_TRACK_TITLE} | Stage ${SUBITIZING_DEFAULT_SPEC.stage} | Lesson ${SUBITIZING_DEFAULT_SPEC.lessonNumber}`,
+    title: 'Subitizing',
     description:
-      'Recognize small quantities of 1 to 8 at a glance using quick visual flashes, five-frames, and ten-frames.',
+      'Recognize small quantities of 2 to 8 at a glance using quick visual flashes, five-frames, and ten-frames.',
     status: 'ready',
     statusLabel: 'Ready',
     href: SUBITIZING_PRACTICE_HREF,
@@ -633,33 +633,39 @@ export const STAGE_1_MATH_LESSONS: readonly CurriculumLesson[] = MATH_CURRICULUM
 export const SUBITIZING_OVERVIEW_CONTENT: LessonOverviewContent = {
   seoTitle: 'What Is Subitizing? Flash & Five-Frames Lesson | StudyTree',
   seoDescription:
-    'Learn what subitizing is and practice instant dot recognition across 9 calm interactive rounds with five-frames, ten-frames, and parent tips for ages 2 to 6.',
+    'Learn what subitizing is and practice instant counter recognition across 9 interactive rounds with five-frames, ten-frames, and parent tips for ages 2 to 6.',
   excerpt:
     'Before children count one by one, they can often tell at a glance when there are two, three, or four objects in front of them. That direct recognition is called subitizing, and it anchors early number sense in something learners already perceive.',
   facts: [
     { label: 'Length', value: '9 interactive rounds (~5 min)' },
-    { label: 'Range', value: 'Quantities 1 to 8' },
+    { label: 'Range', value: 'Quantities 2 to 8' },
     { label: 'Pacing', value: 'Untimed answers' },
   ],
   roundGroupsHeading: 'What happens in the 9 rounds',
   roundGroups: [
     {
-      tag: 'Rounds 1 to 3',
+      tag: 'Rounds 1 to 4',
       title: 'Spotting 2, 3, and 4 at a glance',
       description:
-        'Counters flash briefly in clean arrangements so learners practice recognizing small groups right away without counting one by one.',
+        'Counters flash briefly in clean and scattered arrangements so learners practice recognizing small groups right away without counting one by one.',
     },
     {
-      tag: 'Rounds 4 to 5',
+      tag: 'Round 5',
       title: 'Seeing 5 in a five-frame',
       description:
         'Two-color counters sit inside a five-frame so learners notice how smaller groups combine to make 5 (like 3 and 2).',
     },
     {
-      tag: 'Rounds 6 to 9',
+      tag: 'Rounds 6 to 8',
       title: 'Building 6, 7, and 8 with ten-frames',
       description:
-        'A full top row of 5 anchors the eye while the second row adds 1, 2, or 3 more, laying calm visual groundwork for addition and place value.',
+        'A full top row of 5 anchors the eye while the second row adds 1, 2, or 3 more, laying clear visual groundwork for addition and place value.',
+    },
+    {
+      tag: 'Round 9',
+      title: 'Spotting 4 in a new shape',
+      description:
+        'Counters shift to hexagons in a fresh layout so learners confirm that quantity stays the same even when shapes and positions change.',
     },
   ],
   parentGuideHeading: 'For parents and instructors',
@@ -684,13 +690,13 @@ export const SUBITIZING_OVERVIEW_CONTENT: LessonOverviewContent = {
       id: 'subitizing-faq-age',
       question: 'What age is Subitizing meant for?',
       answer:
-        'Subitizing opens Stage 1 (typically ages 2 to 6), though older learners who still rely on counting small quantities one by one often benefit from a calm refresher.',
+        'Subitizing opens Stage 1 (typically ages 2 to 6), though older learners who still rely on counting small quantities one by one often benefit from a quick refresher.',
     },
     {
       id: 'subitizing-faq-flash',
       question: 'Why do the counters disappear before you tap an answer?',
       answer:
-        'A short viewing window gently nudges the brain to take in the whole group at once instead of pointing and counting. Answering itself is never timed, and learners can tap Peek Again or turn on Steady view anytime with no penalty.',
+        'A short viewing window encourages the brain to take in the whole group at once instead of pointing and counting. Answering itself is never timed, and learners can tap Peek Again or turn on Steady view anytime with no penalty.',
     },
     {
       id: 'subitizing-faq-frames',
@@ -700,13 +706,13 @@ export const SUBITIZING_OVERVIEW_CONTENT: LessonOverviewContent = {
     },
   ],
   ctaTitle: 'Ready to try Subitizing?',
-  ctaSubtitle: '9 untimed rounds, calm visual practice, jump right in.',
+  ctaSubtitle: '9 untimed rounds, visual practice, jump right in.',
 };
 
 export const SEEING_FIVE_AS_PARTS_OVERVIEW_CONTENT: LessonOverviewContent = {
   seoTitle: 'Seeing 5 as Parts: Five-Frame Math Lesson | StudyTree',
   seoDescription:
-    'Practice seeing 5 as smaller parts like 3 and 2 or 4 and 1 across 8 calm interactive five-frame rounds with direct well-tapping for ages 2 to 6.',
+    'Practice seeing 5 as smaller parts like 3 and 2 or 4 and 1 across 8 interactive five-frame rounds with direct well-tapping for ages 2 to 6.',
   excerpt:
     'Once learners recognize small groups of 1 to 4 at a glance, the next step is seeing how two smaller parts combine to fill a five-frame. Spotting 3 and 2 or 4 and 1 inside a steady row of 5 builds intuitive readiness for mental addition and subtraction.',
   facts: [
@@ -737,13 +743,13 @@ export const SEEING_FIVE_AS_PARTS_OVERVIEW_CONTENT: LessonOverviewContent = {
   ],
   parentGuideHeading: 'For parents and instructors',
   parentGuideParagraphs: [
-    'This lesson pairs quick five-frame flashes with calm, steady fill-to-5 rounds. On fill rounds, the counters stay visible so learners can tap empty spots directly without rushing or dragging.',
+    'This lesson pairs quick five-frame flashes with steady fill-to-5 rounds. On fill rounds, the counters stay visible so learners can tap empty spots directly without rushing or dragging.',
     'When a learner misses a full five-frame or adds the wrong number of blue counters, the frame stays visible afterward to show both parts filling all 5 spots together.',
   ],
   curriculumFitHeading: 'Where this fits in Mathematics',
   curriculumFitNoPrereqsLead: 'Builds on Lesson 1.',
   curriculumFitNoPrereqsBody:
-    'Learners who can spot 1 to 4 at a glance in Flash & Five-Frames are ready to explore how smaller parts combine to make 5.',
+    'Learners who completed Flash & Five-Frames are ready to explore all the partner pairs that combine to make 5.',
   curriculumFitFooter: 'Part of Stage 1: Early Foundations in Mathematics',
   faqHeading: 'Common questions about seeing 5 as parts',
   faqs: [
@@ -757,25 +763,25 @@ export const SEEING_FIVE_AS_PARTS_OVERVIEW_CONTENT: LessonOverviewContent = {
       id: 'seeing-five-faq-fill-rounds',
       question: 'Why do Rounds 3 and 4 stay steady instead of flashing?',
       answer:
-        'Completing a missing part asks learners to inspect how many spots are already full and how many empty wells remain. Keeping the tray steady lets children tap empty spots calmly and see the finished row of 5 take shape.',
+        'Completing a missing part asks learners to inspect how many spots are already full and how many empty wells remain. Keeping the tray steady lets children tap empty spots at their own pace and see the finished row of 5 take shape.',
     },
     {
       id: 'seeing-five-faq-single-color',
       question: 'Why does Round 6 switch from two colors to all green counters?',
       answer:
-        'Two colors help learners notice partner groups at first, while a single-color five-frame gently fades that support so children recognize a full row of 5 even when every counter looks the same.',
+        'Two colors help learners notice partner groups at first, while a single-color five-frame fades that support so children recognize a full row of 5 even when every counter looks the same.',
     },
   ],
   ctaTitle: 'Ready to practice Seeing 5 as Parts?',
-  ctaSubtitle: '8 untimed rounds, calm visual practice, jump right in.',
+  ctaSubtitle: '8 untimed rounds, visual practice, jump right in.',
 };
 
 export const BUILDING_SIX_TO_TEN_OVERVIEW_CONTENT: LessonOverviewContent = {
   seoTitle: 'Building 6 to 10 on a Ten-Frame: Math Lesson | StudyTree',
   seoDescription:
-    'Use a full top row of 5 to recognize 6 through 10 at a glance across 8 calm interactive ten-frame rounds for ages 2 to 6.',
+    'Use a full top row of 5 to recognize 6 through 10 at a glance across 8 interactive ten-frame rounds for ages 2 to 6.',
   excerpt:
-    'Once learners recognize a full row of 5 without counting, a ten-frame lets them spot 6 through 10 at a glance. Seeing 5 on top plus extra counters on the bottom row, while noticing how many empty spots remain to 10, builds calm visual number sense for addition and place value.',
+    'Once learners recognize a full row of 5 without counting, a ten-frame lets them spot 6 through 10 at a glance. Seeing 5 on top plus extra counters on the bottom row, while noticing how many empty spots remain to 10, builds clear visual number sense for addition and place value.',
   facts: [
     { label: 'Length', value: '8 interactive rounds (~5 min)' },
     { label: 'Range', value: 'Quantities 6 to 10' },
@@ -830,17 +836,17 @@ export const BUILDING_SIX_TO_TEN_OVERVIEW_CONTENT: LessonOverviewContent = {
       id: 'ten-frame-faq-single-color',
       question: 'Why do later ten-frame rounds switch to all green counters and hexagon shapes?',
       answer:
-        'Two colors highlight the 5-and-more structure early on, while single-color frames and hexagon counters gently fade those visual cues so children recognize 6 through 10 by row structure alone.',
+        'Two colors highlight the 5-and-more structure early on, while single-color frames and hexagon counters fade those visual cues so children recognize 6 through 10 by row structure alone.',
     },
   ],
   ctaTitle: 'Ready to practice Building 6 to 10?',
-  ctaSubtitle: '8 untimed rounds, calm visual practice, jump right in.',
+  ctaSubtitle: '8 untimed rounds, visual practice, jump right in.',
 };
 
 export const PARTS_SAME_WHOLE_OVERVIEW_CONTENT: LessonOverviewContent = {
   seoTitle: 'Parts That Make the Same Whole: Math Lesson | StudyTree',
   seoDescription:
-    'Compare two trays with different parts that make the same total, then build 4, 5, and 6 a new way across 8 calm interactive rounds for ages 2 to 6.',
+    'Compare two trays with different parts that make the same total, then build 4, 5, and 6 a new way across 8 interactive rounds for ages 2 to 6.',
   excerpt:
     'Once children spot quantities inside five-frames and ten-frames, the next big insight is that the same whole can be made in more than one way. Comparing 2 and 2 beside 3 and 1 for 4, then building new splits by tapping empty wells, builds flexible readiness for mental addition.',
   facts: [
@@ -871,7 +877,7 @@ export const PARTS_SAME_WHOLE_OVERVIEW_CONTENT: LessonOverviewContent = {
   ],
   parentGuideHeading: 'For parents and instructors',
   parentGuideParagraphs: [
-    'This lesson opens with calm, steady side-by-side tray comparisons before moving into quick flashes. Learners can inspect both trays at their own pace, tap matching cards or empty spots directly, and see the equals link light up when both sides share the same total.',
+    'This lesson opens with steady side-by-side tray comparisons before moving into quick flashes. Learners can inspect both trays at their own pace, tap matching cards or empty spots directly, and see the equals link light up when both sides share the same total.',
     'If a learner picks a different total or counts only one color on the final flash rounds, both parts stay visible afterward so you can name the green part, the blue part, and the whole together.',
   ],
   curriculumFitHeading: 'Where this fits in Mathematics',
@@ -891,7 +897,7 @@ export const PARTS_SAME_WHOLE_OVERVIEW_CONTENT: LessonOverviewContent = {
       id: 'same-whole-faq-steady-build',
       question: 'Why do the matching and building rounds stay steady instead of flashing?',
       answer:
-        'Comparing two trays and building a matching total invite careful visual inspection rather than a quick flash. Keeping those trays steady lets young hands tap empty wells calmly and check that both sides show the same whole.',
+        'Comparing two trays and building a matching total invite careful visual inspection rather than a quick flash. Keeping those trays steady lets young hands tap empty wells at their own pace and check that both sides show the same whole.',
     },
     {
       id: 'same-whole-faq-both-parts',
@@ -901,7 +907,7 @@ export const PARTS_SAME_WHOLE_OVERVIEW_CONTENT: LessonOverviewContent = {
     },
   ],
   ctaTitle: 'Ready to practice Parts That Make the Same Whole?',
-  ctaSubtitle: '8 untimed rounds, calm visual practice, jump right in.',
+  ctaSubtitle: '8 untimed rounds, visual practice, jump right in.',
 };
 
 export const LEARN_LAYOUT_OPTIONS: readonly LearnLayoutOption[] = [

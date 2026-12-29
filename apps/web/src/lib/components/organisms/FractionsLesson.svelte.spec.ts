@@ -999,7 +999,7 @@ describe('FractionsLesson organism', () => {
 
     await page.getByRole('button', { name: 'Continue' }).click();
 
-    // L2-P3: Place 3/4 -> Attempt-1 miss far off shows calm 1/2 landmark without leaking hop arcs or 3/4 tick
+    // L2-P3: Place 3/4 -> Attempt-1 miss far off shows 1/2 landmark without leaking hop arcs or 3/4 tick
     await expect.element(page.getByText('3 of 6')).toBeVisible();
     const p3Slider = document.querySelector('[role="slider"]') as HTMLElement | null;
     expect(p3Slider).not.toBeNull();

@@ -391,7 +391,7 @@ export const PRESS_LIGHTWEIGHT_PREVIEW_DERIVATIVES: readonly PressPreviewDerivat
     compressionLevel: 6,
     maxBytes: 35_000,
     altText:
-      'StudyTree calm untimed subitizing practice screen with five-frame dot layout and number keypad.',
+      'StudyTree untimed subitizing practice screen with five-frame dot layout and number keypad.',
   },
   {
     id: 'preview-math-catalog-720w',
@@ -925,10 +925,10 @@ function getDefaultAltTextForRoute(route: string, theme: PressTheme | 'split'): 
     return 'StudyTree Press Screenshots and Videos gallery displaying full-resolution product captures and silent UI loops.';
   }
   if (normalized === '/signup') {
-    return 'StudyTree account signup page with calm editorial layout and age-group selector.';
+    return 'StudyTree account signup page with editorial layout and age-group selector.';
   }
   if (normalized === '/login') {
-    return 'StudyTree sign-in page on a calm editorial canvas.';
+    return 'StudyTree sign-in page on an editorial canvas.';
   }
   return `StudyTree ${normalized} screen capture in ${theme} theme.`;
 }

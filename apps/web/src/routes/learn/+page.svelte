@@ -18,6 +18,8 @@
   import { readGuestProgress } from '#lib/client/guest-progress.ts';
   import type { MathCatalogClickSource } from '#lib/domain/analytics/events.ts';
   import { groupLessonsByStage, type CurriculumStageGroup } from '#lib/domain/curriculum/dag.ts';
+  import { MATH_COURSES, STAGE_1_MATH_COURSES } from '#lib/domain/curriculum/math-courses.ts';
+  import { READY_MATH_LESSONS } from '#lib/domain/curriculum/ready-lessons.ts';
   import {
     toGuestProgressSummaryMap,
     type GuestProgressStore,
@@ -82,6 +84,27 @@
   );
   const mathStageGroups = groupLessonsByStage(learnMathLessons, MATH_STAGE_DEFINITIONS);
   const mathStageOnePreview = mathStageGroups.slice(0, 1);
+
+  const totalMathCourses = MATH_COURSES.length;
+  const totalLiveMathLessons = READY_MATH_LESSONS.length;
+  const upcomingMathCourseGuides = MATH_COURSES.filter(
+    (course) => course.status !== 'ready',
+  ).length;
+  const stage1CourseSlugs = new Set(STAGE_1_MATH_COURSES.map((course) => course.slug));
+  const stage1LiveMathLessons = READY_MATH_LESSONS.filter((lesson) =>
+    stage1CourseSlugs.has(lesson.courseSlug),
+  ).length;
+  const stage1UpcomingCourseGuides = STAGE_1_MATH_COURSES.filter(
+    (course) => course.status !== 'ready',
+  ).length;
+
+  function formatCount(count: number, singular: string, plural: string): string {
+    return `${count} ${count === 1 ? singular : plural}`;
+  }
+
+  const mathQuickJumpSummary = `${formatCount(totalLiveMathLessons, 'live lesson', 'live lessons')}, ${formatCount(upcomingMathCourseGuides, 'course guide', 'course guides')}`;
+  const stage1Summary = `${formatCount(stage1LiveMathLessons, 'interactive lesson', 'interactive lessons')}, ${formatCount(stage1UpcomingCourseGuides, 'course guide', 'course guides')}`;
+  const mathFooterSummary = `${formatCount(totalLiveMathLessons, 'interactive lesson', 'interactive lessons')} and ${formatCount(upcomingMathCourseGuides, 'course guide', 'course guides')}`;
 
   const activeChild = $derived(
     data.activeLearner?.mode === 'child' ? data.activeLearner.child : null,
@@ -236,9 +259,12 @@
 {/snippet}
 
 {#snippet mathQuickJumpSection()}
-  <WorkspaceSection headingId="math-stages-heading" title="Browse all 77 Math courses">
+  <WorkspaceSection
+    headingId="math-stages-heading"
+    title="Browse all {totalMathCourses} Math courses"
+  >
     {#snippet meta()}
-      Pre-K to Graduate &middot; 1 live lesson, 76 course guides
+      Pre-K to Graduate &middot; {mathQuickJumpSummary}
     {/snippet}
     <MathStageQuickJump />
   </WorkspaceSection>
@@ -247,7 +273,7 @@
 {#snippet trackRailSection(stageGroups: readonly CurriculumStageGroup<CurriculumLesson>[])}
   <WorkspaceSection headingId="track-heading" title="Stage 1: Early Childhood">
     {#snippet meta()}
-      Ages 2 to 6 &middot; 1 interactive lesson, 5 course guides
+      Ages 2 to 6 &middot; {stage1Summary}
     {/snippet}
 
     {#snippet action()}
@@ -266,9 +292,9 @@
 
     <div class="track-footer-bar">
       <div class="track-footer-bar__copy">
-        <div class="track-footer-bar__title">Browse all 77 Mathematics courses</div>
+        <div class="track-footer-bar__title">Browse all {totalMathCourses} Mathematics courses</div>
         <div class="track-footer-bar__sub">
-          Stage 1 to Graduate &middot; 1 interactive lesson and 76 course guides
+          Stage 1 to Graduate &middot; {mathFooterSummary}
         </div>
       </div>
       <Button

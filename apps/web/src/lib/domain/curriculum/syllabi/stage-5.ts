@@ -108,7 +108,7 @@ export const STAGE_5_SYLLABI: Readonly<Record<string, MathCourseSyllabus>> = {
     seoDescription:
       'Free undergraduate Linear Algebra syllabus covering Gaussian elimination, vector spaces, eigenvalues, orthogonality, the Spectral Theorem, and SVD.',
     excerpt:
-      'Linear algebra connects concrete systems of equations like $A\\mathbf{x} = \\mathbf{b}$ to the geometry of vector spaces, linear maps, and matrix factorizations. This syllabus balances computational methods with gently scaffolded proofs from Gaussian elimination and Rank-Nullity through eigenvalues, orthogonality, and Singular Value Decomposition.',
+      'Linear algebra connects concrete systems of equations like $A\\mathbf{x} = \\mathbf{b}$ to the geometry of vector spaces, linear maps, and matrix factorizations. This syllabus balances computational methods with step-by-step proofs from Gaussian elimination and Rank-Nullity through eigenvalues, orthogonality, and Singular Value Decomposition.',
     typicalAgeRange: '18-22',
     ogImageKey: 'general',
     units: [
@@ -186,7 +186,7 @@ export const STAGE_5_SYLLABI: Readonly<Record<string, MathCourseSyllabus>> = {
       {
         question: 'Does this Linear Algebra syllabus cover both computation and proofs?',
         answer:
-          'Yes. It starts with concrete row reduction and matrix operations, introduces proof techniques gently during vector spaces and Rank-Nullity, and culminates in the Spectral Theorem and Singular Value Decomposition.',
+          'Yes. It starts with concrete row reduction and matrix operations, introduces proof techniques gradually during vector spaces and Rank-Nullity, and culminates in the Spectral Theorem and Singular Value Decomposition.',
       },
       {
         question:

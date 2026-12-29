@@ -59,7 +59,7 @@ Four recurring error patterns guide feedback and visual proofs across Units 1 an
 
 ## What still needs educator eyes
 
-Before removing the public "In Review" tag on studytree.org, we want elementary math educators (Grades 3 to 5 / UK KS2) to pressure-test whether the Attempt-1 non-spoiling nudges give enough conceptual guidance without giving away the bar, jump, seam-merge, or benchmark proofs early, whether the open-constraint puzzle (`1/6 < ? < 1/3`), bare number-line tolerances (`3/4`, `2/5`, `5/4`, `3/2`), locked-denominator equivalence builds (`2/3`, `1/3`, `6/8`, `4/6`), and mental benchmark duels (`3/8` vs. `4/6`, `5/6` vs. `7/8`, `4/8 = 3/6`) land cleanly for third through fifth graders, and whether the six-puzzle pacing feels calm and complete for a single practice session.
+Before removing the public "In Review" tag on studytree.org, we want elementary math educators (Grades 3 to 5 / UK KS2) to pressure-test whether the Attempt-1 non-spoiling nudges give enough conceptual guidance without giving away the bar, jump, seam-merge, or benchmark proofs early, whether the open-constraint puzzle (`1/6 < ? < 1/3`), bare number-line tolerances (`3/4`, `2/5`, `5/4`, `3/2`), locked-denominator equivalence builds (`2/3`, `1/3`, `6/8`, `4/6`), and mental benchmark duels (`3/8` vs. `4/6`, `5/6` vs. `7/8`, `4/8 = 3/6`) land cleanly for third through fifth graders, and whether the six-puzzle pacing feels steady and complete for a single practice session.
 
 ## Sources
 

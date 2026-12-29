@@ -90,7 +90,7 @@
 
   const previewPrompt = $derived.by(() => {
     if (miniPhase === 'flashing') return '';
-    if (miniPhase === 'ask') return 'How many dots did you see?';
+    if (miniPhase === 'ask') return 'How many counters did you see?';
     if (miniPhase === 'correct') return 'Yes, 5! 3 and 2 make 5.';
     return 'There were 5. 3 and 2 make 5.';
   });

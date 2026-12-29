@@ -42,9 +42,9 @@ const SUBITIZING_UNITS: readonly CurriculumUnit[] = [
     id: 'math-c01-u1',
     unitNumber: 1,
     label: 'Unit 1',
-    title: 'Seeing small groups at a glance (1 to 4)',
+    title: 'First look: groups and frames',
     description:
-      'Recognize small quantities of 1 to 4 immediately without counting one by one, then connect them to structured frames.',
+      'Recognize small quantities immediately without counting one by one, and get a first look at five-frames and ten-frames.',
     status: 'ready',
     lessons: [
       {
@@ -54,10 +54,10 @@ const SUBITIZING_UNITS: readonly CurriculumUnit[] = [
         courseSlug: COURSE_SLUG,
         unitNumber: 1,
         lessonNumber: 1,
-        title: 'Flash & Five-Frames (1 to 8)',
+        title: 'Flash & Five-Frames (2 to 8)',
         subtitle: '9 untimed rounds',
         description:
-          'Recognize small quantities of 1 to 8 at a glance using quick visual flashes, five-frames, and ten-frames.',
+          'Recognize small quantities of 2 to 8 at a glance using quick visual flashes, five-frames, and ten-frames.',
         status: 'ready',
         engine: 'subitizing',
         specId: 'flash-and-five-frames',
@@ -70,7 +70,7 @@ const SUBITIZING_UNITS: readonly CurriculumUnit[] = [
         reviewUrl: SUBITIZING_DEFAULT_SPEC.reviewUrl,
         educationalLevel: 'Pre-K to Grade 1',
         teaches: [
-          'Perceptual subitizing (1 to 4)',
+          'Perceptual subitizing (2 to 4)',
           'Conceptual subitizing and groupitizing (5 to 8)',
           'Five-frames and ten-frames',
         ],
@@ -100,7 +100,7 @@ const SUBITIZING_UNITS: readonly CurriculumUnit[] = [
     label: 'Unit 2',
     title: 'Structured frames (five-frames & ten-frames)',
     description:
-      'Anchor larger quantities visually around 5 and 10 using two-color counters inside calm frames.',
+      'Anchor larger quantities visually around 5 and 10 using two-color counters inside structured frames.',
     status: 'ready',
     lessons: [
       {

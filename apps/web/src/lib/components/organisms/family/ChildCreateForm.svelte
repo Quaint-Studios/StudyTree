@@ -125,8 +125,8 @@
   </div>
 
   <div class="picker-group">
-    <span class="picker-label">Calm badge color</span>
-    <div class="picker-row" role="group" aria-label="Choose calm badge color">
+    <span class="picker-label">Badge color</span>
+    <div class="picker-row" role="group" aria-label="Choose badge color">
       {#each CHILD_AVATAR_COLORS as color (color)}
         <button
           type="button"

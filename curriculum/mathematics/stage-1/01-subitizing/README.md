@@ -27,7 +27,7 @@ During early StudyTree trials, four patterns are worth catching and adjusting ar
 - If a child keeps peeking or slows sharply on 2 to 4, drop back briefly to 1 to 3 with crisp layouts and a quick flash so they practice seeing the whole set rather than finger-counting.
 - If dice-like 4 is easy while scattered 4 misses, pair a familiar pattern with a lightly shifted scatter of 4 and show the dots again during feedback so quantity stays visibly unchanged.
 - If 5 to 10 turns into guessing, switch to two-color subgroups inside a five-frame or ten-frame (such as 3 green and 2 blue) and name the parts together ("3 and 2 make 5").
-- If a learner slips off by one at 4 (picking 3 or 5), reveal the dots calmly to confirm the count and show another layout of 4 without making a small slip feel punitive.
+- If a learner slips off by one at 4 (picking 3 or 5), show the counters again to confirm the count and present another layout of 4 without penalizing a small slip.
 
 ## What still needs educator eyes
 

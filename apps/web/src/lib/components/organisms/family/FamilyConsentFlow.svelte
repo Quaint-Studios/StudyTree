@@ -82,7 +82,7 @@
     <ul class="notice-list">
       <li>
         <strong>What we store:</strong> Only the non-email nickname you choose, a preset botanical icon
-        and color, and calm lesson completion status inside your private, isolated StudyTree database.
+        and color, and lesson completion status inside your private, isolated StudyTree database.
       </li>
       <li>
         <strong>What we never collect or share:</strong> No child email addresses, photos, ads, behavioral

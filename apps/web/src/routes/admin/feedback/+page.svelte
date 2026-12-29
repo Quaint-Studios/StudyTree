@@ -350,7 +350,7 @@
               maxlength={MAX_FEEDBACK_MESSAGE_LENGTH}
               bind:value={replyBody}
               disabled={submittingAction !== null}
-              placeholder="Write a calm, helpful reply..."></textarea>
+              placeholder="Write a helpful reply..."></textarea>
             <div class="reply-dock__actions">
               <Button
                 type="submit"

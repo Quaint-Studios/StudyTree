@@ -12,6 +12,8 @@ import {
   PRESS_SOCIAL_ICON_DOWNLOADS,
   PRESS_VIDEO_LOOPS,
   getSafeAssetUrl,
+  type PressChannelBannerId,
+  type PressVideoPreviewKind,
 } from '#lib/domain/press/press-kit-data.ts';
 import {
   DEFAULT_PUBLIC_ORIGIN,
@@ -19,14 +21,56 @@ import {
   normalizeRoutePath,
 } from '#lib/domain/seo/sitemap.ts';
 
-const SUBITIZING_READY_LESSON = getReadyMathLessonById('math-s1-01-subitizing');
-if (!SUBITIZING_READY_LESSON) {
-  throw new Error('Missing canonical Subitizing entry in READY_MATH_LESSONS.');
+function requireReadyMathLesson(lessonId: string) {
+  const lesson = getReadyMathLessonById(lessonId);
+  if (!lesson) {
+    throw new Error(`Missing canonical ${lessonId} entry in READY_MATH_LESSONS.`);
+  }
+  return lesson;
 }
+
+function requireBannerAltText(id: PressChannelBannerId): string {
+  const banner = PRESS_CHANNEL_BANNERS.find((item) => item.id === id);
+  if (!banner) {
+    throw new Error(`Missing canonical ${id} entry in PRESS_CHANNEL_BANNERS.`);
+  }
+  return banner.altText;
+}
+
+function requireVideoLoopAltText(id: PressVideoPreviewKind): string {
+  const loop = PRESS_VIDEO_LOOPS.find((item) => item.id === id);
+  if (!loop) {
+    throw new Error(`Missing canonical ${id} entry in PRESS_VIDEO_LOOPS.`);
+  }
+  return loop.altText;
+}
+
+const SUBITIZING_READY_LESSON = requireReadyMathLesson('math-s1-01-subitizing');
+const SUBITIZING_TWIN_FRAME_LESSON = requireReadyMathLesson(
+  'math-s1-01-u4-parts-that-make-the-same-whole',
+);
+const FRACTIONS_BAR_LESSON = requireReadyMathLesson('math-s2-09-u1-more-cuts-make-smaller-pieces');
+const FRACTIONS_NUMBER_LINE_LESSON = requireReadyMathLesson(
+  'math-s2-09-u1-fractions-on-the-number-line',
+);
+const FRACTIONS_EQUIVALENCE_LESSON = requireReadyMathLesson(
+  'math-s2-09-u2-same-size-different-cuts',
+);
+const FRACTIONS_BENCHMARKS_LESSON = requireReadyMathLesson('math-s2-09-u2-benchmark-comparing');
 
 const SUBITIZING_COURSE_HREF = `/learn/math/${SUBITIZING_READY_LESSON.courseSlug}`;
 const SUBITIZING_OVERVIEW_HREF = SUBITIZING_READY_LESSON.overviewHref;
 const SUBITIZING_PRACTICE_HREF = SUBITIZING_READY_LESSON.practiceHref;
+const SUBITIZING_TWIN_FRAME_PRACTICE_HREF = SUBITIZING_TWIN_FRAME_LESSON.practiceHref;
+const FRACTIONS_COURSE_HREF = `/learn/math/${FRACTIONS_BAR_LESSON.courseSlug}`;
+const FRACTIONS_BAR_OVERVIEW_HREF = FRACTIONS_BAR_LESSON.overviewHref;
+const FRACTIONS_BAR_PRACTICE_HREF = FRACTIONS_BAR_LESSON.practiceHref;
+const FRACTIONS_NUMBER_LINE_OVERVIEW_HREF = FRACTIONS_NUMBER_LINE_LESSON.overviewHref;
+const FRACTIONS_NUMBER_LINE_PRACTICE_HREF = FRACTIONS_NUMBER_LINE_LESSON.practiceHref;
+const FRACTIONS_EQUIVALENCE_OVERVIEW_HREF = FRACTIONS_EQUIVALENCE_LESSON.overviewHref;
+const FRACTIONS_EQUIVALENCE_PRACTICE_HREF = FRACTIONS_EQUIVALENCE_LESSON.practiceHref;
+const FRACTIONS_BENCHMARKS_OVERVIEW_HREF = FRACTIONS_BENCHMARKS_LESSON.overviewHref;
+const FRACTIONS_BENCHMARKS_PRACTICE_HREF = FRACTIONS_BENCHMARKS_LESSON.practiceHref;
 const INTEGRAL_CALCULUS_COURSE_HREF = '/learn/math/integral-calculus';
 
 export type PressViewportId = 'desktop' | 'mobile-portrait' | 'mobile-landscape' | 'tablet';
@@ -40,6 +84,7 @@ export type PressMarketingPackId =
   | 'og-general'
   | 'github-social'
   | 'og-subitizing'
+  | 'og-fractions'
   | 'og-press'
   | 'logo-mark-svg-png'
   | 'logo-wordmark-pair'
@@ -49,6 +94,7 @@ export type PressMarketingPackId =
   | 'banner-linkedin'
   | 'banner-youtube'
   | 'banner-discord'
+  | 'banner-bluesky'
   | 'ad-square'
   | 'ad-vertical'
   | 'ad-landscape'
@@ -61,10 +107,19 @@ export type PressMotionStateId =
   | 'senior-easter-egg-video'
   | 'math-catalog-filter-video'
   | 'guest-progress-flow-video'
-  | 'family-child-mode-video';
+  | 'family-child-mode-video'
+  | 'fractions-bar-proof-video'
+  | 'fractions-number-line-video'
+  | 'fractions-equivalence-video';
 export type PressStillStatePreset =
   | 'default'
+  | 'subitizing-five-frame'
   | 'subitizing-feedback'
+  | 'subitizing-twin-frame-proof'
+  | 'fractions-bar-proof'
+  | 'fractions-number-line-proof'
+  | 'fractions-equivalence-proof'
+  | 'fractions-benchmarks-proof'
   | 'math-catalog-filtered'
   | 'guest-progress-bar'
   | 'guest-claim-banner'
@@ -331,6 +386,7 @@ export const PRESS_MARKETING_PACK_IDS: readonly PressMarketingPackId[] = [
   'og-general',
   'github-social',
   'og-subitizing',
+  'og-fractions',
   'og-press',
   'logo-mark-svg-png',
   'logo-wordmark-pair',
@@ -340,6 +396,7 @@ export const PRESS_MARKETING_PACK_IDS: readonly PressMarketingPackId[] = [
   'banner-linkedin',
   'banner-youtube',
   'banner-discord',
+  'banner-bluesky',
   'ad-square',
   'ad-vertical',
   'ad-landscape',
@@ -355,6 +412,9 @@ export const PRESS_MOTION_STATE_IDS: readonly PressMotionStateId[] = [
   'math-catalog-filter-video',
   'guest-progress-flow-video',
   'family-child-mode-video',
+  'fractions-bar-proof-video',
+  'fractions-number-line-video',
+  'fractions-equivalence-video',
 ] as const;
 
 export const PRESS_PUBLIC_ROUTES: readonly string[] = [
@@ -364,11 +424,21 @@ export const PRESS_PUBLIC_ROUTES: readonly string[] = [
   SUBITIZING_COURSE_HREF,
   SUBITIZING_OVERVIEW_HREF,
   SUBITIZING_PRACTICE_HREF,
+  FRACTIONS_COURSE_HREF,
+  FRACTIONS_BAR_OVERVIEW_HREF,
+  FRACTIONS_BAR_PRACTICE_HREF,
+  FRACTIONS_NUMBER_LINE_OVERVIEW_HREF,
+  FRACTIONS_NUMBER_LINE_PRACTICE_HREF,
+  FRACTIONS_EQUIVALENCE_OVERVIEW_HREF,
+  FRACTIONS_EQUIVALENCE_PRACTICE_HREF,
+  FRACTIONS_BENCHMARKS_OVERVIEW_HREF,
+  FRACTIONS_BENCHMARKS_PRACTICE_HREF,
   INTEGRAL_CALCULUS_COURSE_HREF,
   '/signup',
   '/login',
   '/press',
   '/press/media',
+  '/press/social',
 ] as const;
 
 export const PRESS_AUTH_ROUTES: readonly string[] = ['/account', '/family', '/admin'] as const;
@@ -473,6 +543,16 @@ export const PRESS_MARKETING_PACKS: Readonly<Record<PressMarketingPackId, PressM
       maxBytes: 950_000,
       altText: PRESS_ALT_TEXTS.subitizingFiveFrame,
     },
+    'og-fractions': {
+      id: 'og-fractions',
+      category: 'og',
+      width: 1200,
+      height: 630,
+      r2Keys: ['social/og-fractions.png', 'social/og-fractions.webp'],
+      formats: ['png', 'webp'],
+      maxBytes: 950_000,
+      altText: PRESS_ALT_TEXTS.ogFractions,
+    },
     'og-press': {
       id: 'og-press',
       category: 'og',
@@ -545,7 +625,7 @@ export const PRESS_MARKETING_PACKS: Readonly<Record<PressMarketingPackId, PressM
       r2Keys: ['social/banner-x-light.png', 'social/banner-x-dark.png'],
       formats: ['png'],
       maxBytes: 5_000_000,
-      altText: PRESS_CHANNEL_BANNERS[0].altText,
+      altText: requireBannerAltText('banner-x'),
     },
     'banner-linkedin': {
       id: 'banner-linkedin',
@@ -555,7 +635,7 @@ export const PRESS_MARKETING_PACKS: Readonly<Record<PressMarketingPackId, PressM
       r2Keys: ['social/banner-linkedin-light.png', 'social/banner-linkedin-dark.png'],
       formats: ['png'],
       maxBytes: 3_000_000,
-      altText: PRESS_CHANNEL_BANNERS[1].altText,
+      altText: requireBannerAltText('banner-linkedin'),
     },
     'banner-youtube': {
       id: 'banner-youtube',
@@ -565,7 +645,7 @@ export const PRESS_MARKETING_PACKS: Readonly<Record<PressMarketingPackId, PressM
       r2Keys: ['social/banner-youtube-light.png', 'social/banner-youtube-dark.png'],
       formats: ['png'],
       maxBytes: 6_000_000,
-      altText: PRESS_CHANNEL_BANNERS[2].altText,
+      altText: requireBannerAltText('banner-youtube'),
     },
     'banner-discord': {
       id: 'banner-discord',
@@ -575,7 +655,17 @@ export const PRESS_MARKETING_PACKS: Readonly<Record<PressMarketingPackId, PressM
       r2Keys: ['social/banner-discord-light.png', 'social/banner-discord-dark.png'],
       formats: ['png'],
       maxBytes: 5_000_000,
-      altText: PRESS_CHANNEL_BANNERS[3].altText,
+      altText: requireBannerAltText('banner-discord'),
+    },
+    'banner-bluesky': {
+      id: 'banner-bluesky',
+      category: 'banner',
+      width: 1500,
+      height: 500,
+      r2Keys: ['social/banner-bluesky-light.png', 'social/banner-bluesky-dark.png'],
+      formats: ['png'],
+      maxBytes: 2_000_000,
+      altText: requireBannerAltText('banner-bluesky'),
     },
     'ad-square': {
       id: 'ad-square',
@@ -630,7 +720,7 @@ const MOTION_STATE_SPECS: readonly Omit<PressMotionCaptureJob, 'videoFormats'>[]
     r2Key: 'press/reels/hover-waves.mp4',
     posterR2Key: 'press/reels/hover-waves-poster.webp',
     requiresDemoAccount: false,
-    altText: PRESS_VIDEO_LOOPS[0].altText,
+    altText: requireVideoLoopAltText('hover-waves'),
   },
   {
     id: 'inline-preview-video',
@@ -642,7 +732,7 @@ const MOTION_STATE_SPECS: readonly Omit<PressMotionCaptureJob, 'videoFormats'>[]
     r2Key: 'press/reels/inline-preview.mp4',
     posterR2Key: 'press/reels/inline-preview-poster.webp',
     requiresDemoAccount: false,
-    altText: PRESS_VIDEO_LOOPS[1].altText,
+    altText: requireVideoLoopAltText('inline-preview'),
   },
   {
     id: 'layout-switch-video',
@@ -654,7 +744,7 @@ const MOTION_STATE_SPECS: readonly Omit<PressMotionCaptureJob, 'videoFormats'>[]
     r2Key: 'press/reels/layout-switch.mp4',
     posterR2Key: 'press/reels/layout-switch-poster.webp',
     requiresDemoAccount: false,
-    altText: PRESS_VIDEO_LOOPS[2].altText,
+    altText: requireVideoLoopAltText('layout-switch'),
   },
   {
     id: 'lesson-flow-video',
@@ -666,7 +756,7 @@ const MOTION_STATE_SPECS: readonly Omit<PressMotionCaptureJob, 'videoFormats'>[]
     r2Key: 'press/reels/subitizing-lesson-flow.mp4',
     posterR2Key: 'press/reels/subitizing-lesson-flow-poster.webp',
     requiresDemoAccount: false,
-    altText: PRESS_VIDEO_LOOPS[3].altText,
+    altText: requireVideoLoopAltText('subitizing-lesson-flow'),
   },
   {
     id: 'senior-easter-egg-video',
@@ -678,7 +768,7 @@ const MOTION_STATE_SPECS: readonly Omit<PressMotionCaptureJob, 'videoFormats'>[]
     r2Key: 'press/reels/senior-easter-egg.mp4',
     posterR2Key: 'press/reels/senior-easter-egg-poster.webp',
     requiresDemoAccount: false,
-    altText: PRESS_VIDEO_LOOPS[4].altText,
+    altText: requireVideoLoopAltText('senior-easter-egg'),
   },
   {
     id: 'math-catalog-filter-video',
@@ -690,7 +780,7 @@ const MOTION_STATE_SPECS: readonly Omit<PressMotionCaptureJob, 'videoFormats'>[]
     r2Key: 'press/reels/math-catalog-filter.mp4',
     posterR2Key: 'press/reels/math-catalog-filter-poster.webp',
     requiresDemoAccount: false,
-    altText: PRESS_VIDEO_LOOPS[5].altText,
+    altText: requireVideoLoopAltText('math-catalog-filter'),
   },
   {
     id: 'guest-progress-flow-video',
@@ -702,7 +792,7 @@ const MOTION_STATE_SPECS: readonly Omit<PressMotionCaptureJob, 'videoFormats'>[]
     r2Key: 'press/reels/guest-progress-flow.mp4',
     posterR2Key: 'press/reels/guest-progress-flow-poster.webp',
     requiresDemoAccount: true,
-    altText: PRESS_VIDEO_LOOPS[6].altText,
+    altText: requireVideoLoopAltText('guest-progress-flow'),
   },
   {
     id: 'family-child-mode-video',
@@ -714,7 +804,43 @@ const MOTION_STATE_SPECS: readonly Omit<PressMotionCaptureJob, 'videoFormats'>[]
     r2Key: 'press/reels/family-child-mode.mp4',
     posterR2Key: 'press/reels/family-child-mode-poster.webp',
     requiresDemoAccount: true,
-    altText: PRESS_VIDEO_LOOPS[7].altText,
+    altText: requireVideoLoopAltText('family-child-mode'),
+  },
+  {
+    id: 'fractions-bar-proof-video',
+    slug: 'fractions-bar-proof',
+    route: FRACTIONS_BAR_PRACTICE_HREF,
+    viewport: 'desktop',
+    durationSeconds: 10,
+    fps: 30,
+    r2Key: 'press/reels/fractions-bar-proof.mp4',
+    posterR2Key: 'press/reels/fractions-bar-proof-poster.webp',
+    requiresDemoAccount: false,
+    altText: requireVideoLoopAltText('fractions-bar-proof'),
+  },
+  {
+    id: 'fractions-number-line-video',
+    slug: 'fractions-number-line',
+    route: FRACTIONS_NUMBER_LINE_PRACTICE_HREF,
+    viewport: 'desktop',
+    durationSeconds: 9,
+    fps: 30,
+    r2Key: 'press/reels/fractions-number-line.mp4',
+    posterR2Key: 'press/reels/fractions-number-line-poster.webp',
+    requiresDemoAccount: false,
+    altText: requireVideoLoopAltText('fractions-number-line'),
+  },
+  {
+    id: 'fractions-equivalence-video',
+    slug: 'fractions-equivalence',
+    route: FRACTIONS_EQUIVALENCE_PRACTICE_HREF,
+    viewport: 'desktop',
+    durationSeconds: 10,
+    fps: 30,
+    r2Key: 'press/reels/fractions-equivalence.mp4',
+    posterR2Key: 'press/reels/fractions-equivalence-poster.webp',
+    requiresDemoAccount: false,
+    altText: requireVideoLoopAltText('fractions-equivalence'),
   },
 ] as const;
 
@@ -906,6 +1032,36 @@ function getDefaultAltTextForRoute(route: string, theme: PressTheme | 'split'): 
       ? PRESS_ALT_TEXTS.subitizingFeedback
       : PRESS_ALT_TEXTS.subitizingFiveFrame;
   }
+  if (normalized === SUBITIZING_TWIN_FRAME_PRACTICE_HREF) {
+    return PRESS_ALT_TEXTS.subitizingTwinFrame;
+  }
+  if (normalized === FRACTIONS_COURSE_HREF) {
+    return PRESS_ALT_TEXTS.fractionsCourseHub;
+  }
+  if (normalized === FRACTIONS_BAR_OVERVIEW_HREF) {
+    return 'StudyTree Why More Cuts Shrink Each Piece lesson overview detailing 6 untimed visual bar puzzles, parent guidance, and Stage 2 Fractions fit.';
+  }
+  if (normalized === FRACTIONS_BAR_PRACTICE_HREF) {
+    return theme === 'dark' ? PRESS_ALT_TEXTS.fractionsBarDark : PRESS_ALT_TEXTS.fractionsBarLight;
+  }
+  if (normalized === FRACTIONS_NUMBER_LINE_OVERVIEW_HREF) {
+    return 'StudyTree Fractions on the Number Line lesson overview detailing 6 untimed bare number line puzzles across 0 to 1 and 0 to 2.';
+  }
+  if (normalized === FRACTIONS_NUMBER_LINE_PRACTICE_HREF) {
+    return PRESS_ALT_TEXTS.fractionsNumberLine;
+  }
+  if (normalized === FRACTIONS_EQUIVALENCE_OVERVIEW_HREF) {
+    return 'StudyTree Same Size, Different Cuts lesson overview detailing 6 untimed equivalent fraction and simplifying puzzles.';
+  }
+  if (normalized === FRACTIONS_EQUIVALENCE_PRACTICE_HREF) {
+    return PRESS_ALT_TEXTS.fractionsEquivalence;
+  }
+  if (normalized === FRACTIONS_BENCHMARKS_OVERVIEW_HREF) {
+    return 'StudyTree Smart Comparing and Benchmarks lesson overview detailing 6 untimed fraction comparing puzzles using 1/2 and 1 landmarks.';
+  }
+  if (normalized === FRACTIONS_BENCHMARKS_PRACTICE_HREF) {
+    return PRESS_ALT_TEXTS.fractionsBenchmarks;
+  }
   if (normalized === INTEGRAL_CALCULUS_COURSE_HREF) {
     return PRESS_ALT_TEXTS.integralCalculusSyllabus;
   }
@@ -923,6 +1079,9 @@ function getDefaultAltTextForRoute(route: string, theme: PressTheme | 'split'): 
   }
   if (normalized === '/press/media') {
     return 'StudyTree Press Screenshots and Videos gallery displaying full-resolution product captures and silent UI loops.';
+  }
+  if (normalized === '/press/social') {
+    return 'StudyTree Social Cards, OpenGraph Images, and Channel Banners gallery with Light and Dark theme previews and safe-zone guides.';
   }
   if (normalized === '/signup') {
     return 'StudyTree account signup page with editorial layout and age-group selector.';
@@ -972,7 +1131,7 @@ function buildCuratedStillJobs(
       r2Key: 'press/stills/subitizing-desktop-light.png',
       requiresAuth: false,
       requiresDemoAccount: false,
-      statePreset: 'default',
+      statePreset: 'subitizing-five-frame',
       altText: PRESS_ALT_TEXTS.subitizingFiveFrame,
     },
     {
@@ -1118,6 +1277,90 @@ function buildCuratedStillJobs(
       requiresDemoAccount: true,
       statePreset: 'default',
       altText: PRESS_ALT_TEXTS.feedbackInbox,
+    },
+    {
+      id: 'still-fractions-bar-desktop-light',
+      route: FRACTIONS_BAR_PRACTICE_HREF,
+      viewport: 'desktop',
+      representation: 'raw-viewport',
+      theme: 'light',
+      r2Key: 'press/stills/fractions-bar-desktop-light.png',
+      requiresAuth: false,
+      requiresDemoAccount: false,
+      statePreset: 'fractions-bar-proof',
+      altText: PRESS_ALT_TEXTS.fractionsBarLight,
+    },
+    {
+      id: 'still-fractions-bar-desktop-dark',
+      route: FRACTIONS_BAR_PRACTICE_HREF,
+      viewport: 'desktop',
+      representation: 'raw-viewport',
+      theme: 'dark',
+      r2Key: 'press/stills/fractions-bar-desktop-dark.png',
+      requiresAuth: false,
+      requiresDemoAccount: false,
+      statePreset: 'fractions-bar-proof',
+      altText: PRESS_ALT_TEXTS.fractionsBarDark,
+    },
+    {
+      id: 'still-fractions-number-line-desktop-light',
+      route: FRACTIONS_NUMBER_LINE_PRACTICE_HREF,
+      viewport: 'desktop',
+      representation: 'raw-viewport',
+      theme: 'light',
+      r2Key: 'press/stills/fractions-number-line-desktop-light.png',
+      requiresAuth: false,
+      requiresDemoAccount: false,
+      statePreset: 'fractions-number-line-proof',
+      altText: PRESS_ALT_TEXTS.fractionsNumberLine,
+    },
+    {
+      id: 'still-fractions-equivalence-desktop-light',
+      route: FRACTIONS_EQUIVALENCE_PRACTICE_HREF,
+      viewport: 'desktop',
+      representation: 'raw-viewport',
+      theme: 'light',
+      r2Key: 'press/stills/fractions-equivalence-desktop-light.png',
+      requiresAuth: false,
+      requiresDemoAccount: false,
+      statePreset: 'fractions-equivalence-proof',
+      altText: PRESS_ALT_TEXTS.fractionsEquivalence,
+    },
+    {
+      id: 'still-fractions-benchmarks-desktop-light',
+      route: FRACTIONS_BENCHMARKS_PRACTICE_HREF,
+      viewport: 'desktop',
+      representation: 'raw-viewport',
+      theme: 'light',
+      r2Key: 'press/stills/fractions-benchmarks-desktop-light.png',
+      requiresAuth: false,
+      requiresDemoAccount: false,
+      statePreset: 'fractions-benchmarks-proof',
+      altText: PRESS_ALT_TEXTS.fractionsBenchmarks,
+    },
+    {
+      id: 'still-fractions-hub-desktop-light',
+      route: FRACTIONS_COURSE_HREF,
+      viewport: 'desktop',
+      representation: 'raw-viewport',
+      theme: 'light',
+      r2Key: 'press/stills/fractions-hub-desktop-light.png',
+      requiresAuth: false,
+      requiresDemoAccount: false,
+      statePreset: 'default',
+      altText: PRESS_ALT_TEXTS.fractionsCourseHub,
+    },
+    {
+      id: 'still-subitizing-twin-frame-desktop-light',
+      route: SUBITIZING_TWIN_FRAME_PRACTICE_HREF,
+      viewport: 'desktop',
+      representation: 'raw-viewport',
+      theme: 'light',
+      r2Key: 'press/stills/subitizing-twin-frame-desktop-light.png',
+      requiresAuth: false,
+      requiresDemoAccount: false,
+      statePreset: 'subitizing-twin-frame-proof',
+      altText: PRESS_ALT_TEXTS.subitizingTwinFrame,
     },
   ];
 

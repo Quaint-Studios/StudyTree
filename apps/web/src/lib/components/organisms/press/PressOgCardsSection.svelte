@@ -116,7 +116,9 @@
             <div class="og-inner">
               <div class="og-copy">
                 {#if card.id === 'og-subitizing'}
-                  <span class="og-pill og-pill--brand">Stage 1 | Lesson 1</span>
+                  <span class="og-pill og-pill--brand">Stage 1 | Course 01</span>
+                {:else if card.id === 'og-fractions'}
+                  <span class="og-pill og-pill--brand">Stage 2 | Course 09</span>
                 {:else}
                   <span class="og-brand">
                     <PressTreeMarkSvg size={18} />
@@ -179,6 +181,229 @@
                       <span class="og-key" class:og-key--hit={keyNum === 5}>{keyNum}</span>
                     {/each}
                   </div>
+                </div>
+              {:else if card.id === 'og-fractions'}
+                <div class="og-visual">
+                  <svg
+                    class="og-frac-svg"
+                    viewBox="0 0 320 124"
+                    role="img"
+                    aria-label="Aligned 1/4 and 1/8 horizontal fraction bars flush at 0"
+                    xmlns="http://www.w3.org/2000/svg"
+                  >
+                    <title>Aligned 1/4 and 1/8 horizontal fraction bars flush at 0</title>
+                    <defs>
+                      <clipPath id="{safeId}-og-frac-bar-a">
+                        <rect x="52" y="16" width="256" height="36" rx="9" />
+                      </clipPath>
+                      <clipPath id="{safeId}-og-frac-bar-b">
+                        <rect x="52" y="66" width="256" height="36" rx="9" />
+                      </clipPath>
+                      <pattern
+                        id="{safeId}-og-frac-hatch"
+                        width="8"
+                        height="8"
+                        patternUnits="userSpaceOnUse"
+                        patternTransform="rotate(45)"
+                      >
+                        <line
+                          x1="0"
+                          y1="0"
+                          x2="0"
+                          y2="8"
+                          stroke="rgba(8, 38, 64, 0.34)"
+                          stroke-width="2.4"
+                        />
+                      </pattern>
+                    </defs>
+
+                    <line
+                      x1="52"
+                      y1="8"
+                      x2="52"
+                      y2="112"
+                      stroke="var(--study-muted)"
+                      stroke-width="1.2"
+                      stroke-dasharray="3 3"
+                      opacity="0.55"
+                    />
+                    <text x="52" y="121" text-anchor="middle" class="og-frac-axis">0</text>
+                    <text x="308" y="121" text-anchor="middle" class="og-frac-axis">1</text>
+
+                    <rect
+                      x="8"
+                      y="22"
+                      width="34"
+                      height="24"
+                      rx="7"
+                      fill="var(--color-brand-subtle)"
+                      stroke="var(--color-brand-subtle-border)"
+                      stroke-width="1.2"
+                    />
+                    <text
+                      x="25"
+                      y="38"
+                      text-anchor="middle"
+                      class="og-frac-badge"
+                      fill="var(--color-brand-subtle-fg)"
+                    >
+                      1/4
+                    </text>
+
+                    <rect
+                      x="52"
+                      y="16"
+                      width="256"
+                      height="36"
+                      rx="9"
+                      fill="var(--study-surface)"
+                    />
+                    <g clip-path="url(#{safeId}-og-frac-bar-a)">
+                      <rect x="52" y="16" width="64" height="36" fill="var(--manip-a-top)" />
+                      <rect x="52" y="48" width="64" height="4" fill="var(--manip-a-lip)" />
+                      <line
+                        x1="116"
+                        y1="16"
+                        x2="116"
+                        y2="52"
+                        stroke="var(--manip-a-lip)"
+                        stroke-width="1.8"
+                      />
+                      <line
+                        x1="180"
+                        y1="16"
+                        x2="180"
+                        y2="52"
+                        stroke="var(--study-border)"
+                        stroke-width="1.5"
+                      />
+                      <line
+                        x1="244"
+                        y1="16"
+                        x2="244"
+                        y2="52"
+                        stroke="var(--study-border)"
+                        stroke-width="1.5"
+                      />
+                    </g>
+                    <rect
+                      x="52"
+                      y="16"
+                      width="256"
+                      height="36"
+                      rx="9"
+                      fill="none"
+                      stroke="var(--study-border)"
+                      stroke-width="1.5"
+                    />
+
+                    <rect
+                      x="8"
+                      y="72"
+                      width="34"
+                      height="24"
+                      rx="7"
+                      fill="var(--color-info-subtle)"
+                      stroke="var(--color-info-border)"
+                      stroke-width="1.2"
+                    />
+                    <text
+                      x="25"
+                      y="88"
+                      text-anchor="middle"
+                      class="og-frac-badge"
+                      fill="var(--color-info-fg)"
+                    >
+                      1/8
+                    </text>
+
+                    <rect
+                      x="52"
+                      y="66"
+                      width="256"
+                      height="36"
+                      rx="9"
+                      fill="var(--study-surface)"
+                    />
+                    <g clip-path="url(#{safeId}-og-frac-bar-b)">
+                      <rect x="52" y="66" width="32" height="36" fill="var(--manip-b-top)" />
+                      <rect
+                        x="52"
+                        y="66"
+                        width="32"
+                        height="36"
+                        fill="url(#{safeId}-og-frac-hatch)"
+                      />
+                      <rect x="52" y="98" width="32" height="4" fill="var(--manip-b-lip)" />
+                      <line
+                        x1="84"
+                        y1="66"
+                        x2="84"
+                        y2="102"
+                        stroke="var(--manip-b-lip)"
+                        stroke-width="1.8"
+                      />
+                      <line
+                        x1="116"
+                        y1="66"
+                        x2="116"
+                        y2="102"
+                        stroke="var(--study-border)"
+                        stroke-width="1.3"
+                      />
+                      <line
+                        x1="148"
+                        y1="66"
+                        x2="148"
+                        y2="102"
+                        stroke="var(--study-border)"
+                        stroke-width="1.3"
+                      />
+                      <line
+                        x1="180"
+                        y1="66"
+                        x2="180"
+                        y2="102"
+                        stroke="var(--study-border)"
+                        stroke-width="1.3"
+                      />
+                      <line
+                        x1="212"
+                        y1="66"
+                        x2="212"
+                        y2="102"
+                        stroke="var(--study-border)"
+                        stroke-width="1.3"
+                      />
+                      <line
+                        x1="244"
+                        y1="66"
+                        x2="244"
+                        y2="102"
+                        stroke="var(--study-border)"
+                        stroke-width="1.3"
+                      />
+                      <line
+                        x1="276"
+                        y1="66"
+                        x2="276"
+                        y2="102"
+                        stroke="var(--study-border)"
+                        stroke-width="1.3"
+                      />
+                    </g>
+                    <rect
+                      x="52"
+                      y="66"
+                      width="256"
+                      height="36"
+                      rx="9"
+                      fill="none"
+                      stroke="var(--study-border)"
+                      stroke-width="1.5"
+                    />
+                  </svg>
+                  <div class="og-meta-line">4 equal cuts vs. 8 equal cuts | 1/4 &gt; 1/8</div>
                 </div>
               {:else}
                 <div class="og-visual">
@@ -513,6 +738,25 @@
 
   .og-chip--birch {
     border: 1px solid #dad0bc;
+  }
+
+  .og-frac-svg {
+    width: 100%;
+    height: auto;
+    display: block;
+  }
+
+  .og-frac-badge {
+    font-family: var(--font-display);
+    font-size: 13px;
+    font-weight: 700;
+  }
+
+  .og-frac-axis {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    font-weight: 700;
+    fill: var(--study-muted);
   }
 
   @media (max-width: 960px) {

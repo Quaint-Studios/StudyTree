@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import type { PressAdReelId, PressTheme } from '#lib/domain/media/press-kit-plan.ts';
-import type { PressChannelBannerId } from '#lib/domain/press/press-kit-data.ts';
+import type { PressChannelBannerId, PressOgCardId } from '#lib/domain/press/press-kit-data.ts';
 import {
   escapeHtml,
   renderAdReelHtml,
@@ -31,6 +31,16 @@ function extractBodyTextOutsideSvg(html: string): string {
     .replace(/<[^>]+>/g, '')
     .replace(/\s+/g, ' ')
     .trim();
+}
+
+function extractSvgIds(html: string): string[] {
+  const ids: string[] = [];
+  const pattern = /\bid="([^"]+)"/g;
+  let match: RegExpExecArray | null;
+  while ((match = pattern.exec(html)) !== null) {
+    ids.push(match[1]);
+  }
+  return ids;
 }
 
 describe('press-kit HTML and SVG template policies', () => {
@@ -184,12 +194,61 @@ describe('press-kit HTML and SVG template policies', () => {
     expect(githubSocial).toContain('gh-dark-tray');
     expect(githubSocial).not.toContain('/learn');
 
-    for (const cardId of ['og-subitizing', 'og-press'] as const) {
+    const ogSubitizing = renderOgCardHtml('og-subitizing', 'light');
+    expect(ogSubitizing).toContain('width: 1200px;');
+    expect(ogSubitizing).toContain('height: 630px;');
+    expect(ogSubitizing).toContain('padding:56px 64px;');
+    expect(ogSubitizing).toContain('Stage 1 | Course 01');
+    expect(ogSubitizing).not.toContain('Stage 1 | Lesson 1');
+    expect(ogSubitizing).not.toMatch(/AGPLv3|CC BY-SA/i);
+
+    for (const theme of ['light', 'dark'] as const) {
+      const ogFractions = renderOgCardHtml('og-fractions', theme);
+      expect(ogFractions).toContain('<!doctype html>');
+      expect(ogFractions.trimEnd().endsWith('</html>')).toBe(true);
+      expect(ogFractions).toContain('width: 1200px;');
+      expect(ogFractions).toContain('height: 630px;');
+      expect(ogFractions).toContain('padding:56px 64px;');
+      expect(ogFractions).toContain('Stage 2 | Course 09');
+      expect(ogFractions).toContain('Fractions: See why more cuts shrink each piece.');
+      expect(ogFractions).toContain('studytree.org | Free | Open Source');
+      expect(ogFractions).toContain('2 pieces of 1/8 = 1/4');
+      expect(ogFractions).toContain(`id="og-frac-${theme}-leaf-grad"`);
+      expect(ogFractions).toContain(`id="og-frac-${theme}-sky-grad"`);
+      expect(ogFractions).toContain(`id="og-frac-${theme}-sky-hatch"`);
+      expect(ogFractions).toContain(`url(#og-frac-${theme}-sky-hatch)`);
+      expect(ogFractions).not.toMatch(/AGPLv3|CC BY-SA/i);
+      expect(ogFractions).not.toContain('<script');
+
+      const svgIds = extractSvgIds(ogFractions);
+      expect(svgIds.length).toBeGreaterThanOrEqual(5);
+      expect(new Set(svgIds).size).toBe(svgIds.length);
+    }
+
+    const ogFractionsLight = renderOgCardHtml('og-fractions', 'light');
+    const ogFractionsDark = renderOgCardHtml('og-fractions', 'dark');
+    expect(ogFractionsLight).toContain('#faf9f6');
+    expect(ogFractionsLight).toContain('#d97706');
+    expect(ogFractionsDark).toContain('#121210');
+    expect(ogFractionsDark).toContain('#fbbf24');
+
+    const allOgCardIds: readonly PressOgCardId[] = [
+      'og-general',
+      'github-social',
+      'og-subitizing',
+      'og-fractions',
+      'og-press',
+    ];
+    for (const cardId of allOgCardIds) {
       const html = renderOgCardHtml(cardId, 'light');
-      expect(html).toContain('width: 1200px;');
-      expect(html).toContain('height: 630px;');
       expect(html).toContain('padding:56px 64px;');
-      expect(html).not.toMatch(/AGPLv3|CC BY-SA/i);
+      const ids = extractSvgIds(html);
+      expect(new Set(ids).size).toBe(ids.length);
+      if (cardId !== 'github-social') {
+        expect(html).toContain('width: 1200px;');
+        expect(html).toContain('height: 630px;');
+        expect(html).not.toMatch(/AGPLv3|CC BY-SA/i);
+      }
     }
   });
 
@@ -239,6 +298,7 @@ describe('press-kit HTML and SVG template policies', () => {
       { id: 'banner-linkedin', width: 2256, height: 382 },
       { id: 'banner-youtube', width: 2560, height: 1440 },
       { id: 'banner-discord', width: 1920, height: 1080 },
+      { id: 'banner-bluesky', width: 1500, height: 500 },
     ];
     const themes: readonly PressTheme[] = ['light', 'dark'];
 
@@ -272,8 +332,28 @@ describe('press-kit HTML and SVG template policies', () => {
         expect(html).toContain(`width: ${width}px;`);
         expect(html).toContain(`height: ${height}px;`);
         expect(html).not.toMatch(/AGPLv3|CC BY-SA/i);
+        expect(html).not.toContain('<script');
+        const ids = extractSvgIds(html);
+        expect(new Set(ids).size).toBe(ids.length);
       }
     }
+
+    const blueskyLight = renderChannelBannerHtml('banner-bluesky', 'light');
+    const blueskyDark = renderChannelBannerHtml('banner-bluesky', 'dark');
+    for (const html of [blueskyLight, blueskyDark]) {
+      expect(html).toContain('width: 1500px;');
+      expect(html).toContain('height: 500px;');
+      expect(html).toContain('padding:80px 250px 80px 280px;');
+      expect(html).toContain('width="104" height="104"');
+      expect(html).toContain(SPROUT_PATH_FRAGMENT);
+      expect(html).toContain('Study</span><span style="color:#7ecf58;">Tree</span>');
+      expect(html).toContain(
+        'Structured, open-source learning from early basics to graduate depth.',
+      );
+      expect(html).toContain('Free forever | Zero ads | studytree.org');
+    }
+    expect(blueskyLight).toContain('background: #faf9f6;');
+    expect(blueskyDark).toContain('background: #121210;');
   });
 
   it('escapes HTML metacharacters safely in browser and device framing wrappers', () => {

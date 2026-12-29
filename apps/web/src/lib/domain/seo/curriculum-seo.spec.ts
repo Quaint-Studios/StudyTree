@@ -308,7 +308,7 @@ describe('automated curriculum SEO evaluation suite', () => {
 
     const sitemapRoutes = getPublicSitemapRoutes();
     expect(PUBLIC_SITEMAP_ROUTES).toEqual(sitemapRoutes);
-    expect(sitemapRoutes).toHaveLength(92);
+    expect(sitemapRoutes).toHaveLength(93);
     const sitemapByPath = new Map(sitemapRoutes.map((route) => [route.path, route]));
 
     for (const route of sitemapRoutes) {
@@ -331,7 +331,12 @@ describe('automated curriculum SEO evaluation suite', () => {
       expect(entry.updatedAt).toBe(manifest.updatedAt);
 
       const expectedImages =
-        manifest.ogImageKey === 'subitizing' ? { images: [{ loc: OG_IMAGES.subitizing.url }] } : {};
+        manifest.ogImageKey === 'subitizing' || manifest.ogImageKey === 'fractions'
+          ? { images: [{ loc: OG_IMAGES[manifest.ogImageKey].url }] }
+          : {};
+      if (manifest.course.slug === 'fractions-decimals-percentages') {
+        expect(manifest.ogImageKey).toBe('fractions');
+      }
       const courseSitemap = sitemapByPath.get(manifest.courseHref);
       expect(courseSitemap, `missing sitemap entry for ${manifest.courseHref}`).toEqual({
         path: manifest.courseHref,
@@ -348,6 +353,9 @@ describe('automated curriculum SEO evaluation suite', () => {
       expect(entry.readyLessons).toHaveLength(readyLessons.length);
 
       for (const lesson of readyLessons) {
+        if (manifest.course.slug === 'fractions-decimals-percentages') {
+          expect(lesson.ogImageKey).toBe('fractions');
+        }
         const expectedPath = getMathLessonHref(manifest.course.slug, lesson.slug);
         expect(lesson.overviewHref).toBe(expectedPath);
         const seoLesson = entry.readyLessons.find((item) => item.lessonSlug === lesson.slug);

@@ -80,13 +80,19 @@ export const OG_IMAGES = {
     height: 630,
     alt: 'StudyTree Subitizing interactive lesson with dot patterns, five-frames, and ten-frames.',
   },
+  fractions: {
+    url: `${ASSETS_ORIGIN}/social/og-fractions.png`,
+    width: 1200,
+    height: 630,
+    alt: 'StudyTree Stage 2 Fractions interactive lessons with fraction bars, bare number lines, and visual equivalence proofs.',
+  },
   press: {
     url: `${ASSETS_ORIGIN}/social/og-press.png`,
     width: 1200,
     height: 630,
     alt: 'StudyTree Press and Media Kit with official brand marks, screenshots, and project facts.',
   },
-} as const satisfies Record<'general' | 'subitizing' | 'press', ResolvedOgImage>;
+} as const satisfies Record<'general' | 'subitizing' | 'fractions' | 'press', ResolvedOgImage>;
 
 export type OgImageKey = keyof typeof OG_IMAGES;
 

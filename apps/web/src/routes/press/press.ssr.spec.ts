@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { isRedirect } from '@sveltejs/kit';
 import { render } from 'svelte/server';
 import { describe, expect, it } from 'vitest';
 import PressMediaShowcase from '#lib/components/organisms/press/PressMediaShowcase.svelte';
@@ -30,9 +31,14 @@ import {
   PRESS_VERSION_TAG,
   PRESS_VIDEO_LOOPS,
 } from '#lib/domain/press/press-kit-data.ts';
+import { load as pressPageLoad } from './+page.server.ts';
 import PressPage from './+page.svelte';
 
 const PRESS_PAGE_SOURCE = readFileSync(new URL('./+page.svelte', import.meta.url), 'utf8');
+const PRESS_PAGE_SERVER_SOURCE = readFileSync(
+  new URL('./+page.server.ts', import.meta.url),
+  'utf8',
+);
 const PRESS_SHELL_HEADER_SOURCE = readFileSync(
   new URL('../../lib/components/organisms/press/PressShellHeader.svelte', import.meta.url),
   'utf8',
@@ -56,8 +62,65 @@ const PRESS_MEDIA_FALLBACK_SOURCE = readFileSync(
 
 const NOOP = () => {};
 
+function extractSvgElementIds(html: string): string[] {
+  const ids: string[] = [];
+  for (const svgMatch of html.matchAll(/<svg\b[\s\S]*?<\/svg>/g)) {
+    for (const idMatch of svgMatch[0].matchAll(/\bid="([^"]+)"/g)) {
+      ids.push(idMatch[1]);
+    }
+  }
+  return ids;
+}
+
+function invokePressLoad(rawUrl: string): unknown {
+  return pressPageLoad({
+    url: new URL(rawUrl),
+  } as Parameters<typeof pressPageLoad>[0]);
+}
+
+describe('press page server redirect load', () => {
+  it('permanently redirects legacy ?tab=social and ?tab=media to dedicated canonical routes', () => {
+    for (const [query, expectedLocation] of [
+      ['?tab=social', '/press/social'],
+      ['?tab=%20SOCIAL%20', '/press/social'],
+      ['?tab=media', '/press/media'],
+      ['?tab=%20MEDIA%20', '/press/media'],
+    ] as const) {
+      try {
+        invokePressLoad(`https://studytree.org/press${query}`);
+        expect.unreachable(`Expected 308 redirect for ${query}`);
+      } catch (err) {
+        expect(isRedirect(err), query).toBe(true);
+        if (isRedirect(err)) {
+          expect(err.status, query).toBe(308);
+          expect(err.location, query).toBe(expectedLocation);
+        }
+      }
+    }
+  });
+
+  it('returns an empty object for missing, default, unknown, or hostile ?tab values', () => {
+    for (const query of [
+      '',
+      '?tab=kit',
+      '?tab=unknown',
+      '?tab=//evil.example',
+      '?tab=https://evil.example',
+      '?tab=__proto__',
+      '?tab=constructor',
+      '?tab=prototype',
+    ]) {
+      expect(invokePressLoad(`https://studytree.org/press${query}`), query).toEqual({});
+    }
+
+    // Keep Worker runtime module free of Node-only imports and top-level await.
+    expect(PRESS_PAGE_SERVER_SOURCE).not.toContain('node:');
+    expect(PRESS_PAGE_SERVER_SOURCE).not.toMatch(/^\s*await\b/m);
+  });
+});
+
 describe('press page SSR contracts', () => {
-  it('renders head metadata, brand JSON-LD, tab navigation with /press/media link, and zero external stills or videos', () => {
+  it('renders head metadata, brand JSON-LD, uniform nav links, zero hidden social panel, and zero external stills or videos', () => {
     const { body, head } = render(PressPage);
 
     expect(head).toContain('<title>Press &amp; Media Kit | StudyTree</title>');
@@ -120,31 +183,39 @@ describe('press page SSR contracts', () => {
     expect(body).toContain(`href="${OPEN_SOURCE_REPO_URL}"`);
     expect(body).toContain(PRESS_VERSION_TAG);
 
-    // Accessible 3-tab bar: kit and social are tab buttons inside role="tablist"; media links outside role="tablist"
-    const tablistBlock =
-      body.match(/<div\b[^>]*\brole="tablist"[^>]*>([\s\S]*?)<\/div>/)?.[1] ?? '';
-    expect(tablistBlock).toContain('id="press-tab-kit"');
-    expect(tablistBlock).toContain('id="press-tab-social"');
-    expect(tablistBlock).not.toContain('<a ');
-    expect(tablistBlock).not.toContain('press-tab-media');
+    // Uniform 3-link <nav> bar pointing to canonical routes with zero ?tab=social links
+    const navBlock =
+      body.match(/<nav\b[^>]*\baria-label="Press Kit Sections"[^>]*>([\s\S]*?)<\/nav>/)?.[1] ?? '';
+    expect(navBlock).toContain('id="press-tab-kit"');
+    expect(navBlock).toContain('id="press-tab-media"');
+    expect(navBlock).toContain('id="press-tab-social"');
+    expect(body).not.toContain('role="tablist"');
+    expect(body).not.toContain('?tab=social');
+    expect(PRESS_SHELL_HEADER_SOURCE).not.toContain('?tab=social');
+
     for (const tab of PRESS_TABS) {
       expect(body).toContain(`id="press-tab-${tab.id}"`);
       expect(body).toContain(tab.label.replaceAll('&', '&amp;'));
     }
-    expect(body).toContain('aria-controls="press-panel-kit"');
-    expect(body).toContain('aria-controls="press-panel-social"');
-    const mediaTabLink = body.match(/<a\b[^>]*\bid="press-tab-media"[^>]*>/)?.[0] ?? '';
-    expect(mediaTabLink).toContain('href="/press/media"');
 
-    // Kit and social panels render in SSR HTML with social hidden; media panel is absent on /press
-    const kitPanelTag = body.match(/<div\b[^>]*\bid="press-panel-kit"[^>]*>/)?.[0] ?? '';
-    const socialPanelTag = body.match(/<div\b[^>]*\bid="press-panel-social"[^>]*>/)?.[0] ?? '';
-    expect(kitPanelTag).toContain('role="tabpanel"');
-    expect(kitPanelTag).not.toMatch(/\bhidden(?:\s*=|\s|>)/);
-    expect(socialPanelTag).toContain('role="tabpanel"');
-    expect(socialPanelTag).toMatch(/\bhidden(?:\s*=|\s|>)/);
+    const kitTabLink = body.match(/<a\b[^>]*\bid="press-tab-kit"[^>]*>/)?.[0] ?? '';
+    const mediaTabLink = body.match(/<a\b[^>]*\bid="press-tab-media"[^>]*>/)?.[0] ?? '';
+    const socialTabLink = body.match(/<a\b[^>]*\bid="press-tab-social"[^>]*>/)?.[0] ?? '';
+    expect(kitTabLink).toContain('href="/press"');
+    expect(kitTabLink).toContain('aria-current="page"');
+    expect(kitTabLink).toContain('press-tab--active');
+    expect(mediaTabLink).toContain('href="/press/media"');
+    expect(mediaTabLink).not.toContain('aria-current=');
+    expect(socialTabLink).toContain('href="/press/social"');
+    expect(socialTabLink).not.toContain('aria-current=');
+
+    // Dedicated /press omits both media and social panels from SSR HTML
+    expect(body).not.toContain('id="press-panel-social"');
     expect(body).not.toContain('id="press-panel-media"');
-    expect(PRESS_PAGE_SOURCE).toMatch(/\.press-panel\[hidden\]\s*\{\s*display:\s*none;\s*\}/);
+    expect(body).not.toContain('id="sec-og"');
+    expect(body).not.toContain('id="sec-icons"');
+    expect(body).not.toContain('id="sec-banners"');
+    expect(body).not.toMatch(/<div\b[^>]*\s+hidden(?:\s*=|\s|>)/);
 
     // Default /press emits zero <video> elements and zero press/stills/ <img> tags
     const pageVideoTags = [...body.matchAll(/<video\b[^>]*>/g)];
@@ -155,12 +226,6 @@ describe('press page SSR contracts', () => {
     expect(stillImgTags).toHaveLength(0);
     expect(body).not.toContain('press/stills/');
     expect(body).not.toContain('press/reels/');
-
-    // Social, OG, and banners sections are present in SSR HTML inside the hidden social tabpanel
-    expect(body).toContain('id="sec-og"');
-    expect(body).toContain('id="sec-icons"');
-    expect(body).toContain('id="sec-banners"');
-    expect(body).toContain(`href="${PRESS_SOCIAL_ICON_DOWNLOADS.faviconSvgUrl}"`);
 
     // Approved short and full boilerplates with dynamic word counts
     const shortWords = PRESS_BOILERPLATE_SHORT.trim().split(/\s+/).length;
@@ -263,9 +328,9 @@ describe('press page SSR contracts', () => {
     expect(PRESS_SOCIAL_ICONS_SOURCE).toContain('PRESS_ALT_TEXTS.appIcons');
   });
 
-  it('renders all 15 responsive WebP screenshots and 8 viewport-gated videos in PressMediaShowcase with dedicated fallbacks', () => {
-    expect(PRESS_SCREENSHOTS).toHaveLength(15);
-    expect(PRESS_VIDEO_LOOPS).toHaveLength(8);
+  it('renders all 22 responsive WebP screenshots and 11 viewport-gated videos in PressMediaShowcase with dedicated fallbacks and unique SVG IDs', () => {
+    expect(PRESS_SCREENSHOTS).toHaveLength(22);
+    expect(PRESS_VIDEO_LOOPS).toHaveLength(11);
 
     const liveRender = render(PressMediaShowcase, {
       props: {
@@ -345,13 +410,29 @@ describe('press page SSR contracts', () => {
       ...PRESS_VIDEO_LOOPS.map((loop) => loop.previewKind),
     ]);
 
+    const fallbackSvgIds = extractSvgElementIds(fallbackRender.body);
+    expect(fallbackSvgIds.length).toBeGreaterThan(0);
+    expect(new Set(fallbackSvgIds).size).toBe(fallbackSvgIds.length);
+
     const fallbackDurationBadges = [
       ...fallbackRender.body.matchAll(/<span[^>]*media-card__badge[^>]*>\s*([^<]+?)\s*<\/span>/g),
     ].map((match) => match[1].trim());
     expect(fallbackDurationBadges).toEqual(expectedDurationBadges);
 
     expect(fallbackRender.body).toContain('Subitizing Course Hub');
+    expect(fallbackRender.body).toContain('9 untimed rounds');
     expect(fallbackRender.body).toContain('Parent &amp; instructor guide');
+    expect(fallbackRender.body).toContain('Parts That Make the Same Whole');
+    expect(fallbackRender.body).toContain('Same total: 5');
+    expect(fallbackRender.body).toContain('Why More Cuts Shrink Each Piece');
+    expect(fallbackRender.body).toContain('Fractions on the Number Line');
+    expect(fallbackRender.body).toContain('3 equal jumps out of 4 land on 3/4.');
+    expect(fallbackRender.body).toContain('Same Size, Different Cuts');
+    expect(fallbackRender.body).toContain('2/3 = 4/6');
+    expect(fallbackRender.body).toContain('Smart Comparing and Benchmarks');
+    expect(fallbackRender.body).toContain('1/6 left');
+    expect(fallbackRender.body).toContain('1/8 left');
+    expect(fallbackRender.body).toContain('Fractions, Decimals &amp; Percentages');
     expect(fallbackRender.body).toContain('Progress saved on this device');
     expect(fallbackRender.body).toContain('Switch learner profile');
     expect(fallbackRender.body).toContain('77 courses');

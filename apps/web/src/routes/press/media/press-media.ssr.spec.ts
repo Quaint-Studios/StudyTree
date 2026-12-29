@@ -67,6 +67,8 @@ describe('press media page SSR contracts', () => {
 
     const imageNodes = jsonLd['@graph'].filter((node) => node['@type'] === 'ImageObject');
     const videoNodes = jsonLd['@graph'].filter((node) => node['@type'] === 'VideoObject');
+    expect(PRESS_SCREENSHOTS).toHaveLength(22);
+    expect(PRESS_VIDEO_LOOPS).toHaveLength(11);
     expect(imageNodes).toHaveLength(PRESS_SCREENSHOTS.length);
     expect(videoNodes).toHaveLength(PRESS_VIDEO_LOOPS.length);
     expect(imageNodes.map((node) => node['contentUrl'])).toEqual(
@@ -93,17 +95,20 @@ describe('press media page SSR contracts', () => {
     const mediaTabLink = body.match(/<a\b[^>]*\bid="press-tab-media"[^>]*>/)?.[0] ?? '';
     const socialTabLink = body.match(/<a\b[^>]*\bid="press-tab-social"[^>]*>/)?.[0] ?? '';
     expect(kitTabLink).toContain('href="/press"');
+    expect(kitTabLink).not.toContain('aria-current=');
     expect(mediaTabLink).toContain('href="/press/media"');
     expect(mediaTabLink).toContain('aria-current="page"');
     expect(mediaTabLink).toContain('press-tab--active');
-    expect(socialTabLink).toContain('href="/press?tab=social"');
+    expect(socialTabLink).toContain('href="/press/social"');
+    expect(socialTabLink).not.toContain('aria-current=');
+    expect(body).not.toContain('?tab=social');
 
     // Sections are rendered visibly on load with no hidden wrapper
     expect(body).toContain('id="sec-screenshots"');
     expect(body).toContain('id="sec-videos"');
-    expect(body).not.toMatch(/<div\b[^>]*\bhidden(?:\s*=|\s|>)/);
+    expect(body).not.toMatch(/<div\b[^>]*\s+hidden(?:\s*=|\s|>)/);
 
-    // All 15 screenshots use <picture> with 480w/720w/1080w WebP sources and full PNG img fallback
+    // All 22 screenshots use <picture> with 480w/720w/1080w WebP sources and full PNG img fallback
     const pictureBlocks = [...body.matchAll(/<picture\b[^>]*>[\s\S]*?<\/picture>/g)].map(
       (match) => match[0],
     );
@@ -121,7 +126,7 @@ describe('press media page SSR contracts', () => {
       expect(block).toContain('height="1800"');
     }
 
-    // All 8 videos render preload="none" without autoplay in SSR HTML
+    // All 11 videos render preload="none" without autoplay in SSR HTML
     const videoTags = [...body.matchAll(/<video\b[^>]*>/g)].map((match) => match[0]);
     expect(videoTags).toHaveLength(PRESS_VIDEO_LOOPS.length);
     for (const loop of PRESS_VIDEO_LOOPS) {

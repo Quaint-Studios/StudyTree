@@ -94,6 +94,19 @@ describe('SEO metadata domain resolver', () => {
     expect(subitizingMeta.ogDescription).toBe('Recognize quantities 1 to 10 at a glance.');
     expect(subitizingMeta.twitterCard).toBe('summary');
 
+    const fractionsMeta = resolveSeoMeta({
+      title: 'Fractions, Decimals & Percentages | StudyTree',
+      description: 'Stage 2 interactive fraction bars and number lines.',
+      path: '/learn/math/fractions-decimals-percentages',
+      image: OG_IMAGES.fractions,
+    });
+    expect(fractionsMeta.imageUrl).toBe(`${ASSETS_ORIGIN}/social/og-fractions.png`);
+    expect(fractionsMeta.imageWidth).toBe(1200);
+    expect(fractionsMeta.imageHeight).toBe(630);
+    expect(fractionsMeta.imageAlt).toBe(
+      'StudyTree Stage 2 Fractions interactive lessons with fraction bars, bare number lines, and visual equivalence proofs.',
+    );
+
     const pressMeta = resolveSeoMeta({
       title: 'Press & Media Kit | StudyTree',
       description: 'Official press kit.',
@@ -227,6 +240,7 @@ describe('SEO metadata domain resolver', () => {
   it('resolves OG images by typed key safely and falls back to general for unknown or prototype keys', () => {
     expect(resolveOgImageByKey('general')).toEqual(OG_IMAGES.general);
     expect(resolveOgImageByKey('subitizing')).toEqual(OG_IMAGES.subitizing);
+    expect(resolveOgImageByKey('fractions')).toEqual(OG_IMAGES.fractions);
     expect(resolveOgImageByKey('press')).toEqual(OG_IMAGES.press);
     expect(resolveOgImageByKey(undefined)).toEqual(OG_IMAGES.general);
     expect(resolveOgImageByKey('unknown' as OgImageKey)).toEqual(OG_IMAGES.general);

@@ -8,8 +8,11 @@ import {
 import {
   PRESS_ALT_TEXTS,
   PRESS_BRAND_MARKS,
+  PRESS_CHANNEL_BANNERS,
+  PRESS_OG_CARDS,
   PRESS_SCREENSHOTS,
   PRESS_VIDEO_LOOPS,
+  type PressChannelBannerId,
 } from '#lib/domain/press/press-kit-data.ts';
 import { OG_IMAGES } from '#lib/domain/seo/metadata.ts';
 import {
@@ -33,6 +36,7 @@ import {
   buildOrganizationNode,
   buildPressJsonLd,
   buildPressMediaJsonLd,
+  buildPressSocialJsonLd,
   buildWebSiteNode,
   serializeJsonLd,
   type ImageObjectNode,
@@ -693,7 +697,7 @@ describe('SEO structured data (JSON-LD) builders', () => {
     expect(JSON.parse(serialized)).toEqual(press);
   });
 
-  it('builds /press/media JSON-LD graph with press ContactPoint, WebPage, 3-item BreadcrumbList, 15 ImageObjects, and 8 VideoObjects', () => {
+  it('builds /press/media JSON-LD graph with press ContactPoint, WebPage, 3-item BreadcrumbList, 22 ImageObjects, and 11 VideoObjects', () => {
     const pressMedia = buildPressMediaJsonLd();
     expect(pressMedia['@context']).toBe('https://schema.org');
     expect(pressMedia['@graph']).toHaveLength(
@@ -800,6 +804,142 @@ describe('SEO structured data (JSON-LD) builders', () => {
     const serialized = serializeJsonLd(pressMedia);
     expect(serialized).not.toContain('<');
     expect(JSON.parse(serialized)).toEqual(pressMedia);
+  });
+
+  it('builds /press/social JSON-LD graph with press ContactPoint, WebPage, 3-item BreadcrumbList, and ImageObjects for all 5 OG cards and 5 Light/Dark banners', () => {
+    const pressSocial = buildPressSocialJsonLd();
+    expect(pressSocial['@context']).toBe('https://schema.org');
+    expect(pressSocial['@graph']).toHaveLength(
+      3 + PRESS_OG_CARDS.length + PRESS_CHANNEL_BANNERS.length * 2,
+    );
+    expect(pressSocial['@graph'].slice(0, 3).map((node) => node['@type'])).toEqual([
+      'EducationalOrganization',
+      'WebPage',
+      'BreadcrumbList',
+    ]);
+
+    const org = pressSocial['@graph'][0];
+    if (org['@type'] === 'EducationalOrganization') {
+      expect(org.contactPoint).toEqual([
+        {
+          '@type': 'ContactPoint',
+          contactType: 'press',
+          email: PRESS_CONTACT_EMAIL,
+        },
+      ]);
+    }
+
+    const webPage = pressSocial['@graph'][1];
+    if (webPage['@type'] === 'WebPage') {
+      expect(webPage['@id']).toBe('https://studytree.org/press/social#webpage');
+      expect(webPage.name).toBe('Social Cards, OG Images & Channel Banners');
+      expect(webPage.url).toBe('https://studytree.org/press/social');
+      expect(webPage.publisher).toEqual({ '@id': STUDY_TREE_ORG_ID });
+    }
+
+    const breadcrumb = pressSocial['@graph'][2];
+    if (breadcrumb['@type'] === 'BreadcrumbList') {
+      expect(breadcrumb.itemListElement.map((item) => item.name)).toEqual([
+        'Home',
+        'Press & Media Kit',
+        'Social, OG & Banners',
+      ]);
+      expect(breadcrumb.itemListElement.map((item) => item.item)).toEqual([
+        'https://studytree.org/',
+        'https://studytree.org/press',
+        'https://studytree.org/press/social',
+      ]);
+    }
+
+    const imageNodes = pressSocial['@graph'].filter(
+      (node): node is ImageObjectNode => node['@type'] === 'ImageObject',
+    );
+    expect(imageNodes).toHaveLength(PRESS_OG_CARDS.length + PRESS_CHANNEL_BANNERS.length * 2);
+
+    for (const card of PRESS_OG_CARDS) {
+      const expectedWidth = card.id === 'github-social' ? 1280 : 1200;
+      const expectedHeight = card.id === 'github-social' ? 640 : 630;
+      const node = imageNodes.find(
+        (item) => item['@id'] === `https://studytree.org/press/social#image-${card.id}`,
+      );
+      expect(node, `missing OG ImageObject for ${card.id}`).toEqual({
+        '@type': 'ImageObject',
+        '@id': `https://studytree.org/press/social#image-${card.id}`,
+        name: card.title,
+        description: card.altText,
+        caption: card.altText,
+        contentUrl: card.pngUrl,
+        url: card.pngUrl,
+        encodingFormat: 'image/png',
+        width: expectedWidth,
+        height: expectedHeight,
+        license: 'https://studytree.org/press',
+        acquireLicensePage: 'https://studytree.org/press',
+        creditText: 'StudyTree (Quaint Studios LLC)',
+        copyrightNotice: 'Copyright Quaint Studios LLC',
+        creator: {
+          '@type': 'Organization',
+          name: 'Quaint Studios LLC',
+          url: QUAINT_STUDIOS_URL,
+        },
+      });
+    }
+
+    const expectedBannerDimensions: Record<
+      PressChannelBannerId,
+      { readonly width: number; readonly height: number }
+    > = {
+      'banner-x': { width: 1500, height: 500 },
+      'banner-linkedin': { width: 2256, height: 382 },
+      'banner-youtube': { width: 2560, height: 1440 },
+      'banner-discord': { width: 1920, height: 1080 },
+      'banner-bluesky': { width: 1500, height: 500 },
+    };
+
+    for (const banner of PRESS_CHANNEL_BANNERS) {
+      const dims = expectedBannerDimensions[banner.id];
+      for (const variant of [
+        { suffix: 'light', label: 'Light', url: banner.lightUrl },
+        { suffix: 'dark', label: 'Dark', url: banner.darkUrl },
+      ] as const) {
+        const node = imageNodes.find(
+          (item) =>
+            item['@id'] ===
+            `https://studytree.org/press/social#image-${banner.id}-${variant.suffix}`,
+        );
+        expect(node, `missing banner ImageObject for ${banner.id}-${variant.suffix}`).toEqual({
+          '@type': 'ImageObject',
+          '@id': `https://studytree.org/press/social#image-${banner.id}-${variant.suffix}`,
+          name: `${banner.title} (${variant.label})`,
+          description: banner.altText,
+          caption: banner.altText,
+          contentUrl: variant.url,
+          url: variant.url,
+          encodingFormat: 'image/png',
+          width: dims.width,
+          height: dims.height,
+          license: 'https://studytree.org/press',
+          acquireLicensePage: 'https://studytree.org/press',
+          creditText: 'StudyTree (Quaint Studios LLC)',
+          copyrightNotice: 'Copyright Quaint Studios LLC',
+          creator: {
+            '@type': 'Organization',
+            name: 'Quaint Studios LLC',
+            url: QUAINT_STUDIOS_URL,
+          },
+        });
+      }
+    }
+
+    expect(
+      pressSocial['@graph'].some(
+        (node) => (node as { readonly '@type': string })['@type'] === 'VideoObject',
+      ),
+    ).toBe(false);
+
+    const serialized = serializeJsonLd(pressSocial);
+    expect(serialized).not.toContain('<');
+    expect(JSON.parse(serialized)).toEqual(pressSocial);
   });
 
   it('escapes HTML script-breakout characters and Unicode line separators in serializeJsonLd', () => {

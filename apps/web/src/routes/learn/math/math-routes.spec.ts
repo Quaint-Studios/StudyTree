@@ -2579,10 +2579,11 @@ describe('4-level Mathematics SSR contracts and bundle boundaries', () => {
     expect(overviewRender.body).not.toMatch(/\son[a-z]+\s*=/i);
 
     const sitemapXml = buildSitemapXml('https://studytree.org');
-    expect(sitemapXml.match(/<url>/g)).toHaveLength(92);
+    expect(sitemapXml.match(/<url>/g)).toHaveLength(93);
     expect(sitemapXml).toContain(
       '<loc>https://studytree.org/learn/math/subitizing/parts-that-make-the-same-whole</loc>',
     );
+    expect(sitemapXml).toContain('<loc>https://studytree.org/press/social</loc>');
     expect(sitemapXml).not.toContain('/practice');
 
     const u4l1Spec = await loadSubitizingLessonSpec('parts-that-make-the-same-whole');
@@ -3181,6 +3182,22 @@ describe('4-level Mathematics SSR contracts and bundle boundaries', () => {
       /<link\s+rel="canonical"\s+href="https:\/\/studytree\.org\/learn\/math\/fractions-decimals-percentages"\s*\/?>/,
     );
     expect(courseRender.head).toMatch(/<meta\s+name="robots"\s+content="index, follow"\s*\/?>/);
+    expect(courseRender.head).toContain(`property="og:image" content="${OG_IMAGES.fractions.url}"`);
+    expect(courseRender.head).toContain(
+      `name="twitter:image" content="${OG_IMAGES.fractions.url}"`,
+    );
+    const courseJsonLdMatches = [
+      ...courseRender.head.matchAll(
+        /<script\b[^>]*\btype="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/g,
+      ),
+    ];
+    expect(courseJsonLdMatches).toHaveLength(1);
+    const courseJsonLd = JSON.parse(courseJsonLdMatches[0][1]) as {
+      '@graph': Record<string, unknown>[];
+    };
+    expect(courseJsonLd['@graph'].find((node) => node['@type'] === 'Course')?.['image']).toBe(
+      OG_IMAGES.fractions.url,
+    );
     expect(courseRender.body).toContain('Why More Cuts Shrink Each Piece');
     expect(courseRender.body).toContain('Fractions on the Number Line');
     expect(courseRender.body).toContain('Same Size, Different Cuts');
@@ -3258,6 +3275,10 @@ describe('4-level Mathematics SSR contracts and bundle boundaries', () => {
       /<link\s+rel="canonical"\s+href="https:\/\/studytree\.org\/learn\/math\/fractions-decimals-percentages\/more-cuts-make-smaller-pieces"\s*\/?>/,
     );
     expect(lessonRender.head).toMatch(/<meta\s+name="robots"\s+content="index, follow"\s*\/?>/);
+    expect(lessonRender.head).toContain(`property="og:image" content="${OG_IMAGES.fractions.url}"`);
+    expect(lessonRender.head).toContain(
+      `name="twitter:image" content="${OG_IMAGES.fractions.url}"`,
+    );
     const lessonJsonLdMatches = [
       ...lessonRender.head.matchAll(
         /<script\b[^>]*\btype="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/g,
@@ -3266,6 +3287,12 @@ describe('4-level Mathematics SSR contracts and bundle boundaries', () => {
     expect(lessonJsonLdMatches).toHaveLength(1);
     expect(lessonJsonLdMatches[0][1]).not.toContain('$');
     expect(lessonJsonLdMatches[0][1]).not.toContain('\\');
+    const l1LessonJsonLd = JSON.parse(lessonJsonLdMatches[0][1]) as {
+      '@graph': Record<string, unknown>[];
+    };
+    expect(
+      l1LessonJsonLd['@graph'].find((node) => node['@type'] === 'LearningResource')?.['image'],
+    ).toBe(OG_IMAGES.fractions.url);
     expect(lessonRender.body).toContain('<span class="katex">');
     expect(lessonRender.body).not.toContain('plausible.quaintstudios.com');
     expect(lessonRender.body).not.toMatch(/<[a-z][^>]*\son[a-z]+\s*=/i);
@@ -3338,6 +3365,12 @@ describe('4-level Mathematics SSR contracts and bundle boundaries', () => {
       /<link\s+rel="canonical"\s+href="https:\/\/studytree\.org\/learn\/math\/fractions-decimals-percentages\/fractions-on-the-number-line"\s*\/?>/,
     );
     expect(l2LessonRender.head).toMatch(/<meta\s+name="robots"\s+content="index, follow"\s*\/?>/);
+    expect(l2LessonRender.head).toContain(
+      `property="og:image" content="${OG_IMAGES.fractions.url}"`,
+    );
+    expect(l2LessonRender.head).toContain(
+      `name="twitter:image" content="${OG_IMAGES.fractions.url}"`,
+    );
     const l2JsonLdMatches = [
       ...l2LessonRender.head.matchAll(
         /<script\b[^>]*\btype="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/g,
@@ -3346,6 +3379,12 @@ describe('4-level Mathematics SSR contracts and bundle boundaries', () => {
     expect(l2JsonLdMatches).toHaveLength(1);
     expect(l2JsonLdMatches[0][1]).not.toContain('$');
     expect(l2JsonLdMatches[0][1]).not.toContain('\\');
+    const l2LessonJsonLd = JSON.parse(l2JsonLdMatches[0][1]) as {
+      '@graph': Record<string, unknown>[];
+    };
+    expect(
+      l2LessonJsonLd['@graph'].find((node) => node['@type'] === 'LearningResource')?.['image'],
+    ).toBe(OG_IMAGES.fractions.url);
     expect(l2LessonRender.body).toContain('Fractions on the Number Line');
     expect(l2LessonRender.body).toContain('<span class="katex">');
     expect(l2LessonRender.body).toContain(
@@ -3457,6 +3496,12 @@ describe('4-level Mathematics SSR contracts and bundle boundaries', () => {
     expect(l2PracticePageSsr.head).toMatch(
       /<meta\s+name="robots"\s+content="noindex, follow"\s*\/?>/,
     );
+    expect(l2PracticePageSsr.head).toContain(
+      `property="og:image" content="${OG_IMAGES.fractions.url}"`,
+    );
+    expect(l2PracticePageSsr.head).toContain(
+      `name="twitter:image" content="${OG_IMAGES.fractions.url}"`,
+    );
     expect(l2PracticePageSsr.body).toContain('Place 1/2 on the number line.');
     expect(l2PracticePageSsr.body).toContain('<span class="katex">');
     expect(l2PracticePageSsr.body).not.toContain('data-nl-pin=');
@@ -3500,6 +3545,12 @@ describe('4-level Mathematics SSR contracts and bundle boundaries', () => {
       /<link\s+rel="canonical"\s+href="https:\/\/studytree\.org\/learn\/math\/fractions-decimals-percentages\/same-size-different-cuts"\s*\/?>/,
     );
     expect(l3LessonRender.head).toMatch(/<meta\s+name="robots"\s+content="index, follow"\s*\/?>/);
+    expect(l3LessonRender.head).toContain(
+      `property="og:image" content="${OG_IMAGES.fractions.url}"`,
+    );
+    expect(l3LessonRender.head).toContain(
+      `name="twitter:image" content="${OG_IMAGES.fractions.url}"`,
+    );
     const l3JsonLdMatches = [
       ...l3LessonRender.head.matchAll(
         /<script\b[^>]*\btype="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/g,
@@ -3508,6 +3559,12 @@ describe('4-level Mathematics SSR contracts and bundle boundaries', () => {
     expect(l3JsonLdMatches).toHaveLength(1);
     expect(l3JsonLdMatches[0][1]).not.toContain('$');
     expect(l3JsonLdMatches[0][1]).not.toContain('\\');
+    const l3LessonJsonLd = JSON.parse(l3JsonLdMatches[0][1]) as {
+      '@graph': Record<string, unknown>[];
+    };
+    expect(
+      l3LessonJsonLd['@graph'].find((node) => node['@type'] === 'LearningResource')?.['image'],
+    ).toBe(OG_IMAGES.fractions.url);
     expect(l3LessonRender.body).toContain('Same Size, Different Cuts');
     expect(l3LessonRender.body).toContain('<span class="katex">');
     expect(l3LessonRender.body).toContain(
@@ -3628,6 +3685,12 @@ describe('4-level Mathematics SSR contracts and bundle boundaries', () => {
     expect(l3PracticePageSsr.head).toMatch(
       /<meta\s+name="robots"\s+content="noindex, follow"\s*\/?>/,
     );
+    expect(l3PracticePageSsr.head).toContain(
+      `property="og:image" content="${OG_IMAGES.fractions.url}"`,
+    );
+    expect(l3PracticePageSsr.head).toContain(
+      `name="twitter:image" content="${OG_IMAGES.fractions.url}"`,
+    );
     expect(l3PracticePageSsr.body).toContain(
       'Cut the bottom bar into fourths and shade the same amount as 1/2.',
     );
@@ -3675,6 +3738,12 @@ describe('4-level Mathematics SSR contracts and bundle boundaries', () => {
       /<link\s+rel="canonical"\s+href="https:\/\/studytree\.org\/learn\/math\/fractions-decimals-percentages\/benchmark-comparing"\s*\/?>/,
     );
     expect(l4LessonRender.head).toMatch(/<meta\s+name="robots"\s+content="index, follow"\s*\/?>/);
+    expect(l4LessonRender.head).toContain(
+      `property="og:image" content="${OG_IMAGES.fractions.url}"`,
+    );
+    expect(l4LessonRender.head).toContain(
+      `name="twitter:image" content="${OG_IMAGES.fractions.url}"`,
+    );
     const l4JsonLdMatches = [
       ...l4LessonRender.head.matchAll(
         /<script\b[^>]*\btype="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/g,
@@ -3683,6 +3752,12 @@ describe('4-level Mathematics SSR contracts and bundle boundaries', () => {
     expect(l4JsonLdMatches).toHaveLength(1);
     expect(l4JsonLdMatches[0][1]).not.toContain('$');
     expect(l4JsonLdMatches[0][1]).not.toContain('\\');
+    const l4LessonJsonLd = JSON.parse(l4JsonLdMatches[0][1]) as {
+      '@graph': Record<string, unknown>[];
+    };
+    expect(
+      l4LessonJsonLd['@graph'].find((node) => node['@type'] === 'LearningResource')?.['image'],
+    ).toBe(OG_IMAGES.fractions.url);
     expect(l4LessonRender.body).toContain('Smart Comparing and Benchmarks');
     expect(l4LessonRender.body).toContain('<span class="katex">');
     expect(l4LessonRender.body).toContain(

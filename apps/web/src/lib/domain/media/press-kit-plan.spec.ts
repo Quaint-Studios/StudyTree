@@ -84,7 +84,7 @@ describe('press-kit-plan smart matrix and build planning', () => {
     expect(fullAll.stillJobs.length).toBeGreaterThan(smartAll.stillJobs.length);
   });
 
-  it('aligns curated mode with every asset URL referenced by press-kit-data.ts plus all 16 packs and 3 ad reels', () => {
+  it('aligns curated mode with every asset URL referenced by press-kit-data.ts plus all 18 packs and 3 ad reels', () => {
     const curated = buildPressKitPlan({ mode: 'curated', matrix: 'smart' });
     const plannedKeys = new Set(getPlannedPrimaryAssetKeys(curated));
     const expectedPressKeys = getExpectedPressPageAssetKeys();
@@ -93,6 +93,7 @@ describe('press-kit-plan smart matrix and build planning', () => {
       expect(plannedKeys.has(expectedKey)).toBe(true);
     }
 
+    expect(curated.marketingPacks).toHaveLength(18);
     expect(curated.marketingPacks.map((pack) => pack.id)).toEqual(PRESS_MARKETING_PACK_IDS);
     expect(curated.motionJobs.map((job) => job.id)).toEqual(PRESS_MOTION_STATE_IDS);
     expect(curated.adReelJobs).toHaveLength(3);
@@ -103,6 +104,26 @@ describe('press-kit-plan smart matrix and build planning', () => {
       'mobile-landscape',
       'tablet',
     ]);
+
+    const ogFractionsPack = curated.marketingPacks.find((pack) => pack.id === 'og-fractions');
+    expect(ogFractionsPack).toMatchObject({
+      category: 'og',
+      width: 1200,
+      height: 630,
+      r2Keys: ['social/og-fractions.png', 'social/og-fractions.webp'],
+      formats: ['png', 'webp'],
+      maxBytes: 950_000,
+    });
+
+    const bannerBlueskyPack = curated.marketingPacks.find((pack) => pack.id === 'banner-bluesky');
+    expect(bannerBlueskyPack).toMatchObject({
+      category: 'banner',
+      width: 1500,
+      height: 500,
+      r2Keys: ['social/banner-bluesky-light.png', 'social/banner-bluesky-dark.png'],
+      formats: ['png'],
+      maxBytes: 2_000_000,
+    });
   });
 
   it('includes all curated README stills and loose app icons with zero duplicate R2 keys', () => {
@@ -160,16 +181,42 @@ describe('press-kit-plan smart matrix and build planning', () => {
     expect(new Set(allPagesStillKeys).size).toBe(allPagesStillKeys.length);
   });
 
-  it('targets canonical subitizing routes, covers new feature captures, and strictly excludes /try and retired practice paths', () => {
+  it('targets canonical subitizing and fractions routes, covers new feature captures, and strictly excludes /try and retired practice paths', () => {
     const retiredPracticePath = '/learn/math/subitizing/practice';
 
     expect(PRESS_PUBLIC_ROUTES).toContain('/learn/math');
     expect(PRESS_PUBLIC_ROUTES).toContain(SUBITIZING_COURSE_HREF);
     expect(PRESS_PUBLIC_ROUTES).toContain(SUBITIZING_OVERVIEW_HREF);
     expect(PRESS_PUBLIC_ROUTES).toContain(SUBITIZING_PRACTICE_HREF);
+    expect(PRESS_PUBLIC_ROUTES).toContain('/learn/math/fractions-decimals-percentages');
+    expect(PRESS_PUBLIC_ROUTES).toContain(
+      '/learn/math/fractions-decimals-percentages/more-cuts-make-smaller-pieces',
+    );
+    expect(PRESS_PUBLIC_ROUTES).toContain(
+      '/learn/math/fractions-decimals-percentages/more-cuts-make-smaller-pieces/practice',
+    );
+    expect(PRESS_PUBLIC_ROUTES).toContain(
+      '/learn/math/fractions-decimals-percentages/fractions-on-the-number-line',
+    );
+    expect(PRESS_PUBLIC_ROUTES).toContain(
+      '/learn/math/fractions-decimals-percentages/fractions-on-the-number-line/practice',
+    );
+    expect(PRESS_PUBLIC_ROUTES).toContain(
+      '/learn/math/fractions-decimals-percentages/same-size-different-cuts',
+    );
+    expect(PRESS_PUBLIC_ROUTES).toContain(
+      '/learn/math/fractions-decimals-percentages/same-size-different-cuts/practice',
+    );
+    expect(PRESS_PUBLIC_ROUTES).toContain(
+      '/learn/math/fractions-decimals-percentages/benchmark-comparing',
+    );
+    expect(PRESS_PUBLIC_ROUTES).toContain(
+      '/learn/math/fractions-decimals-percentages/benchmark-comparing/practice',
+    );
     expect(PRESS_PUBLIC_ROUTES).toContain('/learn/math/integral-calculus');
     expect(PRESS_PUBLIC_ROUTES).toContain('/press');
     expect(PRESS_PUBLIC_ROUTES).toContain('/press/media');
+    expect(PRESS_PUBLIC_ROUTES).toContain('/press/social');
     expect(PRESS_PUBLIC_ROUTES).not.toContain('/try');
     expect(PRESS_PUBLIC_ROUTES).not.toContain(retiredPracticePath);
     expect(PRESS_AUTH_ROUTES).not.toContain('/try');
@@ -208,7 +255,7 @@ describe('press-kit-plan smart matrix and build planning', () => {
       expect(plan.previewDerivatives).toHaveLength(
         PRESS_LIGHTWEIGHT_PREVIEW_DERIVATIVES.length + PRESS_GALLERY_PREVIEW_DERIVATIVES.length,
       );
-      expect(plan.previewDerivatives).toHaveLength(48);
+      expect(plan.previewDerivatives).toHaveLength(69);
 
       const lightweightDerivatives = plan.previewDerivatives.filter((derivative) =>
         derivative.id.startsWith('preview-'),
@@ -217,7 +264,7 @@ describe('press-kit-plan smart matrix and build planning', () => {
         derivative.id.startsWith('gallery-'),
       );
       expect(lightweightDerivatives).toHaveLength(3);
-      expect(galleryDerivatives).toHaveLength(45);
+      expect(galleryDerivatives).toHaveLength(66);
 
       for (const derivative of lightweightDerivatives) {
         expect(derivative.width).toBe(720);
@@ -280,12 +327,15 @@ describe('press-kit-plan smart matrix and build planning', () => {
     const curatedShowcaseStills = curated.stillJobs.filter((job) =>
       job.r2Key.startsWith('press/stills/'),
     );
-    expect(curatedShowcaseStills).toHaveLength(15);
-    expect(PRESS_SCREENSHOTS).toHaveLength(15);
-    expect(curated.motionJobs).toHaveLength(8);
-    expect(PRESS_VIDEO_LOOPS).toHaveLength(8);
+    expect(curatedShowcaseStills).toHaveLength(22);
+    expect(PRESS_SCREENSHOTS).toHaveLength(22);
+    expect(curated.motionJobs).toHaveLength(11);
+    expect(PRESS_VIDEO_LOOPS).toHaveLength(11);
 
-    expect(stillById.get('still-subitizing-desktop-light')?.route).toBe(SUBITIZING_PRACTICE_HREF);
+    expect(stillById.get('still-subitizing-desktop-light')).toMatchObject({
+      route: SUBITIZING_PRACTICE_HREF,
+      statePreset: 'subitizing-five-frame',
+    });
     expect(stillById.get('still-subitizing-feedback-dark')?.route).toBe(SUBITIZING_PRACTICE_HREF);
     expect(motionById.get('lesson-flow-video')?.route).toBe(SUBITIZING_PRACTICE_HREF);
 
@@ -364,6 +414,62 @@ describe('press-kit-plan smart matrix and build planning', () => {
       requiresAuth: false,
       requiresDemoAccount: true,
     });
+    expect(stillById.get('still-fractions-bar-desktop-light')).toMatchObject({
+      route: '/learn/math/fractions-decimals-percentages/more-cuts-make-smaller-pieces/practice',
+      theme: 'light',
+      statePreset: 'fractions-bar-proof',
+      r2Key: 'press/stills/fractions-bar-desktop-light.png',
+      requiresAuth: false,
+      requiresDemoAccount: false,
+    });
+    expect(stillById.get('still-fractions-bar-desktop-dark')).toMatchObject({
+      route: '/learn/math/fractions-decimals-percentages/more-cuts-make-smaller-pieces/practice',
+      theme: 'dark',
+      statePreset: 'fractions-bar-proof',
+      r2Key: 'press/stills/fractions-bar-desktop-dark.png',
+      requiresAuth: false,
+      requiresDemoAccount: false,
+    });
+    expect(stillById.get('still-fractions-number-line-desktop-light')).toMatchObject({
+      route: '/learn/math/fractions-decimals-percentages/fractions-on-the-number-line/practice',
+      theme: 'light',
+      statePreset: 'fractions-number-line-proof',
+      r2Key: 'press/stills/fractions-number-line-desktop-light.png',
+      requiresAuth: false,
+      requiresDemoAccount: false,
+    });
+    expect(stillById.get('still-fractions-equivalence-desktop-light')).toMatchObject({
+      route: '/learn/math/fractions-decimals-percentages/same-size-different-cuts/practice',
+      theme: 'light',
+      statePreset: 'fractions-equivalence-proof',
+      r2Key: 'press/stills/fractions-equivalence-desktop-light.png',
+      requiresAuth: false,
+      requiresDemoAccount: false,
+    });
+    expect(stillById.get('still-fractions-benchmarks-desktop-light')).toMatchObject({
+      route: '/learn/math/fractions-decimals-percentages/benchmark-comparing/practice',
+      theme: 'light',
+      statePreset: 'fractions-benchmarks-proof',
+      r2Key: 'press/stills/fractions-benchmarks-desktop-light.png',
+      requiresAuth: false,
+      requiresDemoAccount: false,
+    });
+    expect(stillById.get('still-fractions-hub-desktop-light')).toMatchObject({
+      route: '/learn/math/fractions-decimals-percentages',
+      theme: 'light',
+      statePreset: 'default',
+      r2Key: 'press/stills/fractions-hub-desktop-light.png',
+      requiresAuth: false,
+      requiresDemoAccount: false,
+    });
+    expect(stillById.get('still-subitizing-twin-frame-desktop-light')).toMatchObject({
+      route: '/learn/math/subitizing/parts-that-make-the-same-whole/practice',
+      theme: 'light',
+      statePreset: 'subitizing-twin-frame-proof',
+      r2Key: 'press/stills/subitizing-twin-frame-desktop-light.png',
+      requiresAuth: false,
+      requiresDemoAccount: false,
+    });
 
     expect(motionById.get('math-catalog-filter-video')).toMatchObject({
       route: '/learn/math',
@@ -383,6 +489,30 @@ describe('press-kit-plan smart matrix and build planning', () => {
       posterR2Key: 'press/reels/family-child-mode-poster.webp',
       requiresDemoAccount: true,
     });
+    expect(motionById.get('fractions-bar-proof-video')).toMatchObject({
+      route: '/learn/math/fractions-decimals-percentages/more-cuts-make-smaller-pieces/practice',
+      durationSeconds: 10,
+      fps: 30,
+      r2Key: 'press/reels/fractions-bar-proof.mp4',
+      posterR2Key: 'press/reels/fractions-bar-proof-poster.webp',
+      requiresDemoAccount: false,
+    });
+    expect(motionById.get('fractions-number-line-video')).toMatchObject({
+      route: '/learn/math/fractions-decimals-percentages/fractions-on-the-number-line/practice',
+      durationSeconds: 9,
+      fps: 30,
+      r2Key: 'press/reels/fractions-number-line.mp4',
+      posterR2Key: 'press/reels/fractions-number-line-poster.webp',
+      requiresDemoAccount: false,
+    });
+    expect(motionById.get('fractions-equivalence-video')).toMatchObject({
+      route: '/learn/math/fractions-decimals-percentages/same-size-different-cuts/practice',
+      durationSeconds: 10,
+      fps: 30,
+      r2Key: 'press/reels/fractions-equivalence.mp4',
+      posterR2Key: 'press/reels/fractions-equivalence-poster.webp',
+      requiresDemoAccount: false,
+    });
 
     const appIconsPack = curated.marketingPacks.find((pack) => pack.id === 'app-icons');
     expect(appIconsPack?.altText).toContain('#7ecf58');
@@ -392,7 +522,7 @@ describe('press-kit-plan smart matrix and build planning', () => {
     expect(appIconsPack?.altText).toContain('180px');
   });
 
-  it('defines lightweight 720x450 previews and 45 responsive gallery WebP derivatives mapped to existing press stills without /try leakage', () => {
+  it('defines lightweight 720x450 previews and 66 responsive gallery WebP derivatives mapped to existing press stills without /try leakage', () => {
     const curated = buildPressKitPlan({ mode: 'curated', matrix: 'smart' });
     const plannedKeys = new Set(getPlannedPrimaryAssetKeys(curated));
     const stillKeys = new Set(curated.stillJobs.map((job) => job.r2Key));
@@ -401,7 +531,7 @@ describe('press-kit-plan smart matrix and build planning', () => {
     expect(PRESS_GALLERY_PREVIEW_DERIVATIVES).toHaveLength(
       PRESS_SCREENSHOTS.length * PRESS_RESPONSIVE_STILL_SIZES.length,
     );
-    expect(PRESS_GALLERY_PREVIEW_DERIVATIVES).toHaveLength(45);
+    expect(PRESS_GALLERY_PREVIEW_DERIVATIVES).toHaveLength(66);
     expect(curated.previewDerivatives).toEqual([
       ...PRESS_LIGHTWEIGHT_PREVIEW_DERIVATIVES,
       ...PRESS_GALLERY_PREVIEW_DERIVATIVES,
@@ -459,8 +589,8 @@ describe('press-kit-plan smart matrix and build planning', () => {
 
     const derivativeIds = curated.previewDerivatives.map((job) => job.id);
     const derivativeKeys = curated.previewDerivatives.map((job) => job.r2Key);
-    expect(new Set(derivativeIds).size).toBe(48);
-    expect(new Set(derivativeKeys).size).toBe(48);
+    expect(new Set(derivativeIds).size).toBe(69);
+    expect(new Set(derivativeKeys).size).toBe(69);
 
     for (const derivative of curated.previewDerivatives) {
       expect(stillKeys.has(derivative.sourceR2Key)).toBe(true);
@@ -475,7 +605,7 @@ describe('press-kit-plan smart matrix and build planning', () => {
     const motionBySlug = new Map(curated.motionJobs.map((job) => [job.slug, job]));
 
     expect(PRESS_VIDEO_LOOPS).toHaveLength(curated.motionJobs.length);
-    expect(PRESS_VIDEO_LOOPS).toHaveLength(8);
+    expect(PRESS_VIDEO_LOOPS).toHaveLength(11);
 
     const titleDurationPattern = /\((\d+(?:\.\d+)?)s Silent Loop\)$/;
 

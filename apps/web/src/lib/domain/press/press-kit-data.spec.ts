@@ -156,10 +156,10 @@ describe('press kit data invariants', () => {
     expect(PRESS_FACTS).toHaveLength(10);
     expect(PRESS_BRAND_MARKS).toHaveLength(4);
     expect(PRESS_COLOR_PALETTE).toHaveLength(8);
-    expect(PRESS_SCREENSHOTS).toHaveLength(15);
-    expect(PRESS_VIDEO_LOOPS).toHaveLength(8);
-    expect(PRESS_OG_CARDS).toHaveLength(4);
-    expect(PRESS_CHANNEL_BANNERS).toHaveLength(4);
+    expect(PRESS_SCREENSHOTS).toHaveLength(22);
+    expect(PRESS_VIDEO_LOOPS).toHaveLength(11);
+    expect(PRESS_OG_CARDS).toHaveLength(5);
+    expect(PRESS_CHANNEL_BANNERS).toHaveLength(5);
 
     const screenshotPreviewKinds = new Set(PRESS_SCREENSHOTS.map((shot) => shot.previewKind));
     expect(screenshotPreviewKinds.has('family-dashboard')).toBe(true);
@@ -167,9 +167,47 @@ describe('press kit data invariants', () => {
     expect(screenshotPreviewKinds.has('integral-calculus-syllabus')).toBe(true);
     expect(screenshotPreviewKinds.has('guest-claim-banner')).toBe(true);
     expect(screenshotPreviewKinds.has('feedback-inbox')).toBe(true);
+    expect(screenshotPreviewKinds.has('fractions-bar')).toBe(true);
+    expect(screenshotPreviewKinds.has('fractions-number-line')).toBe(true);
+    expect(screenshotPreviewKinds.has('fractions-equivalence')).toBe(true);
+    expect(screenshotPreviewKinds.has('fractions-benchmarks')).toBe(true);
+    expect(screenshotPreviewKinds.has('fractions-hub')).toBe(true);
+    expect(screenshotPreviewKinds.has('subitizing-twin-frame')).toBe(true);
 
     const videoPreviewKinds = new Set(PRESS_VIDEO_LOOPS.map((loop) => loop.previewKind));
     expect(videoPreviewKinds.has('family-child-mode')).toBe(true);
+    expect(videoPreviewKinds.has('fractions-bar-proof')).toBe(true);
+    expect(videoPreviewKinds.has('fractions-number-line')).toBe(true);
+    expect(videoPreviewKinds.has('fractions-equivalence')).toBe(true);
+
+    const ogFractions = PRESS_OG_CARDS.find((card) => card.id === 'og-fractions');
+    expect(ogFractions).toMatchObject({
+      name: 'og-fractions',
+      title: 'Fractions: See why more cuts shrink each piece.',
+      subtitle:
+        'Stage 2 Elementary Mathematics. Explore fraction bars, bare number lines, equivalence, and benchmarks right away as a guest.',
+      dimensions: '1200x630 (1.91:1)',
+      aspectRatio: '1.91 / 1',
+      capLabel: '<= 950 KB Bluesky Safe',
+      pngUrl: `${PRESS_ASSETS_ORIGIN}/social/og-fractions.png`,
+      webpUrl: `${PRESS_ASSETS_ORIGIN}/social/og-fractions.webp`,
+    });
+
+    const bannerBluesky = PRESS_CHANNEL_BANNERS.find((banner) => banner.id === 'banner-bluesky');
+    expect(bannerBluesky).toMatchObject({
+      title: 'Bluesky / Mastodon Header',
+      dimensions: '1500x500 (3:1) | Max 2 MB',
+      aspectRatio: '3 / 1',
+      safeZoneNote: 'Center 1000x340px safe zone; lower-left 260x180px clear for profile avatar.',
+      lightUrl: `${PRESS_ASSETS_ORIGIN}/social/banner-bluesky-light.png`,
+      darkUrl: `${PRESS_ASSETS_ORIGIN}/social/banner-bluesky-dark.png`,
+    });
+
+    const overviewStill = PRESS_SCREENSHOTS.find(
+      (shot) => shot.id === 'subitizing-overview-desktop-light',
+    );
+    expect(overviewStill?.meta).toContain('9-Round Guide & Parent Notes');
+    expect(PRESS_ALT_TEXTS.subitizingLessonOverview).toContain('9 untimed rounds');
 
     for (const shot of PRESS_SCREENSHOTS) {
       expect(shot.title.trim().length).toBeGreaterThan(0);
@@ -242,6 +280,11 @@ describe('press kit data invariants', () => {
     expect(serialized).not.toMatch(/guardian confirmation for learners under 13/i);
     expect(serialized).not.toContain('/learn/math/subitizing/practice');
     expect(serialized).not.toMatch(/\/try(?:["'/?#\s]|$)/i);
+    expect(serialized).not.toContain(' -> ');
+    expect(serialized).not.toContain(' -- ');
+    expect(serialized).not.toMatch(
+      /\b(?:calm|calming|calmly|gentle|gently|soothing|serene|cozy|non-punitive)\b/i,
+    );
 
     for (const mark of PRESS_BRAND_MARKS) {
       expect(mark.subtitle).toContain('Transparent SVG & 2x PNG');
@@ -264,7 +307,7 @@ describe('press kit data invariants', () => {
     expect(new Set(loopUrls).size).toBe(loopUrls.length);
   });
 
-  it('exposes 480w, 720w, and 1080w responsive WebP preview variants and srcset for all 15 screenshots while keeping full-res PNG urls', () => {
+  it('exposes 480w, 720w, and 1080w responsive WebP preview variants and srcset for all 22 screenshots while keeping full-res PNG urls', () => {
     expect(PRESS_RESPONSIVE_STILL_SIZES).toEqual([
       { width: 480, height: 300, quality: 82, maxBytes: 45_000 },
       { width: 720, height: 450, quality: 82, maxBytes: 90_000 },

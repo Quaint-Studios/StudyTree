@@ -55,6 +55,19 @@
                   </div>
                 </div>
               </div>
+            {:else if banner.id === 'banner-bluesky'}
+              <div class="banner-bsky-body">
+                <div class="banner-x-lockup">
+                  <span class="banner-mark-x"><PressTreeMarkSvg size={40} /></span>
+                  <div class="banner-copy">
+                    <div class="banner-title">
+                      Study<span class="banner-title__accent">Tree</span>
+                    </div>
+                    <div class="banner-tagline">{banner.tagline}</div>
+                    <div class="banner-meta">{banner.metaLine}</div>
+                  </div>
+                </div>
+              </div>
             {:else if banner.id === 'banner-linkedin'}
               <div class="banner-li-body">
                 <div class="banner-li-lockup">
@@ -79,7 +92,7 @@
                   <div class="banner-meta">{banner.metaLine}</div>
                 </div>
               </div>
-            {:else}
+            {:else if banner.id === 'banner-discord'}
               <div class="banner-dc-body">
                 <div class="banner-dc-inner">
                   <PressTreeMarkSvg size={44} />
@@ -102,6 +115,13 @@
                 <div class="sz-danger sz-danger--x-avatar">
                   <span class="sz-tag sz-tag--tl">Avatar 260x180</span>
                 </div>
+              {:else if banner.id === 'banner-bluesky'}
+                <div class="sz-safe sz-safe--bsky">
+                  <span class="sz-tag sz-tag--tr">Center 1000x340px Safe Zone</span>
+                </div>
+                <div class="sz-danger sz-danger--bsky-avatar">
+                  <span class="sz-tag sz-tag--tl">Avatar 260x180</span>
+                </div>
               {:else if banner.id === 'banner-linkedin'}
                 <div class="sz-danger sz-danger--li-logo">
                   <span class="sz-tag sz-tag--tl">Left Logo Overlap</span>
@@ -119,7 +139,7 @@
                 <div class="sz-danger sz-danger--yt-links">
                   <span class="sz-tag sz-tag--br">Links</span>
                 </div>
-              {:else}
+              {:else if banner.id === 'banner-discord'}
                 <div class="sz-danger sz-danger--dc-top">
                   <span class="sz-tag sz-tag--tl"> Top 18% Server Title Clearance (194px) </span>
                 </div>
@@ -182,11 +202,13 @@
     gap: 18px;
   }
 
-  .sz-safe--x {
+  .sz-safe--x,
+  .sz-safe--bsky {
     inset: 16% 16.67%;
   }
 
-  .sz-danger--x-avatar {
+  .sz-danger--x-avatar,
+  .sz-danger--bsky-avatar {
     left: 0;
     bottom: 0;
     width: 17.33%;
@@ -267,6 +289,7 @@
   }
 
   .banner-x-body,
+  .banner-bsky-body,
   .banner-li-body,
   .banner-yt-body,
   .banner-dc-body {
@@ -276,9 +299,14 @@
     align-items: center;
   }
 
-  .banner-x-body {
+  .banner-x-body,
+  .banner-bsky-body {
     justify-content: center;
     padding: 0 18%;
+  }
+
+  .banner-bsky-body {
+    background: radial-gradient(circle at 82% 24%, var(--color-info-subtle), var(--color-bg) 62%);
   }
 
   .banner-x-lockup {

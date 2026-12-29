@@ -72,7 +72,7 @@ import {
 import { createZipBuffer, type ZipEntry } from './lib/zip-writer.ts';
 
 const CACHE_VERSION = 2;
-const PIPELINE_SIGNATURE = 'studytree-press-kit-pipeline-v4';
+const PIPELINE_SIGNATURE = 'studytree-press-kit-pipeline-v5';
 const CACHE_FILENAME = '.press-kit-cache.json';
 const PREVIEW_WEBP_FALLBACK_QUALITIES: readonly number[] = [68, 60, 52, 44] as const;
 const GUEST_PROGRESS_STORAGE_KEY = 'st_guest_progress';
@@ -576,6 +576,223 @@ async function requireVisibleLocator(
   return locator;
 }
 
+/**
+ * Advances past the Stage 1 Subitizing worked-example Teach overlay whether
+ * reduced-motion opened directly on Step 2 or full motion opened on Step 1.
+ */
+async function advanceSubitizingTeach(
+  page: Page,
+  contextLabel: string,
+  options: { readonly step1PauseMs?: number; readonly step2PauseMs?: number } = {},
+): Promise<void> {
+  await requireVisibleLocator(
+    page.locator('.teach-primary-btn').first(),
+    `${contextLabel}: Teach primary CTA`,
+    8_000,
+  );
+  const showNextBtn = page.getByRole('button', { name: 'Show Next' });
+  if (await showNextBtn.isVisible()) {
+    if (options.step1PauseMs) {
+      await page.waitForTimeout(options.step1PauseMs);
+    }
+    await showNextBtn.click();
+  }
+  const startPracticeBtn = await requireVisibleLocator(
+    page.getByRole('button', { name: 'Start Practice' }),
+    `${contextLabel}: Start Practice button`,
+    8_000,
+  );
+  if (options.step2PauseMs) {
+    await page.waitForTimeout(options.step2PauseMs);
+  }
+  await startPracticeBtn.click();
+}
+
+/**
+ * Waits for a specific Subitizing keypad button to become enabled, taps it,
+ * verifies the expected feedback dock copy, and optionally advances to the next round.
+ */
+async function answerSubitizingKeypadRound(
+  page: Page,
+  answer: number,
+  contextLabel: string,
+  options: {
+    readonly pauseBeforeTapMs?: number;
+    readonly pauseAfterFeedbackMs?: number;
+    readonly advance?: boolean;
+    readonly expectedTitle?: string;
+    readonly expectedSubtitle?: string;
+  } = {},
+): Promise<void> {
+  const keyBtn = await requireVisibleLocator(
+    page.locator(`button[aria-label="Choose ${answer}"]:not(:disabled)`).first(),
+    `${contextLabel}: enabled Choose ${answer} keypad button`,
+    8_000,
+  );
+  if (options.pauseBeforeTapMs) {
+    await page.waitForTimeout(options.pauseBeforeTapMs);
+  }
+  await keyBtn.click();
+
+  const nextBtn = await requireVisibleLocator(
+    page.getByRole('button', { name: /^next$/i }).first(),
+    `${contextLabel}: feedback Next button`,
+    8_000,
+  );
+  if (options.expectedTitle) {
+    await requireVisibleLocator(
+      page.getByRole('status').getByText(options.expectedTitle),
+      `${contextLabel}: feedback title "${options.expectedTitle}"`,
+      5_000,
+    );
+  }
+  if (options.expectedSubtitle) {
+    await requireVisibleLocator(
+      page.getByRole('status').getByText(options.expectedSubtitle),
+      `${contextLabel}: feedback subtitle "${options.expectedSubtitle}"`,
+      5_000,
+    );
+  }
+  if (options.pauseAfterFeedbackMs) {
+    await page.waitForTimeout(options.pauseAfterFeedbackMs);
+  }
+  if (options.advance !== false) {
+    await nextBtn.click();
+  }
+}
+
+/**
+ * Solves a Stage 2 Fractions radio-choice puzzle, waits for Continue and any
+ * expected proof marker, and optionally advances to the next puzzle.
+ */
+async function solveFractionsChoicePuzzle(
+  page: Page,
+  choiceLabel: string,
+  contextLabel: string,
+  options: {
+    readonly pauseBeforeSelectMs?: number;
+    readonly pauseBeforeCheckMs?: number;
+    readonly pauseAfterCheckMs?: number;
+    readonly advance?: boolean;
+    readonly waitForText?: string;
+    readonly waitForSelectors?: readonly string[];
+  } = {},
+): Promise<void> {
+  if (options.pauseBeforeSelectMs) {
+    await page.waitForTimeout(options.pauseBeforeSelectMs);
+  }
+  const choiceRadio = await requireVisibleLocator(
+    page.getByRole('radio', { name: choiceLabel }),
+    `${contextLabel}: choice "${choiceLabel}"`,
+    8_000,
+  );
+  await choiceRadio.click();
+  if (options.pauseBeforeCheckMs) {
+    await page.waitForTimeout(options.pauseBeforeCheckMs);
+  }
+  const checkBtn = await requireVisibleLocator(
+    page.getByRole('button', { name: 'Check' }),
+    `${contextLabel}: Check button`,
+    5_000,
+  );
+  await checkBtn.click();
+  const continueBtn = await requireVisibleLocator(
+    page.getByRole('button', { name: 'Continue' }),
+    `${contextLabel}: Continue button`,
+    8_000,
+  );
+  if (options.waitForText) {
+    await requireVisibleLocator(
+      page.getByText(options.waitForText),
+      `${contextLabel}: proof text "${options.waitForText}"`,
+      5_000,
+    );
+  }
+  if (options.waitForSelectors) {
+    for (const selector of options.waitForSelectors) {
+      await requireVisibleLocator(
+        page.locator(selector).first(),
+        `${contextLabel}: proof selector "${selector}"`,
+        5_000,
+      );
+    }
+  }
+  if (options.pauseAfterCheckMs) {
+    await page.waitForTimeout(options.pauseAfterCheckMs);
+  }
+  if (options.advance !== false) {
+    await continueBtn.click();
+  }
+}
+
+/**
+ * Places the learner pin at an exact fractional ratio along the bare Stage 2
+ * Fractions number line rail and confirms the pin renders.
+ */
+async function clickFractionsNumberLineAtRatio(
+  page: Page,
+  ratio: number,
+  contextLabel: string,
+): Promise<void> {
+  const rail = await requireVisibleLocator(
+    page.locator('[role="slider"]').first(),
+    `${contextLabel}: bare number line rail`,
+    8_000,
+  );
+  const box = await rail.boundingBox();
+  if (!box) {
+    throw new Error(`${contextLabel}: could not measure number line rail bounding box.`);
+  }
+  await page.mouse.click(box.x + box.width * ratio, box.y + box.height / 2);
+  await requireVisibleLocator(
+    page.locator('[data-nl-pin="user"]').first(),
+    `${contextLabel}: placed user pin`,
+    5_000,
+  );
+}
+
+/**
+ * Selects equal cuts and shades the exact number of pieces on an interactive
+ * Stage 2 Fractions bar builder, optionally stepping piece-by-piece for video.
+ */
+async function setFractionsBarCutsAndShade(
+  page: Page,
+  cuts: number,
+  shaded: number,
+  contextLabel: string,
+  options: { readonly pauseAfterCutsMs?: number; readonly stepDelayMs?: number } = {},
+): Promise<void> {
+  const cutBtn = await requireVisibleLocator(
+    page.getByRole('button', { name: `${cuts} equal pieces` }),
+    `${contextLabel}: ${cuts} equal pieces button`,
+    8_000,
+  );
+  await cutBtn.click();
+  if (options.pauseAfterCutsMs) {
+    await page.waitForTimeout(options.pauseAfterCutsMs);
+  }
+  const slider = await requireVisibleLocator(
+    page.locator('[role="slider"]').first(),
+    `${contextLabel}: interactive bar slider`,
+    8_000,
+  );
+  await slider.focus();
+  const stepDelay = options.stepDelayMs ?? 0;
+  if (stepDelay > 0 && shaded > 1) {
+    for (let step = 1; step <= shaded; step += 1) {
+      await page.keyboard.press(String(step));
+      await page.waitForTimeout(stepDelay);
+    }
+  } else {
+    await page.keyboard.press(String(shaded));
+  }
+  await requireVisibleLocator(
+    page.locator(`[role="slider"][aria-valuenow="${shaded}"]`).first(),
+    `${contextLabel}: shaded value ${shaded}`,
+    5_000,
+  );
+}
+
 async function seedDeterministicGuestProgress(page: Page): Promise<void> {
   await page.addInitScript(
     ({ key, value }) => {
@@ -745,22 +962,183 @@ async function captureRawRoutePng(options: {
       case 'default':
         break;
 
+      case 'subitizing-five-frame': {
+        await advanceSubitizingTeach(page, 'subitizing-five-frame');
+        for (const [idx, target] of ([2, 3, 4, 4] as const).entries()) {
+          await answerSubitizingKeypadRound(page, target, `subitizing-five-frame R${idx + 1}`, {
+            advance: true,
+          });
+        }
+        await requireVisibleLocator(
+          page.locator('button[aria-label="Choose 5"]:not(:disabled)').first(),
+          'subitizing-five-frame R5: enabled Choose 5 keypad button',
+          8_000,
+        );
+        await requireVisibleLocator(
+          page.locator('.study-frame svg[aria-label="Five-frame display"]').first(),
+          'subitizing-five-frame R5: Five-frame SVG display',
+          5_000,
+        );
+        await page.waitForTimeout(250);
+        break;
+      }
+
       case 'subitizing-feedback': {
-        const showDotsBtn = await requireVisibleLocator(
-          page.getByRole('button', { name: /show dots/i }),
-          'subitizing-feedback: Show Dots button',
+        await advanceSubitizingTeach(page, 'subitizing-feedback');
+        for (const [idx, target] of ([2, 3, 4, 4] as const).entries()) {
+          await answerSubitizingKeypadRound(page, target, `subitizing-feedback R${idx + 1}`, {
+            advance: true,
+          });
+        }
+        await answerSubitizingKeypadRound(page, 5, 'subitizing-feedback R5', {
+          advance: false,
+          expectedTitle: 'Yes, 5!',
+          expectedSubtitle: '3 and 2 make 5.',
+          pauseAfterFeedbackMs: 650,
+        });
+        break;
+      }
+
+      case 'subitizing-twin-frame-proof': {
+        await advanceSubitizingTeach(page, 'subitizing-twin-frame-proof');
+        const matchCard = await requireVisibleLocator(
+          page.locator('button[data-choice-id="match"]').first(),
+          'subitizing-twin-frame-proof R1: matching choice card',
+          8_000,
         );
-        await showDotsBtn.click();
-        const keyBtn = await requireVisibleLocator(
-          page.locator('.keypad-slot button:not(:disabled)').first(),
-          'subitizing-feedback: enabled keypad answer button',
-        );
-        await keyBtn.click();
+        await matchCard.click();
         await requireVisibleLocator(
           page.getByRole('button', { name: /^next$/i }).first(),
-          'subitizing-feedback: feedback Next button',
+          'subitizing-twin-frame-proof R1: feedback Next button',
+          8_000,
         );
-        await page.waitForTimeout(260);
+        await requireVisibleLocator(
+          page.locator('[data-equals-lit="true"]').first(),
+          'subitizing-twin-frame-proof R1: lit equals bridge',
+          5_000,
+        );
+        await page.waitForTimeout(650);
+        break;
+      }
+
+      case 'fractions-bar-proof': {
+        await solveFractionsChoicePuzzle(page, '1/4 is bigger', 'fractions-bar-proof L1 P1', {
+          advance: false,
+          waitForText: '2 pieces of 1/8 = 1/4',
+          pauseAfterCheckMs: 650,
+        });
+        break;
+      }
+
+      case 'fractions-number-line-proof': {
+        await clickFractionsNumberLineAtRatio(page, 0.5, 'fractions-number-line-proof L2 P1');
+        await (
+          await requireVisibleLocator(
+            page.getByRole('button', { name: 'Check' }),
+            'fractions-number-line-proof L2 P1: Check button',
+          )
+        ).click();
+        await (
+          await requireVisibleLocator(
+            page.getByRole('button', { name: 'Continue' }),
+            'fractions-number-line-proof L2 P1: Continue button',
+            8_000,
+          )
+        ).click();
+
+        await solveFractionsChoicePuzzle(
+          page,
+          'No, count equal spaces not ticks',
+          'fractions-number-line-proof L2 P2',
+          { advance: true },
+        );
+
+        await clickFractionsNumberLineAtRatio(page, 0.75, 'fractions-number-line-proof L2 P3');
+        await (
+          await requireVisibleLocator(
+            page.getByRole('button', { name: 'Check' }),
+            'fractions-number-line-proof L2 P3: Check button',
+          )
+        ).click();
+        await requireVisibleLocator(
+          page.getByRole('button', { name: 'Continue' }),
+          'fractions-number-line-proof L2 P3: Continue button',
+          8_000,
+        );
+        await requireVisibleLocator(
+          page.locator('[data-hop-arc="0"]').first(),
+          'fractions-number-line-proof L2 P3: green parabolic jump arcs',
+          5_000,
+        );
+        await requireVisibleLocator(
+          page.locator('[data-nl-proof-pill="target"]').first(),
+          'fractions-number-line-proof L2 P3: target proof pill',
+          5_000,
+        );
+        await page.waitForTimeout(650);
+        break;
+      }
+
+      case 'fractions-equivalence-proof': {
+        await setFractionsBarCutsAndShade(page, 4, 2, 'fractions-equivalence-proof L3 P1');
+        await (
+          await requireVisibleLocator(
+            page.getByRole('button', { name: 'Check' }),
+            'fractions-equivalence-proof L3 P1: Check button',
+          )
+        ).click();
+        await (
+          await requireVisibleLocator(
+            page.getByRole('button', { name: 'Continue' }),
+            'fractions-equivalence-proof L3 P1: Continue button',
+            8_000,
+          )
+        ).click();
+
+        await setFractionsBarCutsAndShade(page, 6, 4, 'fractions-equivalence-proof L3 P2');
+        await (
+          await requireVisibleLocator(
+            page.getByRole('button', { name: 'Check' }),
+            'fractions-equivalence-proof L3 P2: Check button',
+          )
+        ).click();
+        await requireVisibleLocator(
+          page.getByRole('button', { name: 'Continue' }),
+          'fractions-equivalence-proof L3 P2: Continue button',
+          8_000,
+        );
+        await requireVisibleLocator(
+          page.locator('[data-lock-line="true"]').first(),
+          'fractions-equivalence-proof L3 P2: alignment lock line',
+          5_000,
+        );
+        await requireVisibleLocator(
+          page.locator('[data-overlay-seam="true"]').first(),
+          'fractions-equivalence-proof L3 P2: dashed split overlay seams',
+          5_000,
+        );
+        await page.waitForTimeout(650);
+        break;
+      }
+
+      case 'fractions-benchmarks-proof': {
+        await solveFractionsChoicePuzzle(page, '4/6 is bigger', 'fractions-benchmarks-proof L4 P1');
+        await solveFractionsChoicePuzzle(page, '5/8 is bigger', 'fractions-benchmarks-proof L4 P2');
+        await solveFractionsChoicePuzzle(page, '3/5 is bigger', 'fractions-benchmarks-proof L4 P3');
+        await solveFractionsChoicePuzzle(
+          page,
+          '7/8 is bigger',
+          'fractions-benchmarks-proof L4 P4',
+          {
+            advance: false,
+            waitForSelectors: [
+              '[data-duel-proof="residual-to-one"]',
+              '[data-residual-label="left"]',
+              '[data-residual-label="right"]',
+            ],
+            pauseAfterCheckMs: 650,
+          },
+        );
         break;
       }
 
@@ -1290,29 +1668,22 @@ async function performLiveMotionChoreography(
     }
 
     case 'lesson-flow-video': {
-      for (let round = 0; round < 2; round += 1) {
-        const showDotsBtn = await requireVisibleLocator(
-          page.getByRole('button', { name: /show dots/i }),
-          `lesson-flow-video round ${round + 1}: Show Dots button`,
-        );
-        await showDotsBtn.click();
-
-        const keyBtn = await requireVisibleLocator(
-          page.locator('.keypad-slot button:not(:disabled)').last(),
-          `lesson-flow-video round ${round + 1}: enabled keypad button`,
-        );
-        await page.waitForTimeout(350);
-        await keyBtn.click();
-        await page.waitForTimeout(1400);
-
-        const nextBtn = await requireVisibleLocator(
-          page.getByRole('button', { name: /^next$/i }).first(),
-          `lesson-flow-video round ${round + 1}: Next button`,
-        );
-        await nextBtn.click();
-        await page.waitForTimeout(900);
-      }
-      await page.waitForTimeout(1000);
+      await advanceSubitizingTeach(page, 'lesson-flow-video', {
+        step1PauseMs: 800,
+        step2PauseMs: 1200,
+      });
+      await answerSubitizingKeypadRound(page, 2, 'lesson-flow-video R1', {
+        pauseBeforeTapMs: 350,
+        expectedTitle: 'Yes, 2!',
+        pauseAfterFeedbackMs: 1300,
+        advance: true,
+      });
+      await answerSubitizingKeypadRound(page, 3, 'lesson-flow-video R2', {
+        pauseBeforeTapMs: 350,
+        expectedTitle: 'Yes, 3!',
+        pauseAfterFeedbackMs: 1400,
+        advance: false,
+      });
       return;
     }
 
@@ -1515,6 +1886,144 @@ async function performLiveMotionChoreography(
       );
       await parentSwitchBtn.hover();
       await page.waitForTimeout(1700);
+      return;
+    }
+
+    case 'fractions-bar-proof-video': {
+      await solveFractionsChoicePuzzle(page, '1/4 is bigger', 'fractions-bar-proof-video L1 P1', {
+        pauseBeforeSelectMs: 900,
+        pauseBeforeCheckMs: 320,
+        waitForText: '2 pieces of 1/8 = 1/4',
+        pauseAfterCheckMs: 2200,
+        advance: true,
+      });
+      await solveFractionsChoicePuzzle(
+        page,
+        'No, it is not 1/4',
+        'fractions-bar-proof-video L1 P2',
+        {
+          pauseBeforeSelectMs: 900,
+          pauseBeforeCheckMs: 320,
+          waitForText: 'Equal fourths',
+          pauseAfterCheckMs: 2400,
+          advance: false,
+        },
+      );
+      return;
+    }
+
+    case 'fractions-number-line-video': {
+      await page.waitForTimeout(700);
+      await clickFractionsNumberLineAtRatio(page, 0.5, 'fractions-number-line-video L2 P1');
+      await page.waitForTimeout(280);
+      await (
+        await requireVisibleLocator(
+          page.getByRole('button', { name: 'Check' }),
+          'fractions-number-line-video L2 P1: Check button',
+        )
+      ).click();
+      const p1ContinueBtn = await requireVisibleLocator(
+        page.getByRole('button', { name: 'Continue' }),
+        'fractions-number-line-video L2 P1: Continue button',
+        8_000,
+      );
+      await requireVisibleLocator(
+        page.locator('[data-hop-arc="0"]').first(),
+        'fractions-number-line-video L2 P1: jump arcs',
+        5_000,
+      );
+      await page.waitForTimeout(1800);
+      await p1ContinueBtn.click();
+
+      await solveFractionsChoicePuzzle(
+        page,
+        'No, count equal spaces not ticks',
+        'fractions-number-line-video L2 P2',
+        {
+          pauseBeforeSelectMs: 320,
+          pauseBeforeCheckMs: 200,
+          pauseAfterCheckMs: 500,
+          advance: true,
+        },
+      );
+
+      await page.waitForTimeout(450);
+      await clickFractionsNumberLineAtRatio(page, 0.75, 'fractions-number-line-video L2 P3');
+      await page.waitForTimeout(280);
+      await (
+        await requireVisibleLocator(
+          page.getByRole('button', { name: 'Check' }),
+          'fractions-number-line-video L2 P3: Check button',
+        )
+      ).click();
+      await requireVisibleLocator(
+        page.getByRole('button', { name: 'Continue' }),
+        'fractions-number-line-video L2 P3: Continue button',
+        8_000,
+      );
+      await requireVisibleLocator(
+        page.locator('[data-hop-arc="0"]').first(),
+        'fractions-number-line-video L2 P3: 4-interval jump arcs',
+        5_000,
+      );
+      await page.waitForTimeout(2200);
+      return;
+    }
+
+    case 'fractions-equivalence-video': {
+      await page.waitForTimeout(550);
+      await setFractionsBarCutsAndShade(page, 4, 2, 'fractions-equivalence-video L3 P1', {
+        pauseAfterCutsMs: 240,
+        stepDelayMs: 140,
+      });
+      await page.waitForTimeout(260);
+      await (
+        await requireVisibleLocator(
+          page.getByRole('button', { name: 'Check' }),
+          'fractions-equivalence-video L3 P1: Check button',
+        )
+      ).click();
+      const p1ContinueBtn = await requireVisibleLocator(
+        page.getByRole('button', { name: 'Continue' }),
+        'fractions-equivalence-video L3 P1: Continue button',
+        8_000,
+      );
+      await requireVisibleLocator(
+        page.locator('[data-lock-line="true"]').first(),
+        'fractions-equivalence-video L3 P1: alignment lock line',
+        5_000,
+      );
+      await page.waitForTimeout(1200);
+      await p1ContinueBtn.click();
+
+      await page.waitForTimeout(600);
+      await setFractionsBarCutsAndShade(page, 6, 4, 'fractions-equivalence-video L3 P2', {
+        pauseAfterCutsMs: 280,
+        stepDelayMs: 140,
+      });
+      await page.waitForTimeout(300);
+      await (
+        await requireVisibleLocator(
+          page.getByRole('button', { name: 'Check' }),
+          'fractions-equivalence-video L3 P2: Check button',
+        )
+      ).click();
+      await requireVisibleLocator(
+        page.getByRole('button', { name: 'Continue' }),
+        'fractions-equivalence-video L3 P2: Continue button',
+        8_000,
+      );
+      await requireVisibleLocator(
+        page.locator('[data-lock-line="true"]').first(),
+        'fractions-equivalence-video L3 P2: alignment lock line',
+        5_000,
+      );
+      await requireVisibleLocator(
+        page.locator('[data-overlay-seam="true"]').first(),
+        'fractions-equivalence-video L3 P2: dashed split overlay',
+        5_000,
+      );
+      await page.waitForTimeout(2400);
       return;
     }
 
@@ -2185,495 +2694,505 @@ async function generateMarketingPack(options: {
     });
   };
 
-  if (
-    pack.id === 'og-general' ||
-    pack.id === 'github-social' ||
-    pack.id === 'og-subitizing' ||
-    pack.id === 'og-press'
-  ) {
-    const cardId: PressOgCardId = pack.id;
-    const pngKey = pack.r2Keys[0];
-    const webpKey = pack.r2Keys[1];
-    const ogHtml = renderOgCardHtml(cardId, 'light');
-    const pngHash = computeInputHash({
-      kind: 'og-png',
-      cardId,
-      width: pack.width,
-      height: pack.height,
-      omitBackground: false,
-      templateSha256: sha256Buffer(ogHtml),
-    });
-
-    const pngRecord = await writeOrUseCachedBytes({
-      r2Key: pngKey,
-      category: 'social',
-      format: 'png',
-      width: pack.width,
-      height: pack.height,
-      altText: pack.altText,
-      inputHash: pngHash,
-      produce: () =>
-        renderHtmlToPngBuffer({
-          browser: options.browser,
-          html: ogHtml,
-          width: pack.width,
-          height: pack.height,
-          deviceScaleFactor: 1,
-          omitBackground: false,
-        }),
-    });
-    results.push(pngRecord);
-
-    if (webpKey && options.ffmpegAvailable) {
-      const webpPath = resolveR2OutputPath(options.outDir, webpKey);
-      const webpHash = computeInputHash({
-        kind: 'og-webp',
+  switch (pack.id) {
+    case 'og-general':
+    case 'github-social':
+    case 'og-subitizing':
+    case 'og-fractions':
+    case 'og-press': {
+      const cardId: PressOgCardId = pack.id;
+      const pngKey = pack.r2Keys[0];
+      const webpKey = pack.r2Keys[1];
+      const ogHtml = renderOgCardHtml(cardId, 'light');
+      const pngHash = computeInputHash({
+        kind: 'og-png',
         cardId,
-        sourceSha256: pngRecord.item.sha256,
-        maxBytes: pack.maxBytes ?? null,
+        width: pack.width,
+        height: pack.height,
+        omitBackground: false,
+        templateSha256: sha256Buffer(ogHtml),
       });
-      const cachedWebp = await checkCacheHit(
-        options.cache,
-        webpKey,
-        webpPath,
-        webpHash,
-        options.force,
-      );
-      if (cachedWebp) {
-        results.push(
-          buildCachedRecord({
-            entry: cachedWebp,
-            r2Key: webpKey,
-            outputPath: webpPath,
-            category: 'social',
-            format: 'webp',
-            width: pack.width,
-            height: pack.height,
-            altText: pack.altText,
-          }),
-        );
-      } else {
-        await mkdir(dirname(webpPath), { recursive: true });
-        await convertImageToWebp(pngRecord.outputPath, webpPath, pack.maxBytes);
-        results.push(
-          await recordGeneratedFile({
-            cache: options.cache,
-            r2Key: webpKey,
-            outputPath: webpPath,
-            inputHash: webpHash,
-            category: 'social',
-            format: 'webp',
-            width: pack.width,
-            height: pack.height,
-            altText: pack.altText,
-          }),
-        );
-      }
-    }
-    return results;
-  }
 
-  if (pack.id === 'logo-mark-svg-png') {
-    for (const theme of ['light', 'dark'] as const) {
-      const svgKey = `press/brand/studytree-mark-${theme}.svg`;
-      const pngKey = `press/brand/studytree-mark-${theme}@2x.png`;
-      const markSvg = renderBrandMarkSvg(theme);
-      const markHtml = renderBrandMarkHtml(theme, 512);
-      results.push(
-        await writeOrUseCachedBytes({
-          r2Key: svgKey,
-          category: 'brand',
-          format: 'svg',
-          width: 512,
-          height: 512,
-          altText: pack.altText,
-          inputHash: computeInputHash({
-            kind: 'brand-mark-svg',
-            theme,
-            templateSha256: sha256Buffer(markSvg),
-          }),
-          produce: async () => markSvg,
-        }),
-      );
-      results.push(
-        await writeOrUseCachedBytes({
-          r2Key: pngKey,
-          category: 'brand',
-          format: 'png',
-          width: 1024,
-          height: 1024,
-          altText: pack.altText,
-          inputHash: computeInputHash({
-            kind: 'brand-mark-png',
-            theme,
-            omitBackground: true,
-            templateSha256: sha256Buffer(markHtml),
-          }),
-          produce: () =>
-            renderHtmlToPngBuffer({
-              browser: options.browser,
-              html: markHtml,
-              width: 512,
-              height: 512,
-              deviceScaleFactor: 2,
-              omitBackground: true,
-            }),
-        }),
-      );
-    }
-    return results;
-  }
-
-  if (pack.id === 'logo-wordmark-pair') {
-    const svgEntries: ZipEntry[] = [];
-    const pngEntries: ZipEntry[] = [];
-
-    for (const theme of ['light', 'dark'] as const) {
-      const svgKey = `press/brand/studytree-wordmark-${theme}.svg`;
-      const pngKey = `press/brand/studytree-wordmark-${theme}@2x.png`;
-      const wordmarkSvg = renderWordmarkSvg(theme);
-      const wordmarkHtml = renderWordmarkHtml(theme);
-
-      const svgRecord = await writeOrUseCachedBytes({
-        r2Key: svgKey,
-        category: 'brand',
-        format: 'svg',
-        width: 1200,
-        height: 300,
-        altText: pack.altText,
-        inputHash: computeInputHash({
-          kind: 'wordmark-svg',
-          theme,
-          templateSha256: sha256Buffer(wordmarkSvg),
-        }),
-        produce: async () => wordmarkSvg,
-      });
       const pngRecord = await writeOrUseCachedBytes({
         r2Key: pngKey,
-        category: 'brand',
+        category: 'social',
         format: 'png',
-        width: 2400,
-        height: 600,
+        width: pack.width,
+        height: pack.height,
         altText: pack.altText,
-        inputHash: computeInputHash({
-          kind: 'wordmark-png',
-          theme,
-          omitBackground: true,
-          templateSha256: sha256Buffer(wordmarkHtml),
-        }),
+        inputHash: pngHash,
         produce: () =>
           renderHtmlToPngBuffer({
             browser: options.browser,
-            html: wordmarkHtml,
-            width: 1200,
-            height: 300,
-            deviceScaleFactor: 2,
-            omitBackground: true,
-          }),
-      });
-      results.push(svgRecord, pngRecord);
-      svgEntries.push({
-        name: `studytree-wordmark-${theme}.svg`,
-        data: await readFile(svgRecord.outputPath),
-      });
-      pngEntries.push({
-        name: `studytree-wordmark-${theme}@2x.png`,
-        data: await readFile(pngRecord.outputPath),
-      });
-    }
-
-    const svgZipKey = 'press/brand/studytree-wordmarks-svg.zip';
-    const pngZipKey = 'press/brand/studytree-wordmarks-png.zip';
-
-    results.push(
-      await writeOrUseCachedBytes({
-        r2Key: svgZipKey,
-        category: 'brand',
-        format: 'zip',
-        altText: pack.altText,
-        inputHash: computeInputHash({
-          kind: 'wordmark-svg-zip',
-          deps: results.filter((r) => r.item.format === 'svg').map((r) => r.item.sha256),
-        }),
-        produce: async () => createZipBuffer(svgEntries),
-      }),
-    );
-
-    results.push(
-      await writeOrUseCachedBytes({
-        r2Key: pngZipKey,
-        category: 'brand',
-        format: 'zip',
-        altText: pack.altText,
-        inputHash: computeInputHash({
-          kind: 'wordmark-png-zip',
-          deps: results.filter((r) => r.item.format === 'png').map((r) => r.item.sha256),
-        }),
-        produce: async () => createZipBuffer(pngEntries),
-      }),
-    );
-    return results;
-  }
-
-  if (pack.id === 'social-avatars') {
-    for (const size of [1024, 400] as const) {
-      const key = `press/brand/studytree-avatar-${size}.png`;
-      const avatarHtml = renderSocialAvatarHtml(size, 'light');
-      results.push(
-        await writeOrUseCachedBytes({
-          r2Key: key,
-          category: 'brand',
-          format: 'png',
-          width: size,
-          height: size,
-          altText: pack.altText,
-          inputHash: computeInputHash({
-            kind: 'social-avatar',
-            size,
-            omitBackground: false,
-            templateSha256: sha256Buffer(avatarHtml),
-          }),
-          produce: () =>
-            renderHtmlToPngBuffer({
-              browser: options.browser,
-              html: avatarHtml,
-              width: size,
-              height: size,
-              deviceScaleFactor: 1,
-              omitBackground: false,
-            }),
-        }),
-      );
-    }
-    return results;
-  }
-
-  if (pack.id === 'app-icons') {
-    const faviconKey = 'press/brand/studytree-favicon.svg';
-    const faviconSvg = renderFaviconSvg();
-    const faviconRec = await writeOrUseCachedBytes({
-      r2Key: faviconKey,
-      category: 'brand',
-      format: 'svg',
-      width: 64,
-      height: 64,
-      altText: pack.altText,
-      inputHash: computeInputHash({
-        kind: 'favicon-svg',
-        templateSha256: sha256Buffer(faviconSvg),
-      }),
-      produce: async () => faviconSvg,
-    });
-    results.push(faviconRec);
-
-    const iconSpecs: ReadonlyArray<{
-      readonly r2Key: string;
-      readonly zipName: string;
-      readonly size: 512 | 192 | 180;
-    }> = [
-      {
-        r2Key: 'press/brand/studytree-icon-512.png',
-        zipName: 'icon-512.png',
-        size: 512,
-      },
-      {
-        r2Key: 'press/brand/studytree-icon-192.png',
-        zipName: 'icon-192.png',
-        size: 192,
-      },
-      {
-        r2Key: 'press/brand/studytree-icon-180.png',
-        zipName: 'apple-touch-icon-180.png',
-        size: 180,
-      },
-    ];
-
-    const iconRecords = await Promise.all(
-      iconSpecs.map((spec) => {
-        const iconHtml = renderAppIconHtml(spec.size);
-        return writeOrUseCachedBytes({
-          r2Key: spec.r2Key,
-          category: 'brand',
-          format: 'png',
-          width: spec.size,
-          height: spec.size,
-          altText: pack.altText,
-          inputHash: computeInputHash({
-            kind: 'app-icon-png',
-            size: spec.size,
-            omitBackground: false,
-            templateSha256: sha256Buffer(iconHtml),
-          }),
-          produce: () =>
-            renderHtmlToPngBuffer({
-              browser: options.browser,
-              html: iconHtml,
-              width: spec.size,
-              height: spec.size,
-              deviceScaleFactor: 1,
-              omitBackground: false,
-            }),
-        });
-      }),
-    );
-    results.push(...iconRecords);
-
-    const zipKey = 'press/brand/studytree-app-icons.zip';
-    results.push(
-      await writeOrUseCachedBytes({
-        r2Key: zipKey,
-        category: 'brand',
-        format: 'zip',
-        altText: pack.altText,
-        inputHash: computeInputHash({
-          kind: 'app-icons-zip',
-          deps: [faviconRec.item.sha256, ...iconRecords.map((rec) => rec.item.sha256)],
-        }),
-        produce: async () => {
-          const zipEntries: ZipEntry[] = [
-            { name: 'studytree-favicon.svg', data: await readFile(faviconRec.outputPath) },
-            ...(await Promise.all(
-              iconRecords.map(async (rec, index) => ({
-                name: iconSpecs[index].zipName,
-                data: await readFile(rec.outputPath),
-              })),
-            )),
-          ];
-          return createZipBuffer(zipEntries);
-        },
-      }),
-    );
-    return results;
-  }
-
-  if (
-    pack.id === 'banner-x' ||
-    pack.id === 'banner-linkedin' ||
-    pack.id === 'banner-youtube' ||
-    pack.id === 'banner-discord'
-  ) {
-    const bannerId: PressChannelBannerId = pack.id;
-    for (const theme of ['light', 'dark'] as const) {
-      const key = `social/${bannerId}-${theme}.png`;
-      const bannerHtml = renderChannelBannerHtml(bannerId, theme);
-      results.push(
-        await writeOrUseCachedBytes({
-          r2Key: key,
-          category: 'social',
-          format: 'png',
-          width: pack.width,
-          height: pack.height,
-          altText: pack.altText,
-          inputHash: computeInputHash({
-            kind: 'channel-banner',
-            bannerId,
-            theme,
+            html: ogHtml,
             width: pack.width,
             height: pack.height,
-            omitBackground: false,
-            templateSha256: sha256Buffer(bannerHtml),
-          }),
-          produce: () =>
-            renderHtmlToPngBuffer({
-              browser: options.browser,
-              html: bannerHtml,
-              width: pack.width,
-              height: pack.height,
-              deviceScaleFactor: 1,
-              omitBackground: false,
-            }),
-        }),
-      );
-    }
-    return results;
-  }
-
-  const adSpecs: ReadonlyArray<{
-    readonly r2Key: string;
-    readonly variant: AdStaticVariant;
-    readonly width: number;
-    readonly height: number;
-  }> =
-    pack.id === 'ad-square'
-      ? [
-          {
-            r2Key: 'ads/ad-square-google-1200.png',
-            variant: 'ad-square-google',
-            width: 1200,
-            height: 1200,
-          },
-          {
-            r2Key: 'ads/ad-square-social-1080.png',
-            variant: 'ad-square-social',
-            width: 1080,
-            height: 1080,
-          },
-        ]
-      : pack.id === 'ad-vertical'
-        ? [
-            {
-              r2Key: 'ads/ad-vertical-9x16.png',
-              variant: 'ad-vertical-9x16',
-              width: 1080,
-              height: 1920,
-            },
-          ]
-        : pack.id === 'ad-landscape'
-          ? [
-              {
-                r2Key: 'ads/ad-landscape-16x9.png',
-                variant: 'ad-landscape-16x9',
-                width: 1920,
-                height: 1080,
-              },
-            ]
-          : [
-              {
-                r2Key: 'ads/ad-link-card-google-1200x628.png',
-                variant: 'ad-link-card-google',
-                width: 1200,
-                height: 628,
-              },
-              {
-                r2Key: 'ads/ad-link-card-social-1200x628.png',
-                variant: 'ad-link-card-social',
-                width: 1200,
-                height: 628,
-              },
-            ];
-
-  for (const adSpec of adSpecs) {
-    const adHtml = renderAdStaticHtml(adSpec.variant, 'light');
-    results.push(
-      await writeOrUseCachedBytes({
-        r2Key: adSpec.r2Key,
-        category: 'ad',
-        format: 'png',
-        width: adSpec.width,
-        height: adSpec.height,
-        altText: pack.altText,
-        inputHash: computeInputHash({
-          kind: 'ad-static',
-          variant: adSpec.variant,
-          width: adSpec.width,
-          height: adSpec.height,
-          omitBackground: false,
-          templateSha256: sha256Buffer(adHtml),
-        }),
-        produce: () =>
-          renderHtmlToPngBuffer({
-            browser: options.browser,
-            html: adHtml,
-            width: adSpec.width,
-            height: adSpec.height,
             deviceScaleFactor: 1,
             omitBackground: false,
           }),
-      }),
-    );
-  }
+      });
+      results.push(pngRecord);
 
-  return results;
+      if (webpKey && options.ffmpegAvailable) {
+        const webpPath = resolveR2OutputPath(options.outDir, webpKey);
+        const webpHash = computeInputHash({
+          kind: 'og-webp',
+          cardId,
+          sourceSha256: pngRecord.item.sha256,
+          maxBytes: pack.maxBytes ?? null,
+        });
+        const cachedWebp = await checkCacheHit(
+          options.cache,
+          webpKey,
+          webpPath,
+          webpHash,
+          options.force,
+        );
+        if (cachedWebp) {
+          results.push(
+            buildCachedRecord({
+              entry: cachedWebp,
+              r2Key: webpKey,
+              outputPath: webpPath,
+              category: 'social',
+              format: 'webp',
+              width: pack.width,
+              height: pack.height,
+              altText: pack.altText,
+            }),
+          );
+        } else {
+          await mkdir(dirname(webpPath), { recursive: true });
+          await convertImageToWebp(pngRecord.outputPath, webpPath, pack.maxBytes);
+          results.push(
+            await recordGeneratedFile({
+              cache: options.cache,
+              r2Key: webpKey,
+              outputPath: webpPath,
+              inputHash: webpHash,
+              category: 'social',
+              format: 'webp',
+              width: pack.width,
+              height: pack.height,
+              altText: pack.altText,
+            }),
+          );
+        }
+      }
+      return results;
+    }
+
+    case 'logo-mark-svg-png': {
+      for (const theme of ['light', 'dark'] as const) {
+        const svgKey = `press/brand/studytree-mark-${theme}.svg`;
+        const pngKey = `press/brand/studytree-mark-${theme}@2x.png`;
+        const markSvg = renderBrandMarkSvg(theme);
+        const markHtml = renderBrandMarkHtml(theme, 512);
+        results.push(
+          await writeOrUseCachedBytes({
+            r2Key: svgKey,
+            category: 'brand',
+            format: 'svg',
+            width: 512,
+            height: 512,
+            altText: pack.altText,
+            inputHash: computeInputHash({
+              kind: 'brand-mark-svg',
+              theme,
+              templateSha256: sha256Buffer(markSvg),
+            }),
+            produce: async () => markSvg,
+          }),
+        );
+        results.push(
+          await writeOrUseCachedBytes({
+            r2Key: pngKey,
+            category: 'brand',
+            format: 'png',
+            width: 1024,
+            height: 1024,
+            altText: pack.altText,
+            inputHash: computeInputHash({
+              kind: 'brand-mark-png',
+              theme,
+              omitBackground: true,
+              templateSha256: sha256Buffer(markHtml),
+            }),
+            produce: () =>
+              renderHtmlToPngBuffer({
+                browser: options.browser,
+                html: markHtml,
+                width: 512,
+                height: 512,
+                deviceScaleFactor: 2,
+                omitBackground: true,
+              }),
+          }),
+        );
+      }
+      return results;
+    }
+
+    case 'logo-wordmark-pair': {
+      const svgEntries: ZipEntry[] = [];
+      const pngEntries: ZipEntry[] = [];
+
+      for (const theme of ['light', 'dark'] as const) {
+        const svgKey = `press/brand/studytree-wordmark-${theme}.svg`;
+        const pngKey = `press/brand/studytree-wordmark-${theme}@2x.png`;
+        const wordmarkSvg = renderWordmarkSvg(theme);
+        const wordmarkHtml = renderWordmarkHtml(theme);
+
+        const svgRecord = await writeOrUseCachedBytes({
+          r2Key: svgKey,
+          category: 'brand',
+          format: 'svg',
+          width: 1200,
+          height: 300,
+          altText: pack.altText,
+          inputHash: computeInputHash({
+            kind: 'wordmark-svg',
+            theme,
+            templateSha256: sha256Buffer(wordmarkSvg),
+          }),
+          produce: async () => wordmarkSvg,
+        });
+        const pngRecord = await writeOrUseCachedBytes({
+          r2Key: pngKey,
+          category: 'brand',
+          format: 'png',
+          width: 2400,
+          height: 600,
+          altText: pack.altText,
+          inputHash: computeInputHash({
+            kind: 'wordmark-png',
+            theme,
+            omitBackground: true,
+            templateSha256: sha256Buffer(wordmarkHtml),
+          }),
+          produce: () =>
+            renderHtmlToPngBuffer({
+              browser: options.browser,
+              html: wordmarkHtml,
+              width: 1200,
+              height: 300,
+              deviceScaleFactor: 2,
+              omitBackground: true,
+            }),
+        });
+        results.push(svgRecord, pngRecord);
+        svgEntries.push({
+          name: `studytree-wordmark-${theme}.svg`,
+          data: await readFile(svgRecord.outputPath),
+        });
+        pngEntries.push({
+          name: `studytree-wordmark-${theme}@2x.png`,
+          data: await readFile(pngRecord.outputPath),
+        });
+      }
+
+      const svgZipKey = 'press/brand/studytree-wordmarks-svg.zip';
+      const pngZipKey = 'press/brand/studytree-wordmarks-png.zip';
+
+      results.push(
+        await writeOrUseCachedBytes({
+          r2Key: svgZipKey,
+          category: 'brand',
+          format: 'zip',
+          altText: pack.altText,
+          inputHash: computeInputHash({
+            kind: 'wordmark-svg-zip',
+            deps: results.filter((r) => r.item.format === 'svg').map((r) => r.item.sha256),
+          }),
+          produce: async () => createZipBuffer(svgEntries),
+        }),
+      );
+
+      results.push(
+        await writeOrUseCachedBytes({
+          r2Key: pngZipKey,
+          category: 'brand',
+          format: 'zip',
+          altText: pack.altText,
+          inputHash: computeInputHash({
+            kind: 'wordmark-png-zip',
+            deps: results.filter((r) => r.item.format === 'png').map((r) => r.item.sha256),
+          }),
+          produce: async () => createZipBuffer(pngEntries),
+        }),
+      );
+      return results;
+    }
+
+    case 'social-avatars': {
+      for (const size of [1024, 400] as const) {
+        const key = `press/brand/studytree-avatar-${size}.png`;
+        const avatarHtml = renderSocialAvatarHtml(size, 'light');
+        results.push(
+          await writeOrUseCachedBytes({
+            r2Key: key,
+            category: 'brand',
+            format: 'png',
+            width: size,
+            height: size,
+            altText: pack.altText,
+            inputHash: computeInputHash({
+              kind: 'social-avatar',
+              size,
+              omitBackground: false,
+              templateSha256: sha256Buffer(avatarHtml),
+            }),
+            produce: () =>
+              renderHtmlToPngBuffer({
+                browser: options.browser,
+                html: avatarHtml,
+                width: size,
+                height: size,
+                deviceScaleFactor: 1,
+                omitBackground: false,
+              }),
+          }),
+        );
+      }
+      return results;
+    }
+
+    case 'app-icons': {
+      const faviconKey = 'press/brand/studytree-favicon.svg';
+      const faviconSvg = renderFaviconSvg();
+      const faviconRec = await writeOrUseCachedBytes({
+        r2Key: faviconKey,
+        category: 'brand',
+        format: 'svg',
+        width: 64,
+        height: 64,
+        altText: pack.altText,
+        inputHash: computeInputHash({
+          kind: 'favicon-svg',
+          templateSha256: sha256Buffer(faviconSvg),
+        }),
+        produce: async () => faviconSvg,
+      });
+      results.push(faviconRec);
+
+      const iconSpecs: ReadonlyArray<{
+        readonly r2Key: string;
+        readonly zipName: string;
+        readonly size: 512 | 192 | 180;
+      }> = [
+        {
+          r2Key: 'press/brand/studytree-icon-512.png',
+          zipName: 'icon-512.png',
+          size: 512,
+        },
+        {
+          r2Key: 'press/brand/studytree-icon-192.png',
+          zipName: 'icon-192.png',
+          size: 192,
+        },
+        {
+          r2Key: 'press/brand/studytree-icon-180.png',
+          zipName: 'apple-touch-icon-180.png',
+          size: 180,
+        },
+      ];
+
+      const iconRecords = await Promise.all(
+        iconSpecs.map((spec) => {
+          const iconHtml = renderAppIconHtml(spec.size);
+          return writeOrUseCachedBytes({
+            r2Key: spec.r2Key,
+            category: 'brand',
+            format: 'png',
+            width: spec.size,
+            height: spec.size,
+            altText: pack.altText,
+            inputHash: computeInputHash({
+              kind: 'app-icon-png',
+              size: spec.size,
+              omitBackground: false,
+              templateSha256: sha256Buffer(iconHtml),
+            }),
+            produce: () =>
+              renderHtmlToPngBuffer({
+                browser: options.browser,
+                html: iconHtml,
+                width: spec.size,
+                height: spec.size,
+                deviceScaleFactor: 1,
+                omitBackground: false,
+              }),
+          });
+        }),
+      );
+      results.push(...iconRecords);
+
+      const zipKey = 'press/brand/studytree-app-icons.zip';
+      results.push(
+        await writeOrUseCachedBytes({
+          r2Key: zipKey,
+          category: 'brand',
+          format: 'zip',
+          altText: pack.altText,
+          inputHash: computeInputHash({
+            kind: 'app-icons-zip',
+            deps: [faviconRec.item.sha256, ...iconRecords.map((rec) => rec.item.sha256)],
+          }),
+          produce: async () => {
+            const zipEntries: ZipEntry[] = [
+              { name: 'studytree-favicon.svg', data: await readFile(faviconRec.outputPath) },
+              ...(await Promise.all(
+                iconRecords.map(async (rec, index) => ({
+                  name: iconSpecs[index].zipName,
+                  data: await readFile(rec.outputPath),
+                })),
+              )),
+            ];
+            return createZipBuffer(zipEntries);
+          },
+        }),
+      );
+      return results;
+    }
+
+    case 'banner-x':
+    case 'banner-linkedin':
+    case 'banner-youtube':
+    case 'banner-discord':
+    case 'banner-bluesky': {
+      const bannerId: PressChannelBannerId = pack.id;
+      for (const theme of ['light', 'dark'] as const) {
+        const key = `social/${bannerId}-${theme}.png`;
+        const bannerHtml = renderChannelBannerHtml(bannerId, theme);
+        results.push(
+          await writeOrUseCachedBytes({
+            r2Key: key,
+            category: 'social',
+            format: 'png',
+            width: pack.width,
+            height: pack.height,
+            altText: pack.altText,
+            inputHash: computeInputHash({
+              kind: 'channel-banner',
+              bannerId,
+              theme,
+              width: pack.width,
+              height: pack.height,
+              omitBackground: false,
+              templateSha256: sha256Buffer(bannerHtml),
+            }),
+            produce: () =>
+              renderHtmlToPngBuffer({
+                browser: options.browser,
+                html: bannerHtml,
+                width: pack.width,
+                height: pack.height,
+                deviceScaleFactor: 1,
+                omitBackground: false,
+              }),
+          }),
+        );
+      }
+      return results;
+    }
+
+    case 'ad-square':
+    case 'ad-vertical':
+    case 'ad-landscape':
+    case 'ad-link-card': {
+      const adSpecs: ReadonlyArray<{
+        readonly r2Key: string;
+        readonly variant: AdStaticVariant;
+        readonly width: number;
+        readonly height: number;
+      }> =
+        pack.id === 'ad-square'
+          ? [
+              {
+                r2Key: 'ads/ad-square-google-1200.png',
+                variant: 'ad-square-google',
+                width: 1200,
+                height: 1200,
+              },
+              {
+                r2Key: 'ads/ad-square-social-1080.png',
+                variant: 'ad-square-social',
+                width: 1080,
+                height: 1080,
+              },
+            ]
+          : pack.id === 'ad-vertical'
+            ? [
+                {
+                  r2Key: 'ads/ad-vertical-9x16.png',
+                  variant: 'ad-vertical-9x16',
+                  width: 1080,
+                  height: 1920,
+                },
+              ]
+            : pack.id === 'ad-landscape'
+              ? [
+                  {
+                    r2Key: 'ads/ad-landscape-16x9.png',
+                    variant: 'ad-landscape-16x9',
+                    width: 1920,
+                    height: 1080,
+                  },
+                ]
+              : [
+                  {
+                    r2Key: 'ads/ad-link-card-google-1200x628.png',
+                    variant: 'ad-link-card-google',
+                    width: 1200,
+                    height: 628,
+                  },
+                  {
+                    r2Key: 'ads/ad-link-card-social-1200x628.png',
+                    variant: 'ad-link-card-social',
+                    width: 1200,
+                    height: 628,
+                  },
+                ];
+
+      for (const adSpec of adSpecs) {
+        const adHtml = renderAdStaticHtml(adSpec.variant, 'light');
+        results.push(
+          await writeOrUseCachedBytes({
+            r2Key: adSpec.r2Key,
+            category: 'ad',
+            format: 'png',
+            width: adSpec.width,
+            height: adSpec.height,
+            altText: pack.altText,
+            inputHash: computeInputHash({
+              kind: 'ad-static',
+              variant: adSpec.variant,
+              width: adSpec.width,
+              height: adSpec.height,
+              omitBackground: false,
+              templateSha256: sha256Buffer(adHtml),
+            }),
+            produce: () =>
+              renderHtmlToPngBuffer({
+                browser: options.browser,
+                html: adHtml,
+                width: adSpec.width,
+                height: adSpec.height,
+                deviceScaleFactor: 1,
+                omitBackground: false,
+              }),
+          }),
+        );
+      }
+
+      return results;
+    }
+
+    default: {
+      const exhaustive: never = pack.id;
+      throw new Error(`Unsupported marketing pack id: ${String(exhaustive)}`);
+    }
+  }
 }
 
 function buildMasterBundleReadme(): string {

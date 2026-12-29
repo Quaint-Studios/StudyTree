@@ -8,8 +8,10 @@
     PressVideoPreviewKind,
   } from '#lib/domain/press/press-kit-data.ts';
 
+  type PressFallbackKind = PressScreenshotPreviewKind | PressVideoPreviewKind;
+
   type Props = {
-    kind: PressScreenshotPreviewKind | PressVideoPreviewKind;
+    kind: PressFallbackKind;
     prefix: string;
     theme?: PressAssetTheme;
   };
@@ -18,7 +20,39 @@
 
   const PREVIEW_KEYS: readonly number[] = [1, 2, 3, 4, 5];
 
+  const FALLBACK_KIND_REGISTRY: Readonly<Record<PressFallbackKind, true>> = {
+    landing: true,
+    subitizing: true,
+    'subitizing-feedback': true,
+    'subitizing-twin-frame': true,
+    'fractions-bar': true,
+    'fractions-number-line': true,
+    'fractions-equivalence': true,
+    'fractions-benchmarks': true,
+    'fractions-hub': true,
+    'math-catalog': true,
+    'subitizing-hub': true,
+    'subitizing-overview': true,
+    'guest-progress': true,
+    'family-child-switcher': true,
+    'family-dashboard': true,
+    'account-privacy': true,
+    'integral-calculus-syllabus': true,
+    'guest-claim-banner': true,
+    'feedback-inbox': true,
+    'hover-waves': true,
+    'inline-preview': true,
+    'layout-switch': true,
+    'subitizing-lesson-flow': true,
+    'senior-easter-egg': true,
+    'math-catalog-filter': true,
+    'guest-progress-flow': true,
+    'family-child-mode': true,
+    'fractions-bar-proof': true,
+  };
+
   const resolvedThemeClass = $derived(theme === 'dark' ? 'asset-dark' : 'asset-light');
+  const resolvedFallbackKind = $derived(FALLBACK_KIND_REGISTRY[kind] ? kind : kind);
 </script>
 
 {#snippet sciencePrismSvg()}
@@ -357,6 +391,267 @@
   </div>
 {/snippet}
 
+{#snippet miniFractionsBarFallback(themeClass: string, showUnequalNote: boolean)}
+  <div class="mini-lesson {themeClass}" data-fallback-kind={resolvedFallbackKind}>
+    <div class="mini-lesson__bar">
+      <span class="mini-lesson__title">Why More Cuts Shrink Each Piece</span>
+      <span class="mini-lesson__progress" aria-hidden="true">
+        <span class="mini-lesson__progress-fill"></span>
+      </span>
+    </div>
+    <div class="mini-frac-stage">
+      <svg
+        class="vector-svg"
+        viewBox="0 0 320 96"
+        xmlns="http://www.w3.org/2000/svg"
+        aria-hidden="true"
+        focusable="false"
+      >
+        <defs>
+          <clipPath id="{prefix}-fbar-a">
+            <rect x="46" y="8" width="262" height="30" rx="8" />
+          </clipPath>
+          <clipPath id="{prefix}-fbar-b">
+            <rect x="46" y="48" width="262" height="30" rx="8" />
+          </clipPath>
+          <pattern
+            id="{prefix}-fbar-hatch"
+            width="8"
+            height="8"
+            patternUnits="userSpaceOnUse"
+            patternTransform="rotate(45)"
+          >
+            <line x1="0" y1="0" x2="0" y2="8" stroke="rgba(8, 38, 64, 0.34)" stroke-width="2.2" />
+          </pattern>
+        </defs>
+        <line
+          x1="46"
+          y1="2"
+          x2="46"
+          y2="86"
+          stroke="var(--study-muted)"
+          stroke-width="1.2"
+          stroke-dasharray="3 3"
+          opacity="0.5"
+        />
+        <text x="46" y="94" text-anchor="middle" class="mini-svg-axis">0</text>
+        <text x="308" y="94" text-anchor="middle" class="mini-svg-axis">1</text>
+
+        <rect
+          x="6"
+          y="12"
+          width="32"
+          height="22"
+          rx="6"
+          fill="var(--color-brand-subtle)"
+          stroke="var(--color-brand-subtle-border)"
+          stroke-width="1.1"
+        />
+        <text
+          x="22"
+          y="27"
+          text-anchor="middle"
+          class="mini-svg-badge"
+          fill="var(--color-brand-subtle-fg)"
+        >
+          1/4
+        </text>
+        <rect x="46" y="8" width="262" height="30" rx="8" fill="var(--study-surface)" />
+        <g clip-path="url(#{prefix}-fbar-a)">
+          <rect x="46" y="8" width="65.5" height="30" fill="var(--manip-a-top)" />
+          <rect x="46" y="34.5" width="65.5" height="3.5" fill="var(--manip-a-lip)" />
+          <line
+            x1="111.5"
+            y1="8"
+            x2="111.5"
+            y2="38"
+            stroke="var(--manip-a-lip)"
+            stroke-width="1.6"
+          />
+          <line x1="177" y1="8" x2="177" y2="38" stroke="var(--study-border)" stroke-width="1.4" />
+          <line
+            x1="242.5"
+            y1="8"
+            x2="242.5"
+            y2="38"
+            stroke="var(--study-border)"
+            stroke-width="1.4"
+          />
+        </g>
+        <rect
+          x="46"
+          y="8"
+          width="262"
+          height="30"
+          rx="8"
+          fill="none"
+          stroke="var(--study-border)"
+          stroke-width="1.4"
+        />
+
+        <rect
+          x="6"
+          y="52"
+          width="32"
+          height="22"
+          rx="6"
+          fill="var(--color-info-subtle)"
+          stroke="var(--color-info-border)"
+          stroke-width="1.1"
+        />
+        <text x="22" y="67" text-anchor="middle" class="mini-svg-badge" fill="var(--color-info-fg)">
+          1/8
+        </text>
+        <rect x="46" y="48" width="262" height="30" rx="8" fill="var(--study-surface)" />
+        <g clip-path="url(#{prefix}-fbar-b)">
+          <rect x="46" y="48" width="32.75" height="30" fill="var(--manip-b-top)" />
+          <rect x="46" y="48" width="32.75" height="30" fill="url(#{prefix}-fbar-hatch)" />
+          <rect x="46" y="74.5" width="32.75" height="3.5" fill="var(--manip-b-lip)" />
+          <line
+            x1="78.75"
+            y1="48"
+            x2="78.75"
+            y2="78"
+            stroke="var(--manip-b-lip)"
+            stroke-width="1.6"
+          />
+          <line
+            x1="111.5"
+            y1="48"
+            x2="111.5"
+            y2="78"
+            stroke="var(--study-border)"
+            stroke-width="1.2"
+          />
+          <line
+            x1="144.25"
+            y1="48"
+            x2="144.25"
+            y2="78"
+            stroke="var(--study-border)"
+            stroke-width="1.2"
+          />
+          <line x1="177" y1="48" x2="177" y2="78" stroke="var(--study-border)" stroke-width="1.2" />
+          <line
+            x1="209.75"
+            y1="48"
+            x2="209.75"
+            y2="78"
+            stroke="var(--study-border)"
+            stroke-width="1.2"
+          />
+          <line
+            x1="242.5"
+            y1="48"
+            x2="242.5"
+            y2="78"
+            stroke="var(--study-border)"
+            stroke-width="1.2"
+          />
+          <line
+            x1="275.25"
+            y1="48"
+            x2="275.25"
+            y2="78"
+            stroke="var(--study-border)"
+            stroke-width="1.2"
+          />
+        </g>
+        <rect
+          x="46"
+          y="48"
+          width="262"
+          height="30"
+          rx="8"
+          fill="none"
+          stroke="var(--study-border)"
+          stroke-width="1.4"
+        />
+      </svg>
+    </div>
+    <div class="mini-lesson__dock">
+      <span>
+        {showUnequalNote
+          ? '1/4 is wider than 1/8. Uneven cuts do not make 1/4.'
+          : 'Yes, 1/4! Fewer equal cuts make larger pieces.'}
+      </span>
+      <span class="mini-lesson__next">Next</span>
+    </div>
+  </div>
+{/snippet}
+
+{#snippet miniCompactFiveFrame(framePrefix: string, leafCount: number)}
+  <svg
+    class="vector-svg"
+    viewBox="0 0 160 44"
+    xmlns="http://www.w3.org/2000/svg"
+    aria-hidden="true"
+    focusable="false"
+  >
+    <defs>
+      <clipPath id="{framePrefix}-tray">
+        <rect x="4" y="4" width="152" height="36" rx="10" />
+      </clipPath>
+    </defs>
+    <rect x="4" y="6" width="152" height="36" rx="10" fill="var(--tray-lip)" />
+    <rect x="4" y="4" width="152" height="36" rx="10" fill="var(--tray-bg)" />
+    <g clip-path="url(#{framePrefix}-tray)">
+      <rect
+        x="4"
+        y="5"
+        width="152"
+        height="36"
+        rx="10"
+        fill="none"
+        stroke="var(--tray-inner-top)"
+        stroke-width="1.4"
+      />
+    </g>
+    <rect
+      x="4"
+      y="4"
+      width="152"
+      height="36"
+      rx="10"
+      fill="none"
+      stroke="var(--tray-border)"
+      stroke-width="1.1"
+    />
+    {#each PREVIEW_KEYS as slotNum, idx (slotNum)}
+      {@const wx = 10 + idx * 28.5}
+      {@const isLeaf = idx < leafCount}
+      <rect
+        x={wx}
+        y="9"
+        width="25"
+        height="26"
+        rx="7"
+        fill="var(--well-fill)"
+        stroke="var(--well-border)"
+        stroke-width="1"
+      />
+      <rect
+        x={wx + 4.5}
+        y="15.5"
+        width="16"
+        height="15"
+        rx="5.5"
+        fill={isLeaf ? 'var(--manip-a-lip)' : 'var(--manip-b-lip)'}
+      />
+      <rect
+        x={wx + 4.5}
+        y="13.5"
+        width="16"
+        height="15"
+        rx="5.5"
+        fill={isLeaf ? 'var(--manip-a-top)' : 'var(--manip-b-top)'}
+        stroke={isLeaf ? 'var(--manip-a-rim)' : 'var(--manip-b-rim)'}
+        stroke-width="0.9"
+      />
+    {/each}
+  </svg>
+{/snippet}
+
 {#if kind === 'landing'}
   {@render miniLandingFallback(resolvedThemeClass)}
 {:else if kind === 'hover-waves'}
@@ -369,6 +664,424 @@
   {@render miniLessonFallback('asset-light', true)}
 {:else if kind === 'subitizing-lesson-flow'}
   {@render miniLessonFallback('asset-dark', true)}
+{:else if kind === 'subitizing-twin-frame'}
+  <div class="mini-lesson {resolvedThemeClass}" data-fallback-kind={resolvedFallbackKind}>
+    <div class="mini-lesson__bar">
+      <span class="mini-lesson__title">Parts That Make the Same Whole</span>
+      <span class="mini-chip mini-chip--brand">Same total: 5</span>
+    </div>
+    <div class="mini-twin-row">
+      <div class="mini-twin-pane">
+        <span class="mini-twin-label">3 and 2</span>
+        {@render miniCompactFiveFrame(`${prefix}-twin-l`, 3)}
+      </div>
+      <span class="mini-twin-eq" aria-hidden="true">=</span>
+      <div class="mini-twin-pane">
+        <span class="mini-twin-label">4 and 1</span>
+        {@render miniCompactFiveFrame(`${prefix}-twin-r`, 4)}
+      </div>
+    </div>
+    <div class="mini-lesson__dock">
+      <span>3 and 2 makes 5, and 4 and 1 makes 5.</span>
+      <span class="mini-lesson__next">Next</span>
+    </div>
+  </div>
+{:else if kind === 'fractions-bar'}
+  {@render miniFractionsBarFallback(resolvedThemeClass, false)}
+{:else if kind === 'fractions-bar-proof'}
+  {@render miniFractionsBarFallback('asset-light', true)}
+{:else if kind === 'fractions-number-line'}
+  <div class="mini-lesson {resolvedThemeClass}" data-fallback-kind={resolvedFallbackKind}>
+    <div class="mini-lesson__bar">
+      <span class="mini-lesson__title">Fractions on the Number Line</span>
+      <span class="mini-lesson__progress" aria-hidden="true">
+        <span class="mini-lesson__progress-fill"></span>
+      </span>
+    </div>
+    <div class="mini-frac-stage">
+      <svg
+        class="vector-svg"
+        viewBox="0 0 320 96"
+        xmlns="http://www.w3.org/2000/svg"
+        aria-hidden="true"
+        focusable="false"
+      >
+        <rect
+          x="207"
+          y="4"
+          width="38"
+          height="20"
+          rx="10"
+          fill="var(--color-brand-subtle)"
+          stroke="var(--color-brand-subtle-border)"
+          stroke-width="1.2"
+        />
+        <text
+          x="226"
+          y="18"
+          text-anchor="middle"
+          class="mini-svg-badge"
+          fill="var(--color-brand-subtle-fg)"
+        >
+          3/4
+        </text>
+        <path
+          d="M 28 60 Q 61 28 94 60"
+          fill="none"
+          stroke="var(--manip-a-bot)"
+          stroke-width="3"
+          stroke-linecap="round"
+        />
+        <path
+          d="M 94 60 Q 127 28 160 60"
+          fill="none"
+          stroke="var(--manip-a-bot)"
+          stroke-width="3"
+          stroke-linecap="round"
+        />
+        <path
+          d="M 160 60 Q 193 28 226 60"
+          fill="none"
+          stroke="var(--manip-a-bot)"
+          stroke-width="3"
+          stroke-linecap="round"
+        />
+        <path
+          d="M 226 60 Q 259 34 292 60"
+          fill="none"
+          stroke="var(--study-muted)"
+          stroke-width="2"
+          stroke-dasharray="4 4"
+          stroke-linecap="round"
+          opacity="0.65"
+        />
+        <rect x="28" y="59" width="264" height="5" rx="2.5" fill="var(--study-border)" />
+        <rect x="26.5" y="50" width="3" height="22" rx="1.5" fill="var(--study-text)" />
+        <rect x="290.5" y="50" width="3" height="22" rx="1.5" fill="var(--study-text)" />
+        <rect x="93" y="54" width="2" height="14" rx="1" fill="var(--manip-a-lip)" />
+        <rect x="159" y="54" width="2" height="14" rx="1" fill="var(--manip-a-lip)" />
+        <rect x="225" y="51" width="2.5" height="20" rx="1" fill="var(--manip-a-lip)" />
+        <circle
+          cx="226"
+          cy="61.5"
+          r="9"
+          fill="var(--manip-a-top)"
+          stroke="var(--manip-a-lip)"
+          stroke-width="2"
+        />
+        <circle cx="226" cy="61.5" r="3" fill="#ffffff" />
+        <text x="28" y="88" text-anchor="middle" class="mini-svg-endpoint">0</text>
+        <text x="292" y="88" text-anchor="middle" class="mini-svg-endpoint">1</text>
+      </svg>
+    </div>
+    <div class="mini-lesson__dock">
+      <span>3 equal jumps out of 4 land on 3/4.</span>
+      <span class="mini-lesson__next">Next</span>
+    </div>
+  </div>
+{:else if kind === 'fractions-equivalence'}
+  <div class="mini-lesson {resolvedThemeClass}" data-fallback-kind={resolvedFallbackKind}>
+    <div class="mini-lesson__bar">
+      <span class="mini-lesson__title">Same Size, Different Cuts</span>
+      <span class="mini-chip">Thirds locked</span>
+    </div>
+    <div class="mini-frac-stage">
+      <svg
+        class="vector-svg"
+        viewBox="0 0 320 96"
+        xmlns="http://www.w3.org/2000/svg"
+        aria-hidden="true"
+        focusable="false"
+      >
+        <defs>
+          <clipPath id="{prefix}-feq-a">
+            <rect x="46" y="8" width="264" height="30" rx="8" />
+          </clipPath>
+          <clipPath id="{prefix}-feq-b">
+            <rect x="46" y="48" width="264" height="30" rx="8" />
+          </clipPath>
+          <pattern
+            id="{prefix}-feq-hatch"
+            width="8"
+            height="8"
+            patternUnits="userSpaceOnUse"
+            patternTransform="rotate(45)"
+          >
+            <line x1="0" y1="0" x2="0" y2="8" stroke="rgba(8, 38, 64, 0.34)" stroke-width="2.2" />
+          </pattern>
+        </defs>
+
+        <rect
+          x="6"
+          y="12"
+          width="32"
+          height="22"
+          rx="6"
+          fill="var(--color-brand-subtle)"
+          stroke="var(--color-brand-subtle-border)"
+          stroke-width="1.1"
+        />
+        <text
+          x="22"
+          y="27"
+          text-anchor="middle"
+          class="mini-svg-badge"
+          fill="var(--color-brand-subtle-fg)"
+        >
+          2/3
+        </text>
+        <rect x="46" y="8" width="264" height="30" rx="8" fill="var(--study-surface)" />
+        <g clip-path="url(#{prefix}-feq-a)">
+          <rect x="46" y="8" width="176" height="30" fill="var(--manip-a-top)" />
+          <rect x="46" y="34.5" width="176" height="3.5" fill="var(--manip-a-lip)" />
+          <line x1="134" y1="8" x2="134" y2="38" stroke="var(--manip-a-lip)" stroke-width="1.6" />
+          <line x1="222" y1="8" x2="222" y2="38" stroke="var(--manip-a-lip)" stroke-width="1.8" />
+        </g>
+        <rect
+          x="46"
+          y="8"
+          width="264"
+          height="30"
+          rx="8"
+          fill="none"
+          stroke="var(--study-border)"
+          stroke-width="1.4"
+        />
+
+        <rect
+          x="6"
+          y="52"
+          width="32"
+          height="22"
+          rx="6"
+          fill="var(--color-info-subtle)"
+          stroke="var(--color-info-border)"
+          stroke-width="1.1"
+        />
+        <text x="22" y="67" text-anchor="middle" class="mini-svg-badge" fill="var(--color-info-fg)">
+          4/6
+        </text>
+        <rect x="46" y="48" width="264" height="30" rx="8" fill="var(--study-surface)" />
+        <g clip-path="url(#{prefix}-feq-b)">
+          <rect x="46" y="48" width="176" height="30" fill="var(--manip-b-top)" />
+          <rect x="46" y="48" width="176" height="30" fill="url(#{prefix}-feq-hatch)" />
+          <rect x="46" y="74.5" width="176" height="3.5" fill="var(--manip-b-lip)" />
+          <line x1="90" y1="48" x2="90" y2="78" stroke="var(--manip-b-lip)" stroke-width="1.3" />
+          <line x1="134" y1="48" x2="134" y2="78" stroke="var(--manip-b-lip)" stroke-width="1.5" />
+          <line x1="178" y1="48" x2="178" y2="78" stroke="var(--manip-b-lip)" stroke-width="1.3" />
+          <line x1="222" y1="48" x2="222" y2="78" stroke="var(--manip-b-lip)" stroke-width="1.8" />
+          <line x1="266" y1="48" x2="266" y2="78" stroke="var(--study-border)" stroke-width="1.3" />
+        </g>
+        <rect
+          x="46"
+          y="48"
+          width="264"
+          height="30"
+          rx="8"
+          fill="none"
+          stroke="var(--study-border)"
+          stroke-width="1.4"
+        />
+
+        <line
+          x1="90"
+          y1="6"
+          x2="90"
+          y2="82"
+          stroke="var(--manip-a-lip)"
+          stroke-width="1.5"
+          stroke-dasharray="4 3"
+          opacity="0.8"
+        />
+        <line
+          x1="178"
+          y1="6"
+          x2="178"
+          y2="82"
+          stroke="var(--manip-a-lip)"
+          stroke-width="1.5"
+          stroke-dasharray="4 3"
+          opacity="0.8"
+        />
+        <line
+          x1="222"
+          y1="4"
+          x2="222"
+          y2="86"
+          stroke="var(--manip-a-bot)"
+          stroke-width="2"
+          stroke-dasharray="4 3"
+        />
+        <text x="222" y="94" text-anchor="middle" class="mini-svg-axis">2/3 = 4/6</text>
+      </svg>
+    </div>
+    <div class="mini-lesson__dock">
+      <span>2/3 = 4/6. Same shaded length, finer cuts.</span>
+      <span class="mini-lesson__next">Next</span>
+    </div>
+  </div>
+{:else if kind === 'fractions-benchmarks'}
+  <div class="mini-lesson {resolvedThemeClass}" data-fallback-kind={resolvedFallbackKind}>
+    <div class="mini-lesson__bar">
+      <span class="mini-lesson__title">Smart Comparing and Benchmarks</span>
+      <span class="mini-chip mini-chip--brand">Near 1 whole</span>
+    </div>
+    <div class="mini-frac-stage">
+      <svg
+        class="vector-svg"
+        viewBox="0 0 320 96"
+        xmlns="http://www.w3.org/2000/svg"
+        aria-hidden="true"
+        focusable="false"
+      >
+        <defs>
+          <clipPath id="{prefix}-fbench-a">
+            <rect x="46" y="10" width="264" height="28" rx="8" />
+          </clipPath>
+          <clipPath id="{prefix}-fbench-b">
+            <rect x="46" y="54" width="264" height="28" rx="8" />
+          </clipPath>
+          <pattern
+            id="{prefix}-fbench-hatch"
+            width="8"
+            height="8"
+            patternUnits="userSpaceOnUse"
+            patternTransform="rotate(45)"
+          >
+            <line x1="0" y1="0" x2="0" y2="8" stroke="rgba(8, 38, 64, 0.34)" stroke-width="2.2" />
+          </pattern>
+        </defs>
+
+        <rect
+          x="6"
+          y="13"
+          width="32"
+          height="22"
+          rx="6"
+          fill="var(--color-brand-subtle)"
+          stroke="var(--color-brand-subtle-border)"
+          stroke-width="1.1"
+        />
+        <text
+          x="22"
+          y="28"
+          text-anchor="middle"
+          class="mini-svg-badge"
+          fill="var(--color-brand-subtle-fg)"
+        >
+          5/6
+        </text>
+        <rect x="46" y="10" width="264" height="28" rx="8" fill="var(--study-surface)" />
+        <g clip-path="url(#{prefix}-fbench-a)">
+          <rect x="46" y="10" width="220" height="28" fill="var(--manip-a-top)" />
+          <rect x="46" y="34.5" width="220" height="3.5" fill="var(--manip-a-lip)" />
+          <line x1="90" y1="10" x2="90" y2="38" stroke="var(--manip-a-lip)" stroke-width="1.2" />
+          <line x1="134" y1="10" x2="134" y2="38" stroke="var(--manip-a-lip)" stroke-width="1.2" />
+          <line x1="178" y1="10" x2="178" y2="38" stroke="var(--manip-a-lip)" stroke-width="1.2" />
+          <line x1="222" y1="10" x2="222" y2="38" stroke="var(--manip-a-lip)" stroke-width="1.2" />
+          <line x1="266" y1="10" x2="266" y2="38" stroke="var(--manip-a-lip)" stroke-width="1.6" />
+        </g>
+        <rect
+          x="268"
+          y="12"
+          width="40"
+          height="24"
+          rx="5"
+          fill="rgba(217, 119, 6, 0.16)"
+          stroke="#d97706"
+          stroke-width="1.6"
+          stroke-dasharray="4 3"
+        />
+        <rect
+          x="46"
+          y="10"
+          width="264"
+          height="28"
+          rx="8"
+          fill="none"
+          stroke="var(--study-border)"
+          stroke-width="1.4"
+        />
+        <text x="288" y="48" text-anchor="middle" class="mini-svg-caliper">1/6 left</text>
+
+        <rect
+          x="6"
+          y="57"
+          width="32"
+          height="22"
+          rx="6"
+          fill="var(--color-info-subtle)"
+          stroke="var(--color-info-border)"
+          stroke-width="1.1"
+        />
+        <text x="22" y="72" text-anchor="middle" class="mini-svg-badge" fill="var(--color-info-fg)">
+          7/8
+        </text>
+        <rect x="46" y="54" width="264" height="28" rx="8" fill="var(--study-surface)" />
+        <g clip-path="url(#{prefix}-fbench-b)">
+          <rect x="46" y="54" width="231" height="28" fill="var(--manip-b-top)" />
+          <rect x="46" y="54" width="231" height="28" fill="url(#{prefix}-fbench-hatch)" />
+          <rect x="46" y="78.5" width="231" height="3.5" fill="var(--manip-b-lip)" />
+          <line x1="79" y1="54" x2="79" y2="82" stroke="var(--manip-b-lip)" stroke-width="1.1" />
+          <line x1="112" y1="54" x2="112" y2="82" stroke="var(--manip-b-lip)" stroke-width="1.1" />
+          <line x1="145" y1="54" x2="145" y2="82" stroke="var(--manip-b-lip)" stroke-width="1.1" />
+          <line x1="178" y1="54" x2="178" y2="82" stroke="var(--manip-b-lip)" stroke-width="1.1" />
+          <line x1="211" y1="54" x2="211" y2="82" stroke="var(--manip-b-lip)" stroke-width="1.1" />
+          <line x1="244" y1="54" x2="244" y2="82" stroke="var(--manip-b-lip)" stroke-width="1.1" />
+          <line x1="277" y1="54" x2="277" y2="82" stroke="var(--manip-b-lip)" stroke-width="1.6" />
+        </g>
+        <rect
+          x="279"
+          y="56"
+          width="29"
+          height="24"
+          rx="5"
+          fill="rgba(217, 119, 6, 0.16)"
+          stroke="#d97706"
+          stroke-width="1.6"
+          stroke-dasharray="4 3"
+        />
+        <rect
+          x="46"
+          y="54"
+          width="264"
+          height="28"
+          rx="8"
+          fill="none"
+          stroke="var(--study-border)"
+          stroke-width="1.4"
+        />
+        <text x="293" y="93" text-anchor="middle" class="mini-svg-caliper">1/8 left</text>
+      </svg>
+    </div>
+    <div class="mini-lesson__dock">
+      <span>7/8 is closer to 1 whole than 5/6.</span>
+      <span class="mini-lesson__next">Next</span>
+    </div>
+  </div>
+{:else if kind === 'fractions-hub'}
+  <div class="mini-scene {resolvedThemeClass}" data-fallback-kind={resolvedFallbackKind}>
+    <div class="mini-scene__nav">
+      <span class="mini-scene__links">Learn / Mathematics / Fractions</span>
+      <span class="mini-chip mini-chip--brand">Start Lesson</span>
+    </div>
+    <div class="mini-panel">
+      <div class="mini-panel__title">Fractions, Decimals &amp; Percentages</div>
+      <div class="mini-panel__sub">
+        Stage 2 &middot; 2 live units, 4 interactive lessons, milestones &amp; FAQs.
+      </div>
+    </div>
+    <div class="mini-two-col">
+      <div class="mini-row">
+        <span class="mini-row__title">Unit 1</span>
+        <span class="mini-chip">Bars &amp; Number Line</span>
+      </div>
+      <div class="mini-row">
+        <span class="mini-row__title">Unit 2</span>
+        <span class="mini-chip">Equivalence &amp; Benchmarks</span>
+      </div>
+    </div>
+  </div>
 {:else if kind === 'math-catalog'}
   {@render miniCatalogFallback(resolvedThemeClass, false)}
 {:else if kind === 'math-catalog-filter'}
@@ -400,7 +1113,7 @@
   <div class="mini-scene {resolvedThemeClass}" data-fallback-kind={kind}>
     <div class="mini-scene__nav">
       <span class="mini-scene__links">Subitizing / Flash &amp; Five-Frames</span>
-      <span class="mini-chip mini-chip--brand">8 untimed rounds</span>
+      <span class="mini-chip mini-chip--brand">9 untimed rounds</span>
     </div>
     <div class="mini-overview-tray">
       <PressFiveFrameSvg prefix="{prefix}-overview" showBars={true} />
@@ -1070,5 +1783,83 @@
     width: 76%;
     max-width: 220px;
     margin: auto;
+  }
+
+  .mini-frac-stage {
+    flex: 1 1 auto;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .mini-svg-badge {
+    font-family: var(--font-display);
+    font-size: 11.5px;
+    font-weight: 700;
+  }
+
+  .mini-svg-axis {
+    font-family: var(--font-mono);
+    font-size: 9px;
+    font-weight: 700;
+    fill: var(--study-muted);
+  }
+
+  .mini-svg-endpoint {
+    font-family: var(--font-display);
+    font-size: 12px;
+    font-weight: 700;
+    fill: var(--study-text);
+  }
+
+  .mini-svg-caliper {
+    font-family: var(--font-mono);
+    font-size: 8.5px;
+    font-weight: 700;
+    fill: #b45309;
+  }
+
+  .asset-dark .mini-svg-caliper {
+    fill: #fbbf24;
+  }
+
+  .mini-twin-row {
+    flex: 1 1 auto;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+  }
+
+  .mini-twin-pane {
+    flex: 1 1 0;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+  }
+
+  .mini-twin-label {
+    font-family: var(--font-display);
+    font-size: 9.5px;
+    font-weight: 700;
+    color: var(--study-muted);
+  }
+
+  .mini-twin-eq {
+    width: 22px;
+    height: 22px;
+    border-radius: var(--radius-full);
+    background-color: #7ecf58;
+    border: 1.5px solid #4d962e;
+    color: #0d2806;
+    font-family: var(--font-display);
+    font-size: 13px;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
   }
 </style>

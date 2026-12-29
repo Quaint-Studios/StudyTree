@@ -11,6 +11,7 @@ interface SmokeRouteCheck {
   readonly method: 'GET' | 'POST';
   readonly path: string;
   readonly expectedStatus: number;
+  readonly expectedLocation?: string;
   readonly body?: string;
   readonly headers?: Readonly<Record<string, string>>;
   readonly requireSecurityHeaders?: boolean;
@@ -96,6 +97,21 @@ const SMOKE_ROUTES: readonly SmokeRouteCheck[] = [
   },
   { method: 'GET', path: '/press', expectedStatus: 200, requireSecurityHeaders: true },
   { method: 'GET', path: '/press/media', expectedStatus: 200, requireSecurityHeaders: true },
+  { method: 'GET', path: '/press/social', expectedStatus: 200, requireSecurityHeaders: true },
+  {
+    method: 'GET',
+    path: '/press?tab=social',
+    expectedStatus: 308,
+    expectedLocation: '/press/social',
+    requireSecurityHeaders: false,
+  },
+  {
+    method: 'GET',
+    path: '/press?tab=media',
+    expectedStatus: 308,
+    expectedLocation: '/press/media',
+    requireSecurityHeaders: false,
+  },
   { method: 'GET', path: '/login', expectedStatus: 200, requireSecurityHeaders: true },
   { method: 'GET', path: '/signup', expectedStatus: 200, requireSecurityHeaders: true },
   { method: 'GET', path: '/sitemap.xml', expectedStatus: 200, requireSecurityHeaders: false },
@@ -375,6 +391,18 @@ async function main(): Promise<void> {
         throw new Error(
           `${check.method} ${check.path} returned HTTP ${res.status} (expected ${check.expectedStatus}).\nWorker logs:\n${logs}`,
         );
+      }
+      if (check.expectedLocation !== undefined) {
+        const rawLocation = res.headers['location'];
+        const actualLocation = Array.isArray(rawLocation) ? rawLocation[0] : rawLocation;
+        const matchesLocation =
+          actualLocation === check.expectedLocation ||
+          actualLocation === `http://127.0.0.1:${port}${check.expectedLocation}`;
+        if (!matchesLocation) {
+          throw new Error(
+            `${check.method} ${check.path} returned Location "${String(actualLocation)}" (expected "${check.expectedLocation}").\nWorker logs:\n${logs}`,
+          );
+        }
       }
       if (check.requireSecurityHeaders) {
         if (!res.headers['content-security-policy']) {

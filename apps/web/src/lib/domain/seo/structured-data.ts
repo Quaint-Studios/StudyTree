@@ -1,8 +1,12 @@
 import {
   PRESS_ALT_TEXTS,
   PRESS_BRAND_MARKS,
+  PRESS_CHANNEL_BANNERS,
+  PRESS_OG_CARDS,
   PRESS_SCREENSHOTS,
   PRESS_VIDEO_LOOPS,
+  type PressChannelBannerId,
+  type PressOgCardId,
 } from '#lib/domain/press/press-kit-data.ts';
 import {
   ASSETS_ORIGIN,
@@ -778,6 +782,24 @@ const PRESS_TREE_MARK_WIDTH = 1024;
 const PRESS_TREE_MARK_HEIGHT = 1024;
 const PRESS_WORDMARK_WIDTH = 2400;
 const PRESS_WORDMARK_HEIGHT = 600;
+const PRESS_OG_CARD_DIMENSIONS: Readonly<
+  Record<PressOgCardId, { readonly width: number; readonly height: number }>
+> = {
+  'og-general': { width: 1200, height: 630 },
+  'github-social': { width: 1280, height: 640 },
+  'og-subitizing': { width: 1200, height: 630 },
+  'og-fractions': { width: 1200, height: 630 },
+  'og-press': { width: 1200, height: 630 },
+};
+const PRESS_CHANNEL_BANNER_DIMENSIONS: Readonly<
+  Record<PressChannelBannerId, { readonly width: number; readonly height: number }>
+> = {
+  'banner-x': { width: 1500, height: 500 },
+  'banner-linkedin': { width: 2256, height: 382 },
+  'banner-youtube': { width: 2560, height: 1440 },
+  'banner-discord': { width: 1920, height: 1080 },
+  'banner-bluesky': { width: 1500, height: 500 },
+};
 const PRESS_VIDEO_UPLOAD_DATE = '2026-12-21T00:00:00Z';
 const DURATION_SECONDS_PATTERN = /^(\d+)s$/i;
 
@@ -913,6 +935,99 @@ export function buildPressMediaJsonLd(): JsonLdGraph<
       ]),
       ...imageNodes,
       ...videoNodes,
+    ],
+  };
+}
+
+export function buildPressSocialJsonLd(): JsonLdGraph<
+  EducationalOrganizationNode | WebPageNode | BreadcrumbListNode | ImageObjectNode
+> {
+  const pressUrl = buildCanonicalUrl('/press');
+  const pressSocialUrl = buildCanonicalUrl('/press/social');
+  const webPage: WebPageNode = {
+    '@type': 'WebPage',
+    '@id': `${pressSocialUrl}#webpage`,
+    name: 'Social Cards, OG Images & Channel Banners',
+    description:
+      'Official StudyTree OpenGraph social preview cards, social avatars, app icons, and Light and Dark channel banners for press, educators, and community channels.',
+    url: pressSocialUrl,
+    isPartOf: { '@id': STUDY_TREE_WEBSITE_ID },
+    publisher: { '@id': STUDY_TREE_ORG_ID },
+  };
+
+  const ogCardNodes: ImageObjectNode[] = PRESS_OG_CARDS.map((card) => {
+    const dimensions = PRESS_OG_CARD_DIMENSIONS[card.id];
+    return {
+      '@type': 'ImageObject',
+      '@id': `${pressSocialUrl}#image-${card.id}`,
+      name: card.title,
+      description: card.altText,
+      caption: card.altText,
+      contentUrl: card.pngUrl,
+      url: card.pngUrl,
+      encodingFormat: 'image/png',
+      width: dimensions.width,
+      height: dimensions.height,
+      license: pressUrl,
+      acquireLicensePage: pressUrl,
+      creditText: PRESS_IMAGE_CREDIT_TEXT,
+      copyrightNotice: PRESS_IMAGE_COPYRIGHT_NOTICE,
+      creator: PRESS_IMAGE_CREATOR,
+    };
+  });
+
+  const bannerNodes: ImageObjectNode[] = PRESS_CHANNEL_BANNERS.flatMap((banner) => {
+    const dimensions = PRESS_CHANNEL_BANNER_DIMENSIONS[banner.id];
+    return [
+      {
+        '@type': 'ImageObject',
+        '@id': `${pressSocialUrl}#image-${banner.id}-light`,
+        name: `${banner.title} (Light)`,
+        description: banner.altText,
+        caption: banner.altText,
+        contentUrl: banner.lightUrl,
+        url: banner.lightUrl,
+        encodingFormat: 'image/png',
+        width: dimensions.width,
+        height: dimensions.height,
+        license: pressUrl,
+        acquireLicensePage: pressUrl,
+        creditText: PRESS_IMAGE_CREDIT_TEXT,
+        copyrightNotice: PRESS_IMAGE_COPYRIGHT_NOTICE,
+        creator: PRESS_IMAGE_CREATOR,
+      },
+      {
+        '@type': 'ImageObject',
+        '@id': `${pressSocialUrl}#image-${banner.id}-dark`,
+        name: `${banner.title} (Dark)`,
+        description: banner.altText,
+        caption: banner.altText,
+        contentUrl: banner.darkUrl,
+        url: banner.darkUrl,
+        encodingFormat: 'image/png',
+        width: dimensions.width,
+        height: dimensions.height,
+        license: pressUrl,
+        acquireLicensePage: pressUrl,
+        creditText: PRESS_IMAGE_CREDIT_TEXT,
+        copyrightNotice: PRESS_IMAGE_COPYRIGHT_NOTICE,
+        creator: PRESS_IMAGE_CREATOR,
+      },
+    ];
+  });
+
+  return {
+    '@context': 'https://schema.org',
+    '@graph': [
+      buildOrganizationNode({ includePressContact: true }),
+      webPage,
+      buildBreadcrumbNode([
+        { name: 'Home', path: '/' },
+        { name: 'Press & Media Kit', path: '/press' },
+        { name: 'Social, OG & Banners', path: '/press/social' },
+      ]),
+      ...ogCardNodes,
+      ...bannerNodes,
     ],
   };
 }

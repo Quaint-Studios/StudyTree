@@ -22,13 +22,13 @@ import {
 } from '#lib/domain/seo/sitemap.ts';
 
 describe('SEO sitemap domain helpers', () => {
-  it('advertises all 77 math courses, live lessons, and 7 core pages (92 unique URLs) while omitting private, auth, practice, and unauthored routes', () => {
+  it('advertises all 77 math courses, live lessons, and 8 core pages (93 unique URLs) while omitting private, auth, practice, and unauthored routes', () => {
     const xml = buildSitemapXml('https://studytree.org/');
     const paths = parseSitemapPaths(xml, 'https://studytree.org');
     expect(xml).toContain('<?xml version="1.0" encoding="UTF-8"?>');
-    expect(paths).toHaveLength(92);
-    expect(PUBLIC_SITEMAP_ROUTES).toHaveLength(92);
-    expect(new Set(paths).size).toBe(92);
+    expect(paths).toHaveLength(93);
+    expect(PUBLIC_SITEMAP_ROUTES).toHaveLength(93);
+    expect(new Set(paths).size).toBe(93);
 
     expect(xml).toContain('<loc>https://studytree.org/</loc>');
     expect(xml).toContain('<loc>https://studytree.org/learn</loc>');
@@ -63,6 +63,7 @@ describe('SEO sitemap domain helpers', () => {
     );
     expect(xml).toContain('<loc>https://studytree.org/press</loc>');
     expect(xml).toContain('<loc>https://studytree.org/press/media</loc>');
+    expect(xml).toContain('<loc>https://studytree.org/press/social</loc>');
     expect(xml).toContain('<loc>https://studytree.org/privacy</loc>');
     expect(xml).toContain('<loc>https://studytree.org/terms</loc>');
 
@@ -93,6 +94,7 @@ describe('SEO sitemap domain helpers', () => {
       '/learn/math/fractions-decimals-percentages/benchmark-comparing/practice',
     );
     expect(xml).not.toContain('/try');
+    expect(xml).not.toContain('?tab=');
     for (const forbiddenPrefix of [
       '/try',
       '/admin',
@@ -116,10 +118,13 @@ describe('SEO sitemap domain helpers', () => {
     }
     expect(PUBLIC_AUTH_SCREENSHOT_ROUTES).toEqual(['/login', '/signup']);
     expect(PUBLIC_SITEMAP_ROUTES).toEqual(getPublicSitemapRoutes());
-    expect(CORE_PUBLIC_SITEMAP_ROUTES).toHaveLength(7);
-    expect(CORE_PUBLIC_SITEMAP_ROUTES.find((r) => r.path === '/press')?.lastmod).toBe('2026-12-24');
+    expect(CORE_PUBLIC_SITEMAP_ROUTES).toHaveLength(8);
+    expect(CORE_PUBLIC_SITEMAP_ROUTES.find((r) => r.path === '/press')?.lastmod).toBe('2026-12-28');
     expect(CORE_PUBLIC_SITEMAP_ROUTES.find((r) => r.path === '/press/media')?.lastmod).toBe(
-      '2026-12-24',
+      '2026-12-28',
+    );
+    expect(CORE_PUBLIC_SITEMAP_ROUTES.find((r) => r.path === '/press/social')?.lastmod).toBe(
+      '2026-12-28',
     );
     expect(CORE_PUBLIC_SITEMAP_ROUTES.find((r) => r.path === '/privacy')?.lastmod).toBe(
       '2026-12-20',
@@ -202,30 +207,35 @@ describe('SEO sitemap domain helpers', () => {
       lastmod: '2026-12-28',
       changefreq: 'weekly',
       priority: '0.8',
+      images: [{ loc: OG_IMAGES.fractions.url }],
     });
     expect(moreCutsLesson).toEqual({
       path: '/learn/math/fractions-decimals-percentages/more-cuts-make-smaller-pieces',
       lastmod: '2026-12-28',
       changefreq: 'weekly',
       priority: '0.8',
+      images: [{ loc: OG_IMAGES.fractions.url }],
     });
     expect(numberLineLesson).toEqual({
       path: '/learn/math/fractions-decimals-percentages/fractions-on-the-number-line',
       lastmod: '2026-12-28',
       changefreq: 'weekly',
       priority: '0.8',
+      images: [{ loc: OG_IMAGES.fractions.url }],
     });
     expect(sameSizeLesson).toEqual({
       path: '/learn/math/fractions-decimals-percentages/same-size-different-cuts',
       lastmod: '2026-12-28',
       changefreq: 'weekly',
       priority: '0.8',
+      images: [{ loc: OG_IMAGES.fractions.url }],
     });
     expect(benchmarkLesson).toEqual({
       path: '/learn/math/fractions-decimals-percentages/benchmark-comparing',
       lastmod: '2026-12-28',
       changefreq: 'weekly',
       priority: '0.8',
+      images: [{ loc: OG_IMAGES.fractions.url }],
     });
     expect(algebraSyllabus).toEqual({
       path: '/learn/math/algebra-i',
@@ -325,7 +335,7 @@ describe('SEO sitemap domain helpers', () => {
     expect(parseSitemapPaths(mixedXml, 'https://studytree.org')).toEqual(['/', '/learn']);
   });
 
-  it('emits Google image and video sitemap namespaces across /press and /press/media while keeping 92 page URLs', () => {
+  it('emits Google image and video sitemap namespaces across /press, /press/media, and /press/social while keeping 93 page URLs', () => {
     const xml = buildSitemapXml('https://studytree.org');
 
     expect(xml).toContain(
@@ -334,9 +344,10 @@ describe('SEO sitemap domain helpers', () => {
     expect(xml).not.toContain('<image:title>');
     expect(xml).not.toContain('<image:caption>');
     expect(xml).not.toContain('/try');
+    expect(xml).not.toContain('?tab=');
 
     const urlBlocks = xml.match(/<url>[\s\S]*?<\/url>/g) ?? [];
-    expect(urlBlocks).toHaveLength(92);
+    expect(urlBlocks).toHaveLength(93);
 
     const homeBlock = urlBlocks.find((block) =>
       block.includes('<loc>https://studytree.org/</loc>'),
@@ -355,19 +366,27 @@ describe('SEO sitemap domain helpers', () => {
     );
     expect(subitizingLessonBlock).toContain(`<image:loc>${OG_IMAGES.subitizing.url}</image:loc>`);
 
+    const fractionsCourseBlock = urlBlocks.find((block) =>
+      block.includes('<loc>https://studytree.org/learn/math/fractions-decimals-percentages</loc>'),
+    );
+    expect(fractionsCourseBlock).toContain(`<image:loc>${OG_IMAGES.fractions.url}</image:loc>`);
+
+    const fractionsLessonBlock = urlBlocks.find((block) =>
+      block.includes(
+        '<loc>https://studytree.org/learn/math/fractions-decimals-percentages/more-cuts-make-smaller-pieces</loc>',
+      ),
+    );
+    expect(fractionsLessonBlock).toContain(`<image:loc>${OG_IMAGES.fractions.url}</image:loc>`);
+
     const pressBlock = urlBlocks.find((block) =>
       block.includes('<loc>https://studytree.org/press</loc>'),
     );
     expect(pressBlock).toBeDefined();
-    expect(pressBlock).toContain('<lastmod>2026-12-24</lastmod>');
+    expect(pressBlock).toContain('<lastmod>2026-12-28</lastmod>');
 
-    const expectedPressKitImageUrls = [
-      ...PRESS_OG_CARDS.map((card) => card.pngUrl),
-      ...PRESS_CHANNEL_BANNERS.flatMap((banner) => [banner.lightUrl, banner.darkUrl]),
-      ...PRESS_BRAND_MARKS.map((mark) => mark.pngUrl),
-    ];
-    expect(expectedPressKitImageUrls).toHaveLength(16);
-    expect(pressBlock?.match(/<image:image>/g)).toHaveLength(16);
+    const expectedPressKitImageUrls = PRESS_BRAND_MARKS.map((mark) => mark.pngUrl);
+    expect(expectedPressKitImageUrls).toHaveLength(4);
+    expect(pressBlock?.match(/<image:image>/g)).toHaveLength(4);
     for (const imageUrl of expectedPressKitImageUrls) {
       expect(pressBlock, `missing /press image ${imageUrl}`).toContain(
         `<image:loc>${imageUrl}</image:loc>`,
@@ -375,15 +394,34 @@ describe('SEO sitemap domain helpers', () => {
     }
     expect(pressBlock).not.toContain('<video:video>');
 
+    const pressSocialBlock = urlBlocks.find((block) =>
+      block.includes('<loc>https://studytree.org/press/social</loc>'),
+    );
+    expect(pressSocialBlock).toBeDefined();
+    expect(pressSocialBlock).toContain('<lastmod>2026-12-28</lastmod>');
+
+    const expectedPressSocialImageUrls = [
+      ...PRESS_OG_CARDS.map((card) => card.pngUrl),
+      ...PRESS_CHANNEL_BANNERS.flatMap((banner) => [banner.lightUrl, banner.darkUrl]),
+    ];
+    expect(expectedPressSocialImageUrls).toHaveLength(15);
+    expect(pressSocialBlock?.match(/<image:image>/g)).toHaveLength(15);
+    for (const imageUrl of expectedPressSocialImageUrls) {
+      expect(pressSocialBlock, `missing /press/social image ${imageUrl}`).toContain(
+        `<image:loc>${imageUrl}</image:loc>`,
+      );
+    }
+    expect(pressSocialBlock).not.toContain('<video:video>');
+
     const pressMediaBlock = urlBlocks.find((block) =>
       block.includes('<loc>https://studytree.org/press/media</loc>'),
     );
     expect(pressMediaBlock).toBeDefined();
-    expect(pressMediaBlock).toContain('<lastmod>2026-12-24</lastmod>');
+    expect(pressMediaBlock).toContain('<lastmod>2026-12-28</lastmod>');
 
     const expectedPressMediaImageUrls = PRESS_SCREENSHOTS.map((shot) => shot.url);
-    expect(expectedPressMediaImageUrls).toHaveLength(15);
-    expect(pressMediaBlock?.match(/<image:image>/g)).toHaveLength(15);
+    expect(expectedPressMediaImageUrls).toHaveLength(22);
+    expect(pressMediaBlock?.match(/<image:image>/g)).toHaveLength(22);
     for (const imageUrl of expectedPressMediaImageUrls) {
       expect(pressMediaBlock, `missing /press/media screenshot ${imageUrl}`).toContain(
         `<image:loc>${imageUrl}</image:loc>`,
@@ -410,8 +448,8 @@ describe('SEO sitemap domain helpers', () => {
       pressMediaBlock?.match(/<video:family_friendly>yes<\/video:family_friendly>/g),
     ).toHaveLength(PRESS_VIDEO_LOOPS.length);
 
-    expect(parseSitemapPaths(xml, 'https://studytree.org')).toHaveLength(92);
-    expect(parseSitemapPaths(xml)).toHaveLength(92);
+    expect(parseSitemapPaths(xml, 'https://studytree.org')).toHaveLength(93);
+    expect(parseSitemapPaths(xml)).toHaveLength(93);
   });
 
   it('omits media XML namespaces when no valid media entries are emitted and rejects hostile media URLs', () => {

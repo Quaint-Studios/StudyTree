@@ -40,6 +40,7 @@ import MathCoursePage from './learn/math/[course]/+page.svelte';
 import MathLessonPage from './learn/math/[course]/[lesson]/+page.svelte';
 import MathPracticePage from './learn/math/[course]/[lesson]/practice/+page.svelte';
 import PressPage from './press/+page.svelte';
+import PressSocialPage from './press/social/+page.svelte';
 import PrivacyPage from './privacy/+page.svelte';
 import TermsPage from './terms/+page.svelte';
 import SignupPage from './signup/+page.svelte';
@@ -1494,6 +1495,7 @@ describe('site-wide SSR SEO, privacy, manifest, and structured data contracts', 
       fractionsL3Lesson: fractionsL3LessonRender.head,
       fractionsL4Lesson: fractionsL4LessonRender.head,
       press: render(PressPage).head,
+      pressSocial: render(PressSocialPage).head,
       privacy: render(PrivacyPage).head,
       terms: render(TermsPage).head,
       login: render(LoginPage, {
@@ -1577,34 +1579,39 @@ describe('site-wide SSR SEO, privacy, manifest, and structured data contracts', 
     assertUniqueHeadMetadata(routeRenders.fractionsCourse, {
       canonical: 'https://studytree.org/learn/math/fractions-decimals-percentages',
       robots: 'index, follow',
-      imageUrl: OG_IMAGES.general.url,
+      imageUrl: OG_IMAGES.fractions.url,
     });
     assertUniqueHeadMetadata(routeRenders.fractionsL1Lesson, {
       canonical:
         'https://studytree.org/learn/math/fractions-decimals-percentages/more-cuts-make-smaller-pieces',
       robots: 'index, follow',
-      imageUrl: OG_IMAGES.general.url,
+      imageUrl: OG_IMAGES.fractions.url,
     });
     assertUniqueHeadMetadata(routeRenders.fractionsL2Lesson, {
       canonical:
         'https://studytree.org/learn/math/fractions-decimals-percentages/fractions-on-the-number-line',
       robots: 'index, follow',
-      imageUrl: OG_IMAGES.general.url,
+      imageUrl: OG_IMAGES.fractions.url,
     });
     assertUniqueHeadMetadata(routeRenders.fractionsL3Lesson, {
       canonical:
         'https://studytree.org/learn/math/fractions-decimals-percentages/same-size-different-cuts',
       robots: 'index, follow',
-      imageUrl: OG_IMAGES.general.url,
+      imageUrl: OG_IMAGES.fractions.url,
     });
     assertUniqueHeadMetadata(routeRenders.fractionsL4Lesson, {
       canonical:
         'https://studytree.org/learn/math/fractions-decimals-percentages/benchmark-comparing',
       robots: 'index, follow',
-      imageUrl: OG_IMAGES.general.url,
+      imageUrl: OG_IMAGES.fractions.url,
     });
     assertUniqueHeadMetadata(routeRenders.press, {
       canonical: 'https://studytree.org/press',
+      robots: 'index, follow',
+      imageUrl: OG_IMAGES.press.url,
+    });
+    assertUniqueHeadMetadata(routeRenders.pressSocial, {
+      canonical: 'https://studytree.org/press/social',
       robots: 'index, follow',
       imageUrl: OG_IMAGES.press.url,
     });
@@ -1946,6 +1953,17 @@ describe('site-wide SSR SEO, privacy, manifest, and structured data contracts', 
     assertEducationalOrganizationNode(pressGraph, { expectPressContact: true });
     const pressWebPage = pressGraph.find((node) => node['@type'] === 'WebPage');
     expect(pressWebPage?.['url']).toBe('https://studytree.org/press');
+
+    const pressSocialGraph = parseSingleJsonLdGraph(routeRenders.pressSocial)['@graph'];
+    assertEducationalOrganizationNode(pressSocialGraph, { expectPressContact: true });
+    const pressSocialWebPage = pressSocialGraph.find((node) => node['@type'] === 'WebPage');
+    expect(pressSocialWebPage?.['url']).toBe('https://studytree.org/press/social');
+    const pressSocialBreadcrumb = pressSocialGraph.find(
+      (node) => node['@type'] === 'BreadcrumbList',
+    );
+    expect((pressSocialBreadcrumb?.['itemListElement'] as unknown[] | undefined)?.length).toBe(3);
+    const pressSocialImages = pressSocialGraph.filter((node) => node['@type'] === 'ImageObject');
+    expect(pressSocialImages).toHaveLength(15);
 
     const privacyGraph = parseSingleJsonLdGraph(routeRenders.privacy)['@graph'];
     assertEducationalOrganizationNode(privacyGraph);

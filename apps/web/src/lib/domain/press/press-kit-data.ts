@@ -5,6 +5,12 @@ export type PressScreenshotPreviewKind =
   | 'landing'
   | 'subitizing'
   | 'subitizing-feedback'
+  | 'subitizing-twin-frame'
+  | 'fractions-bar'
+  | 'fractions-number-line'
+  | 'fractions-equivalence'
+  | 'fractions-benchmarks'
+  | 'fractions-hub'
   | 'math-catalog'
   | 'subitizing-hub'
   | 'subitizing-overview'
@@ -23,15 +29,27 @@ export type PressVideoPreviewKind =
   | 'senior-easter-egg'
   | 'math-catalog-filter'
   | 'guest-progress-flow'
-  | 'family-child-mode';
-export type PressOgCardId = 'og-general' | 'github-social' | 'og-subitizing' | 'og-press';
+  | 'family-child-mode'
+  | 'fractions-bar-proof'
+  | 'fractions-number-line'
+  | 'fractions-equivalence';
+export type PressOgCardId =
+  'og-general' | 'github-social' | 'og-subitizing' | 'og-fractions' | 'og-press';
 export type PressChannelBannerId =
-  'banner-x' | 'banner-linkedin' | 'banner-youtube' | 'banner-discord';
+  'banner-x' | 'banner-linkedin' | 'banner-youtube' | 'banner-discord' | 'banner-bluesky';
 export type PressAltTextKey =
   | 'landingLight'
   | 'landingDark'
   | 'subitizingFiveFrame'
   | 'subitizingFeedback'
+  | 'subitizingTwinFrame'
+  | 'fractionsBarLight'
+  | 'fractionsBarDark'
+  | 'fractionsNumberLine'
+  | 'fractionsEquivalence'
+  | 'fractionsBenchmarks'
+  | 'fractionsCourseHub'
+  | 'ogFractions'
   | 'learnHub'
   | 'githubSocial'
   | 'brandMarkTransparent'
@@ -54,7 +72,10 @@ export type PressAltTextKey =
   | 'loopSeniorEasterEgg'
   | 'loopMathCatalogFilter'
   | 'loopGuestProgressFlow'
-  | 'loopFamilyChildMode';
+  | 'loopFamilyChildMode'
+  | 'loopFractionsBarProof'
+  | 'loopFractionsNumberLine'
+  | 'loopFractionsEquivalence';
 
 export interface PressTabDefinition {
   readonly id: PressTabId;
@@ -443,6 +464,22 @@ export const PRESS_ALT_TEXTS: Readonly<Record<PressAltTextKey, string>> = {
     'StudyTree Stage 1 Subitizing lesson screen on a clean white study canvas. A molded warm-birch five-frame tray holds three green cushion counters on the left and two blue counters with center marks on the right, above a five-key tactile number pad numbered 1 through 5.',
   subitizingFeedback:
     'StudyTree Subitizing lesson in Dark mode on a low-glare slate canvas. Key 5 is highlighted in green with a symmetrical burst accent, and the feedback dock below reads "Yes, 5! 3 and 2 make 5." beside a Next button.',
+  subitizingTwinFrame:
+    'StudyTree Stage 1 Unit 4 Parts That Make the Same Whole lesson in Light mode showing side-by-side twin trays connected by a lit equals bridge to prove two decompositions build the same total.',
+  fractionsBarLight:
+    'StudyTree Stage 2 Fractions lesson (Why More Cuts Shrink Each Piece) in Light mode on a white study canvas, showing aligned 1/4 and 1/8 horizontal fraction bars flush at 0 with confirmation feedback explaining why fewer cuts make larger pieces.',
+  fractionsBarDark:
+    'StudyTree Stage 2 Fractions lesson (Why More Cuts Shrink Each Piece) in Dark mode on a low-glare slate canvas, showing aligned 1/4 and 1/8 horizontal fraction bars flush at 0 after the veiled prediction opens.',
+  fractionsNumberLine:
+    'StudyTree Stage 2 Fractions on the Number Line lesson in Light mode, showing three parabolic jump arcs stepping along a bare 0 to 1 number line to confirm the pin placed at 3/4.',
+  fractionsEquivalence:
+    'StudyTree Stage 2 Same Size, Different Cuts lesson in Light mode with thirds locked out, displaying a 2/3 target bar aligned above a 4/6 built bar with dashed split lines showing equal shaded length.',
+  fractionsBenchmarks:
+    'StudyTree Stage 2 Smart Comparing and Benchmarks lesson in Light mode comparing 5/6 and 7/8, displaying aligned bars with residual gap calipers labeled 1/6 left and 1/8 left to show why 7/8 is closer to 1 whole.',
+  fractionsCourseHub:
+    'StudyTree Fractions, Decimals & Percentages course hub (/learn/math/fractions-decimals-percentages) in Light mode displaying 2 live units, 4 interactive lessons, typeset fraction notation, milestones, misconceptions, and FAQs.',
+  ogFractions:
+    'StudyTree Stage 2 Fractions OpenGraph card on a warm paper backdrop with the heading "Fractions: See why more cuts shrink each piece." beside aligned 1/4 and 1/8 horizontal fraction bars.',
   learnHub:
     'StudyTree Learner Home (/learn) showing a guest banner, the active Foundations of Mathematics track starting with Lesson 1 Subitizing, and upcoming subjects listed below.',
   githubSocial:
@@ -462,7 +499,7 @@ export const PRESS_ALT_TEXTS: Readonly<Record<PressAltTextKey, string>> = {
   subitizingCourseHub:
     'StudyTree Subitizing Course Hub (/learn/math/subitizing) displaying the Stage 1 curriculum guide, learning milestones, common misconceptions to watch for, course FAQs, and lesson launch controls.',
   subitizingLessonOverview:
-    'StudyTree Flash and Five-Frames Lesson Overview (/learn/math/subitizing/flash-and-five-frames) detailing the 8 untimed rounds, parent and instructor guidance, and prerequisite fit in Stage 1 Mathematics.',
+    'StudyTree Flash and Five-Frames Lesson Overview (/learn/math/subitizing/flash-and-five-frames) detailing the 9 untimed rounds, parent and instructor guidance, and prerequisite fit in Stage 1 Mathematics.',
   guestProgressBar:
     'StudyTree Learner Home (/learn) showing the opt-in local guest progress bar with browser-only saved sessions, zero tracking cookies, Export JSON and Clear controls, and an option for eligible learners to move progress into a free account.',
   familyChildSwitcher:
@@ -480,7 +517,7 @@ export const PRESS_ALT_TEXTS: Readonly<Record<PressAltTextKey, string>> = {
   loopHoverWaves:
     "Silent 9-second screen capture of StudyTree's three landing preview cards responding to pointer hover: five-frame counters ripple across the Mathematics card, a light beam and radial ring expand on the Science prism card, and onset-rime tiles pulse on the Reading card.",
   loopSubitizingFlow:
-    'Silent 10-second screen capture of a StudyTree Subitizing math round: dots flash briefly inside a framed tray, hide behind a translucent veil, and confirm "Yes, 5! 3 and 2 make 5." with a brief green burst when 5 is tapped, ending on a calm completion screen with no numeric percentage score.',
+    'Silent 10-second screen capture of a StudyTree Subitizing math round: dots flash briefly inside a framed tray, hide behind a translucent veil, and confirm "Yes, 5! 3 and 2 make 5." with a brief green burst when 5 is tapped, ending on a clear completion screen with no numeric percentage score.',
   loopSeniorEasterEgg:
     'Silent 7-second screen capture of StudyTree\'s signup age-group selector. Rapidly clicking the "18 or older" option emits subtle ring pulses on clicks 5 and 7, then pops with a burst animation on click 10 as the label switches to "Senior".',
   loopMathCatalogFilter:
@@ -489,6 +526,12 @@ export const PRESS_ALT_TEXTS: Readonly<Record<PressAltTextKey, string>> = {
     'Silent 9-second screen capture of StudyTree guest progress claiming on Learner Home (/learn): a signed-in parent reviews browser-saved guest progress, picks a child profile target, opens the confirmation modal, and confirms saving into the account.',
   loopFamilyChildMode:
     'Silent 10-second screen capture of StudyTree parent-managed child mode: starting on the Family dashboard (/family), launching child mode for Sprout on Learner Home (/learn), and opening the profile switcher modal with parent unlock protection.',
+  loopFractionsBarProof:
+    'Silent 10-second screen capture of StudyTree Stage 2 Why More Cuts Shrink Each Piece: a learner predicts 1/4 over 1/8 while bars stay veiled, shutters slide open to prove 1/4 is wider, and Puzzle 2 reveals why shading 1 of 4 uneven pieces does not equal 1/4.',
+  loopFractionsNumberLine:
+    'Silent 9-second screen capture of StudyTree Stage 2 Fractions on the Number Line: placing a pin onto a bare 0 to 1 number line without pre-drawn ticks, committing the estimate, and watching parabolic jump arcs confirm each equal interval.',
+  loopFractionsEquivalence:
+    'Silent 10-second screen capture of StudyTree Stage 2 Same Size, Different Cuts: with thirds locked out, a learner slices a bar into 6 equal parts, shades 4 sixths to match 2/3, and views the dashed split overlay confirming 2/3 equals 4/6.',
 } as const;
 
 export const PRESS_BRAND_MARKS: readonly PressBrandMarkAsset[] = [
@@ -634,7 +677,7 @@ const PRESS_SCREENSHOT_SEEDS: readonly PressScreenshotSeed[] = [
   {
     id: 'subitizing-overview-desktop-light',
     title: 'Flash & Five-Frames Lesson Overview (Light)',
-    meta: '2880x1800 2x PNG | 8-Round Guide & Parent Notes',
+    meta: '2880x1800 2x PNG | 9-Round Guide & Parent Notes',
     filename: 'subitizing-overview-desktop-light.png',
     previewKind: 'subitizing-overview',
     theme: 'light',
@@ -703,6 +746,69 @@ const PRESS_SCREENSHOT_SEEDS: readonly PressScreenshotSeed[] = [
     theme: 'light',
     altText: PRESS_ALT_TEXTS.feedbackInbox,
   },
+  {
+    id: 'fractions-bar-desktop-light',
+    title: 'Stage 2 Fractions Bar Comparison Proof (Light)',
+    meta: '2880x1800 2x PNG | Aligned 1/4 vs. 1/8 Bars',
+    filename: 'fractions-bar-desktop-light.png',
+    previewKind: 'fractions-bar',
+    theme: 'light',
+    altText: PRESS_ALT_TEXTS.fractionsBarLight,
+  },
+  {
+    id: 'fractions-bar-desktop-dark',
+    title: 'Stage 2 Fractions Bar Comparison Proof (Dark)',
+    meta: '2880x1800 2x PNG | Low-Glare Slate 1/4 vs. 1/8 Proof',
+    filename: 'fractions-bar-desktop-dark.png',
+    previewKind: 'fractions-bar',
+    theme: 'dark',
+    altText: PRESS_ALT_TEXTS.fractionsBarDark,
+  },
+  {
+    id: 'fractions-number-line-desktop-light',
+    title: 'Fractions Bare Number Line Jump Proof (Light)',
+    meta: '2880x1800 2x PNG | 3/4 Parabolic Jump Arcs on 0 to 1 Rail',
+    filename: 'fractions-number-line-desktop-light.png',
+    previewKind: 'fractions-number-line',
+    theme: 'light',
+    altText: PRESS_ALT_TEXTS.fractionsNumberLine,
+  },
+  {
+    id: 'fractions-equivalence-desktop-light',
+    title: 'Equivalent Fractions Dashed Split Proof (Light)',
+    meta: '2880x1800 2x PNG | Locked-Thirds 2/3 = 4/6 Split Overlay',
+    filename: 'fractions-equivalence-desktop-light.png',
+    previewKind: 'fractions-equivalence',
+    theme: 'light',
+    altText: PRESS_ALT_TEXTS.fractionsEquivalence,
+  },
+  {
+    id: 'fractions-benchmarks-desktop-light',
+    title: 'Benchmark Comparing Residual Gap Proof (Light)',
+    meta: '2880x1800 2x PNG | 5/6 vs. 7/8 Residual Gap Calipers',
+    filename: 'fractions-benchmarks-desktop-light.png',
+    previewKind: 'fractions-benchmarks',
+    theme: 'light',
+    altText: PRESS_ALT_TEXTS.fractionsBenchmarks,
+  },
+  {
+    id: 'fractions-hub-desktop-light',
+    title: 'Fractions, Decimals & Percentages Course Hub (Light)',
+    meta: '2880x1800 2x PNG | 2 Live Units, 4 Lessons & Typeset Math',
+    filename: 'fractions-hub-desktop-light.png',
+    previewKind: 'fractions-hub',
+    theme: 'light',
+    altText: PRESS_ALT_TEXTS.fractionsCourseHub,
+  },
+  {
+    id: 'subitizing-twin-frame-desktop-light',
+    title: 'Stage 1 Parts That Make the Same Whole (Light)',
+    meta: '2880x1800 2x PNG | Side-by-Side Twin Trays & Lit Equals Bridge',
+    filename: 'subitizing-twin-frame-desktop-light.png',
+    previewKind: 'subitizing-twin-frame',
+    theme: 'light',
+    altText: PRESS_ALT_TEXTS.subitizingTwinFrame,
+  },
 ] as const;
 
 export const PRESS_SCREENSHOTS: readonly PressScreenshotAsset[] =
@@ -747,7 +853,7 @@ export const PRESS_VIDEO_LOOPS: readonly PressVideoLoopAsset[] = [
   {
     id: 'subitizing-lesson-flow',
     title: 'subitizing-lesson-flow.mp4 (10s Silent Loop)',
-    meta: '1440x900 & 390x844 | Flash -> Veil -> Burst -> Completion',
+    meta: '1440x900 & 390x844 | Flash, Veil, Burst, and Completion',
     durationLabel: '10s',
     filename: 'subitizing-lesson-flow.mp4',
     url: getSafeAssetUrl('press/reels/subitizing-lesson-flow.mp4'),
@@ -791,13 +897,46 @@ export const PRESS_VIDEO_LOOPS: readonly PressVideoLoopAsset[] = [
   {
     id: 'family-child-mode',
     title: 'family-child-mode.mp4 (10s Silent Loop)',
-    meta: '1440x900 30fps H.264 | Family Dashboard -> Child Mode -> Switcher',
+    meta: '1440x900 30fps H.264 | Family Dashboard, Child Mode, and Switcher',
     durationLabel: '10s',
     filename: 'family-child-mode.mp4',
     url: getSafeAssetUrl('press/reels/family-child-mode.mp4'),
     posterUrl: getSafeAssetUrl('press/reels/family-child-mode-poster.webp'),
     previewKind: 'family-child-mode',
     altText: PRESS_ALT_TEXTS.loopFamilyChildMode,
+  },
+  {
+    id: 'fractions-bar-proof',
+    title: 'fractions-bar-proof.mp4 (10s Silent Loop)',
+    meta: '1440x900 30fps H.264 | Veiled 1/4 vs. 1/8 Bar Proof & Unequal Fourths',
+    durationLabel: '10s',
+    filename: 'fractions-bar-proof.mp4',
+    url: getSafeAssetUrl('press/reels/fractions-bar-proof.mp4'),
+    posterUrl: getSafeAssetUrl('press/reels/fractions-bar-proof-poster.webp'),
+    previewKind: 'fractions-bar-proof',
+    altText: PRESS_ALT_TEXTS.loopFractionsBarProof,
+  },
+  {
+    id: 'fractions-number-line',
+    title: 'fractions-number-line.mp4 (9s Silent Loop)',
+    meta: '1440x900 30fps H.264 | Bare Number Line Pin & Jump Arcs',
+    durationLabel: '9s',
+    filename: 'fractions-number-line.mp4',
+    url: getSafeAssetUrl('press/reels/fractions-number-line.mp4'),
+    posterUrl: getSafeAssetUrl('press/reels/fractions-number-line-poster.webp'),
+    previewKind: 'fractions-number-line',
+    altText: PRESS_ALT_TEXTS.loopFractionsNumberLine,
+  },
+  {
+    id: 'fractions-equivalence',
+    title: 'fractions-equivalence.mp4 (10s Silent Loop)',
+    meta: '1440x900 30fps H.264 | Locked Thirds, Split 6, Shade 4 & Overlay Proof',
+    durationLabel: '10s',
+    filename: 'fractions-equivalence.mp4',
+    url: getSafeAssetUrl('press/reels/fractions-equivalence.mp4'),
+    posterUrl: getSafeAssetUrl('press/reels/fractions-equivalence-poster.webp'),
+    previewKind: 'fractions-equivalence',
+    altText: PRESS_ALT_TEXTS.loopFractionsEquivalence,
   },
 ] as const;
 
@@ -846,6 +985,21 @@ export const PRESS_OG_CARDS: readonly PressOgCardAsset[] = [
     webpFilename: 'og-subitizing.webp',
     webpUrl: getSafeAssetUrl('social/og-subitizing.webp'),
     altText: PRESS_ALT_TEXTS.subitizingFiveFrame,
+  },
+  {
+    id: 'og-fractions',
+    name: 'og-fractions',
+    title: 'Fractions: See why more cuts shrink each piece.',
+    subtitle:
+      'Stage 2 Elementary Mathematics. Explore fraction bars, bare number lines, equivalence, and benchmarks right away as a guest.',
+    dimensions: '1200x630 (1.91:1)',
+    aspectRatio: '1.91 / 1',
+    capLabel: '<= 950 KB Bluesky Safe',
+    pngFilename: 'og-fractions.png',
+    pngUrl: getSafeAssetUrl('social/og-fractions.png'),
+    webpFilename: 'og-fractions.webp',
+    webpUrl: getSafeAssetUrl('social/og-fractions.webp'),
+    altText: PRESS_ALT_TEXTS.ogFractions,
   },
   {
     id: 'og-press',
@@ -924,6 +1078,21 @@ export const PRESS_CHANNEL_BANNERS: readonly PressChannelBannerAsset[] = [
     darkUrl: getSafeAssetUrl('social/banner-discord-dark.png'),
     altText:
       'StudyTree Discord server banner with top title clearance, centered StudyTree Community heading, and a five-frame math visual.',
+  },
+  {
+    id: 'banner-bluesky',
+    title: 'Bluesky / Mastodon Header',
+    dimensions: '1500x500 (3:1) | Max 2 MB',
+    aspectRatio: '3 / 1',
+    safeZoneNote: 'Center 1000x340px safe zone; lower-left 260x180px clear for profile avatar.',
+    tagline: 'Structured, open-source learning from early basics to graduate depth.',
+    metaLine: 'Free forever | Zero ads | studytree.org',
+    lightFilename: 'banner-bluesky-light.png',
+    lightUrl: getSafeAssetUrl('social/banner-bluesky-light.png'),
+    darkFilename: 'banner-bluesky-dark.png',
+    darkUrl: getSafeAssetUrl('social/banner-bluesky-dark.png'),
+    altText:
+      'StudyTree Bluesky and Mastodon header banner featuring the leaf sprout mark, StudyTree wordmark, tagline "Structured, open-source learning from early basics to graduate depth.", and "Free forever | Zero ads | studytree.org".',
   },
 ] as const;
 

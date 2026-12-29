@@ -11,56 +11,16 @@
     PRESS_VERSION_TAG,
   } from '#lib/domain/press/press-kit-data.ts';
 
-  type PressRouteTabId = 'kit' | 'social';
-
   type Props = {
-    mode: 'press' | 'media';
-    activeTab?: PressRouteTabId;
-    onSelectTab?: (tab: PressRouteTabId) => void;
+    mode: 'press' | 'media' | 'social';
     onTrackDownload: (asset: AnalyticsEventPropsMap['Press Kit Downloaded']['asset']) => void;
   };
 
-  let { mode, activeTab = 'kit', onSelectTab, onTrackDownload }: Props = $props();
+  let { mode, onTrackDownload }: Props = $props();
 
-  const PRESS_ROUTE_TABS: readonly PressRouteTabId[] = ['kit', 'social'];
   const kitTab = PRESS_TABS[0];
   const mediaTab = PRESS_TABS[1];
   const socialTab = PRESS_TABS[2];
-
-  let kitTabEl: HTMLButtonElement | undefined = $state();
-  let socialTabEl: HTMLButtonElement | undefined = $state();
-
-  function focusTab(tabId: PressRouteTabId) {
-    if (tabId === 'kit') {
-      kitTabEl?.focus();
-    } else {
-      socialTabEl?.focus();
-    }
-  }
-
-  function handleTabKeydown(event: KeyboardEvent, currentTab: PressRouteTabId) {
-    const currentIndex = PRESS_ROUTE_TABS.indexOf(currentTab);
-    const count = PRESS_ROUTE_TABS.length;
-    let targetIndex: number;
-
-    if (event.key === 'ArrowRight' || event.key === 'ArrowDown') {
-      targetIndex = (currentIndex + 1) % count;
-    } else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') {
-      targetIndex = (currentIndex - 1 + count) % count;
-    } else if (event.key === 'Home') {
-      targetIndex = 0;
-    } else if (event.key === 'End') {
-      targetIndex = count - 1;
-    } else {
-      return;
-    }
-
-    event.preventDefault();
-    const targetTab = PRESS_ROUTE_TABS[targetIndex];
-    if (!targetTab) return;
-    onSelectTab?.(targetTab);
-    focusTab(targetTab);
-  }
 </script>
 
 <section class="press-hero" aria-labelledby="press-heading">
@@ -105,67 +65,35 @@
 </section>
 
 <div class="press-tabs-bar">
-  {#if mode === 'press'}
-    <div class="press-tablist">
-      <div class="press-tablist__tabs" role="tablist" aria-label="Press Kit Sections">
-        <button
-          bind:this={kitTabEl}
-          id="press-tab-kit"
-          type="button"
-          role="tab"
-          class="press-tab"
-          class:press-tab--active={activeTab === 'kit'}
-          aria-selected={activeTab === 'kit'}
-          aria-controls="press-panel-kit"
-          tabindex={activeTab === 'kit' ? 0 : -1}
-          onclick={() => {
-            onSelectTab?.('kit');
-          }}
-          onkeydown={(event) => handleTabKeydown(event, 'kit')}
-        >
-          {kitTab.label}
-        </button>
-        <button
-          bind:this={socialTabEl}
-          id="press-tab-social"
-          type="button"
-          role="tab"
-          class="press-tab"
-          class:press-tab--active={activeTab === 'social'}
-          aria-selected={activeTab === 'social'}
-          aria-controls="press-panel-social"
-          tabindex={activeTab === 'social' ? 0 : -1}
-          onclick={() => {
-            onSelectTab?.('social');
-          }}
-          onkeydown={(event) => handleTabKeydown(event, 'social')}
-        >
-          {socialTab.label}
-        </button>
-      </div>
-      <a id="press-tab-media" href={resolve('/press/media')} class="press-tab">
-        {mediaTab.label}
-      </a>
-    </div>
-  {:else}
-    <nav class="press-tablist" aria-label="Press Kit Sections">
-      <a id="press-tab-kit" href={resolve('/press')} class="press-tab">
-        {kitTab.label}
-      </a>
-      <!-- eslint-disable-next-line svelte/no-navigation-without-resolve -->
-      <a id="press-tab-social" href="{resolve('/press')}?tab=social" class="press-tab">
-        {socialTab.label}
-      </a>
-      <a
-        id="press-tab-media"
-        href={resolve('/press/media')}
-        class="press-tab press-tab--active"
-        aria-current="page"
-      >
-        {mediaTab.label}
-      </a>
-    </nav>
-  {/if}
+  <nav class="press-tablist" aria-label="Press Kit Sections">
+    <a
+      id="press-tab-kit"
+      href={resolve('/press')}
+      class="press-tab"
+      class:press-tab--active={mode === 'press'}
+      aria-current={mode === 'press' ? 'page' : undefined}
+    >
+      {kitTab.label}
+    </a>
+    <a
+      id="press-tab-media"
+      href={resolve('/press/media')}
+      class="press-tab"
+      class:press-tab--active={mode === 'media'}
+      aria-current={mode === 'media' ? 'page' : undefined}
+    >
+      {mediaTab.label}
+    </a>
+    <a
+      id="press-tab-social"
+      href={resolve('/press/social')}
+      class="press-tab"
+      class:press-tab--active={mode === 'social'}
+      aria-current={mode === 'social' ? 'page' : undefined}
+    >
+      {socialTab.label}
+    </a>
+  </nav>
   <span class="pill pill--mono">SVG | 2x PNG | Silent MP4</span>
 </div>
 
@@ -231,13 +159,6 @@
     box-shadow: var(--color-track-shadow);
   }
 
-  .press-tablist__tabs {
-    display: inline-flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 4px;
-  }
-
   .press-tab {
     display: inline-flex;
     align-items: center;
@@ -292,8 +213,7 @@
       align-items: stretch;
     }
 
-    .press-tablist,
-    .press-tablist__tabs {
+    .press-tablist {
       width: 100%;
       display: grid;
       grid-template-columns: 1fr;

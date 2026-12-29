@@ -50,6 +50,7 @@ const SITEMAP_IMAGE_NS = 'http://www.google.com/schemas/sitemap-image/1.1';
 const SITEMAP_VIDEO_NS = 'http://www.google.com/schemas/sitemap-video/1.1';
 const GENERAL_OG_IMAGE_URL = getSafeAssetUrl('social/og-general.png');
 const SUBITIZING_OG_IMAGE_URL = getSafeAssetUrl('social/og-subitizing.png');
+const FRACTIONS_OG_IMAGE_URL = getSafeAssetUrl('social/og-fractions.png');
 const PRESS_VIDEO_PUBLICATION_DATE = '2026-12-21';
 const DURATION_SECONDS_PATTERN = /^(\d+)s$/i;
 const ALLOWED_MEDIA_HOSTS = new Set<string>(['assets.studytree.org', 'studytree.org']);
@@ -61,10 +62,13 @@ function parseDurationLabelSeconds(label: string): number | undefined {
   return Number.isInteger(seconds) && seconds > 0 ? seconds : undefined;
 }
 
-const PRESS_KIT_SITEMAP_IMAGES: readonly SitemapImageEntry[] = [
+const PRESS_KIT_SITEMAP_IMAGES: readonly SitemapImageEntry[] = PRESS_BRAND_MARKS.map((mark) => ({
+  loc: mark.pngUrl,
+}));
+
+const PRESS_SOCIAL_SITEMAP_IMAGES: readonly SitemapImageEntry[] = [
   ...PRESS_OG_CARDS.map((card) => ({ loc: card.pngUrl })),
   ...PRESS_CHANNEL_BANNERS.flatMap((banner) => [{ loc: banner.lightUrl }, { loc: banner.darkUrl }]),
-  ...PRESS_BRAND_MARKS.map((mark) => ({ loc: mark.pngUrl })),
 ];
 
 const PRESS_MEDIA_SITEMAP_IMAGES: readonly SitemapImageEntry[] = PRESS_SCREENSHOTS.map((shot) => ({
@@ -82,6 +86,7 @@ const PRESS_MEDIA_SITEMAP_VIDEOS: readonly SitemapVideoEntry[] = PRESS_VIDEO_LOO
 
 const LIVE_MATH_COURSE_SITEMAP_IMAGES: Readonly<Record<string, readonly SitemapImageEntry[]>> = {
   subitizing: [{ loc: SUBITIZING_OG_IMAGE_URL }],
+  'fractions-decimals-percentages': [{ loc: FRACTIONS_OG_IMAGE_URL }],
 };
 
 /**
@@ -101,18 +106,25 @@ export const CORE_PUBLIC_SITEMAP_ROUTES: readonly SitemapRoute[] = [
   { path: '/learn/math', lastmod: '2026-12-20', changefreq: 'weekly', priority: '0.85' },
   {
     path: '/press',
-    lastmod: '2026-12-24',
+    lastmod: '2026-12-28',
     changefreq: 'monthly',
     priority: '0.7',
     images: PRESS_KIT_SITEMAP_IMAGES,
   },
   {
     path: '/press/media',
-    lastmod: '2026-12-24',
+    lastmod: '2026-12-28',
     changefreq: 'monthly',
     priority: '0.7',
     images: PRESS_MEDIA_SITEMAP_IMAGES,
     videos: PRESS_MEDIA_SITEMAP_VIDEOS,
+  },
+  {
+    path: '/press/social',
+    lastmod: '2026-12-28',
+    changefreq: 'monthly',
+    priority: '0.7',
+    images: PRESS_SOCIAL_SITEMAP_IMAGES,
   },
   { path: '/privacy', lastmod: '2026-12-20', changefreq: 'monthly', priority: '0.5' },
   { path: '/terms', lastmod: '2026-12-20', changefreq: 'monthly', priority: '0.5' },

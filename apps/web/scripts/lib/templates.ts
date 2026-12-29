@@ -280,6 +280,110 @@ function renderFiveFrameSvg(options: {
   </svg>`;
 }
 
+function renderFractionsBarProofSvg(options: {
+  readonly idPrefix: string;
+  readonly theme: PressTheme;
+}): string {
+  const palette = getPalette(options.theme);
+  const isDark = options.theme === 'dark';
+  const hatchStroke = isDark ? 'rgba(8, 38, 64, 0.38)' : 'rgba(10, 68, 110, 0.3)';
+  const cutLine = isDark ? 'rgba(244, 244, 246, 0.24)' : 'rgba(23, 24, 28, 0.3)';
+  const cutLineLeaf = isDark ? 'rgba(13, 40, 6, 0.44)' : 'rgba(13, 40, 6, 0.38)';
+  const cutLineSky = isDark ? 'rgba(8, 38, 64, 0.46)' : 'rgba(10, 56, 92, 0.42)';
+  const alignStroke = isDark ? '#fbbf24' : '#d97706';
+
+  const barX = 8;
+  const barW = 340;
+  const barH = 56;
+  const row1Y = 58;
+  const row2Y = 136;
+  const quarterW = barW / 4;
+  const eighthW = barW / 8;
+  const alignX = barX + quarterW;
+  const badgeX = 360;
+  const badgeW = 72;
+
+  const quarterSeams = [1, 2, 3]
+    .map((idx) => {
+      const x = barX + idx * quarterW;
+      const stroke = idx === 1 ? cutLineLeaf : cutLine;
+      return `<line x1="${x}" y1="${row1Y}" x2="${x}" y2="${row1Y + barH}" stroke="${stroke}" stroke-width="2" />`;
+    })
+    .join('');
+
+  const eighthSeams = [1, 2, 3, 4, 5, 6, 7]
+    .map((idx) => {
+      const x = barX + idx * eighthW;
+      const stroke = idx <= 2 ? cutLineSky : cutLine;
+      return `<line x1="${x}" y1="${row2Y}" x2="${x}" y2="${row2Y + barH}" stroke="${stroke}" stroke-width="2" />`;
+    })
+    .join('');
+
+  return `<svg width="100%" viewBox="0 0 440 218" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Aligned fraction bars comparing 1/4 in green above two 1/8 pieces in hatched sky blue">
+    <defs>
+      <linearGradient id="${options.idPrefix}-leaf-grad" x1="0%" y1="0%" x2="0%" y2="100%">
+        <stop offset="0%" stop-color="${palette.manipATop}" />
+        <stop offset="100%" stop-color="${palette.manipABot}" />
+      </linearGradient>
+      <linearGradient id="${options.idPrefix}-sky-grad" x1="0%" y1="0%" x2="0%" y2="100%">
+        <stop offset="0%" stop-color="${palette.manipBTop}" />
+        <stop offset="100%" stop-color="${palette.manipBBot}" />
+      </linearGradient>
+      <pattern id="${options.idPrefix}-sky-hatch" width="10" height="10" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+        <line x1="0" y1="0" x2="0" y2="10" stroke="${hatchStroke}" stroke-width="3" />
+      </pattern>
+      <clipPath id="${options.idPrefix}-bar-top">
+        <rect x="${barX}" y="${row1Y}" width="${barW}" height="${barH}" rx="12" />
+      </clipPath>
+      <clipPath id="${options.idPrefix}-bar-bot">
+        <rect x="${barX}" y="${row2Y}" width="${barW}" height="${barH}" rx="12" />
+      </clipPath>
+    </defs>
+
+    <rect x="${barX}" y="4" width="214" height="32" rx="16" fill="${palette.brandSubtle}" stroke="${palette.brandSubtleBorder}" stroke-width="1.5" />
+    <text x="${barX + 107}" y="25" text-anchor="middle" font-family="'Plus Jakarta Sans', system-ui, sans-serif" font-size="14" font-weight="700" fill="${palette.brandSubtleFg}">2 pieces of 1/8 = 1/4</text>
+
+    <rect x="${barX}" y="${row1Y}" width="${barW}" height="${barH}" rx="12" fill="${palette.studySurface}" />
+    <g clip-path="url(#${options.idPrefix}-bar-top)">
+      <rect x="${barX}" y="${row1Y}" width="${quarterW}" height="${barH}" fill="url(#${options.idPrefix}-leaf-grad)" />
+      <rect x="${barX}" y="${row1Y}" width="${quarterW}" height="2" fill="rgba(255, 255, 255, 0.38)" />
+      <rect x="${barX}" y="${row1Y + barH - 4}" width="${quarterW}" height="4" fill="${palette.manipALip}" />
+      ${quarterSeams}
+    </g>
+    <rect x="${barX}" y="${row1Y}" width="${barW}" height="${barH}" rx="12" fill="none" stroke="${palette.studyBorder}" stroke-width="1.5" />
+
+    <rect x="${badgeX}" y="${row1Y}" width="${badgeW}" height="${barH}" rx="12" fill="${palette.brandSubtle}" stroke="${palette.manipARim}" stroke-width="1.5" />
+    <text x="${badgeX + badgeW / 2}" y="${row1Y + 21}" text-anchor="middle" font-family="'Outfit', system-ui, sans-serif" font-size="17" font-weight="700" fill="${palette.brandSubtleFg}">1</text>
+    <line x1="${badgeX + 26}" y1="${row1Y + 28}" x2="${badgeX + 46}" y2="${row1Y + 28}" stroke="${palette.brandSubtleFg}" stroke-width="2" stroke-linecap="round" />
+    <text x="${badgeX + badgeW / 2}" y="${row1Y + 46}" text-anchor="middle" font-family="'Outfit', system-ui, sans-serif" font-size="17" font-weight="700" fill="${palette.brandSubtleFg}">4</text>
+
+    <rect x="${barX}" y="${row2Y}" width="${barW}" height="${barH}" rx="12" fill="${palette.studySurface}" />
+    <g clip-path="url(#${options.idPrefix}-bar-bot)">
+      <rect x="${barX}" y="${row2Y}" width="${eighthW}" height="${barH}" fill="url(#${options.idPrefix}-sky-grad)" />
+      <rect x="${barX}" y="${row2Y}" width="${eighthW}" height="${barH}" fill="url(#${options.idPrefix}-sky-hatch)" />
+      <rect x="${barX}" y="${row2Y}" width="${eighthW}" height="2" fill="rgba(255, 255, 255, 0.36)" />
+      <rect x="${barX}" y="${row2Y + barH - 4}" width="${eighthW}" height="4" fill="${palette.manipBLip}" />
+
+      <rect x="${barX + eighthW}" y="${row2Y}" width="${eighthW}" height="${barH}" fill="url(#${options.idPrefix}-sky-grad)" opacity="0.84" />
+      <rect x="${barX + eighthW}" y="${row2Y}" width="${eighthW}" height="${barH}" fill="url(#${options.idPrefix}-sky-hatch)" />
+      <rect x="${barX + eighthW + 1}" y="${row2Y + 1}" width="${eighthW - 2}" height="${barH - 2}" rx="4" fill="none" stroke="${palette.manipBLip}" stroke-width="2" stroke-dasharray="5 3" />
+      ${eighthSeams}
+    </g>
+    <rect x="${barX}" y="${row2Y}" width="${barW}" height="${barH}" rx="12" fill="none" stroke="${palette.studyBorder}" stroke-width="1.5" />
+
+    <rect x="${badgeX}" y="${row2Y}" width="${badgeW}" height="${barH}" rx="12" fill="${palette.infoSubtle}" stroke="${palette.manipBRim}" stroke-width="1.5" />
+    <text x="${badgeX + badgeW / 2}" y="${row2Y + 21}" text-anchor="middle" font-family="'Outfit', system-ui, sans-serif" font-size="17" font-weight="700" fill="${palette.infoFg}">1</text>
+    <line x1="${badgeX + 26}" y1="${row2Y + 28}" x2="${badgeX + 46}" y2="${row2Y + 28}" stroke="${palette.infoFg}" stroke-width="2" stroke-linecap="round" />
+    <text x="${badgeX + badgeW / 2}" y="${row2Y + 46}" text-anchor="middle" font-family="'Outfit', system-ui, sans-serif" font-size="17" font-weight="700" fill="${palette.infoFg}">8</text>
+
+    <line x1="${alignX}" y1="44" x2="${alignX}" y2="202" stroke="${alignStroke}" stroke-width="2.5" stroke-dasharray="5 4" stroke-linecap="round" />
+    <circle cx="${alignX}" cy="44" r="3.5" fill="${alignStroke}" />
+
+    <text x="${barX}" y="213" text-anchor="start" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="13" font-weight="600" fill="${palette.studyMuted}">0</text>
+    <text x="${barX + barW}" y="213" text-anchor="end" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="13" font-weight="600" fill="${palette.studyMuted}">1</text>
+  </svg>`;
+}
+
 function renderBrandLockupHtml(
   theme: PressTheme,
   iconPx: number,
@@ -642,7 +746,7 @@ export function renderAppIconHtml(sizePx: number, theme: PressTheme = 'light'): 
 }
 
 /**
- * Renders any of the 4 OpenGraph and GitHub social preview cards with every
+ * Renders any of the 5 OpenGraph and GitHub social preview cards with every
  * text block, pill, and visual strictly inside a >= 48px outer margin safe box.
  */
 export function renderOgCardHtml(cardId: PressOgCardId, theme: PressTheme = 'light'): string {
@@ -716,7 +820,7 @@ export function renderOgCardHtml(cardId: PressOgCardId, theme: PressTheme = 'lig
   } else if (cardId === 'og-subitizing') {
     leftHtml = `
       <div style="display:flex;flex-direction:column;gap:20px;">
-        <span style="${pillBrand}width:fit-content;">Stage 1 | Lesson 1</span>
+        <span style="${pillBrand}width:fit-content;">Stage 1 | Course 01</span>
         <h1 style="font-family:'Outfit',system-ui,sans-serif;font-size:46px;font-weight:700;line-height:1.08;letter-spacing:-0.025em;color:${palette.text};">
           Subitizing: Spot small groups at a glance.
         </h1>
@@ -732,7 +836,28 @@ export function renderOgCardHtml(cardId: PressOgCardId, theme: PressTheme = 'lig
         </div>
         ${renderKeypadStripHtml(theme, 5, 52)}
       </div>`;
-  } else {
+  } else if (cardId === 'og-fractions') {
+    const cardShadow =
+      theme === 'dark' ? '0 18px 42px rgba(0, 0, 0, 0.36)' : '0 16px 38px rgba(28, 27, 24, 0.08)';
+    leftHtml = `
+      <div style="display:flex;flex-direction:column;gap:18px;">
+        <span style="${pillBrand}width:fit-content;">Stage 2 | Course 09</span>
+        <h1 style="font-family:'Outfit',system-ui,sans-serif;font-size:45px;font-weight:700;line-height:1.08;letter-spacing:-0.025em;color:${palette.text};">
+          Fractions: See why more cuts shrink each piece.
+        </h1>
+        <p style="font-size:19.5px;line-height:1.45;color:${palette.textSecondary};">
+          Stage 2 Elementary Mathematics. Explore fraction bars, bare number lines, equivalence, and benchmarks right away as a guest.
+        </p>
+        <div style="font-family:'JetBrains Mono',ui-monospace,monospace;font-size:15px;font-weight:500;color:${palette.textMuted};margin-top:2px;">
+          studytree.org | Free | Open Source
+        </div>
+      </div>`;
+
+    rightHtml = `
+      <div style="background:${palette.studyBg};border:1px solid ${palette.studyBorder};border-radius:24px;padding:26px 24px 20px;display:flex;flex-direction:column;gap:12px;box-shadow:${cardShadow};">
+        ${renderFractionsBarProofSvg({ idPrefix: `og-frac-${theme}`, theme })}
+      </div>`;
+  } else if (cardId === 'og-press') {
     leftHtml = `
       <div style="display:flex;flex-direction:column;gap:20px;">
         ${renderBrandLockupHtml(theme, 40, 34, true)}
@@ -760,6 +885,9 @@ export function renderOgCardHtml(cardId: PressOgCardId, theme: PressTheme = 'lig
           <span style="${pillBase}">Silent MP4</span>
         </div>
       </div>`;
+  } else {
+    const exhaustive: never = cardId;
+    throw new Error(`Unsupported OpenGraph card id: ${String(exhaustive)}`);
   }
 
   const body = `
@@ -772,8 +900,8 @@ export function renderOgCardHtml(cardId: PressOgCardId, theme: PressTheme = 'lig
 }
 
 /**
- * Renders all 4 social channel banners (X, LinkedIn, YouTube, Discord) in Light
- * or Dark themes while strictly obeying platform HUD and avatar safe zones.
+ * Renders all 5 social channel banners (X, LinkedIn, YouTube, Discord, Bluesky)
+ * in Light or Dark themes while strictly obeying platform HUD and avatar safe zones.
  */
 export function renderChannelBannerHtml(bannerId: PressChannelBannerId, theme: PressTheme): string {
   const palette = getPalette(theme);
@@ -836,22 +964,48 @@ export function renderChannelBannerHtml(bannerId: PressChannelBannerId, theme: P
     return wrapHtmlDocument({ width: 2560, height: 1440, theme, body });
   }
 
-  const body = `
-    <div style="width:100%;height:100%;display:flex;align-items:center;justify-content:center;padding:240px 288px 162px;background:radial-gradient(circle at 50% 42%, ${palette.brandSubtle}, ${palette.bg} 68%);">
-      <div style="display:flex;flex-direction:column;align-items:center;gap:24px;text-align:center;max-width:1160px;">
-        ${inlineTreeMarkSvg(120)}
-        <div style="font-family:'Outfit',system-ui,sans-serif;font-size:66px;font-weight:700;letter-spacing:-0.025em;line-height:1.08;color:${palette.text};">
-          <span style="font-weight:500;">Study</span><span style="color:#7ecf58;">Tree</span> Community
+  if (bannerId === 'banner-bluesky') {
+    const body = `
+      <div style="width:100%;height:100%;display:flex;align-items:center;justify-content:center;padding:80px 250px 80px 280px;background:radial-gradient(circle at 84% 20%, ${theme === 'dark' ? 'rgba(126, 207, 88, 0.1)' : 'rgba(126, 207, 88, 0.14)'}, transparent 48%), ${palette.bg};">
+        <div style="display:flex;align-items:center;gap:34px;max-width:970px;">
+          ${inlineTreeMarkSvg(104)}
+          <div style="display:flex;flex-direction:column;gap:10px;">
+            <div style="font-family:'Outfit',system-ui,sans-serif;font-size:56px;font-weight:700;letter-spacing:-0.025em;line-height:1.05;color:${palette.text};">
+              <span style="font-weight:500;">Study</span><span style="color:#7ecf58;">Tree</span>
+            </div>
+            <div style="font-size:24px;line-height:1.35;color:${palette.textSecondary};">
+              Structured, open-source learning from early basics to graduate depth.
+            </div>
+            <div style="font-family:'JetBrains Mono',ui-monospace,monospace;font-size:18px;font-weight:500;color:${palette.textMuted};margin-top:4px;">
+              Free forever | Zero ads | studytree.org
+            </div>
+          </div>
         </div>
-        <div style="font-size:30px;line-height:1.4;color:${palette.textSecondary};">
-          Open-source curriculum contributors, educators, and self-learners.
+      </div>`;
+    return wrapHtmlDocument({ width: 1500, height: 500, theme, body });
+  }
+
+  if (bannerId === 'banner-discord') {
+    const body = `
+      <div style="width:100%;height:100%;display:flex;align-items:center;justify-content:center;padding:240px 288px 162px;background:radial-gradient(circle at 50% 42%, ${palette.brandSubtle}, ${palette.bg} 68%);">
+        <div style="display:flex;flex-direction:column;align-items:center;gap:24px;text-align:center;max-width:1160px;">
+          ${inlineTreeMarkSvg(120)}
+          <div style="font-family:'Outfit',system-ui,sans-serif;font-size:66px;font-weight:700;letter-spacing:-0.025em;line-height:1.08;color:${palette.text};">
+            <span style="font-weight:500;">Study</span><span style="color:#7ecf58;">Tree</span> Community
+          </div>
+          <div style="font-size:30px;line-height:1.4;color:${palette.textSecondary};">
+            Open-source curriculum contributors, educators, and self-learners.
+          </div>
+          <div style="width:520px;margin-top:8px;">
+            ${renderFiveFrameSvg({ idPrefix: 'banner-dc', theme, showBars: true })}
+          </div>
         </div>
-        <div style="width:520px;margin-top:8px;">
-          ${renderFiveFrameSvg({ idPrefix: 'banner-dc', theme, showBars: true })}
-        </div>
-      </div>
-    </div>`;
-  return wrapHtmlDocument({ width: 1920, height: 1080, theme, body });
+      </div>`;
+    return wrapHtmlDocument({ width: 1920, height: 1080, theme, body });
+  }
+
+  const exhaustive: never = bannerId;
+  throw new Error(`Unsupported channel banner id: ${String(exhaustive)}`);
 }
 
 /**

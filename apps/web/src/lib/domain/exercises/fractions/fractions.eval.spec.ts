@@ -328,7 +328,7 @@ function buildEvalLessonSpecs(): readonly FractionsLessonSpec[] {
           targetDen: 2,
           nlMode: 'three-halves',
           katexKeys: ['1/2', '2/2', '3/2', '4/2'],
-          hit: { title: 'Boss cleared.', body: 'Three halves land halfway between 1 and 2.' },
+          hit: { title: 'Right past 1 whole.', body: 'Three halves land halfway between 1 and 2.' },
           missAtOrBelowOne: { title: 'Keep going past 1.', body: 'Two halves reach 1.' },
           missTooCloseOne: { title: 'Not far enough past 1.', body: 'Aim halfway to 2.' },
           missTooCloseTwo: { title: 'Too close to 2.', body: '4/2 reaches 2.' },
@@ -477,14 +477,14 @@ function buildEvalLessonSpecs(): readonly FractionsLessonSpec[] {
       isCourseFinale: true,
       dualCue: { a: 'leaf-solid', b: 'sky-hatch' },
       completion: {
-        strongTitle: 'Stage 2 Fractions complete!',
-        strongKicker: 'All 4 Lessons Finished',
+        strongTitle: 'Nice work!',
         strongBody: 'You compared fractions cleanly using landmarks.',
         growingTitle: 'Good practice!',
-        growingKicker: 'All 4 Lessons Finished',
         growingBody: 'You practiced mental comparing strategies carefully.',
         trickyTitle: 'That set was tricky.',
         trickyBody: 'Run this set again to sharpen your landmark instincts.',
+        courseCompleteTitle: 'Stage 2 Fractions complete!',
+        courseCompleteKicker: 'All 4 Lessons Finished',
       },
       puzzles: [
         {
@@ -906,8 +906,14 @@ describe('Fractions Curriculum Eval: 100-seed deterministic MVU simulation', () 
           }
 
           const settledVis = getFractionsVisualState(state);
-          if (settledVis.kind === 'equiv-bar' || settledVis.kind === 'mystery-bar') {
+          if (settledVis.kind === 'mystery-bar') {
             expect(settledVis.showLockLine).toBe(state.feedback?.outcome === 'correct');
+            expect(settledVis.showUserBadge).toBe(true);
+          } else if (settledVis.kind === 'equiv-bar') {
+            expect(settledVis.showLockLine).toBe(true);
+            expect(settledVis.gapBracket).toBeNull();
+            expect(settledVis.userBar.shadedPct).toBe(settledVis.refBar.shadedPct);
+            expect(settledVis.userBar.overlaySeamsPct).toEqual([]);
           }
 
           [state] = updateFractions(state, { type: 'AdvancePuzzle' });

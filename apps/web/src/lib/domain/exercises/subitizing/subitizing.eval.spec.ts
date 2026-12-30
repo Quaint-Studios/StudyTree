@@ -13,6 +13,7 @@ import {
   buildTeachStimulus,
   DOT_CANVAS,
   generateStimulus,
+  getActiveTeachSpec,
   getCurrentRound,
   getVisibleStimulus,
   initSubitizing,
@@ -800,7 +801,8 @@ describe('Subitizing Curriculum Eval: 100-seed MVU reachability and determinism'
       expect(transferState.feedback?.correct).toBe(false);
       expect(transferState.feedback?.isRetry).toBe(false);
       expect(transferState.feedback?.diagnosticCode).toBe('grouping-blindness');
-      expect(transferState.feedback?.customSubtitle).toBe(transferRound.missFeedback);
+      expect(transferState.feedback?.hintKind).toBe('miss-single-part');
+      expect(transferState.feedback?.customSubtitle).toBeUndefined();
       expect(transferState.remediationCount).toBe(1);
 
       const scaffold = transferState.rounds[1]!;
@@ -813,5 +815,58 @@ describe('Subitizing Curriculum Eval: 100-seed MVU reachability and determinism'
 
     expect(matchLeftCount).toBeGreaterThan(20);
     expect(matchRightCount).toBeGreaterThan(20);
+  });
+
+  it('guarantees mid-round See Example never reveals the active round answer across all rounds of L1 to L4', async () => {
+    for (const specId of ALL_SUBITIZING_SPEC_IDS) {
+      const spec = (await loadSubitizingLessonSpec(specId))!;
+      expect(spec, specId).not.toBeNull();
+
+      for (let roundIdx = 0; roundIdx < spec.rounds.length; roundIdx += 1) {
+        const round = spec.rounds[roundIdx]!;
+        let { state } = initSubitizing({ spec, seed: 100 + roundIdx });
+        ({ state } = updateSubitizing(state, { type: 'AdvanceTeach' }));
+        ({ state } = updateSubitizing(state, { type: 'StartPractice' }));
+
+        const activeRoundState: typeof state = {
+          ...state,
+          roundIndex: roundIdx,
+          phase: 'awaiting-answer',
+          stimulus: buildRoundStimulus(round, 100 + roundIdx),
+          feedback: null,
+        };
+        const opened = updateSubitizing(activeRoundState, { type: 'OpenTeach' }).state;
+        expect(opened.phase, `${specId} ${round.id}`).toBe('teach');
+
+        const activeTeach = getActiveTeachSpec(opened);
+        expect(activeTeach, `${specId} ${round.id}`).not.toBeNull();
+        if (!activeTeach) continue;
+
+        expect(activeTeach.ctaLabel, `${specId} ${round.id}`).toBe('Back to Practice');
+        expect(
+          verifyStimulusGeometry(buildTeachStimulus(activeTeach, 1)).valid,
+          `${specId} ${round.id} step 1`,
+        ).toBe(true);
+        expect(
+          verifyStimulusGeometry(buildTeachStimulus(activeTeach, 2)).valid,
+          `${specId} ${round.id} step 2`,
+        ).toBe(true);
+
+        if (round.taskMode === 'fill-to-target') {
+          expect(
+            activeTeach.parts[0] === round.givenPart && activeTeach.parts[1] === round.targetCount,
+          ).toBe(false);
+          expect(activeTeach.parts[1], `${specId} ${round.id} fill delta`).not.toBe(
+            round.targetCount,
+          );
+        } else {
+          const activeWhole = round.wholeCount ?? round.targetCount;
+          expect(activeTeach.targetCount, `${specId} ${round.id} target`).not.toBe(activeWhole);
+          expect(activeTeach.targetCount, `${specId} ${round.id} answer`).not.toBe(
+            round.targetCount,
+          );
+        }
+      }
+    }
   });
 });

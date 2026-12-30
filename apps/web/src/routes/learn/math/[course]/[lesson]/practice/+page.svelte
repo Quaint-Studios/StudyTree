@@ -13,11 +13,17 @@
 
   type PracticePageData = Omit<
     PageData,
-    'exitHref' | 'fractionsSpec' | 'lessonSpec' | 'nextLesson' | 'renderedMathMap'
+    | 'exitHref'
+    | 'fractionsSpec'
+    | 'lessonSpec'
+    | 'nextLesson'
+    | 'priorCourseLessonsCompleted'
+    | 'renderedMathMap'
   > & {
     readonly exitHref?: string;
     readonly lessonSpec?: SubitizingLessonSpec | null;
     readonly fractionsSpec?: FractionsLessonSpec | null;
+    readonly priorCourseLessonsCompleted?: boolean;
     readonly renderedMathMap?: Readonly<Record<string, string>>;
     readonly nextLesson?: NextLessonLink | null;
   };
@@ -54,6 +60,7 @@
   courseTitle={data.courseTitle}
   isGuest={!data.user}
   {activeChildName}
+  priorCourseLessonsCompleted={data.priorCourseLessonsCompleted ?? false}
   spec={data.lessonSpec ?? undefined}
   fractionsSpec={data.fractionsSpec ?? undefined}
   renderedMathMap={data.renderedMathMap ?? {}}

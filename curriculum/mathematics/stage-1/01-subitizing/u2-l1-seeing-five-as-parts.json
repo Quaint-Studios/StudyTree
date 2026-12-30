@@ -85,34 +85,35 @@
       "missFeedback": "3 are already in the tray. 2 more fill all 5 spots."
     },
     {
-      "id": "u2l1-r4-fill-to-5-from-4",
+      "id": "u2l1-r4-fill-to-5-from-2",
       "layout": "five-frame",
-      "targetCount": 1,
+      "targetCount": 3,
       "wholeCount": 5,
-      "givenPart": 4,
-      "parts": [4, 1],
+      "givenPart": 2,
+      "parts": [2, 3],
       "maxKeys": 5,
       "shape": "cushion",
       "flashMs": 0,
       "band": "conceptual",
       "taskMode": "fill-to-target",
       "prompt": "How many more to fill 5?",
-      "correctFeedback": "4 and 1 fill all 5 spots.",
-      "missTitle": "You needed 1 more.",
-      "missFeedback": "4 are already in the tray. 1 more fills all 5 spots."
+      "correctFeedback": "2 and 3 fill all 5 spots.",
+      "missTitle": "You needed 3 more.",
+      "missFeedback": "2 are already in the tray. 3 more fill all 5 spots."
     },
     {
-      "id": "u2l1-r5-five-frame-2-3",
+      "id": "u2l1-r5-five-frame-3-1",
       "layout": "five-frame",
-      "targetCount": 5,
-      "parts": [2, 3],
+      "targetCount": 4,
+      "parts": [3, 1],
       "maxKeys": 5,
       "shape": "cushion",
       "flashMs": 850,
       "band": "conceptual",
       "taskMode": "keypad",
-      "correctFeedback": "2 and 3 make 5.",
-      "missFeedback": "Every spot in the 5-frame is full: 2 and 3 make 5."
+      "emptyWellOutline": true,
+      "correctFeedback": "3 and 1 make 4, with 1 spot open.",
+      "missFeedback": "Not quite full: 3 and 1 leave 1 empty spot, making 4."
     },
     {
       "id": "u2l1-r6-five-frame-uniform-5",
@@ -128,30 +129,31 @@
       "missFeedback": "Every spot in the 5-frame is full. All one color still makes 5."
     },
     {
-      "id": "u2l1-r7-clusters-3-2",
+      "id": "u2l1-r7-clusters-2-3",
       "layout": "grouped-clusters",
       "targetCount": 5,
-      "parts": [3, 2],
+      "parts": [2, 3],
       "maxKeys": 5,
       "shape": "cushion",
       "flashMs": 800,
       "band": "transfer",
       "taskMode": "keypad",
       "correctFeedback": "Different layout, still 5.",
-      "missFeedback": "See the two parts: 3 and 2 make 5."
+      "missFeedback": "See the two parts: 2 and 3 make 5."
     },
     {
-      "id": "u2l1-r8-hex-five-frame-4-1",
+      "id": "u2l1-r8-hex-five-frame-2-2",
       "layout": "five-frame",
-      "targetCount": 5,
-      "parts": [4, 1],
+      "targetCount": 4,
+      "parts": [2, 2],
       "maxKeys": 5,
       "shape": "hex",
       "flashMs": 800,
       "band": "transfer",
       "taskMode": "keypad",
-      "correctFeedback": "Different layout, still 5.",
-      "missFeedback": "Every spot in the 5-frame is full: 4 and 1 make 5."
+      "emptyWellOutline": true,
+      "correctFeedback": "2 and 2 make 4, with 1 spot open.",
+      "missFeedback": "Not quite full: 2 and 2 leave 1 empty spot, making 4."
     }
   ],
   "provenance": {

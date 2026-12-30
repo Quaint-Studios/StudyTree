@@ -80,6 +80,8 @@ export interface FractionsCompletionCopySpec {
   readonly growingBody: string;
   readonly trickyTitle: string;
   readonly trickyBody: string;
+  readonly courseCompleteTitle?: string;
+  readonly courseCompleteKicker?: string;
 }
 
 export interface FractionsPuzzleBase {
@@ -128,6 +130,7 @@ export interface MysteryBarPuzzleSpec extends FractionsPuzzleBase {
   readonly hitEquivalent: FeedbackTemplateCopy;
   readonly missShort: FeedbackCopy;
   readonly missLong: FeedbackCopy;
+  readonly missReveal?: FeedbackCopy;
 }
 
 export interface OpenConstraintPuzzleSpec extends FractionsPuzzleBase {
@@ -142,6 +145,7 @@ export interface OpenConstraintPuzzleSpec extends FractionsPuzzleBase {
   readonly missNotUnit: FeedbackCopy;
   readonly missTooBig: FeedbackCopy;
   readonly missTooSmall: FeedbackCopy;
+  readonly missReveal?: FeedbackCopy;
 }
 
 export interface TickMistakePuzzleSpec extends FractionsPuzzleBase {
@@ -169,6 +173,7 @@ export interface NumberLinePuzzleBase extends FractionsPuzzleBase {
   readonly targetDen: number;
   readonly nlMode: NumberLineMode;
   readonly hit: FeedbackCopy;
+  readonly missReveal?: FeedbackCopy;
 }
 
 export interface NumberLineHalfWarmupSpec extends NumberLinePuzzleBase {
@@ -231,6 +236,7 @@ export interface EquivBarPuzzleBase extends FractionsPuzzleBase {
   readonly lockedCuts: readonly number[];
   readonly refNum: number;
   readonly refDen: number;
+  readonly missReveal?: FeedbackCopy;
 }
 
 export interface EquivBarExactFourthsSpec extends EquivBarPuzzleBase {

@@ -505,17 +505,36 @@ describe('Subitizing lesson.json schema validation', () => {
       prompt: 'How many more to fill 5?',
     });
     expect(seeingFive?.rounds[3]).toMatchObject({
-      id: 'u2l1-r4-fill-to-5-from-4',
+      id: 'u2l1-r4-fill-to-5-from-2',
       taskMode: 'fill-to-target',
       wholeCount: 5,
-      givenPart: 4,
-      targetCount: 1,
-      parts: [4, 1],
+      givenPart: 2,
+      targetCount: 3,
+      parts: [2, 3],
       prompt: 'How many more to fill 5?',
     });
+    expect(seeingFive?.rounds[4]).toMatchObject({
+      id: 'u2l1-r5-five-frame-3-1',
+      layout: 'five-frame',
+      targetCount: 4,
+      parts: [3, 1],
+      emptyWellOutline: true,
+    });
     expect(seeingFive?.rounds[5]?.uniformStimulusColor).toBe(true);
-    expect(seeingFive?.rounds[6]?.layout).toBe('grouped-clusters');
-    expect(seeingFive?.rounds[7]?.shape).toBe('hex');
+    expect(seeingFive?.rounds[6]).toMatchObject({
+      id: 'u2l1-r7-clusters-2-3',
+      layout: 'grouped-clusters',
+      targetCount: 5,
+      parts: [2, 3],
+    });
+    expect(seeingFive?.rounds[7]).toMatchObject({
+      id: 'u2l1-r8-hex-five-frame-2-2',
+      layout: 'five-frame',
+      targetCount: 4,
+      parts: [2, 2],
+      shape: 'hex',
+      emptyWellOutline: true,
+    });
     expect(seeingFive?.completion?.strongBody).toBe('You spotted the parts that fill 5 with ease.');
     expect(parseSubitizingLessonSpec(seeingFive)).toEqual(seeingFive);
     expect(await loadSubitizingLessonSpec('seeing-five-as-parts')).toBe(seeingFive);
@@ -2146,7 +2165,7 @@ describe('Subitizing MVU engine transitions, safety guards, and completion tiers
       expect(feedbackVisibleR3.parts).toEqual([3, 2]);
     }
 
-    // Advance into R4 (fill-to-5 from 4): placedWellIndices resets to [] and enters awaiting-answer directly.
+    // Advance into R4 (fill-to-5 from 2): placedWellIndices resets to [] and enters awaiting-answer directly.
     const toR4 = updateSubitizing(state, { type: 'AdvanceRound' });
     state = toR4.state;
     expect(state.roundIndex).toBe(3);
@@ -2154,22 +2173,26 @@ describe('Subitizing MVU engine transitions, safety guards, and completion tiers
     expect(state.placedWellIndices).toEqual([]);
     expect(toR4.effects).toEqual([]);
 
-    // Well 3 is locked on R4 (givenPart = 4), well 4 is unlocked.
-    expect(updateSubitizing(state, { type: 'ToggleWell', wellIndex: 3 }).state).toBe(state);
+    // Wells 0 and 1 are locked on R4 (givenPart = 2); wells 2, 3, and 4 are unlocked.
+    expect(updateSubitizing(state, { type: 'ToggleWell', wellIndex: 1 }).state).toBe(state);
+    ({ state } = updateSubitizing(state, { type: 'ToggleWell', wellIndex: 2 }));
+    ({ state } = updateSubitizing(state, { type: 'ToggleWell', wellIndex: 3 }));
     ({ state } = updateSubitizing(state, { type: 'ToggleWell', wellIndex: 4 }));
     const hitR4 = updateSubitizing(state, { type: 'CheckConstructive', nowMs: 1100 });
     state = hitR4.state;
     expect(state.phase).toBe('feedback');
     expect(state.feedback?.correct).toBe(true);
-    expect(state.feedback?.customSubtitle).toBe('4 and 1 fill all 5 spots.');
+    expect(state.feedback?.customSubtitle).toBe('2 and 3 fill all 5 spots.');
     expect(hitR4.effects).toEqual([
-      { type: 'TriggerBurstVfx', answer: 1, triggerCount: state.vfxTriggerCount },
+      { type: 'TriggerBurstVfx', answer: 3, triggerCount: state.vfxTriggerCount },
     ]);
 
-    // Advance through R5 to R6 (uniformStimulusColor: true, single-color full 5-frame).
+    // Advance through R5 (contrast 4-spot check) to R6 (uniformStimulusColor: true, single-color full 5-frame).
     ({ state } = updateSubitizing(state, { type: 'AdvanceRound' }));
     expect(state.phase).toBe('flashing');
-    ({ state } = playCurrentRound(state, 5));
+    ({ state } = playCurrentRound(state, 4));
+    expect(state.feedback?.correct).toBe(true);
+    expect(state.feedback?.customSubtitle).toBe('3 and 1 make 4, with 1 spot open.');
     ({ state } = updateSubitizing(state, { type: 'AdvanceRound' }));
     expect(state.roundIndex).toBe(5);
     expect(getCurrentRound(state).uniformStimulusColor).toBe(true);
@@ -2656,16 +2679,18 @@ describe('Subitizing MVU engine transitions, safety guards, and completion tiers
       ]);
     }
 
-    // Advance to R4 (build-other-way 5, givenPart 4 on five-frame).
+    // Advance to R4 (build-other-way 5, ref 4+1, givenPart 2 on five-frame).
     ({ state } = updateSubitizing(state, { type: 'AdvanceRound' }));
     expect(state.phase).toBe('awaiting-answer');
-    ({ state } = updateSubitizing(state, { type: 'ToggleWell', wellIndex: 4 }));
+    ({ state } = updateSubitizing(state, { type: 'ToggleWell', wellIndex: 2 }));
     ({ state } = updateSubitizing(state, { type: 'ClearPlaced' }));
     expect(state.placedWellIndices).toEqual([]);
+    ({ state } = updateSubitizing(state, { type: 'ToggleWell', wellIndex: 2 }));
+    ({ state } = updateSubitizing(state, { type: 'ToggleWell', wellIndex: 3 }));
     ({ state } = updateSubitizing(state, { type: 'ToggleWell', wellIndex: 4 }));
     ({ state } = updateSubitizing(state, { type: 'CheckConstructive', latencyMs: 1100 }));
     expect(state.feedback?.correct).toBe(true);
-    expect(state.feedback?.customSubtitle).toBe('3 and 2 is 5, and 4 and 1 is 5.');
+    expect(state.feedback?.customSubtitle).toBe('4 and 1 is 5, and 2 and 3 is 5.');
 
     // Advance to R5 (build-other-way 6, givenPart 3 on ten-frame for both trays).
     ({ state } = updateSubitizing(state, { type: 'AdvanceRound' }));
@@ -2722,9 +2747,8 @@ describe('Subitizing MVU engine transitions, safety guards, and completion tiers
     expect(state.feedback?.correct).toBe(false);
     expect(state.feedback?.isRetry).toBe(false);
     expect(state.feedback?.diagnosticCode).toBe('grouping-blindness');
-    expect(state.feedback?.customSubtitle).toBe(
-      '3 green and 3 blue together make 6. Both parts count.',
-    );
+    expect(state.feedback?.hintKind).toBe('miss-single-part');
+    expect(state.feedback?.customSubtitle).toBeUndefined();
     expect(state.remediationCount).toBe(1);
     expect(state.rounds[state.roundIndex + 1]).toMatchObject({
       layout: 'ten-frame',
@@ -2757,9 +2781,8 @@ describe('Subitizing MVU engine transitions, safety guards, and completion tiers
     expect(state.feedback?.correct).toBe(false);
     expect(state.feedback?.isRetry).toBe(false);
     expect(state.feedback?.diagnosticCode).toBe('grouping-blindness');
-    expect(state.feedback?.customSubtitle).toBe(
-      '4 green and 1 blue together make 5. Both parts count.',
-    );
+    expect(state.feedback?.hintKind).toBe('miss-single-part');
+    expect(state.feedback?.customSubtitle).toBeUndefined();
     expect(state.remediationCount).toBe(2);
     expect(state.rounds[state.roundIndex + 1]).toMatchObject({
       layout: 'five-frame',
@@ -3036,20 +3059,31 @@ describe('Subitizing MVU engine transitions, safety guards, and completion tiers
     expect(state.remediationCount).toBe(0);
     expect(state.rounds).toHaveLength(9);
 
-    // Advance to R6 (ten-frame 6) and confirm See Example resolves the ten-frame teach variant.
+    // Advance to R6 (ten-frame 6) and confirm See Example resolves the non-colliding 5+2=7 ten-frame variant.
     ({ state } = updateSubitizing(state, { type: 'AdvanceRound' }));
     ({ state } = playCurrentRound(state, 4));
     ({ state } = updateSubitizing(state, { type: 'AdvanceRound' }));
     ({ state } = playCurrentRound(state, 5));
     ({ state } = updateSubitizing(state, { type: 'AdvanceRound' }));
     expect(getCurrentRound(state).layout).toBe('ten-frame');
-    expect(getActiveTeachSpec(state)?.id).toBe('teach-l1-ten-frame');
+    expect(getActiveTeachSpec(state)?.id).toBe('teach-l1-ten-frame-alt-7');
+    expect(getActiveTeachSpec(state)?.targetCount).toBe(7);
+    expect(getActiveTeachSpec(state)?.ctaLabel).toBe('Back to Practice');
 
     ({ state } = updateSubitizing(state, { type: 'OpenTeach' }));
     expect(state.phase).toBe('teach');
     expect(getVisibleStimulus(state)?.kind).toBe('ten-frame');
     ({ state } = updateSubitizing(state, { type: 'AdvanceTeach' }));
-    expect(getVisibleStimulus(state)?.targetCount).toBe(6);
+    expect(getVisibleStimulus(state)?.targetCount).toBe(7);
+
+    // On R7 (ten-frame 7), See Example resolves the primary 5+1=6 ten-frame variant with Back to Practice CTA.
+    ({ state } = updateSubitizing(state, { type: 'StartPractice' }));
+    ({ state } = playCurrentRound(state, 6));
+    ({ state } = updateSubitizing(state, { type: 'AdvanceRound' }));
+    expect(getCurrentRound(state).targetCount).toBe(7);
+    expect(getActiveTeachSpec(state)?.id).toBe('teach-l1-ten-frame');
+    expect(getActiveTeachSpec(state)?.targetCount).toBe(6);
+    expect(getActiveTeachSpec(state)?.ctaLabel).toBe('Back to Practice');
 
     // Schema validator rejects empty, duplicate-id, and duplicate-layout teachVariants.
     expect(() =>
@@ -3070,5 +3104,130 @@ describe('Subitizing MVU engine transitions, safety guards, and completion tiers
         ],
       }),
     ).toThrow(/duplicate teach variant layout/i);
+  });
+
+  it('resolves non-colliding mid-round teach pairs across L1 to L4, emits single-part and empty-spot diagnostics, and uses horizontal tidy-2 dice', async () => {
+    // Tidy canonical-dice 2 uses a clean horizontal pair centered vertically.
+    const tidyTwo = generateStimulus(
+      {
+        id: 'tidy-2',
+        layout: 'canonical-dice',
+        targetCount: 2,
+        maxKeys: 5,
+        shape: 'cushion',
+        flashMs: 1000,
+        band: 'remediation',
+      },
+      1,
+    );
+    expect(tidyTwo.kind).toBe('dots');
+    if (tidyTwo.kind === 'dots') {
+      expect(tidyTwo.tokens.map((t) => ({ x: t.x, y: t.y }))).toEqual([
+        { x: 122, y: 100 },
+        { x: 198, y: 100 },
+      ]);
+    }
+    expect(verifyStimulusGeometry(tidyTwo).valid).toBe(true);
+
+    // L2 mid-round See Example switches to 3+1=4 on keypad 5 rounds and 1+4=5 on fill rounds.
+    const l2Spec = (await loadSubitizingLessonSpec('seeing-five-as-parts'))!;
+    let l2State = initSubitizing({ spec: l2Spec, seed: 5 }).state;
+    expect(getActiveTeachSpec(l2State)?.targetCount).toBe(5);
+    expect(getActiveTeachSpec(l2State)?.ctaLabel).toBe('Start Practice');
+
+    ({ state: l2State } = updateSubitizing(l2State, { type: 'AdvanceTeach' }));
+    ({ state: l2State } = updateSubitizing(l2State, { type: 'StartPractice' }));
+    ({ state: l2State } = updateSubitizing(l2State, { type: 'OpenTeach' }));
+    expect(getActiveTeachSpec(l2State)?.targetCount).toBe(4);
+    expect(getActiveTeachSpec(l2State)?.parts).toEqual([3, 1]);
+    expect(getActiveTeachSpec(l2State)?.ctaLabel).toBe('Back to Practice');
+
+    // Fill round R3 (3+2) switches to 1+4=5 so it never matches 3+2 or 2+3.
+    const l2FillTeach = getActiveTeachSpec({ ...l2State, roundIndex: 2, phase: 'teach' });
+    expect(l2FillTeach?.targetCount).toBe(5);
+    expect(l2FillTeach?.parts).toEqual([1, 4]);
+    expect(l2FillTeach?.step1Caption).toBe('First, 1 green counter.');
+    expect(l2FillTeach?.caption).toBe("1 and 4 fill the whole row. That's 5!");
+
+    // Contrast round R5 (targetCount 4) keeps primary 3+2=5 example with Back to Practice CTA.
+    const l2ContrastTeach = getActiveTeachSpec({ ...l2State, roundIndex: 4, phase: 'teach' });
+    expect(l2ContrastTeach?.targetCount).toBe(5);
+    expect(l2ContrastTeach?.parts).toEqual([3, 2]);
+    expect(l2ContrastTeach?.ctaLabel).toBe('Back to Practice');
+
+    // L2 R4 fill-to-target miss with 2 placed (matches parts[0] = 2) keeps custom missFeedback instead of miss-single-part.
+    const l2FillR4Spec: SubitizingLessonSpec = {
+      ...l2Spec,
+      teach: undefined,
+      rounds: [l2Spec.rounds[3]!],
+    };
+    let fillR4 = initSubitizing({ spec: l2FillR4Spec, seed: 3 }).state;
+    ({ state: fillR4 } = updateSubitizing(fillR4, { type: 'ToggleWell', wellIndex: 2 }));
+    ({ state: fillR4 } = updateSubitizing(fillR4, { type: 'ToggleWell', wellIndex: 3 }));
+    ({ state: fillR4 } = updateSubitizing(fillR4, { type: 'CheckConstructive', nowMs: 900 }));
+    expect(fillR4.feedback?.isRetry).toBe(true);
+    ({ state: fillR4 } = updateSubitizing(fillR4, { type: 'RetryRound' }));
+    ({ state: fillR4 } = updateSubitizing(fillR4, { type: 'CheckConstructive', nowMs: 900 }));
+    expect(fillR4.feedback?.hintKind).toBe('miss-parts');
+    expect(fillR4.feedback?.customSubtitle).toBe(
+      '2 are already in the tray. 3 more fill all 5 spots.',
+    );
+
+    // L3 R1 single-part miss (picking 5 on 5+1=6) emits miss-single-part with customSubtitle undefined.
+    const l3Spec = (await loadSubitizingLessonSpec('building-six-to-ten-ten-frame'))!;
+    let l3R1 = initSubitizing({
+      spec: { ...l3Spec, teach: undefined, rounds: [l3Spec.rounds[0]!] },
+      seed: 3,
+      initialSteadyMode: true,
+    }).state;
+    ({ state: l3R1 } = updateSubitizing(l3R1, { type: 'SubmitAnswer', answer: 5, latencyMs: 800 }));
+    ({ state: l3R1 } = updateSubitizing(l3R1, { type: 'RetryRound' }));
+    ({ state: l3R1 } = updateSubitizing(l3R1, { type: 'SubmitAnswer', answer: 5, latencyMs: 800 }));
+    expect(l3R1.feedback?.hintKind).toBe('miss-single-part');
+    expect(l3R1.feedback?.customSubtitle).toBeUndefined();
+
+    // L3 R3 empty-spot miss (picking 2 on 8 with 2 empty spots) and L3 R4 (picking 1 on 9) emit miss-empty-spots.
+    for (const [roundIdx, emptyPick] of [
+      [2, 2],
+      [3, 1],
+      [6, 1],
+      [7, 2],
+    ] as const) {
+      let emptyState = initSubitizing({
+        spec: { ...l3Spec, teach: undefined, rounds: [l3Spec.rounds[roundIdx]!] },
+        seed: 7,
+        initialSteadyMode: true,
+      }).state;
+      ({ state: emptyState } = updateSubitizing(emptyState, {
+        type: 'SubmitAnswer',
+        answer: emptyPick,
+        latencyMs: 900,
+      }));
+      ({ state: emptyState } = updateSubitizing(emptyState, { type: 'RetryRound' }));
+      ({ state: emptyState } = updateSubitizing(emptyState, {
+        type: 'SubmitAnswer',
+        answer: emptyPick,
+        latencyMs: 900,
+      }));
+      expect(emptyState.feedback?.hintKind).toBe('miss-empty-spots');
+      expect(emptyState.feedback?.customSubtitle).toBeUndefined();
+    }
+
+    // L4 mid-round See Example switches to 3+2 = 4+1 (5) on total-4 rounds and keeps 2+2 = 3+1 (4) on total-5 rounds.
+    const l4Spec = (await loadSubitizingLessonSpec('parts-that-make-the-same-whole'))!;
+    let l4State = initSubitizing({ spec: l4Spec, seed: 5 }).state;
+    ({ state: l4State } = updateSubitizing(l4State, { type: 'AdvanceTeach' }));
+    ({ state: l4State } = updateSubitizing(l4State, { type: 'StartPractice' }));
+    const l4R1Teach = getActiveTeachSpec({ ...l4State, roundIndex: 0, phase: 'teach' });
+    expect(l4R1Teach?.targetCount).toBe(4);
+    expect(l4R1Teach?.ctaLabel).toBe('Back to Practice');
+
+    for (const rIdx of [1, 2] as const) {
+      const l4AltTeach = getActiveTeachSpec({ ...l4State, roundIndex: rIdx, phase: 'teach' });
+      expect(l4AltTeach?.targetCount).toBe(5);
+      expect(l4AltTeach?.referenceParts).toEqual([3, 2]);
+      expect(l4AltTeach?.parts).toEqual([4, 1]);
+      expect(l4AltTeach?.ctaLabel).toBe('Back to Practice');
+    }
   });
 });

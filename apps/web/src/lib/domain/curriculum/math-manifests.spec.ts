@@ -121,9 +121,9 @@ describe('lazy per-course Mathematics manifests', () => {
     expect(adjacentFromL1?.next).toEqual({
       href: '/learn/math/subitizing/seeing-five-as-parts',
       title: 'Seeing 5 as Parts',
-      meta: 'Unit 2',
+      meta: '',
       statusLabel: null,
-      badge: 'Unit 2',
+      badge: 'Enters Unit 2',
     });
 
     const adjacentFromU2L1 = manifest
@@ -143,9 +143,9 @@ describe('lazy per-course Mathematics manifests', () => {
     expect(adjacentFromU2L2?.next).toEqual({
       href: '/learn/math/subitizing/parts-that-make-the-same-whole',
       title: 'Parts That Make the Same Whole',
-      meta: 'Unit 4',
+      meta: '',
       statusLabel: null,
-      badge: 'Unit 4',
+      badge: 'Enters Unit 4',
     });
   });
 
@@ -284,9 +284,9 @@ describe('lazy per-course Mathematics manifests', () => {
       next: {
         href: '/learn/math/fractions-decimals-percentages/same-size-different-cuts',
         title: 'Same Size, Different Cuts',
-        meta: 'Unit 2',
+        meta: '',
         statusLabel: null,
-        badge: 'Unit 2',
+        badge: 'Enters Unit 2',
       },
     });
 
@@ -294,9 +294,9 @@ describe('lazy per-course Mathematics manifests', () => {
       prev: {
         href: '/learn/math/fractions-decimals-percentages/fractions-on-the-number-line',
         title: 'Fractions on the Number Line',
-        meta: 'Unit 1',
+        meta: '',
         statusLabel: null,
-        badge: 'Unit 1',
+        badge: 'Back to Unit 1',
       },
       next: {
         href: '/learn/math/fractions-decimals-percentages/benchmark-comparing',

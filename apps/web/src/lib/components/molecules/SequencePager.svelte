@@ -36,10 +36,17 @@
           {#if prev.badge}
             <span class="seq-pager__badge">{prev.badge}</span>
           {/if}
-          <span>
-            {prev.meta}{#if prev.statusLabel}
-              &middot; {prev.statusLabel}{/if}
-          </span>
+          {#if prev.meta || prev.statusLabel}
+            <span>
+              {#if prev.meta && prev.statusLabel}
+                {prev.meta} &middot; {prev.statusLabel}
+              {:else if prev.meta}
+                {prev.meta}
+              {:else}
+                {prev.statusLabel}
+              {/if}
+            </span>
+          {/if}
         </span>
       </a>
     {/if}
@@ -52,10 +59,17 @@
         </span>
         <span class="seq-pager__title">{next.title}</span>
         <span class="seq-pager__meta">
-          <span>
-            {next.meta}{#if next.statusLabel}
-              &middot; {next.statusLabel}{/if}
-          </span>
+          {#if next.meta || next.statusLabel}
+            <span>
+              {#if next.meta && next.statusLabel}
+                {next.meta} &middot; {next.statusLabel}
+              {:else if next.meta}
+                {next.meta}
+              {:else}
+                {next.statusLabel}
+              {/if}
+            </span>
+          {/if}
           {#if next.badge}
             <span class="seq-pager__badge">{next.badge}</span>
           {/if}

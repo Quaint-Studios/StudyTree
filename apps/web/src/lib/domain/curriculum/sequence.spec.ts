@@ -119,18 +119,18 @@ describe('getAdjacentMathLessons', () => {
       next: {
         href: '/learn/math/subitizing/seeing-five-as-parts',
         title: 'Seeing 5 as Parts',
-        meta: 'Unit 2',
+        meta: '',
         statusLabel: null,
-        badge: 'Unit 2',
+        badge: 'Enters Unit 2',
       },
     });
     expect(getAdjacentMathLessons(subitizing, 'seeing-five-as-parts')).toEqual({
       prev: {
         href: '/learn/math/subitizing/flash-and-five-frames',
         title: 'Flash & Five-Frames (2 to 8)',
-        meta: 'Unit 1',
+        meta: '',
         statusLabel: null,
-        badge: 'Unit 1',
+        badge: 'Back to Unit 1',
       },
       next: {
         href: '/learn/math/subitizing/building-six-to-ten-ten-frame',
@@ -151,18 +151,18 @@ describe('getAdjacentMathLessons', () => {
       next: {
         href: '/learn/math/subitizing/parts-that-make-the-same-whole',
         title: 'Parts That Make the Same Whole',
-        meta: 'Unit 4',
+        meta: '',
         statusLabel: null,
-        badge: 'Unit 4',
+        badge: 'Enters Unit 4',
       },
     });
     expect(getAdjacentMathLessons(subitizing, 'parts-that-make-the-same-whole')).toEqual({
       prev: {
         href: '/learn/math/subitizing/building-six-to-ten-ten-frame',
         title: 'Building 6 to 10 on a Ten-Frame',
-        meta: 'Unit 2',
+        meta: '',
         statusLabel: null,
-        badge: 'Unit 2',
+        badge: 'Back to Unit 2',
       },
       next: null,
     });
@@ -203,18 +203,18 @@ describe('getAdjacentMathLessons', () => {
       next: {
         href: '/learn/math/fractions-decimals-percentages/same-size-different-cuts',
         title: 'Same Size, Different Cuts',
-        meta: 'Unit 2',
+        meta: '',
         statusLabel: null,
-        badge: 'Unit 2',
+        badge: 'Enters Unit 2',
       },
     });
     expect(getAdjacentMathLessons(fractions, 'same-size-different-cuts')).toEqual({
       prev: {
         href: '/learn/math/fractions-decimals-percentages/fractions-on-the-number-line',
         title: 'Fractions on the Number Line',
-        meta: 'Unit 1',
+        meta: '',
         statusLabel: null,
-        badge: 'Unit 1',
+        badge: 'Back to Unit 1',
       },
       next: {
         href: '/learn/math/fractions-decimals-percentages/benchmark-comparing',
@@ -323,9 +323,9 @@ describe('getAdjacentMathLessons', () => {
     expect(middle?.next).toEqual({
       href: '/learn/math/subitizing/lesson-three',
       title: 'Structured Ten-Frames',
-      meta: 'Unit 2',
+      meta: '',
       statusLabel: 'Planned',
-      badge: 'Unit 2',
+      badge: 'Enters Unit 2',
     });
 
     expect(getAdjacentMathLessons(multiLessonManifest, 'missing-lesson')).toBeNull();

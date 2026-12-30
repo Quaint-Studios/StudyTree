@@ -580,12 +580,16 @@ describe('FractionsLesson organism', () => {
     assertZeroDuplicateSvgIds();
     assertTypographyAndTouchTargets();
 
-    // Attempt-1 miss (1/4 is too short for 1/3): target '?' stays hidden
+    // Attempt-1 miss (1/4 is too short for 1/3): target '?' stays hidden while learner's submitted 1/4 shows
     await page.getByRole('button', { name: 'Check' }).click();
     await expect.element(page.getByRole('status').getByText('A bit too short.')).toBeVisible();
     await expect.element(page.getByText('Too short')).toBeVisible();
     expect(document.querySelectorAll('.gap-bracket')).toHaveLength(1);
     expect(document.querySelector('[data-target-badge="true"]')?.textContent?.trim()).toBe('?');
+    expect(document.querySelector('[data-user-badge="true"]')?.textContent?.trim()).not.toBe('?');
+    expect(
+      document.querySelector('[data-user-badge="true"] .fraction-expr')?.getAttribute('aria-label'),
+    ).toBe('one fourth');
     expect(document.querySelectorAll('[data-bar-variant="mystery"] .cut-seam')).toHaveLength(0);
     await expect.element(page.getByRole('button', { name: 'Continue' })).not.toBeInTheDocument();
 
@@ -1073,12 +1077,12 @@ describe('FractionsLesson organism', () => {
 
     await page.getByRole('button', { name: 'Continue' }).click();
 
-    // L2-P6: Boss 3/2 on 0..2
+    // L2-P6: 3/2 on 0..2
     await expect.element(page.getByText('6 of 6')).toBeVisible();
     const p6Slider = document.querySelector('[role="slider"]') as HTMLElement | null;
     await dispatchRailDrag(p6Slider!, 0.5, 0.75);
     await page.getByRole('button', { name: 'Check' }).click();
-    await expect.element(page.getByRole('status').getByText('Boss cleared.')).toBeVisible();
+    await expect.element(page.getByRole('status').getByText('Right past 1 whole.')).toBeVisible();
     expect(document.querySelectorAll('[data-hop-arc]')).toHaveLength(3);
     expect(document.querySelectorAll('[data-hop-tone="leaf"]')).toHaveLength(2);
     expect(document.querySelectorAll('[data-hop-tone="sky"]')).toHaveLength(1);
@@ -1146,7 +1150,7 @@ describe('FractionsLesson organism', () => {
     const p6 = document.querySelector('[role="slider"]') as HTMLElement;
     await dispatchRailDrag(p6, 0.5, 0.75);
     await page.getByRole('button', { name: 'Check' }).click();
-    await expect.element(page.getByRole('status').getByText('Boss cleared.')).toBeVisible();
+    await expect.element(page.getByRole('status').getByText('Right past 1 whole.')).toBeVisible();
     await page.getByRole('button', { name: 'Continue' }).click();
 
     // Strong completion with zero raw percentages and course return link
@@ -1290,20 +1294,27 @@ describe('FractionsLesson organism', () => {
     expect(document.querySelectorAll('[data-overlay-seam="true"]')).toHaveLength(0);
     expect(document.querySelectorAll('.gap-bracket')).toHaveLength(0);
 
-    // Retry -> pick 4 cuts (zero auto-shading: remains 1), submit length mismatch -> gap bracket without lock line
+    // Retry -> pick 4 cuts (zero auto-shading: remains 1), submit Attempt-2 miss -> auto-reveals 2/4 proof bar + top overlay cuts
     await page.getByRole('button', { name: 'Try Again' }).click();
     await page.getByRole('button', { name: '4 equal pieces' }).click();
     const p1SliderAfterCut = document.querySelector('[role="slider"]') as HTMLElement | null;
     expect(p1SliderAfterCut?.getAttribute('aria-valuenow')).toBe('1');
     await page.getByRole('button', { name: 'Check' }).click();
-    await expect.element(page.getByRole('status').getByText('Almost matched.')).toBeVisible();
-    await expect.element(page.getByText('Too short')).toBeVisible();
+    await expect
+      .element(page.getByRole('status').getByText('Here is the equal match: 2/4.'))
+      .toBeVisible();
+    await expect.element(page.getByText('1/2 = 2/4')).toBeVisible();
     expect(document.querySelector('.bar-row--user.is-slid-row')).not.toBeNull();
-    expect(document.querySelectorAll('.gap-bracket')).toHaveLength(1);
-    expect(document.querySelectorAll('[data-lock-line="true"]')).toHaveLength(0);
-    expect(document.querySelectorAll('[data-overlay-seam="true"]')).toHaveLength(0);
+    expect(document.querySelectorAll('.gap-bracket')).toHaveLength(0);
+    expect(document.querySelectorAll('[data-lock-line="true"]')).toHaveLength(1);
+    expect(
+      document.querySelectorAll('[data-equiv-ref-row="true"] [data-overlay-seam="true"]'),
+    ).toHaveLength(2);
+    expect(
+      document.querySelectorAll('[data-equiv-user-row="true"] [data-overlay-seam="true"]'),
+    ).toHaveLength(0);
 
-    // Retry -> shade to 2/4 -> solve reveals Leaf lock line + 1/2 = 2/4 callout + dashed overlay cut
+    // Retry -> shade to 2/4 -> solve reveals Leaf lock line + 1/2 = 2/4 callout + 2 dashed overlay cuts on top bar
     await page.getByRole('button', { name: 'Try Again' }).click();
     const p1SliderSolve = document.querySelector('[role="slider"]') as HTMLElement | null;
     p1SliderSolve?.focus();
@@ -1313,7 +1324,12 @@ describe('FractionsLesson organism', () => {
     await expect.element(page.getByRole('status').getByText('Same length.')).toBeVisible();
     await expect.element(page.getByText('1/2 = 2/4')).toBeVisible();
     expect(document.querySelectorAll('[data-lock-line="true"]')).toHaveLength(1);
-    expect(document.querySelectorAll('[data-overlay-seam="true"]')).toHaveLength(1);
+    expect(
+      document.querySelectorAll('[data-equiv-ref-row="true"] [data-overlay-seam="true"]'),
+    ).toHaveLength(2);
+    expect(
+      document.querySelectorAll('[data-equiv-user-row="true"] [data-overlay-seam="true"]'),
+    ).toHaveLength(0);
     assertZeroDuplicateSvgIds();
 
     await page.getByRole('button', { name: 'Continue' }).click();
@@ -1341,7 +1357,12 @@ describe('FractionsLesson organism', () => {
     await expect.element(page.getByRole('status').getByText('Great discovery.')).toBeVisible();
     await expect.element(page.getByText('2/3 = 4/6')).toBeVisible();
     expect(document.querySelectorAll('[data-lock-line="true"]')).toHaveLength(1);
-    expect(document.querySelectorAll('[data-overlay-seam="true"]')).toHaveLength(2);
+    expect(
+      document.querySelectorAll('[data-equiv-ref-row="true"] [data-overlay-seam="true"]'),
+    ).toHaveLength(3);
+    expect(
+      document.querySelectorAll('[data-equiv-user-row="true"] [data-overlay-seam="true"]'),
+    ).toHaveLength(0);
 
     await page.getByRole('button', { name: 'Continue' }).click();
 
@@ -1361,7 +1382,12 @@ describe('FractionsLesson organism', () => {
     await expect.element(page.getByRole('status').getByText('Great discovery.')).toBeVisible();
     await expect.element(page.getByText('1/3 = 2/6')).toBeVisible();
     expect(document.querySelectorAll('[data-lock-line="true"]')).toHaveLength(1);
-    expect(document.querySelectorAll('[data-overlay-seam="true"]')).toHaveLength(1);
+    expect(
+      document.querySelectorAll('[data-equiv-ref-row="true"] [data-overlay-seam="true"]'),
+    ).toHaveLength(3);
+    expect(
+      document.querySelectorAll('[data-equiv-user-row="true"] [data-overlay-seam="true"]'),
+    ).toHaveLength(0);
 
     await page.getByRole('button', { name: 'Continue' }).click();
 
@@ -1908,9 +1934,9 @@ describe('FractionsLesson organism', () => {
 
     await page.getByRole('button', { name: 'Continue' }).click();
 
-    // 3 of 6 first-try -> Growing Course Finale completion (0 raw scores, Next Lesson omitted)
+    // 3 of 6 first-try as guest -> honest single-lesson Growing completion (no course-complete kicker)
     await expect.element(page.getByRole('heading', { name: 'Good practice!' })).toBeVisible();
-    await expect.element(page.getByText('All 4 Lessons Finished')).toBeVisible();
+    await expect.element(page.getByText('All 4 Lessons Finished')).not.toBeInTheDocument();
     await expect.element(page.getByText(/%|\/\s*6/)).not.toBeInTheDocument();
     await expect.element(page.getByRole('link', { name: /Next Lesson/ })).not.toBeInTheDocument();
     await expect
@@ -1952,6 +1978,7 @@ describe('FractionsLesson organism', () => {
       renderedMathMap: L4_TEST_MATH_MAP,
       isGuest: false,
       activeChildName: 'Maya',
+      priorCourseLessonsCompleted: true,
       exitHref: '/learn/math/fractions-decimals-percentages/benchmark-comparing',
       courseHref: '/learn/math/fractions-decimals-percentages',
       courseTitle: 'Fractions, Decimals & Percentages',
@@ -2207,6 +2234,239 @@ describe('FractionsLesson organism', () => {
     assertNoHorizontalOverflow();
     assertZeroDuplicateSvgIds();
     await p6Landscape.unmount();
+
+    expect(consoleErrors).toEqual([]);
+    expect(pageErrors).toEqual([]);
+  });
+
+  it('applies amber miss states on wrong MC and multi-select picks, auto-reveals equiv-bar proofs with top-bar split cuts, unifies Attempt-2 dock controls, hides locked captions, labels the 1/2 tick, and gates finale completion', async () => {
+    await page.viewport(1280, 900);
+
+    // Wrong multiple-choice pick uses amber kc-btn--miss and clears cleanly on Try Again.
+    const mcView = await render(FractionsLesson, {
+      spec: L1_SPEC,
+      renderedMathMap: TEST_MATH_MAP,
+      isGuest: true,
+    });
+    const wrongChoice = page.getByRole('radio', { name: '1/8 is bigger' });
+    await wrongChoice.click();
+    await expect.element(wrongChoice).toHaveClass(/kc-btn--selected/);
+    await expect.element(wrongChoice).not.toHaveClass(/kc-btn--miss/);
+
+    await page.getByRole('button', { name: 'Check' }).click();
+    await expect.element(wrongChoice).toHaveClass(/kc-btn--miss/);
+    await expect.element(wrongChoice).not.toHaveClass(/kc-btn--selected/);
+
+    await page.getByRole('button', { name: 'Try Again' }).click();
+    await expect.element(wrongChoice).not.toHaveClass(/kc-btn--miss/);
+    await expect.element(wrongChoice).not.toHaveClass(/kc-btn--selected/);
+
+    const rightChoice = page.getByRole('radio', { name: '1/4 is bigger' });
+    await rightChoice.click();
+    await page.getByRole('button', { name: 'Check' }).click();
+    await expect.element(rightChoice).toHaveClass(/kc-btn--selected/);
+    await expect.element(rightChoice).not.toHaveClass(/kc-btn--miss/);
+    await mcView.unmount();
+
+    // L1-P3 mystery-bar Attempt-2 reveal shows learner fraction on bottom bar, revealed 1/3 on top bar,
+    // post-reveal explanation copy, and standardized [Try Again | Continue] dock order.
+    const mysteryView = await render(FractionsLesson, {
+      spec: L1_SPEC,
+      initialState: createStateAtPuzzle(2),
+      renderedMathMap: TEST_MATH_MAP,
+      isGuest: true,
+    });
+    await page.getByRole('button', { name: '4 equal pieces' }).click();
+    (document.querySelector('[role="slider"]') as HTMLElement).focus();
+    await userEvent.keyboard('1');
+    await page.getByRole('button', { name: 'Check' }).click();
+    expect(document.querySelector('[data-target-badge="true"]')?.textContent?.trim()).toBe('?');
+    expect(
+      document.querySelector('[data-user-badge="true"] .fraction-expr')?.getAttribute('aria-label'),
+    ).toBe('one fourth');
+
+    await page.getByRole('button', { name: 'Try Again' }).click();
+    await page.getByRole('button', { name: 'Check' }).click();
+    await expect.element(page.getByRole('status').getByText('Target revealed: 1/3.')).toBeVisible();
+    expect(
+      document
+        .querySelector('[data-target-badge="true"] .fraction-expr')
+        ?.getAttribute('aria-label'),
+    ).toBe('one third');
+    expect(
+      document.querySelector('[data-user-badge="true"] .fraction-expr')?.getAttribute('aria-label'),
+    ).toBe('one fourth');
+
+    const mysteryDockButtons = Array.from(
+      document.querySelectorAll('.dock-actions button'),
+    ) as HTMLButtonElement[];
+    expect(mysteryDockButtons.map((btn) => btn.textContent?.trim())).toEqual([
+      'Try Again',
+      'Continue',
+    ]);
+    expect(mysteryDockButtons[0]?.classList.contains('kc-btn--outline')).toBe(true);
+    expect(mysteryDockButtons[1]?.classList.contains('kc-btn--primary')).toBe(true);
+    await mysteryView.unmount();
+
+    // L2-P4 number line: zero 2.5 decimal leak, 1/2 amber pill anchored right above tick, hidden live-action caption while locked, and post-reveal Attempt-2 copy.
+    const nlView = await render(FractionsLesson, {
+      spec: L2_SPEC,
+      initialState: createL2StateAtPuzzle(3),
+      renderedMathMap: L2_TEST_MATH_MAP,
+      isGuest: true,
+    });
+    const nlCaption = document.querySelector('.nl-caption') as HTMLElement | null;
+    expect(nlCaption).not.toBeNull();
+    expect(getComputedStyle(nlCaption!).visibility).toBe('visible');
+
+    const p4Rail = document.querySelector('[role="slider"]') as HTMLElement;
+    await dispatchRailDrag(p4Rail, 0.2, 0.7);
+    await page.getByRole('button', { name: 'Check' }).click();
+    await expect.element(page.getByRole('status').getByText('Past halfway.')).toBeVisible();
+    const nlStatusText = document.querySelector('[role="status"]')?.textContent ?? '';
+    expect(nlStatusText).toContain('2 and 2 make 4');
+    expect(nlStatusText).not.toContain('2.5');
+    expect(getComputedStyle(nlCaption!).visibility).toBe('hidden');
+
+    const landmarkTick = document.querySelector(
+      '[data-nl-tick="attempt1-landmark"]',
+    ) as HTMLElement | null;
+    const landmarkPill = document.querySelector(
+      '[data-nl-landmark-pill="true"]',
+    ) as HTMLElement | null;
+    expect(landmarkTick).not.toBeNull();
+    expect(landmarkPill).not.toBeNull();
+    expect(landmarkPill?.querySelector('.fraction-expr')?.getAttribute('aria-label')).toBe(
+      'one half',
+    );
+    const tickRect = landmarkTick!.getBoundingClientRect();
+    const pillRect = landmarkPill!.getBoundingClientRect();
+    expect(pillRect.bottom).toBeLessThanOrEqual(tickRect.top + 1);
+    expect(tickRect.top - pillRect.bottom).toBeLessThan(28);
+
+    await page.getByRole('button', { name: 'Try Again' }).click();
+    expect(getComputedStyle(nlCaption!).visibility).toBe('visible');
+    await page.getByRole('button', { name: 'Check' }).click();
+    await expect.element(page.getByRole('status').getByText('See the jump proof.')).toBeVisible();
+    expect(getComputedStyle(nlCaption!).visibility).toBe('hidden');
+    const nlDockButtons = Array.from(
+      document.querySelectorAll('.dock-actions button'),
+    ) as HTMLButtonElement[];
+    expect(nlDockButtons.map((btn) => btn.textContent?.trim())).toEqual(['Try Again', 'Continue']);
+    await nlView.unmount();
+
+    // L3-P2 Attempt-2 auto-reveal equivalent proof bar (4/6) + top-bar dashed split cuts + L3-P4 auto-reveal merge (3/4).
+    const equivP2View = await render(FractionsLesson, {
+      spec: L3_SPEC,
+      initialState: createL3StateAtPuzzle(1),
+      renderedMathMap: L3_TEST_MATH_MAP,
+      isGuest: true,
+    });
+    await page.getByRole('button', { name: '4 equal pieces' }).click();
+    (document.querySelector('[role="slider"]') as HTMLElement).focus();
+    await userEvent.keyboard('2');
+    await page.getByRole('button', { name: 'Check' }).click();
+    await expect.element(page.getByRole('status').getByText('Slightly too short.')).toBeVisible();
+    await page.getByRole('button', { name: 'Try Again' }).click();
+    await page.getByRole('button', { name: 'Check' }).click();
+    await expect
+      .element(page.getByRole('status').getByText('Here is one equal match: 4/6.'))
+      .toBeVisible();
+    await expect.element(page.getByText('2/3 = 4/6')).toBeVisible();
+    expect(
+      document.querySelector('[data-user-badge="true"] .fraction-expr')?.getAttribute('aria-label'),
+    ).toBe('four sixths');
+    expect(
+      document.querySelectorAll('[data-equiv-ref-row="true"] [data-overlay-seam="true"]'),
+    ).toHaveLength(3);
+    expect(
+      document.querySelectorAll('[data-equiv-user-row="true"] [data-overlay-seam="true"]'),
+    ).toHaveLength(0);
+    expect(document.querySelectorAll('.gap-bracket')).toHaveLength(0);
+    await equivP2View.unmount();
+
+    const equivP4View = await render(FractionsLesson, {
+      spec: L3_SPEC,
+      initialState: createL3StateAtPuzzle(3),
+      renderedMathMap: L3_TEST_MATH_MAP,
+      isGuest: true,
+    });
+    await page.getByRole('button', { name: '5 equal pieces' }).click();
+    (document.querySelector('[role="slider"]') as HTMLElement).focus();
+    await userEvent.keyboard('2');
+    await page.getByRole('button', { name: 'Check' }).click();
+    await page.getByRole('button', { name: 'Try Again' }).click();
+    await page.getByRole('button', { name: 'Check' }).click();
+    await expect
+      .element(page.getByRole('status').getByText('Here is the simplified match: 3/4.'))
+      .toBeVisible();
+    await expect.element(page.getByText('6/8 = 3/4')).toBeVisible();
+    expect(
+      document.querySelector('[data-user-badge="true"] .fraction-expr')?.getAttribute('aria-label'),
+    ).toBe('three fourths');
+    await waitForMergingSeamsToSettleZero(4);
+    await equivP4View.unmount();
+
+    // L3-P6 multi-select wrong pick applies non-spoiling amber is-miss to ALL selected cards (zero green check on 3/8)
+    // and hides the live-action caption while locked.
+    const msView = await render(FractionsLesson, {
+      spec: L3_SPEC,
+      initialState: createL3StateAtPuzzle(5),
+      renderedMathMap: L3_TEST_MATH_MAP,
+      isGuest: true,
+    });
+    const card24 = document.querySelector('[data-ms-option="2/4"]') as HTMLButtonElement;
+    const card38 = document.querySelector('[data-ms-option="3/8"]') as HTMLButtonElement;
+    const card48 = document.querySelector('[data-ms-option="4/8"]') as HTMLButtonElement;
+    await page.getByRole('button', { name: 'two fourths' }).click();
+    await page.getByRole('button', { name: 'three eighths' }).click();
+    expect(card24.classList.contains('is-selected')).toBe(true);
+    expect(card38.classList.contains('is-selected')).toBe(true);
+
+    await page.getByRole('button', { name: 'Check' }).click();
+    await expect
+      .element(page.getByRole('status').getByText('Check each tile closely.'))
+      .toBeVisible();
+    expect(card24.classList.contains('is-miss')).toBe(true);
+    expect(card38.classList.contains('is-miss')).toBe(true);
+    expect(card24.classList.contains('is-selected')).toBe(false);
+    expect(card38.classList.contains('is-selected')).toBe(false);
+    expect(card48.classList.contains('is-miss')).toBe(false);
+    const msCaption = document.querySelector('.nl-caption') as HTMLElement | null;
+    expect(msCaption).not.toBeNull();
+    expect(getComputedStyle(msCaption!).visibility).toBe('hidden');
+
+    await page.getByRole('button', { name: 'Try Again' }).click();
+    expect(card24.classList.contains('is-miss')).toBe(false);
+    expect(card38.classList.contains('is-miss')).toBe(false);
+    expect(card24.classList.contains('is-selected')).toBe(true);
+    expect(card38.classList.contains('is-selected')).toBe(true);
+    expect(getComputedStyle(msCaption!).visibility).toBe('visible');
+    await msView.unmount();
+
+    // L4 Strong completion without verified prior lessons renders honest "Nice work!" and omits "All 4 Lessons Finished".
+    const l4GuestView = await render(FractionsLesson, {
+      spec: L4_SPEC,
+      initialState: createL4StateAtPuzzle(5),
+      renderedMathMap: L4_TEST_MATH_MAP,
+      isGuest: true,
+      priorCourseLessonsCompleted: false,
+    });
+    await userEvent.keyboard('3');
+    await userEvent.keyboard('1');
+    await userEvent.keyboard('2');
+    await page.getByRole('button', { name: 'Check' }).click();
+    await page.getByRole('button', { name: 'Continue' }).click();
+    await expect.element(page.getByRole('heading', { name: 'Nice work!' })).toBeVisible();
+    await expect
+      .element(page.getByRole('heading', { name: 'Stage 2 Fractions complete!' }))
+      .not.toBeInTheDocument();
+    await expect.element(page.getByText('All 4 Lessons Finished')).not.toBeInTheDocument();
+
+    // RestartLesson remounts session chrome cleanly to 1 of 6.
+    await page.getByRole('button', { name: 'Practice Again' }).click();
+    await expect.element(page.getByText('1 of 6')).toBeVisible();
+    await l4GuestView.unmount();
 
     expect(consoleErrors).toEqual([]);
     expect(pageErrors).toEqual([]);

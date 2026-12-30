@@ -211,7 +211,7 @@ describe('SubitizingLesson organism', () => {
     const status = page.getByRole('status');
     await expect.element(status.getByText('Not quite yet.')).toBeVisible();
     await expect
-      .element(status.getByText('Adjust your blue counters and check again.'))
+      .element(status.getByText('That is too few blue counters. Add more and check again.'))
       .toBeVisible();
     expect(document.querySelectorAll('.part-bracket')).toHaveLength(0);
 
@@ -226,7 +226,189 @@ describe('SubitizingLesson organism', () => {
     await page.getByRole('button', { name: 'Check' }).click();
     await expect.element(status.getByText('Yes, 2!')).toBeVisible();
     await expect.element(status.getByText('3 and 2 fill all 5 spots.')).toBeVisible();
+    await expect.element(page.getByText('2 blue counters complete the frame')).toBeVisible();
     expect(document.querySelectorAll('.part-bracket')).toHaveLength(2);
+  });
+
+  it('shows Back to Practice and non-colliding example on mid-round See Example', async () => {
+    await page.viewport(1280, 800);
+    const fiveFirstSpec = makeFastSpec([TWO_ROUND_SPEC.rounds[1]!]);
+    render(SubitizingLesson, { spec: fiveFirstSpec, initialSeed: 42, isGuest: true });
+
+    await page.getByRole('button', { name: 'Show Next' }).click();
+    await expect.element(page.getByRole('button', { name: 'Start Practice' })).toBeVisible();
+    await page.getByRole('button', { name: 'Start Practice' }).click();
+
+    await expect.element(page.getByRole('button', { name: 'See Example' })).toBeVisible();
+    await page.getByRole('button', { name: 'See Example' }).click();
+
+    await expect.element(page.getByText('First, 3 green counters.')).toBeVisible();
+    await page.getByRole('button', { name: 'Show Next' }).click();
+    await expect.element(page.getByText("3 and 1 leave 1 open spot. That's 4!")).toBeVisible();
+    await expect.element(page.getByRole('button', { name: 'Back to Practice' })).toBeVisible();
+    await expect
+      .element(page.getByRole('button', { name: 'Start Practice' }))
+      .not.toBeInTheDocument();
+  });
+
+  it('syncs builder pill on Attempt-2 auto-fill, shows too-many retry, celebrates target whole, and shows Steady round header pill', async () => {
+    await page.viewport(1280, 800);
+    const steadyAndUniformSpec = makeFastSpec(
+      [
+        {
+          id: 'r1-fill-5-from-3',
+          layout: 'five-frame',
+          taskMode: 'fill-to-target',
+          wholeCount: 5,
+          givenPart: 3,
+          targetCount: 2,
+          parts: [3, 2],
+          maxKeys: 5,
+          shape: 'cushion',
+          flashMs: 0,
+          band: 'conceptual',
+          prompt: 'How many more to fill 5?',
+          correctFeedback: '3 and 2 fill all 5 spots.',
+          missTitle: 'You needed 2 more.',
+          missFeedback: '3 are already in the tray. 2 more fill all 5 spots.',
+        },
+        {
+          id: 'r2-build-other-4',
+          layout: 'twin-frame',
+          taskMode: 'build-other-way',
+          wholeCount: 4,
+          givenPart: 3,
+          targetCount: 1,
+          referenceParts: [2, 2],
+          parts: [3, 1],
+          maxKeys: 5,
+          shape: 'cushion',
+          flashMs: 0,
+          band: 'conceptual',
+          prompt: 'Add blue counters to make 4 a new way.',
+          correctFeedback: '2 and 2 is 4, and 3 and 1 is 4.',
+          missTitle: 'You needed 1 blue.',
+          missFeedback: '3 green and 1 blue make 4, the same total as 2 and 2.',
+        },
+        {
+          id: 'r3-uniform-5',
+          layout: 'five-frame',
+          targetCount: 5,
+          maxKeys: 5,
+          shape: 'cushion',
+          flashMs: 250,
+          band: 'transfer',
+          taskMode: 'keypad',
+          uniformStimulusColor: true,
+          correctFeedback: 'Every spot is full: all one color still makes 5.',
+        },
+      ],
+      { includeTeach: false },
+    );
+    render(SubitizingLesson, { spec: steadyAndUniformSpec, initialSeed: 7, isGuest: true });
+
+    // Steady fill round shows Steady round header pill instead of Flash | Steady radios.
+    await expect.element(page.getByText('Steady round')).toBeVisible();
+    await expect.element(page.getByRole('radio', { name: 'Flash' })).not.toBeInTheDocument();
+
+    // Miss fill round twice with 1 placed counter -> pill updates to canonical 2 blue counters on Attempt-2 auto-fill.
+    const well3 = document.querySelector('[data-well-index="3"]') as HTMLElement | null;
+    well3?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    await page.getByRole('button', { name: 'Check' }).click();
+    await page.getByRole('button', { name: 'Try Again' }).click();
+    await page.getByRole('button', { name: 'Check' }).click();
+
+    await expect.element(page.getByText('2 blue counters complete the frame')).toBeVisible();
+    await expect.element(page.getByText('1 blue counter added')).not.toBeInTheDocument();
+    await page.getByRole('button', { name: 'Next' }).click();
+
+    // Build-other-way round: placing 2 blue when 1 needed triggers too-many retry; fixing celebrates whole 4.
+    const bWell3 = document.querySelector('[data-well-index="3"]') as HTMLElement | null;
+    const bWell4 = document.querySelector('[data-well-index="4"]') as HTMLElement | null;
+    bWell3?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    bWell4?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    await page.getByRole('button', { name: 'Check' }).click();
+
+    const status = page.getByRole('status');
+    await expect
+      .element(status.getByText('That is too many blue counters. Remove some and check again.'))
+      .toBeVisible();
+
+    await page.getByRole('button', { name: 'Try Again' }).click();
+    const bWell4Retry = document.querySelector('[data-well-index="4"]') as HTMLElement | null;
+    bWell4Retry?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    await page.getByRole('button', { name: 'Check' }).click();
+
+    await expect.element(status.getByText('Yes, 4!')).toBeVisible();
+    await expect.element(page.getByText('1 blue counter matches 4')).toBeVisible();
+    await page.getByRole('button', { name: 'Next' }).click();
+
+    // Flash single-color five-frame restores Flash | Steady radios and uses single-group reveal heading.
+    await expect.element(page.getByRole('radio', { name: 'Flash' })).toBeVisible();
+    await expect.element(page.getByText('Steady round')).not.toBeInTheDocument();
+    const keyFive = page.getByRole('button', { name: 'Choose 5' });
+    await expect.element(keyFive).toBeEnabled();
+    await keyFive.click();
+
+    await expect.element(page.getByText('Here is the group')).toBeVisible();
+    await expect.element(page.getByText('Take a look at the parts')).not.toBeInTheDocument();
+  });
+
+  it('surfaces empty-spot and single-color diagnostics ahead of generic round miss copy on ten-frames', async () => {
+    await page.viewport(1280, 800);
+    const tenFrameDiagSpec = makeFastSpec(
+      [
+        {
+          id: 'r1-ten-8',
+          layout: 'ten-frame',
+          targetCount: 8,
+          parts: [5, 3],
+          maxKeys: 10,
+          shape: 'cushion',
+          flashMs: 250,
+          band: 'conceptual',
+          emptyWellOutline: true,
+          missFeedback: 'See the two parts: 5 and 3 make 8.',
+        },
+        {
+          id: 'r2-ten-9',
+          layout: 'ten-frame',
+          targetCount: 9,
+          parts: [5, 4],
+          maxKeys: 10,
+          shape: 'cushion',
+          flashMs: 250,
+          band: 'conceptual',
+          emptyWellOutline: true,
+          missFeedback: "5 on top and 4 on bottom leaves 1 empty spot. That's 9.",
+        },
+      ],
+      { includeTeach: false },
+    );
+    render(SubitizingLesson, { spec: tenFrameDiagSpec, initialSeed: 11, isGuest: true });
+
+    await page.getByRole('radio', { name: 'Steady' }).click();
+    await page.getByRole('button', { name: 'Choose 2' }).click();
+    await page.getByRole('button', { name: 'Try Again' }).click();
+    await page.getByRole('button', { name: 'Choose 2' }).click();
+
+    const status = page.getByRole('status');
+    await expect
+      .element(
+        status.getByText('You counted the 2 empty spots. 5 and 3 make 8, which is 2 away from 10.'),
+      )
+      .toBeVisible();
+
+    await page.getByRole('button', { name: 'Next' }).click();
+    await page.getByRole('button', { name: 'Choose 1' }).click();
+    await page.getByRole('button', { name: 'Try Again' }).click();
+    await page.getByRole('button', { name: 'Choose 1' }).click();
+
+    await expect
+      .element(
+        status.getByText('You counted the 1 empty spot. 5 and 4 make 9, which is 1 away from 10.'),
+      )
+      .toBeVisible();
   });
 
   it('offers the moment-of-need Steady view tip after two Peek Again taps', async () => {

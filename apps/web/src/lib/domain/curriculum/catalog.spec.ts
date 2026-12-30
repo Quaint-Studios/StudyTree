@@ -212,10 +212,20 @@ describe('curriculum catalog', () => {
     expect(SEEING_FIVE_AS_PARTS_OVERVIEW_CONTENT.seoDescription.length).toBeGreaterThanOrEqual(110);
     expect(SEEING_FIVE_AS_PARTS_OVERVIEW_CONTENT.seoDescription.length).toBeLessThanOrEqual(160);
     expect(SEEING_FIVE_AS_PARTS_OVERVIEW_CONTENT.facts).toHaveLength(3);
+    expect(SEEING_FIVE_AS_PARTS_OVERVIEW_CONTENT.facts[1]).toEqual({
+      label: 'Range',
+      value: 'Parts of 5 (with 4-spot checks)',
+    });
     expect(SEEING_FIVE_AS_PARTS_OVERVIEW_CONTENT.roundGroupsHeading).toBe(
       'What happens in the 8 rounds',
     );
     expect(SEEING_FIVE_AS_PARTS_OVERVIEW_CONTENT.roundGroups).toHaveLength(3);
+    expect(SEEING_FIVE_AS_PARTS_OVERVIEW_CONTENT.roundGroups[1]?.description).toContain(
+      '2 or 3 green counters',
+    );
+    expect(SEEING_FIVE_AS_PARTS_OVERVIEW_CONTENT.roundGroups[2]?.description).toContain(
+      '1-spot-open five-frames of 4',
+    );
     expect(SEEING_FIVE_AS_PARTS_OVERVIEW_CONTENT.faqs).toHaveLength(3);
     expect(SEEING_FIVE_AS_PARTS_OVERVIEW_CONTENT.ctaTitle).toBe(
       'Ready to practice Seeing 5 as Parts?',

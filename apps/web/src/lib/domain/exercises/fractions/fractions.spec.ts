@@ -16,10 +16,12 @@ import {
   computeMultiSelectProofGeometry,
   computeNumberLineGeometry,
   computeOrderThreeProofGeometry,
+  computeRefSplitOverlayFractions,
   computeTickMistakeGeometry,
   formatCanonicalFractionLatex,
   formatFractionSpokenLabel,
   FRACTIONS_PRACTICE_MODE,
+  getCanonicalEquivProof,
   getCurrentFractionsPuzzle,
   getFractionsVisualState,
   initFractions,
@@ -158,6 +160,10 @@ function createLesson1Raw(): Record<string, unknown> {
           title: 'A bit too long.',
           body: 'Your shaded bar passes the target edge. Try adjusting your cuts or shading.',
         },
+        missReveal: {
+          title: 'Target revealed: 1/3.',
+          body: 'Three equal pieces make thirds, and 1/3 matches the target bar above.',
+        },
       },
       {
         id: 'L1-P4',
@@ -187,6 +193,10 @@ function createLesson1Raw(): Record<string, unknown> {
         missTooSmall: {
           title: 'Too small.',
           body: 'Your piece is not bigger than 1/6. Try using fewer equal pieces.',
+        },
+        missReveal: {
+          title: 'Both bounds revealed.',
+          body: '1/4 and 1/5 both use 1 piece and sit right between 1/6 and 1/3.',
         },
       },
       {
@@ -241,7 +251,7 @@ function createLesson1Raw(): Record<string, unknown> {
         },
         miss2: {
           title: 'Compare the bar lengths.',
-          body: 'Look at how wide 1/8, 1/5, and 1/3 really are, then swap any tiles out of order.',
+          body: 'From smallest to largest, the bars line up as 1/8, then 1/5, then 1/3.',
         },
       },
     ],
@@ -300,6 +310,10 @@ function createLesson2Raw(): Record<string, unknown> {
           title: 'A little too far right.',
           body: '1/2 splits the distance from 0 to 1 into two equal halves. Slide back toward the middle.',
         },
+        missReveal: {
+          title: 'See the jump proof.',
+          body: 'Two equal jumps of 1/2 span 0 to 1, and 1 jump lands right in the middle at 1/2.',
+        },
       },
       {
         id: 'L2-P2',
@@ -354,6 +368,10 @@ function createLesson2Raw(): Record<string, unknown> {
           title: 'A little too far right.',
           body: 'Leave room for one more 1/4 jump before 1.',
         },
+        missReveal: {
+          title: 'See the jump proof.',
+          body: 'Four equal jumps of 1/4 span 0 to 1, and 3 jumps land at 3/4.',
+        },
       },
       {
         id: 'L2-P4',
@@ -374,7 +392,7 @@ function createLesson2Raw(): Record<string, unknown> {
         },
         missAboveHalf: {
           title: 'Past halfway.',
-          body: 'Half of 5 is 2.5, so 2/5 sits just to the left of 1/2.',
+          body: '2 and 2 make 4, which is short of 5, so 2/5 sits just to the left of 1/2.',
         },
         missCloseToHalf: {
           title: 'A touch too close to 1/2.',
@@ -383,6 +401,10 @@ function createLesson2Raw(): Record<string, unknown> {
         missTooFarLeft: {
           title: 'A bit too far left.',
           body: '2/5 is closer to 1/2 than to 0. Imagine 5 equal jumps and stop after 2.',
+        },
+        missReveal: {
+          title: 'See the jump proof.',
+          body: 'Five equal jumps of 1/5 span 0 to 1, and 2 jumps land at 2/5.',
         },
       },
       {
@@ -414,6 +436,10 @@ function createLesson2Raw(): Record<string, unknown> {
           title: 'Too far past 1.',
           body: '5/4 is only one 1/4 past 1, so it sits before halfway to 2.',
         },
+        missReveal: {
+          title: 'See the jump proof.',
+          body: 'Four jumps of 1/4 reach 1 whole, and 1 more jump lands at 5/4.',
+        },
       },
       {
         id: 'L2-P6',
@@ -429,7 +455,7 @@ function createLesson2Raw(): Record<string, unknown> {
         nlMode: 'three-halves',
         katexKeys: ['1/2', '2/2', '3/2', '4/2'],
         hit: {
-          title: 'Boss cleared.',
+          title: 'Right past 1 whole.',
           body: 'Two halves reach 1, and one more 1/2 lands halfway between 1 and 2 at 3/2.',
         },
         missAtOrBelowOne: {
@@ -443,6 +469,10 @@ function createLesson2Raw(): Record<string, unknown> {
         missTooCloseTwo: {
           title: 'Too close to 2.',
           body: '4/2 reaches 2 whole units, so 3/2 sits halfway between 1 and 2.',
+        },
+        missReveal: {
+          title: 'See the jump proof.',
+          body: 'Two jumps of 1/2 reach 1 whole, and a third jump lands halfway to 2 at 3/2.',
         },
       },
     ],
@@ -501,6 +531,10 @@ function createLesson3Raw(): Record<string, unknown> {
           title: 'Almost matched.',
           body: 'You cut the bar into fourths. Adjust how many pieces are shaded to match 1/2.',
         },
+        missReveal: {
+          title: 'Here is the equal match: 2/4.',
+          body: 'Splitting each half into 2 pieces gives 2/4, the exact same length as 1/2.',
+        },
       },
       {
         id: 'L3-P2',
@@ -525,6 +559,10 @@ function createLesson3Raw(): Record<string, unknown> {
         missLong: {
           title: 'Slightly too long.',
           body: 'Your shaded bar extends past 2/3. Try a cut count that splits thirds evenly.',
+        },
+        missReveal: {
+          title: 'Here is one equal match: 4/6.',
+          body: 'Splitting each third into 2 pieces gives 4/6, the exact same length as 2/3.',
         },
       },
       {
@@ -551,6 +589,10 @@ function createLesson3Raw(): Record<string, unknown> {
           title: 'Slightly too long.',
           body: 'Your shaded bar extends past 1/3. Try a cut count that splits thirds evenly.',
         },
+        missReveal: {
+          title: 'Here is one equal match: 2/6.',
+          body: 'Splitting each third into 2 pieces gives 2/6, the exact same length as 1/3.',
+        },
       },
       {
         id: 'L3-P4',
@@ -575,6 +617,10 @@ function createLesson3Raw(): Record<string, unknown> {
           title: 'Not quite the same length.',
           body: 'Your bar passes 6/8. Group pairs of eighths into larger equal pieces.',
         },
+        missReveal: {
+          title: 'Here is the simplified match: 3/4.',
+          body: 'Every 2 eighths combine into 1 fourth, so 6/8 equals 3/4.',
+        },
       },
       {
         id: 'L3-P5',
@@ -598,6 +644,10 @@ function createLesson3Raw(): Record<string, unknown> {
         missLong: {
           title: 'Not quite the same length.',
           body: 'Your bar passes 4/6. Group pairs of sixths into larger equal pieces.',
+        },
+        missReveal: {
+          title: 'Here is the simplified match: 2/3.',
+          body: 'Every 2 sixths combine into 1 third, so 4/6 equals 2/3.',
         },
       },
       {
@@ -651,17 +701,17 @@ function createLesson4Raw(): Record<string, unknown> {
     isCourseFinale: true,
     dualCue: { a: 'leaf-solid', b: 'sky-hatch' },
     completion: {
-      strongTitle: 'Stage 2 Fractions complete!',
-      strongKicker: 'All 4 Lessons Finished',
+      strongTitle: 'Nice work!',
       strongBody:
         'You used 1/2 landmarks, same-numerator width, and missing-piece gaps to compare fractions without guessing.',
       growingTitle: 'Good practice!',
-      growingKicker: 'All 4 Lessons Finished',
       growingBody:
         'You practiced mental comparing strategies and checked each visual proof carefully.',
       trickyTitle: 'That set was tricky.',
       trickyBody:
         'Comparing fractions without bars takes practice. Run this set again to sharpen your landmark instincts.',
+      courseCompleteTitle: 'Stage 2 Fractions complete!',
+      courseCompleteKicker: 'All 4 Lessons Finished',
     },
     puzzles: [
       {
@@ -717,7 +767,7 @@ function createLesson4Raw(): Record<string, unknown> {
         },
         miss2: {
           title: 'Compare each to 1/2.',
-          body: 'Half of 8 is 4, so 5/8 passes 1/2. Half of 5 is 2.5, so 2/5 stops short.',
+          body: 'Half of 8 is 4, so 5/8 passes 1/2. 2 and 2 make 4, which is short of 5, so 2/5 stops short of 1/2.',
         },
       },
       {
@@ -828,7 +878,7 @@ function createLesson4Raw(): Record<string, unknown> {
         },
         miss2: {
           title: 'Check the bar lengths.',
-          body: 'Compare each bar against 1/2 and 1, then swap the tiles that are out of order.',
+          body: '4/9 sits just under 1/2, then comes 1/2, and 7/8 reaches almost to 1.',
         },
       },
     ],
@@ -1368,12 +1418,16 @@ describe('Fractions MVU engine interactions, anti-spoiler invariants, and attemp
   it('handles mystery-bar (1/3 and equivalent 2/6) and open-constraint (1/4, 1/5) anti-spoiler bounds', () => {
     const [l1] = getAllCanonicalSpecs();
 
-    // L1-P3 mystery-bar: Attempt-1 miss hides target value, preserves workspace across retry, accepts 2/6.
+    // L1-P3 mystery-bar: Attempt-1 miss hides target value while showing learner's own fraction,
+    // preserves workspace across retry, reveals target on Attempt-2 with post-reveal copy, and accepts 2/6.
     let s3 = advanceToPuzzle(l1, 2);
     const pre3 = getFractionsVisualState(s3);
-    expect(pre3.kind === 'mystery-bar' && !pre3.showAlignmentGuide && !pre3.revealTargetValue).toBe(
-      true,
-    );
+    expect(
+      pre3.kind === 'mystery-bar' &&
+        !pre3.showAlignmentGuide &&
+        !pre3.revealTargetValue &&
+        !pre3.showUserBadge,
+    ).toBe(true);
     [s3] = updateFractions(s3, { type: 'SelectCut', cuts: 4 });
     [s3] = updateFractions(s3, { type: 'ToggleSegment', segmentIndex: 0 });
     expect(s3.shaded).toBe(1);
@@ -1382,8 +1436,20 @@ describe('Fractions MVU engine interactions, anti-spoiler invariants, and attemp
     const missVis3 = getFractionsVisualState(s3);
     if (missVis3.kind === 'mystery-bar') {
       expect(missVis3.revealTargetValue).toBe(false);
+      expect(missVis3.showUserBadge).toBe(true);
       expect(missVis3.gapDirection).toBe('short');
       expect(missVis3.gapBracket).not.toBeNull();
+    }
+    let s3Reveal = s3;
+    [s3Reveal] = updateFractions(s3Reveal, { type: 'RetryPuzzle' });
+    [s3Reveal] = updateFractions(s3Reveal, { type: 'SubmitAnswer' });
+    expect(s3Reveal.feedback?.outcome).toBe('reveal-miss');
+    expect(s3Reveal.feedback?.title).toBe('Target revealed: 1/3.');
+    expect(s3Reveal.feedback?.body).not.toMatch(/adjust your cuts/i);
+    const missVis3Reveal = getFractionsVisualState(s3Reveal);
+    if (missVis3Reveal.kind === 'mystery-bar') {
+      expect(missVis3Reveal.revealTargetValue).toBe(true);
+      expect(missVis3Reveal.showUserBadge).toBe(true);
     }
     [s3] = updateFractions(s3, { type: 'RetryPuzzle' });
     expect(s3.cuts).toBe(4);
@@ -1534,16 +1600,25 @@ describe('Fractions MVU engine interactions, anti-spoiler invariants, and attemp
       expect(vis32Miss1.gapBracket).not.toBeNull();
     }
 
-    // Attempt-2 miss reveals proof while keeping showLockLine strictly false.
+    // Attempt-2 miss auto-reveals canonical 4/6 proof bar with lock line and top-bar dashed split cuts.
     [s32] = updateFractions(s32, { type: 'RetryPuzzle' });
     [s32] = updateFractions(s32, { type: 'SubmitAnswer' });
+    expect(s32.feedback?.outcome).toBe('reveal-miss');
+    expect(s32.feedback?.title).toBe('Here is one equal match: 4/6.');
+    expect(s32.feedback?.body).not.toMatch(/try cutting|try a cut/i);
     const vis32Miss2 = getFractionsVisualState(s32);
     if (vis32Miss2.kind === 'equiv-bar') {
       expect(vis32Miss2.revealProof).toBe(true);
-      expect(vis32Miss2.showLockLine).toBe(false);
+      expect(vis32Miss2.showLockLine).toBe(true);
+      expect(vis32Miss2.showAlignmentGuide).toBe(true);
+      expect(vis32Miss2.gapBracket).toBeNull();
+      expect(vis32Miss2.userBar.cuts).toBe(6);
+      expect(vis32Miss2.userBar.shaded).toBe(4);
+      expect(vis32Miss2.refBar.overlaySeamsPct).toEqual([16.6667, 50, 83.3333]);
+      expect(vis32Miss2.userBar.overlaySeamsPct).toEqual([]);
     }
 
-    // Solve with 8/12 (mult = 4) lights showLockLine.
+    // Solve with 8/12 (mult = 4) lights showLockLine and projects 9 dashed split cuts onto top reference bar.
     [s32] = updateFractions(s32, { type: 'RetryPuzzle' });
     [s32] = updateFractions(s32, { type: 'SelectCut', cuts: 12 });
     [s32] = updateFractions(s32, { type: 'SetShadedCount', shaded: 8 });
@@ -1552,6 +1627,21 @@ describe('Fractions MVU engine interactions, anti-spoiler invariants, and attemp
     expect(s32.feedback?.body).toContain('4 pieces gives 8/12');
     const vis32Hit = getFractionsVisualState(s32);
     expect(vis32Hit.kind === 'equiv-bar' && vis32Hit.showLockLine).toBe(true);
+    if (vis32Hit.kind === 'equiv-bar') {
+      expect(vis32Hit.refBar.overlaySeamsPct).toHaveLength(9);
+      expect(vis32Hit.userBar.overlaySeamsPct).toEqual([]);
+    }
+
+    // Verify canonical proof targets and split overlay helper across all 5 equiv-bar puzzles.
+    expect(computeRefSplitOverlayFractions(2, 4)).toEqual([0.25, 0.75]);
+    expect(computeRefSplitOverlayFractions(3, 6)).toEqual([1 / 6, 3 / 6, 5 / 6]);
+    expect(computeRefSplitOverlayFractions(3, 9)).toHaveLength(6);
+    expect(computeRefSplitOverlayFractions(8, 4)).toEqual([]);
+    expect(getCanonicalEquivProof(l3.puzzles[0] as never)).toEqual({ cuts: 4, shaded: 2 });
+    expect(getCanonicalEquivProof(l3.puzzles[1] as never)).toEqual({ cuts: 6, shaded: 4 });
+    expect(getCanonicalEquivProof(l3.puzzles[2] as never)).toEqual({ cuts: 6, shaded: 2 });
+    expect(getCanonicalEquivProof(l3.puzzles[3] as never)).toEqual({ cuts: 4, shaded: 3 });
+    expect(getCanonicalEquivProof(l3.puzzles[4] as never)).toEqual({ cuts: 3, shaded: 2 });
 
     // Engine guard rejects non-integer-multiple cuts even on a synthetic unreduced equiv-bar spec.
     const unreducedSpec = validateFractionsLessonSpec({
@@ -1578,9 +1668,32 @@ describe('Fractions MVU engine interactions, anti-spoiler invariants, and attemp
     expect(sUnreduced.feedback?.outcome).toBe('correct');
     expect(sUnreduced.feedback?.body).toContain('2 pieces gives 4/8');
 
-    // L3-P4 simplify-eighths: locked 8 rejected; 3/4 merges odd seams to finalOpacity 0.
+    // L3-P4 simplify-eighths: locked 8 rejected; Attempt-2 auto-reveal merges odd seams and shows 3/4.
     let s34 = advanceToPuzzle(l3, 3);
     expect(updateFractions(s34, { type: 'SelectCut', cuts: 8 })[0]).toBe(s34);
+    [s34] = updateFractions(s34, { type: 'SelectCut', cuts: 5 });
+    [s34] = updateFractions(s34, { type: 'SetShadedCount', shaded: 2 });
+    [s34] = updateFractions(s34, { type: 'SubmitAnswer' });
+    expect(s34.feedback?.outcome).toBe('retry');
+    [s34] = updateFractions(s34, { type: 'RetryPuzzle' });
+    [s34] = updateFractions(s34, { type: 'SubmitAnswer' });
+    expect(s34.feedback?.outcome).toBe('reveal-miss');
+    expect(s34.feedback?.title).toBe('Here is the simplified match: 3/4.');
+    const vis34Reveal = getFractionsVisualState(s34);
+    if (vis34Reveal.kind === 'equiv-bar') {
+      expect(vis34Reveal.showLockLine).toBe(true);
+      expect(vis34Reveal.mergeOddRefSeams).toBe(true);
+      expect(vis34Reveal.gapBracket).toBeNull();
+      expect(vis34Reveal.userBar.cuts).toBe(4);
+      expect(vis34Reveal.userBar.shaded).toBe(3);
+      expect(vis34Reveal.refBar.overlaySeamsPct).toEqual([]);
+      const oddSeams = vis34Reveal.refBar.seams.filter((seam) => seam.index % 2 === 1);
+      expect(oddSeams).toHaveLength(4);
+      expect(oddSeams.every((seam) => seam.merging && seam.finalOpacity === 0)).toBe(true);
+    }
+
+    // Solve with 3/4 merges odd seams to finalOpacity 0.
+    [s34] = updateFractions(s34, { type: 'RetryPuzzle' });
     [s34] = updateFractions(s34, { type: 'SelectCut', cuts: 4 });
     [s34] = updateFractions(s34, { type: 'SetShadedCount', shaded: 3 });
     [s34] = updateFractions(s34, { type: 'SubmitAnswer' });
@@ -1709,12 +1822,45 @@ describe('Fractions MVU engine interactions, anti-spoiler invariants, and attemp
     expect(computeFractionsCompletionTier(makeAttempts(2), 6)).toBe('tricky');
     expect(computeFractionsCompletionTier(makeAttempts(0), 6)).toBe('tricky');
 
-    const finaleStrong = summarizeFractionsCompletion(l4, makeAttempts(6));
-    expect(finaleStrong.tier).toBe('strong');
-    expect(finaleStrong.title).toBe('Stage 2 Fractions complete!');
-    expect(finaleStrong.kicker).toBe('All 4 Lessons Finished');
-    expect(finaleStrong.practiceMode).toBe(FRACTIONS_PRACTICE_MODE);
-    expect(finaleStrong.body).not.toMatch(/\d+\/\d+\s*correct|%/i);
+    // Single-lesson default omits course-complete celebration until prior course lessons are verified.
+    const finaleDefaultStrong = summarizeFractionsCompletion(l4, makeAttempts(6));
+    expect(finaleDefaultStrong.tier).toBe('strong');
+    expect(finaleDefaultStrong.title).toBe('Nice work!');
+    expect(finaleDefaultStrong.kicker).toBeNull();
+    expect(finaleDefaultStrong.practiceMode).toBe(FRACTIONS_PRACTICE_MODE);
+    expect(finaleDefaultStrong.body).not.toMatch(/\d+\/\d+\s*correct|%/i);
+
+    const finaleDefaultGrowing = summarizeFractionsCompletion(l4, makeAttempts(3));
+    expect(finaleDefaultGrowing.tier).toBe('growing');
+    expect(finaleDefaultGrowing.title).toBe('Good practice!');
+    expect(finaleDefaultGrowing.kicker).toBeNull();
+
+    const finaleVerifiedStrong = summarizeFractionsCompletion(l4, makeAttempts(6), {
+      priorCourseLessonsCompleted: true,
+    });
+    expect(finaleVerifiedStrong.tier).toBe('strong');
+    expect(finaleVerifiedStrong.title).toBe('Stage 2 Fractions complete!');
+    expect(finaleVerifiedStrong.kicker).toBe('All 4 Lessons Finished');
+
+    const finaleVerifiedGrowing = summarizeFractionsCompletion(l4, makeAttempts(3), {
+      priorCourseLessonsCompleted: true,
+    });
+    expect(finaleVerifiedGrowing.tier).toBe('growing');
+    expect(finaleVerifiedGrowing.title).toBe('Good practice!');
+    expect(finaleVerifiedGrowing.kicker).toBe('All 4 Lessons Finished');
+
+    const finaleVerifiedTricky = summarizeFractionsCompletion(l4, makeAttempts(0), {
+      priorCourseLessonsCompleted: true,
+    });
+    expect(finaleVerifiedTricky.tier).toBe('tricky');
+    expect(finaleVerifiedTricky.kicker).toBeNull();
+
+    // Verify all 4 canonical specs contain zero decimal 2.5 leaks and zero gamified slang.
+    for (const spec of getAllCanonicalSpecs()) {
+      const serialized = JSON.stringify(spec);
+      expect(serialized, spec.slug).not.toContain('2.5');
+      expect(serialized, spec.slug).not.toContain('Boss cleared');
+    }
 
     // Verify all attempt record keys are strictly non-PII.
     for (const record of makeAttempts(4)) {

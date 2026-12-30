@@ -18,14 +18,14 @@
     "b": "sky-hatch"
   },
   "completion": {
-    "strongTitle": "Stage 2 Fractions complete!",
-    "strongKicker": "All 4 Lessons Finished",
+    "strongTitle": "Nice work!",
     "strongBody": "You used 1/2 landmarks, same-numerator width, and missing-piece gaps to compare fractions without guessing.",
     "growingTitle": "Good practice!",
-    "growingKicker": "All 4 Lessons Finished",
     "growingBody": "You practiced mental comparing strategies and checked each visual proof carefully.",
     "trickyTitle": "That set was tricky.",
-    "trickyBody": "Comparing fractions without bars takes practice. Run this set again to sharpen your landmark instincts."
+    "trickyBody": "Comparing fractions without bars takes practice. Run this set again to sharpen your landmark instincts.",
+    "courseCompleteTitle": "Stage 2 Fractions complete!",
+    "courseCompleteKicker": "All 4 Lessons Finished"
   },
   "puzzles": [
     {
@@ -81,7 +81,7 @@
       },
       "miss2": {
         "title": "Compare each to 1/2.",
-        "body": "Half of 8 is 4, so 5/8 passes 1/2. Half of 5 is 2.5, so 2/5 stops short."
+        "body": "Half of 8 is 4, so 5/8 passes 1/2. 2 and 2 make 4, which is short of 5, so 2/5 stops short of 1/2."
       }
     },
     {
@@ -192,7 +192,7 @@
       },
       "miss2": {
         "title": "Check the bar lengths.",
-        "body": "Compare each bar against 1/2 and 1, then swap the tiles that are out of order."
+        "body": "4/9 sits just under 1/2, then comes 1/2, and 7/8 reaches almost to 1."
       }
     }
   ]

@@ -21,6 +21,7 @@ import {
   computeMultiSelectProofGeometry,
   computeNumberLineGeometry,
   computeOrderThreeProofGeometry,
+  computeRefSplitOverlayFractions,
   computeTickMistakeGeometry,
   isNumberLineHit,
   roundNumberLineValue,
@@ -28,6 +29,7 @@ import {
   stepNumberLineValue,
 } from '#lib/domain/exercises/fractions/geometry.ts';
 import type {
+  EquivBarPuzzleSpec,
   FractionsAttemptRecord,
   FractionsEffect,
   FractionsFeedback,
@@ -88,6 +90,43 @@ export function getDefaultCutsForPuzzle(puzzle: FractionsPuzzleSpec): number {
     return firstUnlocked ?? 2;
   }
   return 2;
+}
+
+/**
+ * Resolves the canonical equivalent proof fraction (cuts and shaded pieces) shown when an
+ * equivalence bar puzzle auto-reveals its visual proof after a second missed attempt.
+ */
+export function getCanonicalEquivProof(puzzle: EquivBarPuzzleSpec): {
+  readonly cuts: number;
+  readonly shaded: number;
+} {
+  const unlocked = puzzle.cutOptions.filter((cut) => !puzzle.lockedCuts.includes(cut));
+  if (puzzle.mode === 'exact-fourths') {
+    return {
+      cuts: puzzle.exactDen,
+      shaded: (puzzle.refNum * puzzle.exactDen) / puzzle.refDen,
+    };
+  }
+  if (puzzle.mode === 'forbidden-thirds' || puzzle.mode === 'forbidden-thirds-one') {
+    const matchCut = unlocked.find((cut) => cut > puzzle.refDen && cut % puzzle.refDen === 0);
+    if (matchCut !== undefined) {
+      return {
+        cuts: matchCut,
+        shaded: (puzzle.refNum * matchCut) / puzzle.refDen,
+      };
+    }
+  } else {
+    const matchCut = unlocked.find(
+      (cut) => cut < puzzle.refDen && (puzzle.refNum * cut) % puzzle.refDen === 0,
+    );
+    if (matchCut !== undefined) {
+      return {
+        cuts: matchCut,
+        shaded: (puzzle.refNum * matchCut) / puzzle.refDen,
+      };
+    }
+  }
+  return { cuts: puzzle.refDen, shaded: puzzle.refNum };
 }
 
 export function canSubmitFractionsAnswer(state: FractionsState): boolean {
@@ -222,12 +261,25 @@ function evaluatePuzzleSubmission(
         };
       }
       const isShort = state.shaded * puzzle.targetDen < puzzle.targetNum * state.cuts;
+      const missDetail: FractionsMissDetail = isShort ? 'short' : 'long';
+      if (submissionNumber >= 2) {
+        const revealCopy = puzzle.missReveal ?? {
+          title: `Target revealed: ${puzzle.targetNum}/${puzzle.targetDen}.`,
+          body: `The target bar covers ${puzzle.targetNum}/${puzzle.targetDen} of the whole.`,
+        };
+        return {
+          isCorrect: false,
+          title: revealCopy.title,
+          body: revealCopy.body,
+          missDetail,
+        };
+      }
       const copy = isShort ? puzzle.missShort : puzzle.missLong;
       return {
         isCorrect: false,
         title: copy.title,
         body: copy.body,
-        missDetail: isShort ? 'short' : 'long',
+        missDetail,
       };
     }
 
@@ -243,27 +295,29 @@ function evaluatePuzzleSubmission(
           missDetail: null,
         };
       }
-      if (!isUnit) {
+      const missDetail: FractionsMissDetail = !isUnit
+        ? 'not-unit'
+        : !strictlyBelowUpper
+          ? 'too-big'
+          : 'too-small';
+      if (submissionNumber >= 2 && puzzle.missReveal) {
         return {
           isCorrect: false,
-          title: puzzle.missNotUnit.title,
-          body: puzzle.missNotUnit.body,
-          missDetail: 'not-unit',
+          title: puzzle.missReveal.title,
+          body: puzzle.missReveal.body,
+          missDetail,
         };
       }
-      if (!strictlyBelowUpper) {
-        return {
-          isCorrect: false,
-          title: puzzle.missTooBig.title,
-          body: puzzle.missTooBig.body,
-          missDetail: 'too-big',
-        };
-      }
+      const copy = !isUnit
+        ? puzzle.missNotUnit
+        : !strictlyBelowUpper
+          ? puzzle.missTooBig
+          : puzzle.missTooSmall;
       return {
         isCorrect: false,
-        title: puzzle.missTooSmall.title,
-        body: puzzle.missTooSmall.body,
-        missDetail: 'too-small',
+        title: copy.title,
+        body: copy.body,
+        missDetail,
       };
     }
 
@@ -277,122 +331,103 @@ function evaluatePuzzleSubmission(
           missDetail: null,
         };
       }
+      let missDetail: FractionsMissDetail;
+      let attempt1Copy: { readonly title: string; readonly body: string };
       switch (puzzle.nlMode) {
         case 'half-warmup': {
           const isLeft = state.pinValue < 0.5;
-          const copy = isLeft ? puzzle.missLeft : puzzle.missRight;
-          return {
-            isCorrect: false,
-            title: copy.title,
-            body: copy.body,
-            missDetail: isLeft ? 'left-of-half' : 'right-of-half',
-          };
+          attempt1Copy = isLeft ? puzzle.missLeft : puzzle.missRight;
+          missDetail = isLeft ? 'left-of-half' : 'right-of-half';
+          break;
         }
         case 'three-fourths': {
           if (state.pinValue < 0.5) {
-            return {
-              isCorrect: false,
-              title: puzzle.missBelowHalf.title,
-              body: puzzle.missBelowHalf.body,
-              missDetail: 'below-half',
-            };
+            attempt1Copy = puzzle.missBelowHalf;
+            missDetail = 'below-half';
+          } else if (state.pinValue < puzzle.targetVal) {
+            attempt1Copy = puzzle.missBetweenHalfTarget;
+            missDetail = 'between-half-target';
+          } else {
+            attempt1Copy = puzzle.missAboveTarget;
+            missDetail = 'above-target';
           }
-          if (state.pinValue < puzzle.targetVal) {
-            return {
-              isCorrect: false,
-              title: puzzle.missBetweenHalfTarget.title,
-              body: puzzle.missBetweenHalfTarget.body,
-              missDetail: 'between-half-target',
-            };
-          }
-          return {
-            isCorrect: false,
-            title: puzzle.missAboveTarget.title,
-            body: puzzle.missAboveTarget.body,
-            missDetail: 'above-target',
-          };
+          break;
         }
         case 'two-fifths': {
           if (state.pinValue > 0.5) {
-            return {
-              isCorrect: false,
-              title: puzzle.missAboveHalf.title,
-              body: puzzle.missAboveHalf.body,
-              missDetail: 'above-half',
-            };
+            attempt1Copy = puzzle.missAboveHalf;
+            missDetail = 'above-half';
+          } else if (state.pinValue > puzzle.targetVal) {
+            attempt1Copy = puzzle.missCloseToHalf;
+            missDetail = 'close-to-half';
+          } else {
+            attempt1Copy = puzzle.missTooFarLeft;
+            missDetail = 'too-far-left';
           }
-          if (state.pinValue > puzzle.targetVal) {
-            return {
-              isCorrect: false,
-              title: puzzle.missCloseToHalf.title,
-              body: puzzle.missCloseToHalf.body,
-              missDetail: 'close-to-half',
-            };
-          }
-          return {
-            isCorrect: false,
-            title: puzzle.missTooFarLeft.title,
-            body: puzzle.missTooFarLeft.body,
-            missDetail: 'too-far-left',
-          };
+          break;
         }
         case 'five-fourths': {
           if (state.pinValue <= 1.0) {
-            return {
-              isCorrect: false,
-              title: puzzle.missAtOrBelowOne.title,
-              body: puzzle.missAtOrBelowOne.body,
-              missDetail: 'at-or-below-one',
-            };
+            attempt1Copy = puzzle.missAtOrBelowOne;
+            missDetail = 'at-or-below-one';
+          } else if (state.pinValue < puzzle.targetVal) {
+            attempt1Copy = puzzle.missJustPastOne;
+            missDetail = 'just-past-one';
+          } else {
+            attempt1Copy = puzzle.missTooFarPastOne;
+            missDetail = 'too-far-past-one';
           }
-          if (state.pinValue < puzzle.targetVal) {
-            return {
-              isCorrect: false,
-              title: puzzle.missJustPastOne.title,
-              body: puzzle.missJustPastOne.body,
-              missDetail: 'just-past-one',
-            };
-          }
-          return {
-            isCorrect: false,
-            title: puzzle.missTooFarPastOne.title,
-            body: puzzle.missTooFarPastOne.body,
-            missDetail: 'too-far-past-one',
-          };
+          break;
         }
         case 'three-halves': {
           if (state.pinValue <= 1.0) {
-            return {
-              isCorrect: false,
-              title: puzzle.missAtOrBelowOne.title,
-              body: puzzle.missAtOrBelowOne.body,
-              missDetail: 'at-or-below-one',
-            };
+            attempt1Copy = puzzle.missAtOrBelowOne;
+            missDetail = 'at-or-below-one';
+          } else if (state.pinValue < puzzle.targetVal) {
+            attempt1Copy = puzzle.missTooCloseOne;
+            missDetail = 'too-close-one';
+          } else {
+            attempt1Copy = puzzle.missTooCloseTwo;
+            missDetail = 'too-close-two';
           }
-          if (state.pinValue < puzzle.targetVal) {
-            return {
-              isCorrect: false,
-              title: puzzle.missTooCloseOne.title,
-              body: puzzle.missTooCloseOne.body,
-              missDetail: 'too-close-one',
-            };
-          }
-          return {
-            isCorrect: false,
-            title: puzzle.missTooCloseTwo.title,
-            body: puzzle.missTooCloseTwo.body,
-            missDetail: 'too-close-two',
-          };
+          break;
         }
 
         default:
           return assertNever(puzzle);
       }
+
+      const resolvedCopy =
+        submissionNumber >= 2 && puzzle.missReveal ? puzzle.missReveal : attempt1Copy;
+      return {
+        isCorrect: false,
+        title: resolvedCopy.title,
+        body: resolvedCopy.body,
+        missDetail,
+      };
     }
 
     case 'equiv-bar': {
       const isShort = state.shaded * puzzle.refDen < puzzle.refNum * state.cuts;
       const isEqual = state.shaded * puzzle.refDen === puzzle.refNum * state.cuts;
+
+      const buildEquivRevealMiss = (missDetail: FractionsMissDetail): EvaluationResult => {
+        if (puzzle.missReveal) {
+          return {
+            isCorrect: false,
+            title: puzzle.missReveal.title,
+            body: puzzle.missReveal.body,
+            missDetail,
+          };
+        }
+        const proof = getCanonicalEquivProof(puzzle);
+        return {
+          isCorrect: false,
+          title: `Here is one equal match: ${proof.shaded}/${proof.cuts}.`,
+          body: `${proof.shaded}/${proof.cuts} covers the exact same length as ${puzzle.refNum}/${puzzle.refDen}.`,
+          missDetail,
+        };
+      };
 
       switch (puzzle.mode) {
         case 'exact-fourths': {
@@ -404,19 +439,24 @@ function evaluatePuzzleSubmission(
               missDetail: null,
             };
           }
+          const missDetail: FractionsMissDetail =
+            state.cuts !== puzzle.exactDen ? 'wrong-cuts' : isShort ? 'short' : 'long';
+          if (submissionNumber >= 2) {
+            return buildEquivRevealMiss(missDetail);
+          }
           if (state.cuts !== puzzle.exactDen) {
             return {
               isCorrect: false,
               title: puzzle.missWrongCuts.title,
               body: puzzle.missWrongCuts.body,
-              missDetail: 'wrong-cuts',
+              missDetail,
             };
           }
           return {
             isCorrect: false,
             title: puzzle.missShade.title,
             body: puzzle.missShade.body,
-            missDetail: isShort ? 'short' : 'long',
+            missDetail,
           };
         }
 
@@ -440,12 +480,16 @@ function evaluatePuzzleSubmission(
               missDetail: null,
             };
           }
+          const missDetail: FractionsMissDetail = isShort ? 'short' : 'long';
+          if (submissionNumber >= 2) {
+            return buildEquivRevealMiss(missDetail);
+          }
           const copy = isShort ? puzzle.missShort : puzzle.missLong;
           return {
             isCorrect: false,
             title: copy.title,
             body: copy.body,
-            missDetail: isShort ? 'short' : 'long',
+            missDetail,
           };
         }
 
@@ -464,12 +508,16 @@ function evaluatePuzzleSubmission(
               missDetail: null,
             };
           }
+          const missDetail: FractionsMissDetail = isShort ? 'short' : 'long';
+          if (submissionNumber >= 2) {
+            return buildEquivRevealMiss(missDetail);
+          }
           const copy = isShort ? puzzle.missShort : puzzle.missLong;
           return {
             isCorrect: false,
             title: copy.title,
             body: copy.body,
-            missDetail: isShort ? 'short' : 'long',
+            missDetail,
           };
         }
 
@@ -1087,7 +1135,7 @@ export function getFractionsVisualState(state: FractionsState): FractionsVisualS
         revealTargetValue: revealProof,
         showAlignmentGuide: isCommitted,
         showLockLine: isCorrect,
-        showUserBadge: isCorrect,
+        showUserBadge: isCommitted,
         gapDirection,
         gapBracket: isMiss ? computeGapBracketGeometry(userBar.shadedPct, targetPct) : null,
         targetPct,
@@ -1168,43 +1216,46 @@ export function getFractionsVisualState(state: FractionsState): FractionsVisualS
     case 'equiv-bar': {
       const isMiss = isCommitted && !isCorrect;
       const missDetail = isCommitted ? (state.feedback?.missDetail ?? null) : null;
-      const showSlide = isCorrect || (isMiss && missDetail !== 'wrong-cuts');
+      const isAutoRevealProof = revealProof && !isCorrect;
+      const showEquivProof = isCorrect || isAutoRevealProof;
+      const showSlide = showEquivProof || (isMiss && missDetail !== 'wrong-cuts');
       const mergeOddRefSeams =
-        isCorrect && (puzzle.mode === 'simplify-eighths' || puzzle.mode === 'simplify-sixths');
+        showEquivProof && (puzzle.mode === 'simplify-eighths' || puzzle.mode === 'simplify-sixths');
 
-      let overlayFractions: readonly number[] = [];
-      if (isCorrect) {
-        if (puzzle.mode === 'exact-fourths') {
-          overlayFractions = [0.5];
-        } else if (puzzle.mode === 'forbidden-thirds') {
-          overlayFractions = [1 / 3, 2 / 3];
-        } else if (puzzle.mode === 'forbidden-thirds-one') {
-          overlayFractions = [1 / 3];
-        }
-      }
+      const canonicalProof = isAutoRevealProof ? getCanonicalEquivProof(puzzle) : null;
+      const resolvedCuts = canonicalProof ? canonicalProof.cuts : state.cuts;
+      const resolvedShaded = canonicalProof ? canonicalProof.shaded : state.shaded;
+
+      const refOverlayFractions =
+        showEquivProof &&
+        (puzzle.mode === 'exact-fourths' ||
+          puzzle.mode === 'forbidden-thirds' ||
+          puzzle.mode === 'forbidden-thirds-one')
+          ? computeRefSplitOverlayFractions(puzzle.refDen, resolvedCuts)
+          : [];
 
       const refBar = computeEqualBarGeometry({
         cuts: puzzle.refDen,
         shaded: puzzle.refNum,
         tone: 'leaf',
         mergeOddSeams: mergeOddRefSeams,
+        overlayFractions: refOverlayFractions,
       });
       const userBar = computeEqualBarGeometry({
-        cuts: state.cuts,
-        shaded: state.shaded,
+        cuts: resolvedCuts,
+        shaded: resolvedShaded,
         tone: 'sky',
-        overlayFractions,
       });
 
       return {
         kind: 'equiv-bar',
         revealProof,
         showAlignmentGuide: showSlide,
-        showLockLine: isCorrect,
+        showLockLine: showEquivProof,
         mergeOddRefSeams,
-        pulseCutPicker: isMiss && missDetail === 'wrong-cuts',
+        pulseCutPicker: !showEquivProof && isMiss && missDetail === 'wrong-cuts',
         gapBracket:
-          showSlide && isMiss
+          !showEquivProof && showSlide && isMiss
             ? computeGapBracketGeometry(userBar.shadedPct, refBar.shadedPct)
             : null,
         refBar,

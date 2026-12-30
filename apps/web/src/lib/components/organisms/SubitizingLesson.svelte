@@ -9,6 +9,7 @@
     getActiveTeachSpec,
     getCurrentRound,
     getVisibleStimulus,
+    hasStartedPractice,
     initSubitizing,
     isBuildOtherWayRound,
     isConstructiveRound,
@@ -88,6 +89,10 @@
 
   const currentRound = $derived(getCurrentRound(lessonState));
   const activeTeach = $derived(getActiveTeachSpec(lessonState));
+  const isMidRoundTeach = $derived(hasStartedPractice(lessonState));
+  const teachCtaLabel = $derived(
+    isMidRoundTeach ? 'Back to Practice' : (activeTeach?.ctaLabel ?? 'Start Practice'),
+  );
   const isTeach = $derived(lessonState.phase === 'teach' && activeTeach !== null);
   const isFeedback = $derived(lessonState.phase === 'feedback' && lessonState.feedback !== null);
   const isRetryFeedback = $derived(isFeedback && lessonState.feedback?.isRetry === true);
@@ -105,13 +110,22 @@
       ? Math.max(0, currentRound.wholeCount - currentRound.givenPart)
       : 0,
   );
-  const builderStatusText = $derived(
-    placedCount === 0
-      ? 'Tap empty spots above'
-      : placedCount === 1
-        ? '1 blue counter added'
-        : `${placedCount} blue counters added`,
-  );
+  const builderStatusText = $derived.by(() => {
+    if (isConstructive && isFinalFeedback) {
+      if (isBuildOtherWay && currentRound.wholeCount !== undefined) {
+        return neededToReachWhole === 1
+          ? `1 blue counter matches ${currentRound.wholeCount}`
+          : `${neededToReachWhole} blue counters match ${currentRound.wholeCount}`;
+      }
+      return neededToReachWhole === 1
+        ? '1 blue counter completes the frame'
+        : `${neededToReachWhole} blue counters complete the frame`;
+    }
+    if (placedCount === 0) {
+      return 'Tap empty spots above';
+    }
+    return placedCount === 1 ? '1 blue counter added' : `${placedCount} blue counters added`;
+  });
 
   const activeStimulus = $derived(getVisibleStimulus(lessonState));
   const matchChoices = $derived(
@@ -185,12 +199,7 @@
       return '';
     }
     if (isFinalFeedback) {
-      if (
-        lessonState.stimulus.kind === 'five-frame' ||
-        lessonState.stimulus.kind === 'ten-frame' ||
-        lessonState.stimulus.kind === 'twin-frame' ||
-        lessonState.stimulus.parts !== null
-      ) {
+      if (lessonState.stimulus.kind === 'twin-frame' || lessonState.stimulus.parts !== null) {
         return 'Take a look at the parts';
       }
       return 'Here is the group';
@@ -212,9 +221,20 @@
       : 'How many counters did you see?';
   });
 
+  function buildConstructiveRetrySubtitle(feedback: FeedbackSummary): string {
+    if (feedback.pickedAnswer < feedback.expectedAnswer) {
+      return 'That is too few blue counters. Add more and check again.';
+    }
+    if (feedback.pickedAnswer > feedback.expectedAnswer) {
+      return 'That is too many blue counters. Remove some and check again.';
+    }
+    return 'Adjust your blue counters and check again.';
+  }
+
   function buildFeedbackCopy(
     feedback: FeedbackSummary | null,
     hasVisibleParts: boolean,
+    celebrateWholeCount: number | undefined,
   ): {
     tone: 'success' | 'miss';
     title: string;
@@ -236,7 +256,7 @@
           return {
             tone: 'miss',
             title: 'Not quite yet.',
-            subtitle: 'Adjust your blue counters and check again.',
+            subtitle: buildConstructiveRetrySubtitle(feedback),
           };
         case 'retry-steady':
         default:
@@ -251,11 +271,10 @@
     }
 
     const tone = feedback.correct ? 'success' : 'miss';
+    const confirmedValue = celebrateWholeCount ?? feedback.expectedAnswer;
     const title =
       feedback.customTitle ??
-      (feedback.correct
-        ? `Yes, ${feedback.expectedAnswer}!`
-        : `There were ${feedback.expectedAnswer}.`);
+      (feedback.correct ? `Yes, ${confirmedValue}!` : `There were ${feedback.expectedAnswer}.`);
 
     if (feedback.customSubtitle !== undefined) {
       return {
@@ -304,6 +323,17 @@
             ? `You counted one color. Together, ${feedback.parts[0]} and ${feedback.parts[1]} make ${feedback.expectedAnswer}.`
             : 'Take a moment to see the whole group.',
         };
+      case 'miss-empty-spots': {
+        const emptySpots = 10 - feedback.expectedAnswer;
+        const spotLabel = emptySpots === 1 ? '1 empty spot' : `${emptySpots} empty spots`;
+        return {
+          tone,
+          title,
+          subtitle: feedback.parts
+            ? `You counted the ${spotLabel}. ${feedback.parts[0]} and ${feedback.parts[1]} make ${feedback.expectedAnswer}, which is ${emptySpots} away from 10.`
+            : `You counted the ${spotLabel}. There were ${feedback.expectedAnswer}, which is ${emptySpots} away from 10.`,
+        };
+      }
       case 'step-down':
         return {
           tone,
@@ -326,7 +356,7 @@
         return {
           tone: 'miss',
           title: 'Not quite yet.',
-          subtitle: 'Adjust your blue counters and check again.',
+          subtitle: buildConstructiveRetrySubtitle(feedback),
         };
       case 'retry-steady':
         return {
@@ -342,7 +372,10 @@
   const hasVisiblePartsForRetry = $derived(
     currentRound.parts !== undefined && currentRound.uniformStimulusColor !== true,
   );
-  const feedbackCopy = $derived(buildFeedbackCopy(lessonState.feedback, hasVisiblePartsForRetry));
+  const celebrateWholeCount = $derived(isBuildOtherWay ? currentRound.wholeCount : undefined);
+  const feedbackCopy = $derived(
+    buildFeedbackCopy(lessonState.feedback, hasVisiblePartsForRetry, celebrateWholeCount),
+  );
 
   const chromeFeedback = $derived<PracticeFeedbackState | null>(
     isFeedback
@@ -806,6 +839,12 @@
 
 <svelte:window onkeydown={handleWindowKeydown} />
 
+{#snippet steadyRoundPill()}
+  <span class="steady-round-slot">
+    <span class="steady-round-pill">Steady round</span>
+  </span>
+{/snippet}
+
 <PracticeSessionChrome
   lessonId={effectiveLessonId}
   title={lessonState.spec.title}
@@ -821,7 +860,8 @@
   {courseHref}
   {courseTitle}
   {nextLesson}
-  steadyMode={lessonState.steadyMode}
+  steadyMode={isSteadyTask ? undefined : lessonState.steadyMode}
+  headerRight={isSteadyTask ? steadyRoundPill : undefined}
   {highlightControlKey}
   onToggleSteady={handleToggleSteady}
   feedback={chromeFeedback}
@@ -896,7 +936,7 @@
             class="teach-primary-btn"
             onclick={handleStartPractice}
           >
-            {activeTeach.ctaLabel}
+            {teachCtaLabel}
           </Button>
         {/if}
       </div>
@@ -1044,6 +1084,29 @@
 </PracticeSessionChrome>
 
 <style>
+  .steady-round-slot {
+    display: inline-flex;
+    align-items: center;
+    min-height: 52px;
+    flex-shrink: 0;
+  }
+
+  .steady-round-pill {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 32px;
+    padding: 0 11px;
+    border-radius: var(--radius-full);
+    background-color: var(--color-surface-subtle);
+    border: 1px solid var(--color-btn-outline-border);
+    color: var(--color-text-secondary);
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 1.2;
+    white-space: nowrap;
+  }
+
   .prompt-left {
     display: flex;
     align-items: center;
@@ -1368,6 +1431,16 @@
   .nudge-dismiss:focus-visible {
     outline: 2px solid var(--color-brand);
     outline-offset: 2px;
+  }
+
+  @media (max-width: 639.98px) {
+    .steady-round-slot {
+      min-height: 44px;
+    }
+
+    .steady-round-pill {
+      padding: 0 9px;
+    }
   }
 
   @media (max-width: 640px) {

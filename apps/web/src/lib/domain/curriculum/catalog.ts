@@ -714,10 +714,10 @@ export const SEEING_FIVE_AS_PARTS_OVERVIEW_CONTENT: LessonOverviewContent = {
   seoDescription:
     'Practice seeing 5 as smaller parts like 3 and 2 or 4 and 1 across 8 interactive five-frame rounds with direct well-tapping for ages 2 to 6.',
   excerpt:
-    'Once learners recognize small groups of 1 to 4 at a glance, the next step is seeing how two smaller parts combine to fill a five-frame. Spotting 3 and 2 or 4 and 1 inside a steady row of 5 builds intuitive readiness for mental addition and subtraction.',
+    'Once learners recognize small groups of 1 to 4 at a glance, the next step is seeing how two smaller parts combine to fill a five-frame. Spotting full rows of 5 alongside 1-spot-open checks of 4 builds intuitive readiness for mental addition and subtraction.',
   facts: [
     { label: 'Length', value: '8 interactive rounds (~5 min)' },
-    { label: 'Range', value: 'Parts of 5 (1 to 4)' },
+    { label: 'Range', value: 'Parts of 5 (with 4-spot checks)' },
     { label: 'Pacing', value: 'Untimed answers' },
   ],
   roundGroupsHeading: 'What happens in the 8 rounds',
@@ -732,13 +732,13 @@ export const SEEING_FIVE_AS_PARTS_OVERVIEW_CONTENT: LessonOverviewContent = {
       tag: 'Rounds 3 to 4',
       title: 'Tapping empty spots to fill 5',
       description:
-        'The frame stays steady with 3 or 4 green counters already placed, and learners tap empty recessed wells directly to complete the row of 5.',
+        'The frame stays steady with 2 or 3 green counters already placed, and learners tap empty recessed wells directly to complete the row of 5.',
     },
     {
       tag: 'Rounds 5 to 8',
-      title: 'Fading color cues and transferring beyond the tray',
+      title: 'Checking 1-spot-open 4s, fading color cues, and transferring beyond the tray',
       description:
-        'Reversed parts, single-color counters, outside-tray clusters, and hexagon counters confirm that 5 stays 5 in any layout.',
+        'Mixes full rows of 5 (all-green counters and outside-tray clusters) with 1-spot-open five-frames of 4 (including hexagon counters) so learners verify whether the row is full.',
     },
   ],
   parentGuideHeading: 'For parents and instructors',

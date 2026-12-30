@@ -131,6 +131,8 @@ const ALLOWED_COMPLETION_KEYS: ReadonlySet<string> = new Set([
   'growingBody',
   'trickyTitle',
   'trickyBody',
+  'courseCompleteTitle',
+  'courseCompleteKicker',
 ]);
 
 const ALLOWED_FEEDBACK_KEYS: ReadonlySet<string> = new Set(['title', 'body']);
@@ -189,6 +191,7 @@ const ALLOWED_MYSTERY_BAR_KEYS: ReadonlySet<string> = new Set([
   'hitEquivalent',
   'missShort',
   'missLong',
+  'missReveal',
 ]);
 
 const ALLOWED_OPEN_CONSTRAINT_KEYS: ReadonlySet<string> = new Set([
@@ -207,6 +210,7 @@ const ALLOWED_OPEN_CONSTRAINT_KEYS: ReadonlySet<string> = new Set([
   'missNotUnit',
   'missTooBig',
   'missTooSmall',
+  'missReveal',
 ]);
 
 const ALLOWED_TICK_MISTAKE_KEYS: ReadonlySet<string> = new Set([
@@ -239,6 +243,7 @@ const ALLOWED_NUMBER_LINE_BASE_KEYS = [
   'nlMode',
   'katexKeys',
   'hit',
+  'missReveal',
 ] as const;
 
 const ALLOWED_NL_KEYS_BY_MODE: Readonly<Record<NumberLineMode, ReadonlySet<string>>> = {
@@ -281,6 +286,7 @@ const ALLOWED_EQUIV_BASE_KEYS = [
   'refDen',
   'katexKeys',
   'hit',
+  'missReveal',
 ] as const;
 
 const ALLOWED_EQUIV_KEYS_BY_MODE: Readonly<Record<EquivBarMode, ReadonlySet<string>>> = {
@@ -870,6 +876,10 @@ function parsePuzzleSpec(raw: unknown, index: number): FractionsPuzzleSpec {
           `Invalid fractions lesson spec: ${field} has no unlocked cut option equivalent to ${targetNum}/${targetDen}.`,
         );
       }
+      const missReveal =
+        raw.missReveal !== undefined
+          ? parseFeedbackCopy(raw.missReveal, `${field}.missReveal`)
+          : undefined;
       const result: MysteryBarPuzzleSpec = {
         id,
         kind: 'mystery-bar',
@@ -887,6 +897,7 @@ function parsePuzzleSpec(raw: unknown, index: number): FractionsPuzzleSpec {
         ]),
         missShort: parseFeedbackCopy(raw.missShort, `${field}.missShort`),
         missLong: parseFeedbackCopy(raw.missLong, `${field}.missLong`),
+        ...(missReveal !== undefined ? { missReveal } : {}),
       };
       return result;
     }
@@ -914,6 +925,10 @@ function parsePuzzleSpec(raw: unknown, index: number): FractionsPuzzleSpec {
           `Invalid fractions lesson spec: ${field} has no unlocked unit-fraction solution strictly between bounds.`,
         );
       }
+      const missReveal =
+        raw.missReveal !== undefined
+          ? parseFeedbackCopy(raw.missReveal, `${field}.missReveal`)
+          : undefined;
       const result: OpenConstraintPuzzleSpec = {
         id,
         kind: 'open-constraint',
@@ -930,6 +945,7 @@ function parsePuzzleSpec(raw: unknown, index: number): FractionsPuzzleSpec {
         missNotUnit: parseFeedbackCopy(raw.missNotUnit, `${field}.missNotUnit`),
         missTooBig: parseFeedbackCopy(raw.missTooBig, `${field}.missTooBig`),
         missTooSmall: parseFeedbackCopy(raw.missTooSmall, `${field}.missTooSmall`),
+        ...(missReveal !== undefined ? { missReveal } : {}),
       };
       return result;
     }
@@ -1026,6 +1042,10 @@ function parsePuzzleSpec(raw: unknown, index: number): FractionsPuzzleSpec {
         );
       }
       const hit = parseFeedbackCopy(raw.hit, `${field}.hit`);
+      const missReveal =
+        raw.missReveal !== undefined
+          ? parseFeedbackCopy(raw.missReveal, `${field}.missReveal`)
+          : undefined;
 
       switch (nlMode) {
         case 'half-warmup': {
@@ -1048,6 +1068,7 @@ function parsePuzzleSpec(raw: unknown, index: number): FractionsPuzzleSpec {
             nlMode: 'half-warmup',
             katexKeys,
             hit,
+            ...(missReveal !== undefined ? { missReveal } : {}),
             missLeft: parseFeedbackCopy(raw.missLeft, `${field}.missLeft`),
             missRight: parseFeedbackCopy(raw.missRight, `${field}.missRight`),
           };
@@ -1072,6 +1093,7 @@ function parsePuzzleSpec(raw: unknown, index: number): FractionsPuzzleSpec {
             nlMode: 'three-fourths',
             katexKeys,
             hit,
+            ...(missReveal !== undefined ? { missReveal } : {}),
             missBelowHalf: parseFeedbackCopy(raw.missBelowHalf, `${field}.missBelowHalf`),
             missBetweenHalfTarget: parseFeedbackCopy(
               raw.missBetweenHalfTarget,
@@ -1100,6 +1122,7 @@ function parsePuzzleSpec(raw: unknown, index: number): FractionsPuzzleSpec {
             nlMode: 'two-fifths',
             katexKeys,
             hit,
+            ...(missReveal !== undefined ? { missReveal } : {}),
             missAboveHalf: parseFeedbackCopy(raw.missAboveHalf, `${field}.missAboveHalf`),
             missCloseToHalf: parseFeedbackCopy(raw.missCloseToHalf, `${field}.missCloseToHalf`),
             missTooFarLeft: parseFeedbackCopy(raw.missTooFarLeft, `${field}.missTooFarLeft`),
@@ -1125,6 +1148,7 @@ function parsePuzzleSpec(raw: unknown, index: number): FractionsPuzzleSpec {
             nlMode: 'five-fourths',
             katexKeys,
             hit,
+            ...(missReveal !== undefined ? { missReveal } : {}),
             missAtOrBelowOne: parseFeedbackCopy(raw.missAtOrBelowOne, `${field}.missAtOrBelowOne`),
             missJustPastOne: parseFeedbackCopy(raw.missJustPastOne, `${field}.missJustPastOne`),
             missTooFarPastOne: parseFeedbackCopy(
@@ -1153,6 +1177,7 @@ function parsePuzzleSpec(raw: unknown, index: number): FractionsPuzzleSpec {
             nlMode: 'three-halves',
             katexKeys,
             hit,
+            ...(missReveal !== undefined ? { missReveal } : {}),
             missAtOrBelowOne: parseFeedbackCopy(raw.missAtOrBelowOne, `${field}.missAtOrBelowOne`),
             missTooCloseOne: parseFeedbackCopy(raw.missTooCloseOne, `${field}.missTooCloseOne`),
             missTooCloseTwo: parseFeedbackCopy(raw.missTooCloseTwo, `${field}.missTooCloseTwo`),
@@ -1177,6 +1202,10 @@ function parsePuzzleSpec(raw: unknown, index: number): FractionsPuzzleSpec {
       const refDen = assertIntInRange(raw.refDen, 2, 12, `${field}.refDen`);
       const refNum = assertIntInRange(raw.refNum, 1, refDen - 1, `${field}.refNum`);
       const unlocked = cutOptions.filter((c) => !lockedCuts.includes(c));
+      const missReveal =
+        raw.missReveal !== undefined
+          ? parseFeedbackCopy(raw.missReveal, `${field}.missReveal`)
+          : undefined;
 
       if (mode === 'exact-fourths') {
         const exactDen = assertIntInRange(raw.exactDen, 2, 12, `${field}.exactDen`);
@@ -1205,6 +1234,7 @@ function parsePuzzleSpec(raw: unknown, index: number): FractionsPuzzleSpec {
           hit: parseFeedbackCopy(raw.hit, `${field}.hit`),
           missWrongCuts: parseFeedbackCopy(raw.missWrongCuts, `${field}.missWrongCuts`),
           missShade: parseFeedbackCopy(raw.missShade, `${field}.missShade`),
+          ...(missReveal !== undefined ? { missReveal } : {}),
         };
         return result;
       }
@@ -1230,6 +1260,7 @@ function parsePuzzleSpec(raw: unknown, index: number): FractionsPuzzleSpec {
           hit: parseFeedbackTemplateCopy(raw.hit, `${field}.hit`, ['{mult}', '{shaded}', '{cuts}']),
           missShort: parseFeedbackCopy(raw.missShort, `${field}.missShort`),
           missLong: parseFeedbackCopy(raw.missLong, `${field}.missLong`),
+          ...(missReveal !== undefined ? { missReveal } : {}),
         };
       }
 
@@ -1253,6 +1284,7 @@ function parsePuzzleSpec(raw: unknown, index: number): FractionsPuzzleSpec {
         hit: parseFeedbackCopy(raw.hit, `${field}.hit`),
         missShort: parseFeedbackCopy(raw.missShort, `${field}.missShort`),
         missLong: parseFeedbackCopy(raw.missLong, `${field}.missLong`),
+        ...(missReveal !== undefined ? { missReveal } : {}),
       };
     }
 
@@ -1443,6 +1475,14 @@ function parseCompletionSpec(raw: unknown): FractionsCompletionCopySpec {
     raw.growingKicker !== undefined
       ? assertLearnerCopyString(raw.growingKicker, 'completion.growingKicker')
       : undefined;
+  const courseCompleteTitle =
+    raw.courseCompleteTitle !== undefined
+      ? assertLearnerCopyString(raw.courseCompleteTitle, 'completion.courseCompleteTitle')
+      : undefined;
+  const courseCompleteKicker =
+    raw.courseCompleteKicker !== undefined
+      ? assertLearnerCopyString(raw.courseCompleteKicker, 'completion.courseCompleteKicker')
+      : undefined;
 
   return {
     strongTitle,
@@ -1453,6 +1493,8 @@ function parseCompletionSpec(raw: unknown): FractionsCompletionCopySpec {
     growingBody,
     trickyTitle,
     trickyBody,
+    ...(courseCompleteTitle !== undefined ? { courseCompleteTitle } : {}),
+    ...(courseCompleteKicker !== undefined ? { courseCompleteKicker } : {}),
   };
 }
 

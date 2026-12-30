@@ -205,20 +205,34 @@ export interface FractionsCompletionSummary {
   readonly practiceMode: FractionsPracticeMode;
 }
 
+export interface SummarizeFractionsCompletionOptions {
+  readonly priorCourseLessonsCompleted?: boolean;
+}
+
 /**
  * Resolves learner-facing completion copy for the computed honest completion tier.
+ * Upgrades a course finale lesson to its course-complete badge only when prior
+ * ready lessons in the course have verified saved completions.
  */
 export function summarizeFractionsCompletion(
   spec: FractionsLessonSpec,
   attempts: readonly FractionsAttemptRecord[],
+  options: SummarizeFractionsCompletionOptions = {},
 ): FractionsCompletionSummary {
   const tier = computeFractionsCompletionTier(attempts, spec.puzzles.length);
+  const earnedCourseFinale = Boolean(
+    spec.isCourseFinale && options.priorCourseLessonsCompleted === true,
+  );
   switch (tier) {
     case 'strong':
       return {
         tier,
-        title: spec.completion.strongTitle,
-        kicker: spec.completion.strongKicker ?? null,
+        title: earnedCourseFinale
+          ? (spec.completion.courseCompleteTitle ?? spec.completion.strongTitle)
+          : spec.completion.strongTitle,
+        kicker: earnedCourseFinale
+          ? (spec.completion.courseCompleteKicker ?? spec.completion.strongKicker ?? null)
+          : (spec.completion.strongKicker ?? null),
         body: spec.completion.strongBody,
         practiceMode: FRACTIONS_PRACTICE_MODE,
       };
@@ -226,7 +240,9 @@ export function summarizeFractionsCompletion(
       return {
         tier,
         title: spec.completion.growingTitle,
-        kicker: spec.completion.growingKicker ?? null,
+        kicker: earnedCourseFinale
+          ? (spec.completion.courseCompleteKicker ?? spec.completion.growingKicker ?? null)
+          : (spec.completion.growingKicker ?? null),
         body: spec.completion.growingBody,
         practiceMode: FRACTIONS_PRACTICE_MODE,
       };

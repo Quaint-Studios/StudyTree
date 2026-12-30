@@ -86,11 +86,15 @@
   const mathStageOnePreview = mathStageGroups.slice(0, 1);
 
   const totalMathCourses = MATH_COURSES.length;
+  const liveMathCourses = MATH_COURSES.filter((course) => course.status === 'ready').length;
   const totalLiveMathLessons = READY_MATH_LESSONS.length;
   const upcomingMathCourseGuides = MATH_COURSES.filter(
     (course) => course.status !== 'ready',
   ).length;
   const stage1CourseSlugs = new Set(STAGE_1_MATH_COURSES.map((course) => course.slug));
+  const stage1LiveCourses = STAGE_1_MATH_COURSES.filter(
+    (course) => course.status === 'ready',
+  ).length;
   const stage1LiveMathLessons = READY_MATH_LESSONS.filter((lesson) =>
     stage1CourseSlugs.has(lesson.courseSlug),
   ).length;
@@ -102,9 +106,9 @@
     return `${count} ${count === 1 ? singular : plural}`;
   }
 
-  const mathQuickJumpSummary = `${formatCount(totalLiveMathLessons, 'live lesson', 'live lessons')}, ${formatCount(upcomingMathCourseGuides, 'course guide', 'course guides')}`;
-  const stage1Summary = `${formatCount(stage1LiveMathLessons, 'interactive lesson', 'interactive lessons')}, ${formatCount(stage1UpcomingCourseGuides, 'course guide', 'course guides')}`;
-  const mathFooterSummary = `${formatCount(totalLiveMathLessons, 'interactive lesson', 'interactive lessons')} and ${formatCount(upcomingMathCourseGuides, 'course guide', 'course guides')}`;
+  const mathQuickJumpSummary = `${formatCount(liveMathCourses, 'live course', 'live courses')} (${formatCount(totalLiveMathLessons, 'lesson', 'lessons')}), ${formatCount(upcomingMathCourseGuides, 'course guide', 'course guides')}`;
+  const stage1Summary = `${formatCount(stage1LiveCourses, 'live course', 'live courses')} (${formatCount(stage1LiveMathLessons, 'lesson', 'lessons')}), ${formatCount(stage1UpcomingCourseGuides, 'course guide', 'course guides')}`;
+  const mathFooterSummary = `${formatCount(liveMathCourses, 'live course', 'live courses')} (${formatCount(totalLiveMathLessons, 'lesson', 'lessons')}) and ${formatCount(upcomingMathCourseGuides, 'course guide', 'course guides')}`;
 
   const activeChild = $derived(
     data.activeLearner?.mode === 'child' ? data.activeLearner.child : null,

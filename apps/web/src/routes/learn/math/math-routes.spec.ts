@@ -69,6 +69,7 @@ import {
 import MathLessonPage from './[course]/[lesson]/+page.svelte';
 import {
   _createMathPracticeLoad,
+  _hasCompletedPriorCourseLessons,
   _preRenderPracticeMathMap,
   _resolveNextReadyPracticeLesson,
   _resolvePracticeExitHref,
@@ -2165,7 +2166,9 @@ describe('4-level Mathematics SSR contracts and bundle boundaries', () => {
       },
     });
     expect(retryFillRender.body).toContain('Not quite yet.');
-    expect(retryFillRender.body).toContain('Adjust your blue counters and check again.');
+    expect(retryFillRender.body).toContain(
+      'That is too few blue counters. Add more and check again.',
+    );
     expect(retryFillRender.body).toContain('Try Again');
     expect(retryFillRender.body).not.toContain('You needed 2 more.');
     expect(retryFillRender.body).not.toContain('part-bracket');
@@ -2745,6 +2748,8 @@ describe('4-level Mathematics SSR contracts and bundle boundaries', () => {
     // Advance to Round 5 (build-other-way ten-frame: 4+2 vs 3+3 = 6).
     let r5State = updateSubitizing(r3PlacedState, { type: 'CheckConstructive', nowMs: 600 }).state;
     r5State = updateSubitizing(r5State, { type: 'AdvanceRound' }).state;
+    r5State = updateSubitizing(r5State, { type: 'ToggleWell', wellIndex: 2 }).state;
+    r5State = updateSubitizing(r5State, { type: 'ToggleWell', wellIndex: 3 }).state;
     r5State = updateSubitizing(r5State, { type: 'ToggleWell', wellIndex: 4 }).state;
     r5State = updateSubitizing(r5State, { type: 'CheckConstructive', nowMs: 600 }).state;
     r5State = updateSubitizing(r5State, { type: 'AdvanceRound' }).state;
@@ -3784,8 +3789,102 @@ describe('4-level Mathematics SSR contracts and bundle boundaries', () => {
     expect(l4PracticeData.fractionsSpec?.id).toBe('math-s2-09-u2-benchmark-comparing');
     expect(l4PracticeData.fractionsSpec?.puzzles).toHaveLength(6);
     expect(l4PracticeData.fractionsSpec?.isCourseFinale).toBe(true);
+    expect(l4PracticeData.priorCourseLessonsCompleted).toBe(false);
     expect(l4PracticeData.nextLesson).toBeNull();
     expect(l4PracticeData.exitHref).toBe('/learn/math/fractions-decimals-percentages');
+
+    // Verify course-finale gating on verified prior lesson progress (fail-closed for guests & partial progress).
+    const fractionsManifest = await loadMathCourseManifest('fractions-decimals-percentages');
+    expect(fractionsManifest).not.toBeNull();
+    if (fractionsManifest) {
+      const makeProgress = (
+        lessonId: string,
+        status: 'completed' | 'mastered' = 'completed',
+      ): LessonProgressSummary => ({
+        profileId: 'self',
+        lessonId,
+        status,
+        sessionsCompleted: 1,
+        bestTier: status === 'mastered' ? 'strong' : 'growing',
+        lastTier: status === 'mastered' ? 'strong' : 'growing',
+        lastMode: 'standard',
+        lastCompletedAt: '2026-12-20T12:00:00.000Z',
+        updatedAt: '2026-12-20T12:00:00.000Z',
+      });
+
+      expect(
+        _hasCompletedPriorCourseLessons(fractionsManifest, 'math-s2-09-u2-benchmark-comparing', {}),
+      ).toBe(false);
+      expect(
+        _hasCompletedPriorCourseLessons(fractionsManifest, 'math-s2-09-u2-benchmark-comparing', {
+          'math-s2-09-u1-more-cuts-make-smaller-pieces': makeProgress(
+            'math-s2-09-u1-more-cuts-make-smaller-pieces',
+            'mastered',
+          ),
+          'math-s2-09-u1-fractions-on-the-number-line': makeProgress(
+            'math-s2-09-u1-fractions-on-the-number-line',
+          ),
+        }),
+      ).toBe(false);
+      expect(
+        _hasCompletedPriorCourseLessons(fractionsManifest, 'math-s2-09-u2-benchmark-comparing', {
+          'math-s2-09-u1-more-cuts-make-smaller-pieces': makeProgress(
+            'math-s2-09-u1-more-cuts-make-smaller-pieces',
+            'mastered',
+          ),
+          'math-s2-09-u1-fractions-on-the-number-line': makeProgress(
+            'math-s2-09-u1-fractions-on-the-number-line',
+          ),
+          'math-s2-09-u2-same-size-different-cuts': makeProgress(
+            'math-s2-09-u2-same-size-different-cuts',
+          ),
+        }),
+      ).toBe(true);
+    }
+
+    // Signed-in user with no existing tenant DB fails closed to priorCourseLessonsCompleted: false without provisioning.
+    let getExistingCalls = 0;
+    const noTenantPracticeLoad = _createMathPracticeLoad({
+      progressDeps: {
+        tenantRouter: {
+          getExistingTenantDb: async () => {
+            getExistingCalls += 1;
+            return null;
+          },
+        },
+      },
+    });
+    const signedInNoTenant = await noTenantPracticeLoad({
+      params: {
+        course: 'fractions-decimals-percentages',
+        lesson: 'benchmark-comparing',
+      },
+      locals: {
+        user: {
+          id: 'usr_maya',
+          name: 'Maya Chen',
+          email: 'maya@studytree.example',
+          emailVerified: true,
+          createdAt: new Date('2026-12-01T00:00:00.000Z'),
+          updatedAt: new Date('2026-12-01T00:00:00.000Z'),
+        },
+      },
+      cookies: makeEmptyCookies(),
+    });
+    expect(getExistingCalls).toBe(1);
+    expect(signedInNoTenant.priorCourseLessonsCompleted).toBe(false);
+
+    // Guest load on course finale performs zero tenant DB reads and returns priorCourseLessonsCompleted: false.
+    const guestFinaleCheck = await noTenantPracticeLoad({
+      params: {
+        course: 'fractions-decimals-percentages',
+        lesson: 'benchmark-comparing',
+      },
+      locals: { user: undefined },
+      cookies: makeEmptyCookies(),
+    });
+    expect(getExistingCalls).toBe(1);
+    expect(guestFinaleCheck.priorCourseLessonsCompleted).toBe(false);
 
     for (const key of [
       '0',

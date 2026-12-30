@@ -768,7 +768,7 @@ test.describe('Stage 2 Fractions 4-lesson E2E, anti-spoiler, responsive, and pri
 
     await clickNumberLineAtRatio(page, 0.75);
     await page.getByRole('button', { name: 'Check' }).click();
-    await expect(page.getByRole('status').getByText('Boss cleared.')).toBeVisible();
+    await expect(page.getByRole('status').getByText('Right past 1 whole.')).toBeVisible();
     await page.getByRole('button', { name: 'Continue' }).click();
 
     await expect(page.getByRole('heading', { name: 'Nice work!' })).toBeVisible();
@@ -853,9 +853,10 @@ test.describe('Stage 2 Fractions 4-lesson E2E, anti-spoiler, responsive, and pri
     await expect(page.getByRole('status').getByText('Perfect order.')).toBeVisible();
     await page.getByRole('button', { name: 'Continue' }).click();
 
-    // Course Finale completion: zero raw percentages, Next Lesson omitted, clean hub return
-    await expect(page.getByRole('heading', { name: 'Stage 2 Fractions complete!' })).toBeVisible();
-    await expect(page.getByText('All 4 Lessons Finished')).toBeVisible();
+    // Guest single-session completion omits course-wide badge until signed-in progress verifies all 4 lessons
+    await expect(page.getByRole('heading', { name: 'Nice work!' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Stage 2 Fractions complete!' })).toHaveCount(0);
+    await expect(page.getByText('All 4 Lessons Finished')).toHaveCount(0);
     await expect(page.getByText(/%|\/\s*6/)).toHaveCount(0);
     await expect(page.getByRole('link', { name: /Next Lesson/ })).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Save on this device' })).toBeVisible();
@@ -892,8 +893,11 @@ test.describe('Stage 2 Fractions 4-lesson E2E, anti-spoiler, responsive, and pri
     await expect(page.locator('.cut-seam')).toHaveCount(0);
     await expect(page.locator('.bar-shutter')).toHaveCount(2);
 
-    await page.getByRole('radio', { name: '1/8 is bigger' }).click();
+    const wrongP1Choice = page.getByRole('radio', { name: '1/8 is bigger' });
+    await wrongP1Choice.click();
     await page.getByRole('button', { name: 'Check' }).click();
+    await expect(wrongP1Choice).toHaveClass(/kc-btn--miss/);
+    await expect(wrongP1Choice).not.toHaveClass(/kc-btn--selected/);
     await expect(page.getByRole('status').getByText('Picture the cuts first.')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Try Again' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Continue' })).toHaveCount(0);
@@ -926,12 +930,16 @@ test.describe('Stage 2 Fractions 4-lesson E2E, anti-spoiler, responsive, and pri
     await expect(page.locator('.a2-guide-line')).toHaveCount(0);
     await page.getByRole('button', { name: 'Continue' }).click();
 
-    // L1-P3: Attempt-1 miss keeps mystery target hidden, then Attempt-2 solve advances.
+    // L1-P3: Attempt-1 miss keeps mystery target hidden while showing submitted 1/4, then Attempt-2 solve advances.
     await setBarCutsAndShade(page, 4, 1);
     await page.getByRole('button', { name: 'Check' }).click();
     await expect(page.getByRole('status').getByText('A bit too short.')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Continue' })).toHaveCount(0);
     await expect(page.locator('[data-target-badge="true"]')).toHaveText('?');
+    await expect(page.locator('[data-user-badge="true"] .fraction-expr')).toHaveAttribute(
+      'aria-label',
+      'one fourth',
+    );
     await page.getByRole('button', { name: 'Try Again' }).click();
     await setBarCutsAndShade(page, 3, 1);
     await page.getByRole('button', { name: 'Check' }).click();
@@ -1053,12 +1061,15 @@ test.describe('Stage 2 Fractions 4-lesson E2E, anti-spoiler, responsive, and pri
     await page.keyboard.press('Enter');
 
     await expect(page.getByRole('status').getByText('A little too far left.')).toBeVisible();
+    await expect(page.locator('.nl-caption')).not.toBeVisible();
     await expect(page.getByRole('button', { name: 'Try Again' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Continue' })).toHaveCount(0);
     await expect(page.locator('[data-hop-arc]')).toHaveCount(0);
     await expect(page.locator('[data-nl-tick="proof"], [data-nl-tick="target"]')).toHaveCount(0);
 
-    // L3-P1: 0 pre-commit lasers; Attempt-1 length mismatch shows gap bracket without lock line; L3-P6 omits proof bars pre-commit & Attempt-1 retry.
+    // L3-P1: 0 pre-commit lasers; Attempt-1 length mismatch shows gap bracket without lock line;
+    // L3-P2 Attempt-2 auto-reveals 4/6 proof bar with top-bar dashed split cuts and [Try Again | Continue] dock;
+    // L3-P6 omits proof bars pre-commit & Attempt-1 retry and applies non-spoiling amber state on wrong pick.
     await page.goto(L3_PRACTICE_PATH);
     await waitForStableRender(page);
     await expect(page.locator('[data-lock-line="true"]')).toHaveCount(0);
@@ -1078,10 +1089,25 @@ test.describe('Stage 2 Fractions 4-lesson E2E, anti-spoiler, responsive, and pri
     await setBarCutsAndShade(page, 4, 2);
     await page.getByRole('button', { name: 'Check' }).click();
     await expect(page.locator('[data-lock-line="true"]')).toHaveCount(1);
+    await expect(
+      page.locator('[data-equiv-ref-row="true"] [data-overlay-seam="true"]'),
+    ).toHaveCount(2);
+    await expect(
+      page.locator('[data-equiv-user-row="true"] [data-overlay-seam="true"]'),
+    ).toHaveCount(0);
     await page.getByRole('button', { name: 'Continue' }).click();
 
-    await setBarCutsAndShade(page, 6, 4);
+    // L3-P2 Attempt-2 miss auto-reveals 4/6 with 3 top-bar dashed split cuts and [Try Again | Continue] dock order.
+    await setBarCutsAndShade(page, 4, 2);
     await page.getByRole('button', { name: 'Check' }).click();
+    await page.getByRole('button', { name: 'Try Again' }).click();
+    await page.getByRole('button', { name: 'Check' }).click();
+    await expect(page.getByRole('status').getByText('Here is one equal match: 4/6.')).toBeVisible();
+    await expect(page.getByText('2/3 = 4/6')).toBeVisible();
+    await expect(
+      page.locator('[data-equiv-ref-row="true"] [data-overlay-seam="true"]'),
+    ).toHaveCount(3);
+    await expect(page.locator('.dock-actions button')).toHaveText(['Try Again', 'Continue']);
     await page.getByRole('button', { name: 'Continue' }).click();
 
     await setBarCutsAndShade(page, 6, 2);
@@ -1096,13 +1122,18 @@ test.describe('Stage 2 Fractions 4-lesson E2E, anti-spoiler, responsive, and pri
     await page.getByRole('button', { name: 'Check' }).click();
     await page.getByRole('button', { name: 'Continue' }).click();
 
-    // L3-P6 pre-commit and Attempt-1 retry render 0 proof bars.
+    // L3-P6 pre-commit and Attempt-1 retry render 0 proof bars and turn selected cards amber on wrong pick.
     await expect(page.getByText('6 of 6')).toBeVisible();
     await expect(page.locator('[data-ms-proof="true"]')).toHaveCount(0);
     await expect(page.locator('[data-ms-proof-row]')).toHaveCount(0);
     await page.locator('[data-ms-option="2/4"]').click();
+    await page.locator('[data-ms-option="3/8"]').click();
     await page.getByRole('button', { name: 'Check' }).click();
-    await expect(page.getByRole('status').getByText('Keep looking.')).toBeVisible();
+    await expect(page.getByRole('status').getByText('Check each tile closely.')).toBeVisible();
+    await expect(page.locator('[data-ms-option="2/4"]')).toHaveClass(/is-miss/);
+    await expect(page.locator('[data-ms-option="3/8"]')).toHaveClass(/is-miss/);
+    await expect(page.locator('[data-ms-option="3/8"]')).not.toHaveClass(/is-selected/);
+    await expect(page.locator('.nl-caption')).not.toBeVisible();
     await expect(page.getByRole('button', { name: 'Try Again' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Continue' })).toHaveCount(0);
     await expect(page.locator('[data-ms-proof="true"]')).toHaveCount(0);

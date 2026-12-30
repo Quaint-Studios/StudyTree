@@ -80,8 +80,8 @@ function shuffleInPlace<T>(items: T[], rng: Rng): T[] {
 const CANONICAL_TEMPLATES: Readonly<Record<number, readonly Point[]>> = {
   1: [{ x: 160, y: 100 }],
   2: [
-    { x: 118, y: 66 },
-    { x: 202, y: 134 },
+    { x: 122, y: 100 },
+    { x: 198, y: 100 },
   ],
   3: [
     { x: 108, y: 138 },

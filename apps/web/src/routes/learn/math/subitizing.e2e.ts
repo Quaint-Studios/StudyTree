@@ -475,6 +475,8 @@ test.describe('Mathematics Subitizing 4-lesson E2E, responsive layout, and priva
     await expect(learnReviewLinks.first()).toHaveAttribute('target', '_blank');
     await expect(learnReviewLinks.first()).toHaveAttribute('rel', 'noopener');
     await expect(page.getByText('Ready', { exact: true })).toHaveCount(0);
+    await expect(page.getByText(/2 live courses \(8 lessons\), 75 course guides/)).toBeVisible();
+    await expect(page.getByText(/1 live course \(4 lessons\), 5 course guides/)).toBeVisible();
 
     await page.getByRole('link', { name: 'Start Lesson' }).first().click();
     await page.waitForURL(new RegExp(`${L1_PRACTICE_PATH}(\\?from=learn)?$`));
@@ -530,6 +532,11 @@ test.describe('Mathematics Subitizing 4-lesson E2E, responsive layout, and priva
         'href',
         lesson.practicePath,
       );
+      if (lesson.slug === 'flash-and-five-frames') {
+        const topPager = page.getByRole('navigation', { name: 'Lesson navigation (top)' });
+        await expect(topPager.getByText('Enters Unit 2')).toBeVisible();
+        await expect(topPager.getByText(/^Unit 2$/)).toHaveCount(0);
+      }
     }
 
     monitor.assertClean();
@@ -566,13 +573,13 @@ test.describe('Mathematics Subitizing 4-lesson E2E, responsive layout, and priva
     await answerKeypadAndNext(page, 4);
     await answerKeypadAndNext(page, 5, { expectedSubtitle: '3 and 2 make 5.' });
 
-    // R6: Ten-frame 6 with context-aware Ten-Frame See Example and 10 keypad buttons
+    // R6: Ten-frame 6 with context-aware non-colliding Ten-Frame See Example and 10 keypad buttons
     await waitForKeypadReady(page, 6);
     await page.getByRole('button', { name: 'See Example' }).click();
     await expect(page.getByText('First, a full top row of 5.')).toBeVisible();
     await page.getByRole('button', { name: 'Show Next' }).click();
     await expect(
-      page.getByText('A full top row is 5. One more on the bottom makes 6!'),
+      page.getByText('A full top row is 5. Two more on the bottom make 7!'),
     ).toBeVisible();
     await page.getByRole('button', { name: 'Back to Practice' }).click();
 
@@ -615,6 +622,7 @@ test.describe('Mathematics Subitizing 4-lesson E2E, responsive layout, and priva
 
     // R3: fill-to-target (given 3, need 2)
     await expect(page.getByText('How many more to fill 5?')).toBeVisible();
+    await expect(page.locator('.steady-round-pill')).toHaveText('Steady round');
     await assertFiveFrameUnlockedWellTargets(page);
 
     const checkBtn = page.getByRole('button', { name: 'Check' });
@@ -670,22 +678,26 @@ test.describe('Mathematics Subitizing 4-lesson E2E, responsive layout, and priva
     await expect(page.getByRole('status').getByText('3 and 2 fill all 5 spots.')).toBeVisible();
     await page.getByRole('button', { name: 'Next' }).click();
 
-    // R4: fill-to-target (given 4, need 1)
+    // R4: fill-to-target (given 2, need 3)
     await assertFiveFrameUnlockedWellTargets(page);
+    await page.locator('.study-frame [data-well-index="2"]').click();
+    await page.locator('.study-frame [data-well-index="3"]').click();
     await page.locator('.study-frame [data-well-index="4"]').click();
     await expect(page.getByRole('button', { name: 'Check' })).toBeEnabled();
     await page.getByRole('button', { name: 'Check' }).click();
     await waitForFeedbackSettled(page);
-    await expect(page.getByRole('status').getByText('Yes, 1!')).toBeVisible();
-    await expect(page.getByRole('status').getByText('4 and 1 fill all 5 spots.')).toBeVisible();
+    await expect(page.getByRole('status').getByText('Yes, 3!')).toBeVisible();
+    await expect(page.getByRole('status').getByText('2 and 3 fill all 5 spots.')).toBeVisible();
+    await expect(page.getByText('3 blue counters complete the frame')).toBeVisible();
     await page.getByRole('button', { name: 'Next' }).click();
 
-    await answerKeypadAndNext(page, 5, { expectedSubtitle: '2 and 3 make 5.' });
+    await answerKeypadAndNext(page, 4, { expectedSubtitle: '3 and 1 make 4, with 1 spot open.' });
 
-    // R6: Uniform single-color 5 must stay single-color green on feedback as well.
+    // R6: Uniform single-color 5 must stay single-color green and show single-group reveal heading.
     await answerKeypadAndNext(page, 5, {
       expectedSubtitle: 'Every spot is full: all one color still makes 5.',
       afterAnswer: async () => {
+        await expect(page.getByText('Here is the group')).toBeVisible();
         await expect(page.locator('.study-frame [data-part-group="B"]')).toHaveCount(0);
         await expect(page.locator('.study-frame [fill*="grad-b"]')).toHaveCount(0);
         await expect(page.locator('.study-frame [data-part-group="A"]')).toHaveCount(1);
@@ -695,7 +707,7 @@ test.describe('Mathematics Subitizing 4-lesson E2E, responsive layout, and priva
     });
 
     await answerKeypadAndNext(page, 5, { expectedSubtitle: 'Different layout, still 5.' });
-    await answerKeypadAndNext(page, 5, { expectedSubtitle: 'Different layout, still 5.' });
+    await answerKeypadAndNext(page, 4, { expectedSubtitle: '2 and 2 make 4, with 1 spot open.' });
 
     await expect(page.getByRole('heading', { name: 'Nice work!' })).toBeVisible();
     await expect(page.getByText('You spotted the parts that fill 5 with ease.')).toBeVisible();
@@ -832,6 +844,7 @@ test.describe('Mathematics Subitizing 4-lesson E2E, responsive layout, and priva
 
     // R1: visual-match via click
     await expect(page.getByText('Which tray also makes 5?')).toBeVisible();
+    await expect(page.locator('.steady-round-pill')).toHaveText('Steady round');
     const r1Cards = page.locator('.match-card-btn');
     await expect(r1Cards).toHaveCount(2);
     for (let i = 0; i < 2; i += 1) {
@@ -883,18 +896,24 @@ test.describe('Mathematics Subitizing 4-lesson E2E, responsive layout, and priva
     await waitForFeedbackSettled(page);
     await expect(page.locator('.twin-row')).toBeVisible();
     await expect(page.locator('[data-equals-lit="true"]')).toBeVisible();
-    await expect(page.getByRole('status').getByText('Yes, 1!')).toBeVisible();
+    await expect(page.getByRole('status').getByText('Yes, 4!')).toBeVisible();
+    await expect(page.getByText('1 blue counter matches 4')).toBeVisible();
     await page.getByRole('button', { name: 'Next' }).click();
 
-    // R4: build-other-way (five-frame, make 5 from 4 green + 1 blue)
+    // R4: build-other-way (five-frame, make 5 from 2 green + 3 blue)
     await expect(page.getByText('Add blue counters to make 5 a new way.')).toBeVisible();
     await assertFiveFrameUnlockedWellTargets(page);
     await expect(page.locator('[data-equals-lit="false"]')).toBeVisible();
+    await page.locator('.study-frame [data-well-index="2"]').click();
+    await page.locator('.study-frame [data-well-index="3"]').click();
     await page.locator('.study-frame [data-well-index="4"]').click();
     await expect(page.locator('[data-equals-lit="true"]')).toBeVisible();
     await page.getByRole('button', { name: 'Check' }).click();
     await waitForFeedbackSettled(page);
-    await expect(page.getByRole('status').getByText('Yes, 1!')).toBeVisible();
+    await expect(page.getByRole('status').getByText('Yes, 5!')).toBeVisible();
+    await expect(
+      page.getByRole('status').getByText('4 and 1 is 5, and 2 and 3 is 5.'),
+    ).toBeVisible();
     await page.getByRole('button', { name: 'Next' }).click();
 
     // R5: build-other-way (ten-frame, make 6 from 3 green + 3 blue)
@@ -915,7 +934,7 @@ test.describe('Mathematics Subitizing 4-lesson E2E, responsive layout, and priva
     await expect(page.locator('[data-equals-lit="true"]')).toBeVisible();
     await page.getByRole('button', { name: 'Check' }).click();
     await waitForFeedbackSettled(page);
-    await expect(page.getByRole('status').getByText('Yes, 3!')).toBeVisible();
+    await expect(page.getByRole('status').getByText('Yes, 6!')).toBeVisible();
     await expect(
       page.getByRole('status').getByText('4 and 2 is 6, and 3 and 3 is 6.'),
     ).toBeVisible();
@@ -1099,6 +1118,8 @@ test.describe('Mathematics Subitizing 4-lesson E2E, responsive layout, and priva
     await waitForFeedbackSettled(page);
     await page.getByRole('button', { name: 'Next' }).click();
 
+    await page.locator('.study-frame [data-well-index="2"]').click();
+    await page.locator('.study-frame [data-well-index="3"]').click();
     await page.locator('.study-frame [data-well-index="4"]').click();
     await page.getByRole('button', { name: 'Check' }).click();
     await waitForFeedbackSettled(page);
@@ -1249,6 +1270,8 @@ test.describe('Mathematics Subitizing 4-lesson E2E, responsive layout, and priva
       await waitForFeedbackSettled(page);
       await page.getByRole('button', { name: 'Next' }).click();
 
+      await page.locator('.study-frame [data-well-index="2"]').click();
+      await page.locator('.study-frame [data-well-index="3"]').click();
       await page.locator('.study-frame [data-well-index="4"]').click();
       await page.getByRole('button', { name: 'Check' }).click();
       await waitForFeedbackSettled(page);
@@ -1368,6 +1391,8 @@ test.describe('Mathematics Subitizing 4-lesson E2E, responsive layout, and priva
       await waitForFeedbackSettled(page, true);
       await page.getByRole('button', { name: 'Next' }).click();
 
+      await page.locator('.study-frame [data-well-index="2"]').click();
+      await page.locator('.study-frame [data-well-index="3"]').click();
       await page.locator('.study-frame [data-well-index="4"]').click();
       await page.getByRole('button', { name: 'Check' }).click();
       await waitForFeedbackSettled(page, true);
@@ -1483,7 +1508,9 @@ test.describe('Mathematics Subitizing 4-lesson E2E, responsive layout, and priva
       // Advance through teach and one interaction to confirm zero passive writes or analytics beacons.
       await page.getByRole('button', { name: 'Show Next' }).click();
       await page.getByRole('button', { name: 'Start Practice' }).click();
-      await setDisplayMode(page, 'steady', false);
+      if ((await page.getByRole('radio', { name: 'Steady' }).count()) > 0) {
+        await setDisplayMode(page, 'steady', false);
+      }
       await assertZeroCookiesAndPassiveStorage(page);
     }
 
@@ -1506,6 +1533,8 @@ test.describe('Mathematics Subitizing 4-lesson E2E, responsive layout, and priva
     await waitForFeedbackSettled(page);
     await page.getByRole('button', { name: 'Next' }).click();
 
+    await page.locator('.study-frame [data-well-index="2"]').click();
+    await page.locator('.study-frame [data-well-index="3"]').click();
     await page.locator('.study-frame [data-well-index="4"]').click();
     await page.getByRole('button', { name: 'Check' }).click();
     await waitForFeedbackSettled(page);
@@ -1619,7 +1648,9 @@ test.describe('Mathematics Subitizing 4-lesson E2E, responsive layout, and priva
     await assertFeedbackLayoutClean(page, false, 'Try Again');
     await expect(page.getByRole('status').getByText('Not quite yet.')).toBeVisible();
     await expect(
-      page.getByRole('status').getByText('Adjust your blue counters and check again.'),
+      page
+        .getByRole('status')
+        .getByText('That is too few blue counters. Add more and check again.'),
     ).toBeVisible();
     await expect(page.locator('.study-frame .part-bracket')).toHaveCount(0);
     await expect(page.locator('.study-frame [fill*="grad-b"]')).toHaveCount(1);
@@ -1663,7 +1694,9 @@ test.describe('Mathematics Subitizing 4-lesson E2E, responsive layout, and priva
     await assertFeedbackLayoutClean(page, false, 'Try Again');
     await expect(page.getByRole('status').getByText('Not quite yet.')).toBeVisible();
     await expect(
-      page.getByRole('status').getByText('Adjust your blue counters and check again.'),
+      page
+        .getByRole('status')
+        .getByText('That is too many blue counters. Remove some and check again.'),
     ).toBeVisible();
     await expect(page.locator('.build-other-stage')).toBeVisible();
     await expect(page.locator('.twin-total-pill')).toHaveCount(0);
@@ -1675,7 +1708,7 @@ test.describe('Mathematics Subitizing 4-lesson E2E, responsive layout, and priva
     await expect(page.locator('[data-equals-lit="true"]')).toBeVisible();
     await page.getByRole('button', { name: 'Check' }).click();
     await waitForFeedbackSettled(page, false, 'Next');
-    await expect(page.getByRole('status').getByText('Yes, 1!')).toBeVisible();
+    await expect(page.getByRole('status').getByText('Yes, 4!')).toBeVisible();
     expect(await readCls(page)).toBeLessThan(CLS_TOLERANCE);
 
     // Mobile Portrait Dark & Mobile Landscape Light: Attempt-1 Try Again keeps zero CLS and zero overflow.

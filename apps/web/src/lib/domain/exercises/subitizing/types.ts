@@ -199,6 +199,7 @@ export type FeedbackHintKind =
   | 'miss-reveal'
   | 'miss-parts'
   | 'miss-single-part'
+  | 'miss-empty-spots'
   | 'step-down'
   | 'tidy-retry'
   | 'retry-flash'
@@ -244,6 +245,7 @@ export interface SubitizingState {
   readonly firstAttemptDiagnostic?: DiagnosticCode | null;
   readonly remediationCount: number;
   readonly phase: SubitizingPhase;
+  readonly hasStartedPractice?: boolean;
   readonly teachStep: TeachStep;
   readonly stimulus: StimulusSpec;
   readonly placedWellIndices: readonly number[];

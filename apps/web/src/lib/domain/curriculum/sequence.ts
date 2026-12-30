@@ -94,17 +94,25 @@ interface FlattenedLessonEntry {
 function buildLessonPagerItem(
   entry: FlattenedLessonEntry,
   currentUnitNumber: number,
+  direction: 'prev' | 'next',
 ): SequencePagerItem | null {
   if (!entry.lesson.overviewHref) {
     return null;
   }
 
+  const isUnitTransition = entry.unit.unitNumber !== currentUnitNumber;
+  const badge = isUnitTransition
+    ? direction === 'next'
+      ? `Enters Unit ${entry.unit.unitNumber}`
+      : `Back to Unit ${entry.unit.unitNumber}`
+    : null;
+
   return {
     href: entry.lesson.overviewHref,
     title: entry.lesson.title,
-    meta: `Unit ${entry.unit.unitNumber}`,
+    meta: isUnitTransition ? '' : `Unit ${entry.unit.unitNumber}`,
     statusLabel: entry.lesson.status === 'ready' ? null : 'Planned',
-    badge: entry.unit.unitNumber !== currentUnitNumber ? `Unit ${entry.unit.unitNumber}` : null,
+    badge,
   };
 }
 
@@ -139,8 +147,8 @@ export function getAdjacentMathLessons(
   const nextEntry =
     index + 1 < navigableEntries.length ? (navigableEntries[index + 1] ?? null) : null;
 
-  const prev = prevEntry ? buildLessonPagerItem(prevEntry, current.unit.unitNumber) : null;
-  const next = nextEntry ? buildLessonPagerItem(nextEntry, current.unit.unitNumber) : null;
+  const prev = prevEntry ? buildLessonPagerItem(prevEntry, current.unit.unitNumber, 'prev') : null;
+  const next = nextEntry ? buildLessonPagerItem(nextEntry, current.unit.unitNumber, 'next') : null;
 
   if (!prev && !next) {
     return null;

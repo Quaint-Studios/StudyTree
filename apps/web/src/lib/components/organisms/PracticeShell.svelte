@@ -16,6 +16,7 @@
     courseTitle?: string;
     isGuest?: boolean;
     activeChildName?: string | null;
+    priorCourseLessonsCompleted?: boolean;
     spec?: SubitizingLessonSpec;
     fractionsSpec?: FractionsLessonSpec;
     renderedMathMap?: Readonly<Record<string, string>>;
@@ -30,6 +31,7 @@
     courseTitle,
     isGuest = true,
     activeChildName = null,
+    priorCourseLessonsCompleted = false,
     spec,
     fractionsSpec,
     renderedMathMap = {},
@@ -77,6 +79,7 @@
         {renderedMathMap}
         {isGuest}
         {activeChildName}
+        {priorCourseLessonsCompleted}
         {nextLesson}
         exitHref={resolvedExitHref}
         overviewHref={lessonHref}

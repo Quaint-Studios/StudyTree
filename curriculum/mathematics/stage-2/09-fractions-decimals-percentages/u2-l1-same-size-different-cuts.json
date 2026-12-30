@@ -48,6 +48,10 @@
       "missShade": {
         "title": "Almost matched.",
         "body": "You cut the bar into fourths. Adjust how many pieces are shaded to match 1/2."
+      },
+      "missReveal": {
+        "title": "Here is the equal match: 2/4.",
+        "body": "Splitting each half into 2 pieces gives 2/4, the exact same length as 1/2."
       }
     },
     {
@@ -72,6 +76,10 @@
       "missLong": {
         "title": "Slightly too long.",
         "body": "Your shaded bar extends past 2/3. Try a cut count that splits thirds evenly."
+      },
+      "missReveal": {
+        "title": "Here is one equal match: 4/6.",
+        "body": "Splitting each third into 2 pieces gives 4/6, the exact same length as 2/3."
       }
     },
     {
@@ -96,6 +104,10 @@
       "missLong": {
         "title": "Slightly too long.",
         "body": "Your shaded bar extends past 1/3. Try a cut count that splits thirds evenly."
+      },
+      "missReveal": {
+        "title": "Here is one equal match: 2/6.",
+        "body": "Splitting each third into 2 pieces gives 2/6, the exact same length as 1/3."
       }
     },
     {
@@ -120,6 +132,10 @@
       "missLong": {
         "title": "Not quite the same length.",
         "body": "Your bar passes 6/8. Group pairs of eighths into larger equal pieces."
+      },
+      "missReveal": {
+        "title": "Here is the simplified match: 3/4.",
+        "body": "Every 2 eighths combine into 1 fourth, so 6/8 equals 3/4."
       }
     },
     {
@@ -144,6 +160,10 @@
       "missLong": {
         "title": "Not quite the same length.",
         "body": "Your bar passes 4/6. Group pairs of sixths into larger equal pieces."
+      },
+      "missReveal": {
+        "title": "Here is the simplified match: 2/3.",
+        "body": "Every 2 sixths combine into 1 third, so 4/6 equals 2/3."
       }
     },
     {

@@ -128,7 +128,7 @@ const SUBITIZING_UNITS: readonly CurriculumUnit[] = [
         teaches: [
           'Part-part-whole combinations for 5 (3 and 2, 4 and 1, 2 and 3, 1 and 4)',
           'Finding missing partners to fill a five-frame',
-          'Recognizing 5 across uniform colors, clusters, and shapes',
+          'Checking full five-frames of 5 against 1-spot-open frames of 4 across colors, clusters, and shapes',
         ],
         overviewContent: SEEING_FIVE_AS_PARTS_OVERVIEW_CONTENT,
       },

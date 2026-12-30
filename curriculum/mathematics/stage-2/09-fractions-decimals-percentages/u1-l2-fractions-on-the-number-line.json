@@ -49,6 +49,10 @@
       "missRight": {
         "title": "A little too far right.",
         "body": "1/2 splits the distance from 0 to 1 into two equal halves. Slide back toward the middle."
+      },
+      "missReveal": {
+        "title": "See the jump proof.",
+        "body": "Two equal jumps of 1/2 span 0 to 1, and 1 jump lands right in the middle at 1/2."
       }
     },
     {
@@ -103,6 +107,10 @@
       "missAboveTarget": {
         "title": "A little too far right.",
         "body": "Leave room for one more 1/4 jump before 1."
+      },
+      "missReveal": {
+        "title": "See the jump proof.",
+        "body": "Four equal jumps of 1/4 span 0 to 1, and 3 jumps land at 3/4."
       }
     },
     {
@@ -124,7 +132,7 @@
       },
       "missAboveHalf": {
         "title": "Past halfway.",
-        "body": "Half of 5 is 2.5, so 2/5 sits just to the left of 1/2."
+        "body": "2 and 2 make 4, which is short of 5, so 2/5 sits just to the left of 1/2."
       },
       "missCloseToHalf": {
         "title": "A touch too close to 1/2.",
@@ -133,6 +141,10 @@
       "missTooFarLeft": {
         "title": "A bit too far left.",
         "body": "2/5 is closer to 1/2 than to 0. Imagine 5 equal jumps and stop after 2."
+      },
+      "missReveal": {
+        "title": "See the jump proof.",
+        "body": "Five equal jumps of 1/5 span 0 to 1, and 2 jumps land at 2/5."
       }
     },
     {
@@ -163,6 +175,10 @@
       "missTooFarPastOne": {
         "title": "Too far past 1.",
         "body": "5/4 is only one 1/4 past 1, so it sits before halfway to 2."
+      },
+      "missReveal": {
+        "title": "See the jump proof.",
+        "body": "Four jumps of 1/4 reach 1 whole, and 1 more jump lands at 5/4."
       }
     },
     {
@@ -179,7 +195,7 @@
       "nlMode": "three-halves",
       "katexKeys": ["1/2", "2/2", "3/2", "4/2"],
       "hit": {
-        "title": "Boss cleared.",
+        "title": "Right past 1 whole.",
         "body": "Two halves reach 1, and one more 1/2 lands halfway between 1 and 2 at 3/2."
       },
       "missAtOrBelowOne": {
@@ -193,6 +209,10 @@
       "missTooCloseTwo": {
         "title": "Too close to 2.",
         "body": "4/2 reaches 2 whole units, so 3/2 sits halfway between 1 and 2."
+      },
+      "missReveal": {
+        "title": "See the jump proof.",
+        "body": "Two jumps of 1/2 reach 1 whole, and a third jump lands halfway to 2 at 3/2."
       }
     }
   ]

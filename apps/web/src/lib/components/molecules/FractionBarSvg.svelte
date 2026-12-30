@@ -423,6 +423,7 @@
     --frac-cut-line: rgba(23, 24, 28, 0.32);
     --frac-cut-line-shaded: rgba(13, 40, 6, 0.38);
     --frac-cut-line-sky: rgba(10, 56, 92, 0.42);
+    --frac-overlay-seam: rgba(23, 24, 28, 0.78);
     --frac-mystery-top: #e8b042;
     --frac-mystery-bot: #d49322;
     --frac-mystery-lip: #a56d10;
@@ -447,6 +448,7 @@
     --frac-cut-line: rgba(244, 244, 246, 0.24);
     --frac-cut-line-shaded: rgba(13, 40, 6, 0.44);
     --frac-cut-line-sky: rgba(8, 38, 64, 0.46);
+    --frac-overlay-seam: rgba(255, 255, 255, 0.88);
     --frac-mystery-top: #f0bc52;
     --frac-mystery-bot: #d49624;
     --frac-mystery-lip: #8a5b0c;
@@ -461,6 +463,7 @@
       --frac-cut-line: rgba(244, 244, 246, 0.24);
       --frac-cut-line-shaded: rgba(13, 40, 6, 0.44);
       --frac-cut-line-sky: rgba(8, 38, 64, 0.46);
+      --frac-overlay-seam: rgba(255, 255, 255, 0.88);
       --frac-mystery-top: #f0bc52;
       --frac-mystery-bot: #d49624;
       --frac-mystery-lip: #8a5b0c;
@@ -664,7 +667,7 @@
   .cut-seam--overlay {
     width: 0;
     background: none;
-    border-left: 2.5px dashed var(--manip-a-lip);
+    border-left: 2.5px dashed var(--frac-overlay-seam);
     transform: translateX(-1px);
     transform-origin: top center;
   }

@@ -105,8 +105,17 @@ function chooseFeedbackHint(params: {
     return 'small-confirm';
   }
 
+  if (
+    round.emptyWellOutline === true &&
+    round.layout === 'ten-frame' &&
+    pickedAnswer === 10 - round.targetCount
+  ) {
+    return 'miss-empty-spots';
+  }
+
   if (stimulus.parts !== null) {
     if (
+      !isSteadyTaskRound(round) &&
       round.uniformStimulusColor !== true &&
       (pickedAnswer === stimulus.parts[0] || pickedAnswer === stimulus.parts[1])
     ) {
@@ -183,18 +192,138 @@ export function buildRoundStimulus(round: SubitizingRoundSpec, seed: number): St
   return generateStimulus(round, seed);
 }
 
+export function hasStartedPractice(state: SubitizingState): boolean {
+  return (
+    state.hasStartedPractice === true ||
+    state.roundIndex > 0 ||
+    state.attempts.length > 0 ||
+    state.feedback !== null ||
+    state.phase !== 'teach'
+  );
+}
+
+function resolveNonCollidingTeachSpec(
+  base: SubitizingTeachSpec,
+  round: SubitizingRoundSpec,
+): SubitizingTeachSpec {
+  const normalizedBase: SubitizingTeachSpec = {
+    ...base,
+    ctaLabel: 'Back to Practice',
+  };
+
+  if (base.layout === 'five-frame') {
+    if (isFillToTargetRound(round)) {
+      if (round.givenPart === 1 && round.targetCount === 4) {
+        return {
+          ...normalizedBase,
+          id: `${base.id}-alt-fill-3-2`,
+          targetCount: 5,
+          parts: [3, 2],
+          step1Caption: 'First, 3 green counters.',
+          caption: "3 and 2 fill the whole row. That's 5!",
+        };
+      }
+      return {
+        ...normalizedBase,
+        id: `${base.id}-alt-fill-1-4`,
+        targetCount: 5,
+        parts: [1, 4],
+        step1Caption: 'First, 1 green counter.',
+        caption: "1 and 4 fill the whole row. That's 5!",
+      };
+    }
+
+    if (round.targetCount === base.targetCount) {
+      if (base.targetCount === 5) {
+        return {
+          ...normalizedBase,
+          id: `${base.id}-alt-4`,
+          targetCount: 4,
+          parts: [3, 1],
+          step1Caption: 'First, 3 green counters.',
+          caption: "3 and 1 leave 1 open spot. That's 4!",
+        };
+      }
+      return {
+        ...normalizedBase,
+        id: `${base.id}-alt-5`,
+        targetCount: 5,
+        parts: [3, 2],
+        step1Caption: 'First, 3 green counters.',
+        caption: "3 and 2 fill the whole row. That's 5!",
+      };
+    }
+
+    return normalizedBase;
+  }
+
+  if (base.layout === 'ten-frame') {
+    const activeTotal = round.wholeCount ?? round.targetCount;
+    if (activeTotal === base.targetCount) {
+      if (base.targetCount === 6) {
+        return {
+          ...normalizedBase,
+          id: `${base.id}-alt-7`,
+          targetCount: 7,
+          parts: [5, 2],
+          step1Caption: 'First, a full top row of 5.',
+          caption: 'A full top row is 5. Two more on the bottom make 7!',
+        };
+      }
+      return {
+        ...normalizedBase,
+        id: `${base.id}-alt-6`,
+        targetCount: 6,
+        parts: [5, 1],
+        step1Caption: 'First, a full top row of 5.',
+        caption: 'A full top row is 5. One more on the bottom makes 6!',
+      };
+    }
+    return normalizedBase;
+  }
+
+  if (base.layout === 'twin-frame') {
+    const activeWhole = round.wholeCount ?? round.targetCount;
+    if (activeWhole === base.targetCount) {
+      if (base.targetCount === 4) {
+        return {
+          ...normalizedBase,
+          id: `${base.id}-alt-5`,
+          targetCount: 5,
+          referenceParts: [3, 2],
+          parts: [4, 1],
+          step1Caption: 'First, 3 and 2 make 5.',
+          caption: 'Different parts, same total: 3 and 2 is 5, and 4 and 1 is 5.',
+        };
+      }
+      return {
+        ...normalizedBase,
+        id: `${base.id}-alt-4`,
+        targetCount: 4,
+        referenceParts: [2, 2],
+        parts: [3, 1],
+        step1Caption: 'First, 2 and 2 make 4.',
+        caption: 'Different parts, same total: 2 and 2 is 4, and 3 and 1 is 4.',
+      };
+    }
+    return normalizedBase;
+  }
+
+  return normalizedBase;
+}
+
 export function getActiveTeachSpec(state: SubitizingState): SubitizingTeachSpec | null {
   const primary = state.spec.teach ?? null;
-  const variants = state.spec.teachVariants;
-  if (!variants || variants.length === 0) {
-    return primary;
+  if (primary === null) {
+    return null;
   }
-  if (state.roundIndex === 0 && state.attempts.length === 0 && state.feedback === null) {
+  if (!hasStartedPractice(state)) {
     return primary;
   }
   const round = getCurrentRound(state);
-  const matched = variants.find((variant) => variant.layout === round.layout);
-  return matched ?? primary;
+  const variants = state.spec.teachVariants;
+  const matched = variants?.find((variant) => variant.layout === round.layout) ?? primary;
+  return resolveNonCollidingTeachSpec(matched, round);
 }
 
 /**
@@ -435,6 +564,7 @@ export function initSubitizing(options: InitSubitizingOptions = {}): SubitizingT
     firstAttemptDiagnostic: null,
     remediationCount: 0,
     phase,
+    hasStartedPractice: !startInTeach,
     teachStep,
     stimulus,
     placedWellIndices: [],
@@ -570,7 +700,10 @@ function evaluateSubmittedAnswer(
   });
   const customTitle = !correct && round.missTitle !== undefined ? round.missTitle : undefined;
   const customSubtitle =
-    hintKind === 'step-down' || hintKind === 'tidy-retry'
+    hintKind === 'step-down' ||
+    hintKind === 'tidy-retry' ||
+    hintKind === 'miss-single-part' ||
+    hintKind === 'miss-empty-spots'
       ? undefined
       : correct
         ? round.correctFeedback
@@ -638,7 +771,7 @@ export function updateSubitizing(state: SubitizingState, msg: SubitizingMsg): Su
       }
       if (state.feedback !== null) {
         return {
-          state: { ...state, phase: 'feedback' },
+          state: { ...state, phase: 'feedback', hasStartedPractice: true },
           effects: [],
         };
       }
@@ -648,6 +781,7 @@ export function updateSubitizing(state: SubitizingState, msg: SubitizingMsg): Su
           state: {
             ...state,
             phase: 'awaiting-answer',
+            hasStartedPractice: true,
             roundAttempt: 1,
             firstAttemptDiagnostic: null,
             placedWellIndices: [],
@@ -660,6 +794,7 @@ export function updateSubitizing(state: SubitizingState, msg: SubitizingMsg): Su
         state: {
           ...state,
           phase: 'flashing',
+          hasStartedPractice: true,
           roundAttempt: 1,
           firstAttemptDiagnostic: null,
         },
@@ -681,6 +816,7 @@ export function updateSubitizing(state: SubitizingState, msg: SubitizingMsg): Su
         state: {
           ...state,
           phase: 'teach',
+          hasStartedPractice: true,
           teachStep: state.prefersReducedMotion || state.steadyMode ? 2 : 1,
           showSteadyNudge: false,
         },

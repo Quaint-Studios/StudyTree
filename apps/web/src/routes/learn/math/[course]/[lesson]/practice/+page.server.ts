@@ -17,6 +17,14 @@ import {
 import type { FractionsLessonSpec } from '#lib/domain/exercises/fractions/types.ts';
 import { loadSubitizingLessonSpec } from '#lib/domain/exercises/subitizing/lesson-spec.ts';
 import type { SubitizingLessonSpec } from '#lib/domain/exercises/subitizing/types.ts';
+import type { LessonProgressSummary } from '#lib/domain/progress/index.ts';
+import {
+  defaultLearnProgressLoadDeps,
+  getLessonProgressById,
+  loadLearnerTenantData,
+  type LearnProgressLoadDeps,
+  type LearnProgressLoadEvent,
+} from '#lib/server/learn/progress-load.ts';
 import { renderLatexToHtml } from '#lib/server/math/katex.ts';
 import type { PageServerLoad } from './$types';
 
@@ -26,6 +34,8 @@ export interface MathPracticeLoadEvent {
     readonly lesson: string;
   };
   readonly url?: URL;
+  readonly locals?: LearnProgressLoadEvent['locals'];
+  readonly cookies?: LearnProgressLoadEvent['cookies'];
 }
 
 export interface PracticeExitTargets {
@@ -42,6 +52,7 @@ export interface MathPracticeLoadDeps {
   readonly loadDetail?: typeof loadMathLessonDetail;
   readonly loadSpec?: typeof loadSubitizingLessonSpec;
   readonly loadFractionsSpec?: typeof loadFractionsLessonSpec;
+  readonly progressDeps?: LearnProgressLoadDeps;
 }
 
 const SAFE_MATH_PRACTICE_HREF_PATTERN =
@@ -188,12 +199,43 @@ export function _resolveNextReadyPracticeLesson(
   };
 }
 
+/**
+ * Returns true only when every other ready lesson in the same course has a verified saved
+ * completion record for the active signed-in learner profile.
+ */
+export function _hasCompletedPriorCourseLessons(
+  manifest: CurriculumCourseManifest,
+  currentProgressLessonId: string,
+  lessonProgressById: Readonly<Record<string, LessonProgressSummary>>,
+): boolean {
+  const priorReadyLessonIds: string[] = [];
+  for (const unit of manifest.units) {
+    for (const candidate of unit.lessons) {
+      if (candidate.status === 'ready' && candidate.progressLessonId !== currentProgressLessonId) {
+        priorReadyLessonIds.push(candidate.progressLessonId);
+      }
+    }
+  }
+  if (priorReadyLessonIds.length === 0) {
+    return false;
+  }
+  return priorReadyLessonIds.every((lessonId) => {
+    const entry = getLessonProgressById(lessonProgressById, lessonId);
+    return (
+      entry !== null &&
+      (entry.status === 'completed' || entry.status === 'mastered') &&
+      entry.sessionsCompleted >= 1
+    );
+  });
+}
+
 export function _createMathPracticeLoad(deps: MathPracticeLoadDeps = {}) {
   const loadDetail = deps.loadDetail ?? loadMathLessonDetail;
   const loadSpec = deps.loadSpec ?? loadSubitizingLessonSpec;
   const loadFractionsSpec = deps.loadFractionsSpec ?? loadFractionsLessonSpec;
+  const progressDeps = deps.progressDeps ?? defaultLearnProgressLoadDeps;
 
-  return async ({ params, url }: MathPracticeLoadEvent) => {
+  return async ({ params, url, locals, cookies }: MathPracticeLoadEvent) => {
     const loaded = await loadDetail(params.course, params.lesson);
     if (!loaded || loaded.lesson.status !== 'ready' || !loaded.lesson.engine) {
       error(404, 'Practice workspace not found');
@@ -222,6 +264,23 @@ export function _createMathPracticeLoad(deps: MathPracticeLoadDeps = {}) {
       );
     }
 
+    let priorCourseLessonsCompleted = false;
+    if (fractionsSpec?.isCourseFinale && locals?.user) {
+      const tenantData = await loadLearnerTenantData(
+        progressDeps,
+        {
+          locals,
+          cookies: cookies ?? { get: () => undefined },
+        },
+        { includeProfile: false, logPrefix: '[MathPractice]' },
+      );
+      priorCourseLessonsCompleted = _hasCompletedPriorCourseLessons(
+        loaded.manifest,
+        loaded.lesson.progressLessonId,
+        tenantData.lessonProgressById,
+      );
+    }
+
     const courseSlug = loaded.manifest.course.slug;
     const lessonSlug = loaded.lesson.slug;
     const lessonHref = getMathLessonHref(courseSlug, lessonSlug);
@@ -240,6 +299,7 @@ export function _createMathPracticeLoad(deps: MathPracticeLoadDeps = {}) {
       lessonSpec,
       fractionsSpec,
       renderedMathMap,
+      priorCourseLessonsCompleted,
       nextLesson,
       lessonHref,
       practiceHref,

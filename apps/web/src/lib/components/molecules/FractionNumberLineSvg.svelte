@@ -196,23 +196,7 @@
         {/key}
       {:else if !showProofArcs && numberLineGeometry.attempt1Landmark}
         {@const landmark = numberLineGeometry.attempt1Landmark}
-        {#if landmark.kind === 'amber-tick'}
-          {#key commitAnimKey}
-            <div
-              class="proof-pill proof-pill--amber {landmark.label.includes('/')
-                ? 'proof-pill--frac'
-                : ''} proof-pill--fade"
-              style:left="{landmark.pct}%"
-              data-nl-landmark-pill="true"
-            >
-              {#if landmark.label.includes('/')}
-                <FractionExpression exprKey={landmark.label} {renderedMathMap} size="sm" />
-              {:else}
-                {landmark.label}
-              {/if}
-            </div>
-          {/key}
-        {:else if landmark.label !== null && landmark.labelPct !== null}
+        {#if landmark.kind === 'span-highlight' && landmark.label !== null && landmark.labelPct !== null}
           {#key commitAnimKey}
             <div
               class="proof-pill proof-pill--amber proof-pill--fade"
@@ -256,7 +240,24 @@
   </div>
 
   <div class="nl-arc-lane">
-    {#if showProofArcs && activeHopArcs.length > 0}
+    {#if variant === 'number-line' && !showProofArcs && numberLineGeometry?.attempt1Landmark?.kind === 'amber-tick'}
+      {@const landmark = numberLineGeometry.attempt1Landmark}
+      {#key commitAnimKey}
+        <div
+          class="proof-pill proof-pill--amber proof-pill--tick-anchor {landmark.label.includes('/')
+            ? 'proof-pill--frac'
+            : ''} proof-pill--fade"
+          style:left="{landmark.pct}%"
+          data-nl-landmark-pill="true"
+        >
+          {#if landmark.label.includes('/')}
+            <FractionExpression exprKey={landmark.label} {renderedMathMap} size="sm" />
+          {:else}
+            {landmark.label}
+          {/if}
+        </div>
+      {/key}
+    {:else if showProofArcs && activeHopArcs.length > 0}
       {#key commitAnimKey}
         <svg
           class="nl-arc-svg"
@@ -574,6 +575,12 @@
     background-color: var(--color-miss-bg);
     color: var(--color-miss-fg);
     border-color: var(--color-miss-border);
+  }
+
+  .proof-pill--tick-anchor {
+    top: auto;
+    bottom: 2px;
+    transform: translateX(-50%);
   }
 
   .proof-pill--right {

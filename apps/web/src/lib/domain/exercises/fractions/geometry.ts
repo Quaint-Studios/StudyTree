@@ -128,6 +128,33 @@ export function computeEqualBarGeometry(input: EqualBarGeometryInput): EqualBarG
   };
 }
 
+/**
+ * Computes strictly interior fractional cut positions that subdivide a reference bar of
+ * `refDen` equal pieces into `resolvedCuts` equal pieces, excluding existing reference seams.
+ */
+export function computeRefSplitOverlayFractions(
+  refDen: number,
+  resolvedCuts: number,
+): readonly number[] {
+  if (
+    !Number.isInteger(refDen) ||
+    !Number.isInteger(resolvedCuts) ||
+    refDen < 2 ||
+    resolvedCuts <= refDen ||
+    resolvedCuts % refDen !== 0
+  ) {
+    return [];
+  }
+  const fractions: number[] = [];
+  for (let k = 1; k < resolvedCuts; k += 1) {
+    if ((k * refDen) % resolvedCuts === 0) {
+      continue;
+    }
+    fractions.push(k / resolvedCuts);
+  }
+  return fractions;
+}
+
 export function computeBrokenClaimGeometry(
   pieces: readonly [number, number, number, number],
 ): BrokenClaimGeometry {

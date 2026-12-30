@@ -8,7 +8,6 @@
     getDefaultCutsForPuzzle,
     getFractionsVisualState,
     initFractions,
-    isChoicePuzzle,
     updateFractions,
     type FractionsLessonSpec,
     type FractionsMsg,
@@ -32,6 +31,7 @@
     initialState?: FractionsState;
     isGuest?: boolean;
     activeChildName?: string | null;
+    priorCourseLessonsCompleted?: boolean;
     nextLesson?: PracticeNextLessonLink | null;
     exitHref?: string;
     overviewHref?: string | null;
@@ -107,6 +107,7 @@
     initialState,
     isGuest = true,
     activeChildName = null,
+    priorCourseLessonsCompleted = false,
     nextLesson = null,
     exitHref = '/learn',
     overviewHref = null,
@@ -148,7 +149,6 @@
   const isRevealMissFeedback = $derived(
     isFeedback && lessonState.feedback?.outcome === 'reveal-miss',
   );
-  const isChoiceRevealMiss = $derived(isRevealMissFeedback && isChoicePuzzle(currentPuzzle));
   const canSubmit = $derived(canSubmitFractionsAnswer(lessonState));
   const defaultCuts = $derived(getDefaultCutsForPuzzle(currentPuzzle));
   const canResetBar = $derived(
@@ -174,6 +174,10 @@
     isCorrectFeedback || (isComplete && lessonState.completionTier === 'strong'),
   );
 
+  const earnedCourseFinale = $derived(
+    Boolean(lessonState.spec.isCourseFinale && priorCourseLessonsCompleted),
+  );
+
   const chromeCompletion = $derived.by<PracticeCompletionState | null>(() => {
     if (!isComplete) {
       return null;
@@ -183,8 +187,12 @@
     if (tier === 'strong') {
       return {
         tier,
-        title: copy.strongTitle,
-        kicker: copy.strongKicker,
+        title: earnedCourseFinale
+          ? (copy.courseCompleteTitle ?? copy.strongTitle)
+          : copy.strongTitle,
+        kicker: earnedCourseFinale
+          ? (copy.courseCompleteKicker ?? copy.strongKicker)
+          : copy.strongKicker,
         body: copy.strongBody,
         primaryLabel: 'Practice Again',
         onPrimaryAction: handleRestart,
@@ -197,7 +205,9 @@
       return {
         tier,
         title: copy.growingTitle,
-        kicker: copy.growingKicker,
+        kicker: earnedCourseFinale
+          ? (copy.courseCompleteKicker ?? copy.growingKicker)
+          : copy.growingKicker,
         body: copy.growingBody,
         primaryLabel: 'Practice Again',
         onPrimaryAction: handleRestart,
@@ -348,7 +358,7 @@
     if (!isFeedback) {
       return;
     }
-    if (isCorrectFeedback || isChoiceRevealMiss) {
+    if (isCorrectFeedback || isRevealMissFeedback) {
       handleAdvance();
     } else {
       handleRetry();
@@ -617,7 +627,7 @@
 
       if (isFeedback) {
         event.preventDefault();
-        if (isCorrectFeedback || isChoiceRevealMiss) {
+        if (isCorrectFeedback || isRevealMissFeedback) {
           handleAdvance();
         } else {
           handleRetry();
@@ -654,10 +664,15 @@
   >
     {#each choices as choice, idx (choice.value)}
       {@const isSelected = lessonState.selectedChoice === choice.value}
+      {@const isMissChoice = isSelected && isFeedback && !isCorrectFeedback}
       <button
         type="button"
         id="{safePrefix}-choice-{idx}"
-        class="kc-btn choice-btn {isSelected ? 'kc-btn--selected' : 'kc-btn--outline'}"
+        class="kc-btn choice-btn {isMissChoice
+          ? 'kc-btn--miss'
+          : isSelected
+            ? 'kc-btn--selected'
+            : 'kc-btn--outline'}"
         role="radio"
         aria-checked={isSelected}
         disabled={lessonState.phase !== 'active'}
@@ -670,1119 +685,1132 @@
   </div>
 {/snippet}
 
-<PracticeSessionChrome
-  lessonId={effectiveLessonId}
-  title={lessonState.spec.title}
-  mobileTitle={lessonState.spec.mobileTitle}
-  meta={lessonState.spec.meta}
-  {progressCurrent}
-  {progressTotal}
-  {progressAnimateSheen}
-  stageVariant="spacious"
-  {isGuest}
-  {activeChildName}
-  {exitHref}
-  {overviewHref}
-  {courseHref}
-  {courseTitle}
-  {nextLesson}
-  completion={chromeCompletion}
-  class="fractions-lesson"
->
-  {#snippet promptBar()}
-    <h2 class="prompt-heading">{currentPuzzle.prompt}</h2>
-  {/snippet}
+{#key lessonState.sessionNumber}
+  <PracticeSessionChrome
+    lessonId={effectiveLessonId}
+    title={lessonState.spec.title}
+    mobileTitle={lessonState.spec.mobileTitle}
+    meta={lessonState.spec.meta}
+    {progressCurrent}
+    {progressTotal}
+    {progressAnimateSheen}
+    stageVariant="spacious"
+    {isGuest}
+    {activeChildName}
+    {exitHref}
+    {overviewHref}
+    {courseHref}
+    {courseTitle}
+    {nextLesson}
+    completion={chromeCompletion}
+    class="fractions-lesson"
+  >
+    {#snippet promptBar()}
+      <h2 class="prompt-heading">{currentPuzzle.prompt}</h2>
+    {/snippet}
 
-  {#snippet stage()}
-    <div
-      class="stage-shell"
-      data-puzzle-id={currentPuzzle.id}
-      data-puzzle-kind={currentPuzzle.kind}
-    >
-      {#if currentPuzzle.kind === 'veiled-compare' && visualState.kind === 'veiled-compare'}
-        {@const topExpr = `${currentPuzzle.top.num}/${currentPuzzle.top.den}`}
-        {@const botExpr = `${currentPuzzle.bot.num}/${currentPuzzle.bot.den}`}
-        {@const isDoubleEighth = currentPuzzle.proofMode === 'slide-double-eighth'}
-        {@const pillLeftPct =
-          visualState.winnerPct !== null ? Math.max(28, Math.min(72, visualState.winnerPct)) : 50}
-        <div class="stage-visual">
-          <div class="bars-stage">
-            <div class="callout-lane">
-              {#if visualState.revealProof && visualState.proofPill}
-                {#key commitAnimKey}
-                  <div
-                    class="proof-pill proof-pill--leaf proof-pill--fade {isDoubleEighth
-                      ? 'proof-pill--left'
-                      : ''}"
-                    style:left={isDoubleEighth ? undefined : `${pillLeftPct}%`}
-                  >
-                    {visualState.proofPill}
-                  </div>
-                {/key}
-              {/if}
-            </div>
-
-            <div class="bars-body">
-              <div class="bars-guides-layer">
-                {#if visualState.revealProof && visualState.winnerPct !== null}
+    {#snippet stage()}
+      <div
+        class="stage-shell"
+        data-puzzle-id={currentPuzzle.id}
+        data-puzzle-kind={currentPuzzle.kind}
+      >
+        {#if currentPuzzle.kind === 'veiled-compare' && visualState.kind === 'veiled-compare'}
+          {@const topExpr = `${currentPuzzle.top.num}/${currentPuzzle.top.den}`}
+          {@const botExpr = `${currentPuzzle.bot.num}/${currentPuzzle.bot.den}`}
+          {@const isDoubleEighth = currentPuzzle.proofMode === 'slide-double-eighth'}
+          {@const pillLeftPct =
+            visualState.winnerPct !== null ? Math.max(28, Math.min(72, visualState.winnerPct)) : 50}
+          <div class="stage-visual">
+            <div class="bars-stage">
+              <div class="callout-lane">
+                {#if visualState.revealProof && visualState.proofPill}
                   {#key commitAnimKey}
                     <div
-                      class="guide-vline guide-vline--leaf guide-vline--grow"
-                      style:left="{visualState.winnerPct}%"
-                    ></div>
+                      class="proof-pill proof-pill--leaf proof-pill--fade {isDoubleEighth
+                        ? 'proof-pill--left'
+                        : ''}"
+                      style:left={isDoubleEighth ? undefined : `${pillLeftPct}%`}
+                    >
+                      {visualState.proofPill}
+                    </div>
                   {/key}
                 {/if}
               </div>
 
-              <div class="bar-row">
-                <FractionBarSvg
-                  tone="leaf"
-                  veiled={visualState.shutterClosed}
-                  geometry={visualState.topBar}
-                  animateShutterReveal={visualState.revealProof}
-                  shutterDelayMs={0}
-                />
-                <div class="bar-badge bar-badge--leaf">
-                  <FractionExpression exprKey={topExpr} {renderedMathMap} size="md" />
+              <div class="bars-body">
+                <div class="bars-guides-layer">
+                  {#if visualState.revealProof && visualState.winnerPct !== null}
+                    {#key commitAnimKey}
+                      <div
+                        class="guide-vline guide-vline--leaf guide-vline--grow"
+                        style:left="{visualState.winnerPct}%"
+                      ></div>
+                    {/key}
+                  {/if}
                 </div>
-              </div>
 
-              <div class="bar-row">
-                <FractionBarSvg
-                  tone="sky"
-                  veiled={visualState.shutterClosed}
-                  geometry={visualState.botBar}
-                  animateShutterReveal={visualState.revealProof}
-                  shutterDelayMs={40}
-                  ghostSlice={visualState.ghostSlice}
-                  animateGhost={visualState.revealProof && visualState.ghostSlice !== null}
-                />
-                <div class="bar-badge bar-badge--sky">
-                  <FractionExpression exprKey={botExpr} {renderedMathMap} size="md" />
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <div class="stage-controls">
-          {@render choiceControls(currentPuzzle.choices)}
-        </div>
-      {:else if currentPuzzle.kind === 'broken-claim' && visualState.kind === 'broken-claim'}
-        <div class="stage-visual">
-          <div class="claim-wrap">
-            <p class="claim-context">{currentPuzzle.context}</p>
-
-            <div class="a2-arena-wrap">
-              <div class="a2-callout-lane">
-                {#if visualState.showReferenceBar}
-                  <span class="a2-section-label a2-reveal-fade">
-                    {currentPuzzle.referenceLabel}
-                  </span>
-                {/if}
-              </div>
-
-              <div class="a2-arena">
-                <div
-                  class="a2-whole-frame"
-                  class:is-faded={visualState.showStackedLadder}
-                  aria-hidden="true"
-                ></div>
-
-                {#if visualState.showReferenceBar}
-                  <div
-                    class="a2-ref-bar a2-reveal-fade"
-                    aria-label="Reference whole bar split into 4 equal quarters"
-                  >
-                    {#each visualState.geometry.referenceQuarters as quarter (quarter.index)}
-                      <div class="a2-ref-cell {quarter.index === 0 ? 'a2-ref-cell--first' : ''}">
-                        1/4
-                      </div>
-                    {/each}
+                <div class="bar-row">
+                  <FractionBarSvg
+                    tone="leaf"
+                    veiled={visualState.shutterClosed}
+                    geometry={visualState.topBar}
+                    animateShutterReveal={visualState.revealProof}
+                    shutterDelayMs={0}
+                  />
+                  <div class="bar-badge bar-badge--leaf">
+                    <FractionExpression exprKey={topExpr} {renderedMathMap} size="md" />
                   </div>
+                </div>
 
-                  <div class="a2-stack-label a2-reveal-fade">{currentPuzzle.stackLabel}</div>
-                {/if}
-
-                {#each visualState.geometry.pieces as piece (piece.index)}
-                  <div
-                    class="a2-piece {piece.isShaded ? 'a2-piece--shaded' : 'a2-piece--plain'}"
-                    class:is-stacked={visualState.showStackedLadder}
-                    style:--start-left="{piece.initialLeftPct}%"
-                    style:--piece-width="calc({piece.widthPct}% - 2px)"
-                    style:--piece-idx={piece.stackedRowIndex}
-                    data-piece-index={piece.index}
-                  ></div>
-                {/each}
+                <div class="bar-row">
+                  <FractionBarSvg
+                    tone="sky"
+                    veiled={visualState.shutterClosed}
+                    geometry={visualState.botBar}
+                    animateShutterReveal={visualState.revealProof}
+                    shutterDelayMs={40}
+                    ghostSlice={visualState.ghostSlice}
+                    animateGhost={visualState.revealProof && visualState.ghostSlice !== null}
+                  />
+                  <div class="bar-badge bar-badge--sky">
+                    <FractionExpression exprKey={botExpr} {renderedMathMap} size="md" />
+                  </div>
+                </div>
               </div>
             </div>
           </div>
-        </div>
 
-        <div class="stage-controls">
-          {@render choiceControls(currentPuzzle.choices)}
-        </div>
-      {:else if currentPuzzle.kind === 'mystery-bar' && visualState.kind === 'mystery-bar'}
-        {@const targetExpr = `${currentPuzzle.targetNum}/${currentPuzzle.targetDen}`}
-        {@const userExpr = `${lessonState.shaded}/${lessonState.cuts}`}
-        {@const isExactMatch =
-          lessonState.cuts === currentPuzzle.targetDen &&
-          lessonState.shaded === currentPuzzle.targetNum}
-        <div class="stage-visual">
-          <div class="bars-stage">
-            <div class="callout-lane">
-              {#if visualState.showLockLine}
-                <div
-                  class="proof-pill proof-pill--leaf proof-pill--fade"
-                  style:left="{Math.max(24, visualState.targetPct)}%"
-                >
-                  {isExactMatch ? `Exact match: ${targetExpr}` : `${userExpr} = ${targetExpr}`}
+          <div class="stage-controls">
+            {@render choiceControls(currentPuzzle.choices)}
+          </div>
+        {:else if currentPuzzle.kind === 'broken-claim' && visualState.kind === 'broken-claim'}
+          <div class="stage-visual">
+            <div class="claim-wrap">
+              <p class="claim-context">{currentPuzzle.context}</p>
+
+              <div class="a2-arena-wrap">
+                <div class="a2-callout-lane">
+                  {#if visualState.showReferenceBar}
+                    <span class="a2-section-label a2-reveal-fade">
+                      {currentPuzzle.referenceLabel}
+                    </span>
+                  {/if}
                 </div>
-              {:else if visualState.gapBracket && visualState.gapDirection}
-                <div
-                  class="proof-pill proof-pill--amber proof-pill--fade"
-                  style:left="{Math.max(20, Math.min(80, visualState.gapBracket.midPct))}%"
-                >
-                  {visualState.gapDirection === 'short' ? 'Too short' : 'Too long'}
+
+                <div class="a2-arena">
+                  <div
+                    class="a2-whole-frame"
+                    class:is-faded={visualState.showStackedLadder}
+                    aria-hidden="true"
+                  ></div>
+
+                  {#if visualState.showReferenceBar}
+                    <div
+                      class="a2-ref-bar a2-reveal-fade"
+                      aria-label="Reference whole bar split into 4 equal quarters"
+                    >
+                      {#each visualState.geometry.referenceQuarters as quarter (quarter.index)}
+                        <div class="a2-ref-cell {quarter.index === 0 ? 'a2-ref-cell--first' : ''}">
+                          1/4
+                        </div>
+                      {/each}
+                    </div>
+
+                    <div class="a2-stack-label a2-reveal-fade">{currentPuzzle.stackLabel}</div>
+                  {/if}
+
+                  {#each visualState.geometry.pieces as piece (piece.index)}
+                    <div
+                      class="a2-piece {piece.isShaded ? 'a2-piece--shaded' : 'a2-piece--plain'}"
+                      class:is-stacked={visualState.showStackedLadder}
+                      style:--start-left="{piece.initialLeftPct}%"
+                      style:--piece-width="calc({piece.widthPct}% - 2px)"
+                      style:--piece-idx={piece.stackedRowIndex}
+                      data-piece-index={piece.index}
+                    ></div>
+                  {/each}
                 </div>
-              {/if}
+              </div>
             </div>
+          </div>
 
-            <div class="bars-body">
-              <div class="bars-guides-layer" class:is-slid={visualState.showAlignmentGuide}>
+          <div class="stage-controls">
+            {@render choiceControls(currentPuzzle.choices)}
+          </div>
+        {:else if currentPuzzle.kind === 'mystery-bar' && visualState.kind === 'mystery-bar'}
+          {@const targetExpr = `${currentPuzzle.targetNum}/${currentPuzzle.targetDen}`}
+          {@const userExpr = `${lessonState.shaded}/${lessonState.cuts}`}
+          {@const isExactMatch =
+            lessonState.cuts === currentPuzzle.targetDen &&
+            lessonState.shaded === currentPuzzle.targetNum}
+          <div class="stage-visual">
+            <div class="bars-stage">
+              <div class="callout-lane">
                 {#if visualState.showLockLine}
                   <div
-                    class="guide-vline guide-vline--leaf guide-vline--fade"
-                    style:left="{visualState.targetPct}%"
-                  ></div>
-                {:else if visualState.gapBracket}
-                  <div
-                    class="gap-bracket"
-                    style:left="{visualState.gapBracket.leftPct}%"
-                    style:width="{Math.max(1.5, visualState.gapBracket.widthPct)}%"
-                  ></div>
-                {/if}
-              </div>
-
-              <div class="bar-row">
-                <FractionBarSvg
-                  variant="mystery"
-                  mysteryTargetPct={visualState.targetPct}
-                  mysteryCuts={currentPuzzle.targetDen}
-                  showMysteryCuts={visualState.revealTargetValue}
-                />
-                <div
-                  class="bar-badge {isCorrectFeedback ? 'bar-badge--leaf' : 'bar-badge--amber'}"
-                  data-target-badge="true"
-                >
-                  {#if visualState.revealTargetValue}
-                    <FractionExpression exprKey={targetExpr} {renderedMathMap} size="md" />
-                  {:else}
-                    ?
-                  {/if}
-                </div>
-              </div>
-
-              <div class="bar-row bar-row--user" class:is-slid-row={visualState.showAlignmentGuide}>
-                <FractionBarSvg
-                  interactive={lessonState.phase === 'active'}
-                  geometry={visualState.userBar}
-                  trackId="{safePrefix}-interactive-bar"
-                  ariaLabel="Shaded pieces in your bar"
-                  onToggleSegment={handleToggleSegment}
-                  onSetShaded={handleSetShaded}
-                />
-                <div
-                  class="bar-badge {visualState.showUserBadge
-                    ? 'bar-badge--sky'
-                    : 'bar-badge--muted'}"
-                  data-user-badge="true"
-                >
-                  {#if visualState.showUserBadge}
-                    <FractionExpression exprKey={userExpr} {renderedMathMap} size="md" />
-                  {:else}
-                    ?
-                  {/if}
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <div class="stage-controls">
-          <FractionCutPicker
-            cutOptions={currentPuzzle.cutOptions}
-            lockedCuts={currentPuzzle.lockedCuts}
-            selectedCuts={lessonState.cuts}
-            disabled={lessonState.phase !== 'active'}
-            canReset={canResetBar}
-            onSelectCut={handleSelectCut}
-            onStartOver={handleStartOver}
-          />
-        </div>
-      {:else if currentPuzzle.kind === 'open-constraint' && visualState.kind === 'open-constraint'}
-        {@const upperExpr = `${currentPuzzle.upperNum}/${currentPuzzle.upperDen}`}
-        {@const lowerExpr = `${currentPuzzle.lowerNum}/${currentPuzzle.lowerDen}`}
-        {@const userExpr = `${lessonState.shaded}/${lessonState.cuts}`}
-        {@const upperPct = (currentPuzzle.upperNum / currentPuzzle.upperDen) * 100}
-        {@const lowerPct = (currentPuzzle.lowerNum / currentPuzzle.lowerDen) * 100}
-        {@const missDetail = lessonState.feedback?.missDetail ?? null}
-        <div class="stage-visual">
-          <div class="bars-stage">
-            <div class="callout-lane">
-              {#if isCorrectFeedback}
-                <div class="proof-pill proof-pill--leaf proof-pill--left proof-pill--fade">
-                  {lowerExpr} &lt; 1/{lessonState.cuts} &lt; {upperExpr}
-                </div>
-              {:else if isFeedback && missDetail === 'not-unit'}
-                <div class="proof-pill proof-pill--amber proof-pill--left proof-pill--fade">
-                  Shade 1 piece only
-                </div>
-              {:else if isFeedback && missDetail === 'too-big'}
-                <div class="proof-pill proof-pill--amber proof-pill--fade" style:left="34%">
-                  Not smaller than {upperExpr}
-                </div>
-              {:else if isFeedback && missDetail === 'too-small'}
-                <div class="proof-pill proof-pill--amber proof-pill--left proof-pill--fade">
-                  Not bigger than {lowerExpr}
-                </div>
-              {/if}
-            </div>
-
-            <div class="bars-body bars-body--compact">
-              <div class="bars-guides-layer">
-                {#if isCorrectFeedback}
-                  <div
-                    class="guide-vline guide-vline--subtle"
-                    style:left="{lowerPct}%"
-                    data-guide="lower-bound"
-                  ></div>
-                  <div
-                    class="guide-vline guide-vline--leaf guide-vline--fade"
-                    style:left="{(1 / lessonState.cuts) * 100}%"
-                    data-guide="user-bound"
-                  ></div>
-                  <div
-                    class="guide-vline guide-vline--subtle"
-                    style:left="{upperPct}%"
-                    data-guide="upper-bound"
-                  ></div>
-                {:else if visualState.showUpperBoundGuide}
-                  <div
-                    class="guide-vline guide-vline--upper-only"
-                    style:left="{upperPct}%"
-                    data-guide="upper-bound"
-                  ></div>
-                {:else if visualState.showLowerBoundGuide}
-                  <div
-                    class="guide-vline guide-vline--lower-only"
-                    style:left="{lowerPct}%"
-                    data-guide="lower-bound"
-                  ></div>
-                {/if}
-              </div>
-
-              <div class="bar-row">
-                <FractionBarSvg tone="leaf" geometry={visualState.upperBar} />
-                <div class="bar-badge bar-badge--leaf">
-                  <FractionExpression exprKey={upperExpr} {renderedMathMap} size="md" />
-                </div>
-              </div>
-
-              <div class="bar-row">
-                <FractionBarSvg
-                  interactive={lessonState.phase === 'active'}
-                  geometry={visualState.userBar}
-                  trackId="{safePrefix}-interactive-bar"
-                  ariaLabel="Shaded pieces in your bar"
-                  onToggleSegment={handleToggleSegment}
-                  onSetShaded={handleSetShaded}
-                />
-                <div
-                  class="bar-badge {lessonState.shaded > 0 ? 'bar-badge--sky' : 'bar-badge--muted'}"
-                >
-                  <FractionExpression exprKey={userExpr} {renderedMathMap} size="md" />
-                </div>
-              </div>
-
-              <div
-                class="bar-row bar-row--lower"
-                class:is-hidden-lane={!visualState.showLowerBoundBar}
-                data-lower-bound-revealed={visualState.showLowerBoundBar ? 'true' : 'false'}
-                aria-hidden={!visualState.showLowerBoundBar}
-              >
-                {#if visualState.showLowerBoundBar && visualState.lowerBar}
-                  <FractionBarSvg tone="leaf" geometry={visualState.lowerBar} />
-                  <div class="bar-badge bar-badge--leaf">
-                    <FractionExpression exprKey={lowerExpr} {renderedMathMap} size="md" />
-                  </div>
-                {:else}
-                  <div class="bar-lane-placeholder"></div>
-                  <div class="bar-badge-placeholder"></div>
-                {/if}
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <div class="stage-controls">
-          <FractionCutPicker
-            cutOptions={currentPuzzle.cutOptions}
-            lockedCuts={currentPuzzle.lockedCuts}
-            selectedCuts={lessonState.cuts}
-            disabled={lessonState.phase !== 'active'}
-            canReset={canResetBar}
-            onSelectCut={handleSelectCut}
-            onStartOver={handleStartOver}
-          />
-        </div>
-      {:else if currentPuzzle.kind === 'number-line' && visualState.kind === 'number-line'}
-        <div class="stage-visual">
-          <FractionNumberLineSvg
-            variant="number-line"
-            numberLineGeometry={visualState.geometry}
-            targetNum={currentPuzzle.targetNum}
-            targetDen={currentPuzzle.targetDen}
-            pinPlaced={visualState.pinPlaced}
-            pinValue={lessonState.pinValue}
-            interactive={lessonState.phase === 'active'}
-            isMiss={isFeedback && !isCorrectFeedback}
-            isCorrect={isCorrectFeedback}
-            showProofArcs={visualState.showProofArcs}
-            {commitAnimKey}
-            sliderId="{safePrefix}-nl-rail"
-            {renderedMathMap}
-            onSetPos={handleSetNumberLinePos}
-            onStep={handleStepNumberLine}
-            onSubmit={handleSubmit}
-            onFeedbackEnter={handleFeedbackEnter}
-          />
-        </div>
-
-        <div class="stage-controls">
-          <div class="controls-footer-row">
-            <span class="nl-caption">Tap or drag along the line</span>
-            <button
-              type="button"
-              class="kc-btn kc-btn--outline kc-btn--quiet"
-              disabled={!canResetNumberLine}
-              onclick={handleStartOver}
-            >
-              Start Over
-            </button>
-          </div>
-        </div>
-      {:else if currentPuzzle.kind === 'tick-mistake' && visualState.kind === 'tick-mistake'}
-        <div class="stage-visual">
-          <div class="claim-wrap">
-            <p class="claim-context">{currentPuzzle.context}</p>
-            <FractionNumberLineSvg
-              variant="tick-mistake"
-              tickMistakeGeometry={visualState.geometry}
-              pinFraction={currentPuzzle.pinFraction}
-              trueFraction={currentPuzzle.trueFraction}
-              showProofArcs={visualState.showProofArcs}
-              {commitAnimKey}
-              {renderedMathMap}
-            />
-          </div>
-        </div>
-
-        <div class="stage-controls">
-          {@render choiceControls(currentPuzzle.choices)}
-        </div>
-      {:else if currentPuzzle.kind === 'equiv-bar' && visualState.kind === 'equiv-bar'}
-        {@const refExpr = `${currentPuzzle.refNum}/${currentPuzzle.refDen}`}
-        {@const userExpr = `${lessonState.shaded}/${lessonState.cuts}`}
-        {@const refPct = visualState.refBar.shadedPct}
-        <div class="stage-visual">
-          <div class="bars-stage">
-            <div class="callout-lane">
-              {#if visualState.showLockLine}
-                {#key commitAnimKey}
-                  <div
                     class="proof-pill proof-pill--leaf proof-pill--fade"
-                    data-equiv-lock-pill="true"
-                    style:left="{Math.max(22, Math.min(78, refPct))}%"
+                    style:left="{Math.max(24, visualState.targetPct)}%"
                   >
-                    {refExpr} = {userExpr}
+                    {isExactMatch ? `Exact match: ${targetExpr}` : `${userExpr} = ${targetExpr}`}
                   </div>
-                {/key}
-              {:else if visualState.gapBracket}
-                {#key commitAnimKey}
+                {:else if visualState.gapBracket && visualState.gapDirection}
                   <div
                     class="proof-pill proof-pill--amber proof-pill--fade"
                     style:left="{Math.max(20, Math.min(80, visualState.gapBracket.midPct))}%"
                   >
-                    {visualState.gapBracket.direction === 'short' ? 'Too short' : 'Too long'}
+                    {visualState.gapDirection === 'short' ? 'Too short' : 'Too long'}
                   </div>
-                {/key}
-              {/if}
-            </div>
+                {/if}
+              </div>
 
-            <div class="bars-body">
-              <div class="bars-guides-layer" class:is-slid={visualState.showAlignmentGuide}>
-                {#if visualState.showLockLine}
-                  {#key commitAnimKey}
+              <div class="bars-body">
+                <div class="bars-guides-layer" class:is-slid={visualState.showAlignmentGuide}>
+                  {#if visualState.showLockLine}
                     <div
-                      class="guide-vline guide-vline--leaf guide-vline--grow"
-                      data-lock-line="true"
-                      style:left="{refPct}%"
+                      class="guide-vline guide-vline--leaf guide-vline--fade"
+                      style:left="{visualState.targetPct}%"
                     ></div>
-                  {/key}
-                {:else if visualState.gapBracket}
-                  {#key commitAnimKey}
+                  {:else if visualState.gapBracket}
                     <div
                       class="gap-bracket"
                       style:left="{visualState.gapBracket.leftPct}%"
                       style:width="{Math.max(1.5, visualState.gapBracket.widthPct)}%"
                     ></div>
-                  {/key}
-                {/if}
-              </div>
-
-              <div class="bar-row" data-equiv-ref-row="true">
-                <FractionBarSvg
-                  tone="leaf"
-                  geometry={visualState.refBar}
-                  animateMerge={visualState.mergeOddRefSeams}
-                />
-                <div class="bar-badge bar-badge--leaf" data-ref-badge="true">
-                  <FractionExpression exprKey={refExpr} {renderedMathMap} size="md" />
+                  {/if}
                 </div>
-              </div>
 
-              <div
-                class="bar-row bar-row--user"
-                class:is-slid-row={visualState.showAlignmentGuide}
-                data-equiv-user-row="true"
-              >
-                <FractionBarSvg
-                  interactive={lessonState.phase === 'active'}
-                  geometry={visualState.userBar}
-                  animateOverlay={visualState.showLockLine &&
-                    visualState.userBar.overlaySeamsPct.length > 0}
-                  trackId="{safePrefix}-interactive-bar"
-                  ariaLabel="Shaded pieces in your bar"
-                  onToggleSegment={handleToggleSegment}
-                  onSetShaded={handleSetShaded}
-                />
-                <div
-                  class="bar-badge {lessonState.shaded > 0 ? 'bar-badge--sky' : 'bar-badge--muted'}"
-                  data-user-badge="true"
-                >
-                  <FractionExpression exprKey={userExpr} {renderedMathMap} size="md" />
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <div class="stage-controls">
-          <FractionCutPicker
-            cutOptions={currentPuzzle.cutOptions}
-            lockedCuts={currentPuzzle.lockedCuts}
-            selectedCuts={lessonState.cuts}
-            disabled={lessonState.phase !== 'active'}
-            canReset={canResetBar}
-            pulse={visualState.pulseCutPicker}
-            onSelectCut={handleSelectCut}
-            onStartOver={handleStartOver}
-          />
-        </div>
-      {:else if currentPuzzle.kind === 'multi-select-equiv' && visualState.kind === 'multi-select-equiv'}
-        {#if !visualState.showProofBars || !visualState.proof}
-          <div class="stage-visual">
-            <div class="ms-grid" role="group" aria-label="Fraction options" data-ms-grid="true">
-              {#each currentPuzzle.options as opt, idx (opt.id)}
-                {@const isSelected = lessonState.selectedMultiIds.includes(opt.id)}
-                <button
-                  type="button"
-                  id="{safePrefix}-ms-tile-{idx}"
-                  class="ms-card"
-                  class:is-selected={isSelected}
-                  aria-pressed={isSelected}
-                  aria-label={safeSpokenFraction(opt.id)}
-                  disabled={lessonState.phase !== 'active'}
-                  data-ms-option={opt.id}
-                  onclick={() => handleToggleMultiSelect(opt.id)}
-                  onkeydown={(event) =>
-                    handleMultiSelectKeydown(event, idx, currentPuzzle.options.length)}
-                >
-                  <span class="ms-check" aria-hidden="true">
-                    {#if isSelected}
-                      <Check size={14} strokeWidth={3} />
+                <div class="bar-row">
+                  <FractionBarSvg
+                    variant="mystery"
+                    mysteryTargetPct={visualState.targetPct}
+                    mysteryCuts={currentPuzzle.targetDen}
+                    showMysteryCuts={visualState.revealTargetValue}
+                  />
+                  <div
+                    class="bar-badge {isCorrectFeedback ? 'bar-badge--leaf' : 'bar-badge--amber'}"
+                    data-target-badge="true"
+                  >
+                    {#if visualState.revealTargetValue}
+                      <FractionExpression exprKey={targetExpr} {renderedMathMap} size="md" />
+                    {:else}
+                      ?
                     {/if}
-                  </span>
-                  <FractionExpression exprKey={opt.id} {renderedMathMap} size="lg" />
-                </button>
-              {/each}
+                  </div>
+                </div>
+
+                <div
+                  class="bar-row bar-row--user"
+                  class:is-slid-row={visualState.showAlignmentGuide}
+                >
+                  <FractionBarSvg
+                    interactive={lessonState.phase === 'active'}
+                    geometry={visualState.userBar}
+                    trackId="{safePrefix}-interactive-bar"
+                    ariaLabel="Shaded pieces in your bar"
+                    onToggleSegment={handleToggleSegment}
+                    onSetShaded={handleSetShaded}
+                  />
+                  <div
+                    class="bar-badge {visualState.showUserBadge
+                      ? 'bar-badge--sky'
+                      : 'bar-badge--muted'}"
+                    data-user-badge="true"
+                  >
+                    {#if visualState.showUserBadge}
+                      <FractionExpression exprKey={userExpr} {renderedMathMap} size="md" />
+                    {:else}
+                      ?
+                    {/if}
+                  </div>
+                </div>
+              </div>
             </div>
           </div>
 
           <div class="stage-controls">
+            <FractionCutPicker
+              cutOptions={currentPuzzle.cutOptions}
+              lockedCuts={currentPuzzle.lockedCuts}
+              selectedCuts={lessonState.cuts}
+              disabled={lessonState.phase !== 'active'}
+              canReset={canResetBar}
+              onSelectCut={handleSelectCut}
+              onStartOver={handleStartOver}
+            />
+          </div>
+        {:else if currentPuzzle.kind === 'open-constraint' && visualState.kind === 'open-constraint'}
+          {@const upperExpr = `${currentPuzzle.upperNum}/${currentPuzzle.upperDen}`}
+          {@const lowerExpr = `${currentPuzzle.lowerNum}/${currentPuzzle.lowerDen}`}
+          {@const userExpr = `${lessonState.shaded}/${lessonState.cuts}`}
+          {@const upperPct = (currentPuzzle.upperNum / currentPuzzle.upperDen) * 100}
+          {@const lowerPct = (currentPuzzle.lowerNum / currentPuzzle.lowerDen) * 100}
+          {@const missDetail = lessonState.feedback?.missDetail ?? null}
+          <div class="stage-visual">
+            <div class="bars-stage">
+              <div class="callout-lane">
+                {#if isCorrectFeedback}
+                  <div class="proof-pill proof-pill--leaf proof-pill--left proof-pill--fade">
+                    {lowerExpr} &lt; 1/{lessonState.cuts} &lt; {upperExpr}
+                  </div>
+                {:else if isFeedback && missDetail === 'not-unit'}
+                  <div class="proof-pill proof-pill--amber proof-pill--left proof-pill--fade">
+                    Shade 1 piece only
+                  </div>
+                {:else if isFeedback && missDetail === 'too-big'}
+                  <div class="proof-pill proof-pill--amber proof-pill--fade" style:left="34%">
+                    Not smaller than {upperExpr}
+                  </div>
+                {:else if isFeedback && missDetail === 'too-small'}
+                  <div class="proof-pill proof-pill--amber proof-pill--left proof-pill--fade">
+                    Not bigger than {lowerExpr}
+                  </div>
+                {/if}
+              </div>
+
+              <div class="bars-body bars-body--compact">
+                <div class="bars-guides-layer">
+                  {#if isCorrectFeedback}
+                    <div
+                      class="guide-vline guide-vline--subtle"
+                      style:left="{lowerPct}%"
+                      data-guide="lower-bound"
+                    ></div>
+                    <div
+                      class="guide-vline guide-vline--leaf guide-vline--fade"
+                      style:left="{(1 / lessonState.cuts) * 100}%"
+                      data-guide="user-bound"
+                    ></div>
+                    <div
+                      class="guide-vline guide-vline--subtle"
+                      style:left="{upperPct}%"
+                      data-guide="upper-bound"
+                    ></div>
+                  {:else if visualState.showUpperBoundGuide}
+                    <div
+                      class="guide-vline guide-vline--upper-only"
+                      style:left="{upperPct}%"
+                      data-guide="upper-bound"
+                    ></div>
+                  {:else if visualState.showLowerBoundGuide}
+                    <div
+                      class="guide-vline guide-vline--lower-only"
+                      style:left="{lowerPct}%"
+                      data-guide="lower-bound"
+                    ></div>
+                  {/if}
+                </div>
+
+                <div class="bar-row">
+                  <FractionBarSvg tone="leaf" geometry={visualState.upperBar} />
+                  <div class="bar-badge bar-badge--leaf">
+                    <FractionExpression exprKey={upperExpr} {renderedMathMap} size="md" />
+                  </div>
+                </div>
+
+                <div class="bar-row">
+                  <FractionBarSvg
+                    interactive={lessonState.phase === 'active'}
+                    geometry={visualState.userBar}
+                    trackId="{safePrefix}-interactive-bar"
+                    ariaLabel="Shaded pieces in your bar"
+                    onToggleSegment={handleToggleSegment}
+                    onSetShaded={handleSetShaded}
+                  />
+                  <div
+                    class="bar-badge {lessonState.shaded > 0
+                      ? 'bar-badge--sky'
+                      : 'bar-badge--muted'}"
+                  >
+                    <FractionExpression exprKey={userExpr} {renderedMathMap} size="md" />
+                  </div>
+                </div>
+
+                <div
+                  class="bar-row bar-row--lower"
+                  class:is-hidden-lane={!visualState.showLowerBoundBar}
+                  data-lower-bound-revealed={visualState.showLowerBoundBar ? 'true' : 'false'}
+                  aria-hidden={!visualState.showLowerBoundBar}
+                >
+                  {#if visualState.showLowerBoundBar && visualState.lowerBar}
+                    <FractionBarSvg tone="leaf" geometry={visualState.lowerBar} />
+                    <div class="bar-badge bar-badge--leaf">
+                      <FractionExpression exprKey={lowerExpr} {renderedMathMap} size="md" />
+                    </div>
+                  {:else}
+                    <div class="bar-lane-placeholder"></div>
+                    <div class="bar-badge-placeholder"></div>
+                  {/if}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="stage-controls">
+            <FractionCutPicker
+              cutOptions={currentPuzzle.cutOptions}
+              lockedCuts={currentPuzzle.lockedCuts}
+              selectedCuts={lessonState.cuts}
+              disabled={lessonState.phase !== 'active'}
+              canReset={canResetBar}
+              onSelectCut={handleSelectCut}
+              onStartOver={handleStartOver}
+            />
+          </div>
+        {:else if currentPuzzle.kind === 'number-line' && visualState.kind === 'number-line'}
+          <div class="stage-visual">
+            <FractionNumberLineSvg
+              variant="number-line"
+              numberLineGeometry={visualState.geometry}
+              targetNum={currentPuzzle.targetNum}
+              targetDen={currentPuzzle.targetDen}
+              pinPlaced={visualState.pinPlaced}
+              pinValue={lessonState.pinValue}
+              interactive={lessonState.phase === 'active'}
+              isMiss={isFeedback && !isCorrectFeedback}
+              isCorrect={isCorrectFeedback}
+              showProofArcs={visualState.showProofArcs}
+              {commitAnimKey}
+              sliderId="{safePrefix}-nl-rail"
+              {renderedMathMap}
+              onSetPos={handleSetNumberLinePos}
+              onStep={handleStepNumberLine}
+              onSubmit={handleSubmit}
+              onFeedbackEnter={handleFeedbackEnter}
+            />
+          </div>
+
+          <div class="stage-controls">
             <div class="controls-footer-row">
-              <span class="nl-caption">Select all fractions that equal 1/2</span>
+              <span
+                class="nl-caption"
+                class:is-caption-hidden={lessonState.phase !== 'active'}
+                aria-hidden={lessonState.phase !== 'active'}
+              >
+                Tap or drag along the line
+              </span>
               <button
                 type="button"
                 class="kc-btn kc-btn--outline kc-btn--quiet"
-                disabled={!canResetMultiSelect}
+                disabled={!canResetNumberLine}
                 onclick={handleStartOver}
               >
                 Start Over
               </button>
             </div>
           </div>
-        {:else}
+        {:else if currentPuzzle.kind === 'tick-mistake' && visualState.kind === 'tick-mistake'}
           <div class="stage-visual">
-            <div class="bars-stage" data-ms-proof="true">
-              <div class="ms-ruler-header" aria-label="Fraction ruler from 0 to 1">
-                <span class="ms-ruler-label ms-ruler-label--left" data-ms-ruler-label="0">
-                  <FractionExpression exprKey="0" {renderedMathMap} size="sm" />
-                </span>
-                <span
-                  class="ms-ruler-label ms-ruler-label--half"
-                  data-ms-ruler-label="1/2"
-                  style:left="{visualState.proof.landmarkPct}%"
-                >
-                  <FractionExpression exprKey="1/2" {renderedMathMap} size="sm" />
-                </span>
-                <span class="ms-ruler-label ms-ruler-label--right" data-ms-ruler-label="1">
-                  <FractionExpression exprKey="1" {renderedMathMap} size="sm" />
-                </span>
-              </div>
+            <div class="claim-wrap">
+              <p class="claim-context">{currentPuzzle.context}</p>
+              <FractionNumberLineSvg
+                variant="tick-mistake"
+                tickMistakeGeometry={visualState.geometry}
+                pinFraction={currentPuzzle.pinFraction}
+                trueFraction={currentPuzzle.trueFraction}
+                showProofArcs={visualState.showProofArcs}
+                {commitAnimKey}
+                {renderedMathMap}
+              />
+            </div>
+          </div>
 
-              <div class="bars-body bars-body--quad">
-                <div class="bars-guides-layer">
+          <div class="stage-controls">
+            {@render choiceControls(currentPuzzle.choices)}
+          </div>
+        {:else if currentPuzzle.kind === 'equiv-bar' && visualState.kind === 'equiv-bar'}
+          {@const refExpr = `${currentPuzzle.refNum}/${currentPuzzle.refDen}`}
+          {@const userExpr = `${visualState.userBar.shaded}/${visualState.userBar.cuts}`}
+          {@const refPct = visualState.refBar.shadedPct}
+          <div class="stage-visual">
+            <div class="bars-stage">
+              <div class="callout-lane">
+                {#if visualState.showLockLine}
                   {#key commitAnimKey}
                     <div
-                      class="guide-vline guide-vline--leaf guide-vline--grow"
-                      data-half-landmark-line="true"
-                      style:left="{visualState.proof.landmarkPct}%"
-                    ></div>
+                      class="proof-pill proof-pill--leaf proof-pill--fade"
+                      data-equiv-lock-pill="true"
+                      style:left="{Math.max(22, Math.min(78, refPct))}%"
+                    >
+                      {refExpr} = {userExpr}
+                    </div>
                   {/key}
+                {:else if visualState.gapBracket}
+                  {#key commitAnimKey}
+                    <div
+                      class="proof-pill proof-pill--amber proof-pill--fade"
+                      style:left="{Math.max(20, Math.min(80, visualState.gapBracket.midPct))}%"
+                    >
+                      {visualState.gapBracket.direction === 'short' ? 'Too short' : 'Too long'}
+                    </div>
+                  {/key}
+                {/if}
+              </div>
+
+              <div class="bars-body">
+                <div class="bars-guides-layer" class:is-slid={visualState.showAlignmentGuide}>
+                  {#if visualState.showLockLine}
+                    {#key commitAnimKey}
+                      <div
+                        class="guide-vline guide-vline--leaf guide-vline--grow"
+                        data-lock-line="true"
+                        style:left="{refPct}%"
+                      ></div>
+                    {/key}
+                  {:else if visualState.gapBracket}
+                    {#key commitAnimKey}
+                      <div
+                        class="gap-bracket"
+                        style:left="{visualState.gapBracket.leftPct}%"
+                        style:width="{Math.max(1.5, visualState.gapBracket.widthPct)}%"
+                      ></div>
+                    {/key}
+                  {/if}
                 </div>
 
-                {#each visualState.proof.rows as row, rowIdx (row.id)}
-                  <div
-                    class="bar-row"
-                    data-ms-proof-row={row.id}
-                    data-is-half={row.isHalf ? 'true' : 'false'}
-                  >
-                    <FractionBarSvg
-                      tone={row.bar.tone}
-                      geometry={row.bar}
-                      compactQuad={true}
-                      revealFillRace={true}
-                      animateRace={true}
-                      raceDelayMs={120 + rowIdx * 70}
-                      shortfallRangePct={row.shortfallRangePct}
-                      animateShortfall={row.shortfallRangePct !== null}
-                    />
-                    <div
-                      class="bar-badge bar-badge--quad {row.isHalf
-                        ? 'bar-badge--leaf'
-                        : 'bar-badge--amber'}"
-                    >
-                      <FractionExpression exprKey={row.id} {renderedMathMap} size="sm" />
-                    </div>
+                <div class="bar-row" data-equiv-ref-row="true">
+                  <FractionBarSvg
+                    tone="leaf"
+                    geometry={visualState.refBar}
+                    animateMerge={visualState.mergeOddRefSeams}
+                    animateOverlay={visualState.showLockLine &&
+                      visualState.refBar.overlaySeamsPct.length > 0}
+                  />
+                  <div class="bar-badge bar-badge--leaf" data-ref-badge="true">
+                    <FractionExpression exprKey={refExpr} {renderedMathMap} size="md" />
                   </div>
-                {/each}
+                </div>
+
+                <div
+                  class="bar-row bar-row--user"
+                  class:is-slid-row={visualState.showAlignmentGuide}
+                  data-equiv-user-row="true"
+                >
+                  <FractionBarSvg
+                    interactive={lessonState.phase === 'active'}
+                    geometry={visualState.userBar}
+                    trackId="{safePrefix}-interactive-bar"
+                    ariaLabel="Shaded pieces in your bar"
+                    onToggleSegment={handleToggleSegment}
+                    onSetShaded={handleSetShaded}
+                  />
+                  <div
+                    class="bar-badge {visualState.userBar.shaded > 0
+                      ? 'bar-badge--sky'
+                      : 'bar-badge--muted'}"
+                    data-user-badge="true"
+                  >
+                    <FractionExpression exprKey={userExpr} {renderedMathMap} size="md" />
+                  </div>
+                </div>
               </div>
             </div>
           </div>
 
           <div class="stage-controls">
-            <span class="nl-caption">2/4, 4/8, and 3/6 align dead-on 1/2.</span>
+            <FractionCutPicker
+              cutOptions={currentPuzzle.cutOptions}
+              lockedCuts={currentPuzzle.lockedCuts}
+              selectedCuts={lessonState.cuts}
+              disabled={lessonState.phase !== 'active'}
+              canReset={canResetBar}
+              pulse={visualState.pulseCutPicker}
+              onSelectCut={handleSelectCut}
+              onStartOver={handleStartOver}
+            />
           </div>
-        {/if}
-      {:else if currentPuzzle.kind === 'duel-compare' && visualState.kind === 'duel-compare'}
-        {@const leftExpr = `${currentPuzzle.left.num}/${currentPuzzle.left.den}`}
-        {@const rightExpr = `${currentPuzzle.right.num}/${currentPuzzle.right.den}`}
-        {#if !visualState.showProofBars || !visualState.proof}
-          <div class="stage-visual">
-            <div class="duel-grid" data-duel-cards="true">
-              <div class="duel-card" data-duel-card="left" data-duel-tone={currentPuzzle.left.tone}>
-                <div
-                  class="duel-card-stripe duel-card-stripe--{currentPuzzle.left.tone}"
-                  aria-hidden="true"
-                >
-                  {#if currentPuzzle.left.tone === 'sky'}
-                    {@render skyStripeHatchSvg(
-                      `${safePrefix}-duel-card-left-${sanitizeDomToken(leftExpr)}`,
-                    )}
-                  {/if}
-                </div>
-                <FractionExpression exprKey={leftExpr} {renderedMathMap} size="lg" />
-              </div>
-
-              <span class="duel-vs" data-duel-vs="true">vs</span>
-
-              <div
-                class="duel-card"
-                data-duel-card="right"
-                data-duel-tone={currentPuzzle.right.tone}
-              >
-                <div
-                  class="duel-card-stripe duel-card-stripe--{currentPuzzle.right.tone}"
-                  aria-hidden="true"
-                >
-                  {#if currentPuzzle.right.tone === 'sky'}
-                    {@render skyStripeHatchSvg(
-                      `${safePrefix}-duel-card-right-${sanitizeDomToken(rightExpr)}`,
-                    )}
-                  {/if}
-                </div>
-                <FractionExpression exprKey={rightExpr} {renderedMathMap} size="lg" />
+        {:else if currentPuzzle.kind === 'multi-select-equiv' && visualState.kind === 'multi-select-equiv'}
+          {#if !visualState.showProofBars || !visualState.proof}
+            <div class="stage-visual">
+              <div class="ms-grid" role="group" aria-label="Fraction options" data-ms-grid="true">
+                {#each currentPuzzle.options as opt, idx (opt.id)}
+                  {@const isSelected = lessonState.selectedMultiIds.includes(opt.id)}
+                  {@const isMissCard = isSelected && isFeedback && !isCorrectFeedback}
+                  <button
+                    type="button"
+                    id="{safePrefix}-ms-tile-{idx}"
+                    class="ms-card"
+                    class:is-selected={isSelected && !isMissCard}
+                    class:is-miss={isMissCard}
+                    aria-pressed={isSelected}
+                    aria-label={safeSpokenFraction(opt.id)}
+                    disabled={lessonState.phase !== 'active'}
+                    data-ms-option={opt.id}
+                    onclick={() => handleToggleMultiSelect(opt.id)}
+                    onkeydown={(event) =>
+                      handleMultiSelectKeydown(event, idx, currentPuzzle.options.length)}
+                  >
+                    <span class="ms-check" aria-hidden="true">
+                      {#if isSelected}
+                        <Check size={14} strokeWidth={3} />
+                      {/if}
+                    </span>
+                    <FractionExpression exprKey={opt.id} {renderedMathMap} size="lg" />
+                  </button>
+                {/each}
               </div>
             </div>
-          </div>
-        {:else}
-          {@const proof = visualState.proof}
-          {@const isEqualLock = proof.proofStyle === 'equal-half-lock'}
-          {@const isResidual = proof.proofStyle === 'residual-to-one'}
-          {@const isHalfLandmark = proof.proofStyle === 'half-landmark'}
-          <div class="stage-visual">
-            <div class="bars-stage" data-duel-proof={proof.proofStyle}>
-              {#if isHalfLandmark || isEqualLock}
-                <div class="callout-lane">
-                  {#key commitAnimKey}
-                    <div
-                      class="proof-pill {isEqualLock
-                        ? 'proof-pill--leaf'
-                        : 'proof-pill--amber'} proof-pill--fade-fast"
-                      data-duel-callout={proof.proofStyle}
-                      style:left="50%"
-                    >
-                      {isEqualLock
-                        ? 'Both equal 1/2'
-                        : getDuelHalfLandmarkCallout(currentPuzzle.left, currentPuzzle.right)}
-                    </div>
-                  {/key}
-                </div>
 
-                <div class="duel-ruler-header" aria-label="Fraction ruler from 0 to 1">
-                  <span class="duel-ruler-label duel-ruler-label--left" data-duel-ruler-label="0">
+            <div class="stage-controls">
+              <div class="controls-footer-row">
+                <span
+                  class="nl-caption"
+                  class:is-caption-hidden={lessonState.phase !== 'active'}
+                  aria-hidden={lessonState.phase !== 'active'}
+                >
+                  Select all fractions that equal 1/2
+                </span>
+                <button
+                  type="button"
+                  class="kc-btn kc-btn--outline kc-btn--quiet"
+                  disabled={!canResetMultiSelect}
+                  onclick={handleStartOver}
+                >
+                  Start Over
+                </button>
+              </div>
+            </div>
+          {:else}
+            <div class="stage-visual">
+              <div class="bars-stage" data-ms-proof="true">
+                <div class="ms-ruler-header" aria-label="Fraction ruler from 0 to 1">
+                  <span class="ms-ruler-label ms-ruler-label--left" data-ms-ruler-label="0">
                     <FractionExpression exprKey="0" {renderedMathMap} size="sm" />
                   </span>
                   <span
-                    class="duel-ruler-label {isEqualLock
-                      ? 'duel-ruler-label--half-leaf'
-                      : 'duel-ruler-label--half-amber'}"
-                    data-duel-ruler-label="1/2"
-                    style:left="50%"
+                    class="ms-ruler-label ms-ruler-label--half"
+                    data-ms-ruler-label="1/2"
+                    style:left="{visualState.proof.landmarkPct}%"
                   >
                     <FractionExpression exprKey="1/2" {renderedMathMap} size="sm" />
                   </span>
-                  <span class="duel-ruler-label duel-ruler-label--right" data-duel-ruler-label="1">
+                  <span class="ms-ruler-label ms-ruler-label--right" data-ms-ruler-label="1">
                     <FractionExpression exprKey="1" {renderedMathMap} size="sm" />
                   </span>
                 </div>
 
-                <div class="bars-body">
+                <div class="bars-body bars-body--quad">
                   <div class="bars-guides-layer">
                     {#key commitAnimKey}
                       <div
-                        class="guide-vline {isEqualLock
-                          ? 'guide-vline--leaf'
-                          : ''} guide-vline--grow-immediate"
-                        data-duel-guide={isEqualLock ? 'equal-half' : 'half-landmark'}
-                        style:left="50%"
+                        class="guide-vline guide-vline--leaf guide-vline--grow"
+                        data-half-landmark-line="true"
+                        style:left="{visualState.proof.landmarkPct}%"
                       ></div>
                     {/key}
                   </div>
 
-                  <div class="bar-row" data-duel-bar-row="left">
-                    <FractionBarSvg
-                      tone={proof.leftBar.tone}
-                      geometry={proof.leftBar}
-                      revealFillRace={true}
-                      animateRace={true}
-                      raceDelayMs={180}
-                    />
-                    <div class="bar-badge bar-badge--{proof.leftBar.tone}">
-                      <FractionExpression exprKey={leftExpr} {renderedMathMap} size="md" />
-                    </div>
-                  </div>
-
-                  <div class="bar-row" data-duel-bar-row="right">
-                    <FractionBarSvg
-                      tone={proof.rightBar.tone}
-                      geometry={proof.rightBar}
-                      revealFillRace={true}
-                      animateRace={true}
-                      raceDelayMs={240}
-                    />
-                    <div class="bar-badge bar-badge--{proof.rightBar.tone}">
-                      <FractionExpression exprKey={rightExpr} {renderedMathMap} size="md" />
-                    </div>
-                  </div>
-                </div>
-              {:else if isResidual}
-                <div class="callout-lane">
-                  {#key commitAnimKey}
-                    {#if proof.leftResidualLabel}
-                      <div
-                        class="proof-pill proof-pill--amber proof-pill--right proof-pill--fade-residual"
-                        data-residual-label="left"
-                      >
-                        {proof.leftResidualLabel}
-                      </div>
-                    {/if}
-                  {/key}
-                </div>
-
-                <div class="bars-body">
-                  <div class="bars-guides-layer">
+                  {#each visualState.proof.rows as row, rowIdx (row.id)}
                     <div
-                      class="guide-vline guide-vline--subtle"
-                      data-duel-guide="one-whole"
-                      style:left="100%"
-                    ></div>
-                  </div>
-
-                  <div class="bar-row" data-duel-bar-row="left">
-                    <FractionBarSvg
-                      tone={proof.leftBar.tone}
-                      geometry={proof.leftBar}
-                      revealFillRace={true}
-                      animateRace={true}
-                      raceDelayMs={0}
-                      residualPct={proof.leftResidualPct}
-                      animateResidual={true}
-                    />
-                    <div class="bar-badge bar-badge--{proof.leftBar.tone}">
-                      <FractionExpression exprKey={leftExpr} {renderedMathMap} size="md" />
-                    </div>
-                  </div>
-
-                  <div class="bar-row" data-duel-bar-row="right">
-                    <FractionBarSvg
-                      tone={proof.rightBar.tone}
-                      geometry={proof.rightBar}
-                      revealFillRace={true}
-                      animateRace={true}
-                      raceDelayMs={60}
-                      residualPct={proof.rightResidualPct}
-                      animateResidual={true}
-                    />
-                    <div class="bar-badge bar-badge--{proof.rightBar.tone}">
-                      <FractionExpression exprKey={rightExpr} {renderedMathMap} size="md" />
-                    </div>
-                  </div>
-                </div>
-
-                <div class="callout-lane">
-                  {#key commitAnimKey}
-                    {#if proof.rightResidualLabel}
+                      class="bar-row"
+                      data-ms-proof-row={row.id}
+                      data-is-half={row.isHalf ? 'true' : 'false'}
+                    >
+                      <FractionBarSvg
+                        tone={row.bar.tone}
+                        geometry={row.bar}
+                        compactQuad={true}
+                        revealFillRace={true}
+                        animateRace={true}
+                        raceDelayMs={120 + rowIdx * 70}
+                        shortfallRangePct={row.shortfallRangePct}
+                        animateShortfall={row.shortfallRangePct !== null}
+                      />
                       <div
-                        class="proof-pill proof-pill--amber proof-pill--right proof-pill--fade-residual-late"
-                        data-residual-label="right"
+                        class="bar-badge bar-badge--quad {row.isHalf
+                          ? 'bar-badge--leaf'
+                          : 'bar-badge--amber'}"
                       >
-                        {proof.rightResidualLabel}
+                        <FractionExpression exprKey={row.id} {renderedMathMap} size="sm" />
                       </div>
-                    {/if}
-                  {/key}
+                    </div>
+                  {/each}
                 </div>
-              {/if}
+              </div>
             </div>
-          </div>
-        {/if}
 
-        <div class="stage-controls">
-          {@render choiceControls(currentPuzzle.choices)}
-        </div>
-      {:else if currentPuzzle.kind === 'order-three' && visualState.kind === 'order-three'}
-        {@const tileById = new Map(currentPuzzle.tiles.map((tile) => [tile.id, tile]))}
-        {@const unplacedTiles = currentPuzzle.tiles.filter(
-          (tile) => !lessonState.orderSlots.includes(tile.id),
-        )}
-        {@const unplacedIds = unplacedTiles.map((tile) => tile.id)}
-        <div class="stage-visual">
-          <div class="order-slots-row">
-            {#each [0, 1, 2] as rawIdx (rawIdx)}
-              {@const slotIndex = rawIdx as OrderSlotIndex}
-              {@const placedId = lessonState.orderSlots[slotIndex]}
-              {@const placedTile = placedId ? (tileById.get(placedId) ?? null) : null}
-              {@const isDropReady =
-                lessonState.phase === 'active' &&
-                (dragOverSlotIndex === slotIndex ||
-                  (selectedOrderTileId !== null && placedId === null))}
-              <div class="order-slot-col">
-                <button
-                  type="button"
-                  id="{safePrefix}-order-slot-{slotIndex}"
-                  class="order-slot"
-                  class:is-filled={placedTile !== null}
-                  class:is-drop-ready={isDropReady}
-                  disabled={lessonState.phase !== 'active'}
-                  draggable={lessonState.phase === 'active' && placedTile !== null}
-                  aria-label="{ORDER_SLOT_LABELS[slotIndex]} slot{placedTile
-                    ? `, holds ${safeSpokenFraction(placedTile.id)}`
-                    : ', empty'}"
-                  data-slot-index={slotIndex}
-                  onclick={() => handleOrderSlotClick(slotIndex)}
-                  onkeydown={(event) => handleOrderSlotKeydown(event, slotIndex)}
-                  ondragstart={(event) => {
-                    if (placedTile) {
-                      handleTileDragStart(event, placedTile.id);
-                    }
-                  }}
-                  ondragover={(event) => handleSlotDragOver(event, slotIndex)}
-                  ondragleave={() => handleSlotDragLeave(slotIndex)}
-                  ondrop={(event) => handleSlotDrop(event, slotIndex)}
+            <div class="stage-controls">
+              <span class="nl-caption">2/4, 4/8, and 3/6 align dead-on 1/2.</span>
+            </div>
+          {/if}
+        {:else if currentPuzzle.kind === 'duel-compare' && visualState.kind === 'duel-compare'}
+          {@const leftExpr = `${currentPuzzle.left.num}/${currentPuzzle.left.den}`}
+          {@const rightExpr = `${currentPuzzle.right.num}/${currentPuzzle.right.den}`}
+          {#if !visualState.showProofBars || !visualState.proof}
+            <div class="stage-visual">
+              <div class="duel-grid" data-duel-cards="true">
+                <div
+                  class="duel-card"
+                  data-duel-card="left"
+                  data-duel-tone={currentPuzzle.left.tone}
                 >
-                  {#if placedTile}
-                    <span class="order-tile-face">
+                  <div
+                    class="duel-card-stripe duel-card-stripe--{currentPuzzle.left.tone}"
+                    aria-hidden="true"
+                  >
+                    {#if currentPuzzle.left.tone === 'sky'}
+                      {@render skyStripeHatchSvg(
+                        `${safePrefix}-duel-card-left-${sanitizeDomToken(leftExpr)}`,
+                      )}
+                    {/if}
+                  </div>
+                  <FractionExpression exprKey={leftExpr} {renderedMathMap} size="lg" />
+                </div>
+
+                <span class="duel-vs" data-duel-vs="true">vs</span>
+
+                <div
+                  class="duel-card"
+                  data-duel-card="right"
+                  data-duel-tone={currentPuzzle.right.tone}
+                >
+                  <div
+                    class="duel-card-stripe duel-card-stripe--{currentPuzzle.right.tone}"
+                    aria-hidden="true"
+                  >
+                    {#if currentPuzzle.right.tone === 'sky'}
+                      {@render skyStripeHatchSvg(
+                        `${safePrefix}-duel-card-right-${sanitizeDomToken(rightExpr)}`,
+                      )}
+                    {/if}
+                  </div>
+                  <FractionExpression exprKey={rightExpr} {renderedMathMap} size="lg" />
+                </div>
+              </div>
+            </div>
+          {:else}
+            {@const proof = visualState.proof}
+            {@const isEqualLock = proof.proofStyle === 'equal-half-lock'}
+            {@const isResidual = proof.proofStyle === 'residual-to-one'}
+            {@const isHalfLandmark = proof.proofStyle === 'half-landmark'}
+            <div class="stage-visual">
+              <div class="bars-stage" data-duel-proof={proof.proofStyle}>
+                {#if isHalfLandmark || isEqualLock}
+                  <div class="callout-lane">
+                    {#key commitAnimKey}
+                      <div
+                        class="proof-pill {isEqualLock
+                          ? 'proof-pill--leaf'
+                          : 'proof-pill--amber'} proof-pill--fade-fast"
+                        data-duel-callout={proof.proofStyle}
+                        style:left="50%"
+                      >
+                        {isEqualLock
+                          ? 'Both equal 1/2'
+                          : getDuelHalfLandmarkCallout(currentPuzzle.left, currentPuzzle.right)}
+                      </div>
+                    {/key}
+                  </div>
+
+                  <div class="duel-ruler-header" aria-label="Fraction ruler from 0 to 1">
+                    <span class="duel-ruler-label duel-ruler-label--left" data-duel-ruler-label="0">
+                      <FractionExpression exprKey="0" {renderedMathMap} size="sm" />
+                    </span>
+                    <span
+                      class="duel-ruler-label {isEqualLock
+                        ? 'duel-ruler-label--half-leaf'
+                        : 'duel-ruler-label--half-amber'}"
+                      data-duel-ruler-label="1/2"
+                      style:left="50%"
+                    >
+                      <FractionExpression exprKey="1/2" {renderedMathMap} size="sm" />
+                    </span>
+                    <span
+                      class="duel-ruler-label duel-ruler-label--right"
+                      data-duel-ruler-label="1"
+                    >
+                      <FractionExpression exprKey="1" {renderedMathMap} size="sm" />
+                    </span>
+                  </div>
+
+                  <div class="bars-body">
+                    <div class="bars-guides-layer">
+                      {#key commitAnimKey}
+                        <div
+                          class="guide-vline {isEqualLock
+                            ? 'guide-vline--leaf'
+                            : ''} guide-vline--grow-immediate"
+                          data-duel-guide={isEqualLock ? 'equal-half' : 'half-landmark'}
+                          style:left="50%"
+                        ></div>
+                      {/key}
+                    </div>
+
+                    <div class="bar-row" data-duel-bar-row="left">
+                      <FractionBarSvg
+                        tone={proof.leftBar.tone}
+                        geometry={proof.leftBar}
+                        revealFillRace={true}
+                        animateRace={true}
+                        raceDelayMs={180}
+                      />
+                      <div class="bar-badge bar-badge--{proof.leftBar.tone}">
+                        <FractionExpression exprKey={leftExpr} {renderedMathMap} size="md" />
+                      </div>
+                    </div>
+
+                    <div class="bar-row" data-duel-bar-row="right">
+                      <FractionBarSvg
+                        tone={proof.rightBar.tone}
+                        geometry={proof.rightBar}
+                        revealFillRace={true}
+                        animateRace={true}
+                        raceDelayMs={240}
+                      />
+                      <div class="bar-badge bar-badge--{proof.rightBar.tone}">
+                        <FractionExpression exprKey={rightExpr} {renderedMathMap} size="md" />
+                      </div>
+                    </div>
+                  </div>
+                {:else if isResidual}
+                  <div class="callout-lane">
+                    {#key commitAnimKey}
+                      {#if proof.leftResidualLabel}
+                        <div
+                          class="proof-pill proof-pill--amber proof-pill--right proof-pill--fade-residual"
+                          data-residual-label="left"
+                        >
+                          {proof.leftResidualLabel}
+                        </div>
+                      {/if}
+                    {/key}
+                  </div>
+
+                  <div class="bars-body">
+                    <div class="bars-guides-layer">
+                      <div
+                        class="guide-vline guide-vline--subtle"
+                        data-duel-guide="one-whole"
+                        style:left="100%"
+                      ></div>
+                    </div>
+
+                    <div class="bar-row" data-duel-bar-row="left">
+                      <FractionBarSvg
+                        tone={proof.leftBar.tone}
+                        geometry={proof.leftBar}
+                        revealFillRace={true}
+                        animateRace={true}
+                        raceDelayMs={0}
+                        residualPct={proof.leftResidualPct}
+                        animateResidual={true}
+                      />
+                      <div class="bar-badge bar-badge--{proof.leftBar.tone}">
+                        <FractionExpression exprKey={leftExpr} {renderedMathMap} size="md" />
+                      </div>
+                    </div>
+
+                    <div class="bar-row" data-duel-bar-row="right">
+                      <FractionBarSvg
+                        tone={proof.rightBar.tone}
+                        geometry={proof.rightBar}
+                        revealFillRace={true}
+                        animateRace={true}
+                        raceDelayMs={60}
+                        residualPct={proof.rightResidualPct}
+                        animateResidual={true}
+                      />
+                      <div class="bar-badge bar-badge--{proof.rightBar.tone}">
+                        <FractionExpression exprKey={rightExpr} {renderedMathMap} size="md" />
+                      </div>
+                    </div>
+                  </div>
+
+                  <div class="callout-lane">
+                    {#key commitAnimKey}
+                      {#if proof.rightResidualLabel}
+                        <div
+                          class="proof-pill proof-pill--amber proof-pill--right proof-pill--fade-residual-late"
+                          data-residual-label="right"
+                        >
+                          {proof.rightResidualLabel}
+                        </div>
+                      {/if}
+                    {/key}
+                  </div>
+                {/if}
+              </div>
+            </div>
+          {/if}
+
+          <div class="stage-controls">
+            {@render choiceControls(currentPuzzle.choices)}
+          </div>
+        {:else if currentPuzzle.kind === 'order-three' && visualState.kind === 'order-three'}
+          {@const tileById = new Map(currentPuzzle.tiles.map((tile) => [tile.id, tile]))}
+          {@const unplacedTiles = currentPuzzle.tiles.filter(
+            (tile) => !lessonState.orderSlots.includes(tile.id),
+          )}
+          {@const unplacedIds = unplacedTiles.map((tile) => tile.id)}
+          <div class="stage-visual">
+            <div class="order-slots-row">
+              {#each [0, 1, 2] as rawIdx (rawIdx)}
+                {@const slotIndex = rawIdx as OrderSlotIndex}
+                {@const placedId = lessonState.orderSlots[slotIndex]}
+                {@const placedTile = placedId ? (tileById.get(placedId) ?? null) : null}
+                {@const isDropReady =
+                  lessonState.phase === 'active' &&
+                  (dragOverSlotIndex === slotIndex ||
+                    (selectedOrderTileId !== null && placedId === null))}
+                <div class="order-slot-col">
+                  <button
+                    type="button"
+                    id="{safePrefix}-order-slot-{slotIndex}"
+                    class="order-slot"
+                    class:is-filled={placedTile !== null}
+                    class:is-drop-ready={isDropReady}
+                    disabled={lessonState.phase !== 'active'}
+                    draggable={lessonState.phase === 'active' && placedTile !== null}
+                    aria-label="{ORDER_SLOT_LABELS[slotIndex]} slot{placedTile
+                      ? `, holds ${safeSpokenFraction(placedTile.id)}`
+                      : ', empty'}"
+                    data-slot-index={slotIndex}
+                    onclick={() => handleOrderSlotClick(slotIndex)}
+                    onkeydown={(event) => handleOrderSlotKeydown(event, slotIndex)}
+                    ondragstart={(event) => {
+                      if (placedTile) {
+                        handleTileDragStart(event, placedTile.id);
+                      }
+                    }}
+                    ondragover={(event) => handleSlotDragOver(event, slotIndex)}
+                    ondragleave={() => handleSlotDragLeave(slotIndex)}
+                    ondrop={(event) => handleSlotDrop(event, slotIndex)}
+                  >
+                    {#if placedTile}
+                      <span class="order-tile-face">
+                        <span
+                          class="order-tile-stripe order-tile-stripe--{placedTile.tone}"
+                          aria-hidden="true"
+                        >
+                          {#if placedTile.tone === 'sky'}
+                            {@render skyStripeHatchSvg(
+                              `${safePrefix}-slot-stripe-${slotIndex}-${sanitizeDomToken(placedTile.id)}`,
+                            )}
+                          {/if}
+                        </span>
+                        <FractionExpression exprKey={placedTile.id} {renderedMathMap} size="md" />
+                      </span>
+                    {/if}
+                  </button>
+                  <span class="order-slot-label">{ORDER_SLOT_LABELS[slotIndex]}</span>
+                </div>
+              {/each}
+            </div>
+
+            {#if visualState.showProofBars && visualState.proof}
+              <div class="race-wrap" data-order-race="true">
+                <div class="race-ruler-header">
+                  {#each visualState.proof.rulerTicks as tickMark (tickMark.label)}
+                    <span
+                      class="race-ruler-label {tickMark.pct === 0
+                        ? 'race-ruler-label--left'
+                        : tickMark.pct === 100
+                          ? 'race-ruler-label--right'
+                          : ''}"
+                      style:left={tickMark.pct > 0 && tickMark.pct < 100
+                        ? `${tickMark.pct}%`
+                        : undefined}
+                    >
+                      <FractionExpression exprKey={tickMark.label} {renderedMathMap} size="sm" />
+                    </span>
+                  {/each}
+                </div>
+
+                <div class="race-bars">
+                  <div class="bars-guides-layer bars-guides-layer--race">
+                    <div class="guide-vline" style:left="50%"></div>
+                    <div class="guide-vline guide-vline--subtle" style:left="100%"></div>
+                  </div>
+
+                  {#each visualState.proof.rows as row, rowIdx (row.tileId)}
+                    <div class="race-row">
+                      <FractionBarSvg
+                        variant="race"
+                        tone={row.tone}
+                        raceFillPct={row.fillPct}
+                        raceWarn={isRevealMissFeedback && row.isOutOfOrder}
+                        animateRace={true}
+                        raceDelayMs={rowIdx * 95}
+                      />
+                      <div class="race-badge">
+                        <FractionExpression exprKey={row.tileId} {renderedMathMap} size="sm" />
+                      </div>
+                    </div>
+                  {/each}
+                </div>
+              </div>
+            {/if}
+          </div>
+
+          <div class="stage-controls">
+            {#if lessonState.phase === 'active'}
+              <div class="order-tray" role="group" aria-label="Fraction tiles">
+                {#if unplacedTiles.length > 0}
+                  {#each unplacedTiles as tile (tile.id)}
+                    {@const isSelected = selectedOrderTileId === tile.id}
+                    <button
+                      type="button"
+                      id="{safePrefix}-order-tile-{sanitizeDomToken(tile.id)}"
+                      class="order-tile"
+                      class:is-selected={isSelected}
+                      draggable={true}
+                      aria-pressed={isSelected}
+                      aria-label="{safeSpokenFraction(tile.id)} tile"
+                      data-tile-id={tile.id}
+                      onclick={() => handleOrderTrayTileClick(tile.id)}
+                      onkeydown={(event) => handleOrderTrayTileKeydown(event, tile.id, unplacedIds)}
+                      ondragstart={(event) => handleTileDragStart(event, tile.id)}
+                    >
                       <span
-                        class="order-tile-stripe order-tile-stripe--{placedTile.tone}"
+                        class="order-tile-stripe order-tile-stripe--{tile.tone}"
                         aria-hidden="true"
                       >
-                        {#if placedTile.tone === 'sky'}
+                        {#if tile.tone === 'sky'}
                           {@render skyStripeHatchSvg(
-                            `${safePrefix}-slot-stripe-${slotIndex}-${sanitizeDomToken(placedTile.id)}`,
+                            `${safePrefix}-tray-stripe-${sanitizeDomToken(tile.id)}`,
                           )}
                         {/if}
                       </span>
-                      <FractionExpression exprKey={placedTile.id} {renderedMathMap} size="md" />
-                    </span>
-                  {/if}
-                </button>
-                <span class="order-slot-label">{ORDER_SLOT_LABELS[slotIndex]}</span>
-              </div>
-            {/each}
-          </div>
-
-          {#if visualState.showProofBars && visualState.proof}
-            <div class="race-wrap" data-order-race="true">
-              <div class="race-ruler-header">
-                {#each visualState.proof.rulerTicks as tickMark (tickMark.label)}
-                  <span
-                    class="race-ruler-label {tickMark.pct === 0
-                      ? 'race-ruler-label--left'
-                      : tickMark.pct === 100
-                        ? 'race-ruler-label--right'
-                        : ''}"
-                    style:left={tickMark.pct > 0 && tickMark.pct < 100
-                      ? `${tickMark.pct}%`
-                      : undefined}
-                  >
-                    <FractionExpression exprKey={tickMark.label} {renderedMathMap} size="sm" />
-                  </span>
-                {/each}
-              </div>
-
-              <div class="race-bars">
-                <div class="bars-guides-layer bars-guides-layer--race">
-                  <div class="guide-vline" style:left="50%"></div>
-                  <div class="guide-vline guide-vline--subtle" style:left="100%"></div>
-                </div>
-
-                {#each visualState.proof.rows as row, rowIdx (row.tileId)}
-                  <div class="race-row">
-                    <FractionBarSvg
-                      variant="race"
-                      tone={row.tone}
-                      raceFillPct={row.fillPct}
-                      raceWarn={isRevealMissFeedback && row.isOutOfOrder}
-                      animateRace={true}
-                      raceDelayMs={rowIdx * 95}
-                    />
-                    <div class="race-badge">
-                      <FractionExpression exprKey={row.tileId} {renderedMathMap} size="sm" />
-                    </div>
-                  </div>
-                {/each}
-              </div>
-            </div>
-          {/if}
-        </div>
-
-        <div class="stage-controls">
-          {#if lessonState.phase === 'active'}
-            <div class="order-tray" role="group" aria-label="Fraction tiles">
-              {#if unplacedTiles.length > 0}
-                {#each unplacedTiles as tile (tile.id)}
-                  {@const isSelected = selectedOrderTileId === tile.id}
-                  <button
-                    type="button"
-                    id="{safePrefix}-order-tile-{sanitizeDomToken(tile.id)}"
-                    class="order-tile"
-                    class:is-selected={isSelected}
-                    draggable={true}
-                    aria-pressed={isSelected}
-                    aria-label="{safeSpokenFraction(tile.id)} tile"
-                    data-tile-id={tile.id}
-                    onclick={() => handleOrderTrayTileClick(tile.id)}
-                    onkeydown={(event) => handleOrderTrayTileKeydown(event, tile.id, unplacedIds)}
-                    ondragstart={(event) => handleTileDragStart(event, tile.id)}
-                  >
-                    <span
-                      class="order-tile-stripe order-tile-stripe--{tile.tone}"
-                      aria-hidden="true"
-                    >
-                      {#if tile.tone === 'sky'}
-                        {@render skyStripeHatchSvg(
-                          `${safePrefix}-tray-stripe-${sanitizeDomToken(tile.id)}`,
-                        )}
-                      {/if}
-                    </span>
-                    <FractionExpression exprKey={tile.id} {renderedMathMap} size="md" />
-                  </button>
-                {/each}
-              {:else}
-                <span class="order-caption">Tap any slot to swap or remove</span>
-              {/if}
-            </div>
-
-            <button
-              type="button"
-              class="kc-btn kc-btn--outline kc-btn--quiet"
-              disabled={!canResetOrder}
-              onclick={handleStartOver}
-            >
-              Start Over
-            </button>
-          {:else if visualState.showProofBars}
-            <span class="order-caption">
-              {isCorrectFeedback
-                ? 'All three fractions are in ascending order.'
-                : 'Bars show your current tile order.'}
-            </span>
-          {:else}
-            <span class="order-caption">Click Try Again to reorder your tiles.</span>
-          {/if}
-        </div>
-      {:else}
-        <div class="stage-visual stage-visual--unsupported">
-          <p class="claim-context">Interactive stage for this puzzle type is coming soon.</p>
-        </div>
-      {/if}
-    </div>
-  {/snippet}
-
-  {#snippet footerDock()}
-    <div
-      class="action-dock"
-      class:is-correct={isCorrectFeedback}
-      class:is-miss={isFeedback && !isCorrectFeedback}
-    >
-      <div class="action-dock__inner">
-        {#if lessonState.phase === 'active'}
-          <button
-            type="button"
-            id="{safePrefix}-dock-check"
-            class="kc-btn kc-btn--primary dock-check-btn"
-            disabled={!canSubmit}
-            onclick={handleSubmit}
-          >
-            Check
-          </button>
-        {:else if isFeedback && lessonState.feedback}
-          <div class="dock-feedback" role="status" aria-live="polite">
-            <div class="dock-feedback-copy">
-              <div
-                class="dock-icon {isCorrectFeedback ? 'dock-icon--correct' : 'dock-icon--miss'}"
-                aria-hidden="true"
-              >
-                {#if isCorrectFeedback}
-                  <Check size={20} strokeWidth={3} />
-                  {#if burstTriggerKey > 0}
-                    {#key burstTriggerKey}
-                      <span class="dock-vfx-anchor" aria-hidden="true">
-                        <span class="dock-vfx-ring"></span>
-                        {#each TIGHT_BURST_PIPS as pip, i (i)}
-                          <span
-                            class="dock-vfx-pip"
-                            style:--tx="{pip.tx}px"
-                            style:--ty="{pip.ty}px"
-                            style:--rot="{pip.rot}deg"
-                            style:background-color={pip.color}
-                          ></span>
-                        {/each}
-                      </span>
-                    {/key}
-                  {/if}
+                      <FractionExpression exprKey={tile.id} {renderedMathMap} size="md" />
+                    </button>
+                  {/each}
                 {:else}
-                  <Info size={20} strokeWidth={2.4} />
+                  <span class="order-caption">Tap any slot to swap or remove</span>
                 {/if}
               </div>
 
-              <div class="dock-text">
-                <div
-                  class="dock-title {isCorrectFeedback
-                    ? 'dock-title--correct'
-                    : 'dock-title--miss'}"
-                >
-                  {lessonState.feedback.title}
-                </div>
-                <div class="dock-body">{lessonState.feedback.body}</div>
-              </div>
-            </div>
-
-            <div class="dock-actions">
-              {#if isCorrectFeedback}
-                <button
-                  type="button"
-                  id="{safePrefix}-dock-continue"
-                  class="kc-btn kc-btn--primary"
-                  onclick={handleAdvance}
-                >
-                  <span>Continue</span>
-                  <ArrowRight size={16} strokeWidth={2.3} aria-hidden="true" />
-                </button>
-              {:else if isRetryFeedback}
-                <button
-                  type="button"
-                  id="{safePrefix}-dock-retry"
-                  class="kc-btn kc-btn--primary"
-                  onclick={handleRetry}
-                >
-                  Try Again
-                </button>
-              {:else if isChoiceRevealMiss}
-                <button
-                  type="button"
-                  id="{safePrefix}-dock-retry"
-                  class="kc-btn kc-btn--outline kc-btn--quiet dock-retry-secondary"
-                  onclick={handleRetry}
-                >
-                  Try Again
-                </button>
-                <button
-                  type="button"
-                  id="{safePrefix}-dock-continue"
-                  class="kc-btn kc-btn--primary"
-                  onclick={handleAdvance}
-                >
-                  <span>Continue</span>
-                  <ArrowRight size={16} strokeWidth={2.3} aria-hidden="true" />
-                </button>
-              {:else}
-                <button
-                  type="button"
-                  id="{safePrefix}-dock-continue"
-                  class="kc-btn kc-btn--outline kc-btn--quiet"
-                  onclick={handleAdvance}
-                >
-                  Continue
-                </button>
-                <button
-                  type="button"
-                  id="{safePrefix}-dock-retry"
-                  class="kc-btn kc-btn--primary"
-                  onclick={handleRetry}
-                >
-                  Try Again
-                </button>
-              {/if}
-            </div>
+              <button
+                type="button"
+                class="kc-btn kc-btn--outline kc-btn--quiet"
+                disabled={!canResetOrder}
+                onclick={handleStartOver}
+              >
+                Start Over
+              </button>
+            {:else if visualState.showProofBars}
+              <span class="order-caption">
+                {isCorrectFeedback
+                  ? 'All three fractions are in ascending order.'
+                  : 'Bars show your current tile order.'}
+              </span>
+            {:else}
+              <span class="order-caption">Click Try Again to reorder your tiles.</span>
+            {/if}
+          </div>
+        {:else}
+          <div class="stage-visual stage-visual--unsupported">
+            <p class="claim-context">Interactive stage for this puzzle type is coming soon.</p>
           </div>
         {/if}
       </div>
-    </div>
-  {/snippet}
-</PracticeSessionChrome>
+    {/snippet}
+
+    {#snippet footerDock()}
+      <div
+        class="action-dock"
+        class:is-correct={isCorrectFeedback}
+        class:is-miss={isFeedback && !isCorrectFeedback}
+      >
+        <div class="action-dock__inner">
+          {#if lessonState.phase === 'active'}
+            <button
+              type="button"
+              id="{safePrefix}-dock-check"
+              class="kc-btn kc-btn--primary dock-check-btn"
+              disabled={!canSubmit}
+              onclick={handleSubmit}
+            >
+              Check
+            </button>
+          {:else if isFeedback && lessonState.feedback}
+            <div class="dock-feedback" role="status" aria-live="polite">
+              <div class="dock-feedback-copy">
+                <div
+                  class="dock-icon {isCorrectFeedback ? 'dock-icon--correct' : 'dock-icon--miss'}"
+                  aria-hidden="true"
+                >
+                  {#if isCorrectFeedback}
+                    <Check size={20} strokeWidth={3} />
+                    {#if burstTriggerKey > 0}
+                      {#key burstTriggerKey}
+                        <span class="dock-vfx-anchor" aria-hidden="true">
+                          <span class="dock-vfx-ring"></span>
+                          {#each TIGHT_BURST_PIPS as pip, i (i)}
+                            <span
+                              class="dock-vfx-pip"
+                              style:--tx="{pip.tx}px"
+                              style:--ty="{pip.ty}px"
+                              style:--rot="{pip.rot}deg"
+                              style:background-color={pip.color}
+                            ></span>
+                          {/each}
+                        </span>
+                      {/key}
+                    {/if}
+                  {:else}
+                    <Info size={20} strokeWidth={2.4} />
+                  {/if}
+                </div>
+
+                <div class="dock-text">
+                  <div
+                    class="dock-title {isCorrectFeedback
+                      ? 'dock-title--correct'
+                      : 'dock-title--miss'}"
+                  >
+                    {lessonState.feedback.title}
+                  </div>
+                  <div class="dock-body">{lessonState.feedback.body}</div>
+                </div>
+              </div>
+
+              <div class="dock-actions">
+                {#if isCorrectFeedback}
+                  <button
+                    type="button"
+                    id="{safePrefix}-dock-continue"
+                    class="kc-btn kc-btn--primary"
+                    onclick={handleAdvance}
+                  >
+                    <span>Continue</span>
+                    <ArrowRight size={16} strokeWidth={2.3} aria-hidden="true" />
+                  </button>
+                {:else if isRetryFeedback}
+                  <button
+                    type="button"
+                    id="{safePrefix}-dock-retry"
+                    class="kc-btn kc-btn--primary"
+                    onclick={handleRetry}
+                  >
+                    Try Again
+                  </button>
+                {:else}
+                  <button
+                    type="button"
+                    id="{safePrefix}-dock-retry"
+                    class="kc-btn kc-btn--outline kc-btn--quiet dock-retry-secondary"
+                    onclick={handleRetry}
+                  >
+                    Try Again
+                  </button>
+                  <button
+                    type="button"
+                    id="{safePrefix}-dock-continue"
+                    class="kc-btn kc-btn--primary"
+                    onclick={handleAdvance}
+                  >
+                    <span>Continue</span>
+                    <ArrowRight size={16} strokeWidth={2.3} aria-hidden="true" />
+                  </button>
+                {/if}
+              </div>
+            </div>
+          {/if}
+        </div>
+      </div>
+    {/snippet}
+  </PracticeSessionChrome>
+{/key}
 
 <style>
   :global(.fractions-lesson) {
@@ -1944,6 +1972,21 @@
 
   .kc-btn--selected:hover:not(:disabled) {
     background-color: var(--color-btn-selected-hover);
+  }
+
+  .kc-btn--miss {
+    background-color: var(--color-miss-bg);
+    color: var(--color-miss-fg);
+    border-color: var(--color-miss-border);
+    box-shadow:
+      inset 0 1px 0 var(--color-btn-sheen),
+      inset 0 -2.5px 0 var(--color-miss-lip),
+      var(--color-btn-outline-shadow);
+  }
+
+  .choice-btn.kc-btn--miss:disabled,
+  .choice-btn.kc-btn--selected:disabled {
+    opacity: 1;
   }
 
   .kc-btn:active:not(:disabled) {
@@ -2378,6 +2421,16 @@
       0 0 0 2px var(--color-brand);
   }
 
+  .ms-card.is-miss {
+    background-color: var(--color-miss-bg);
+    color: var(--color-miss-fg);
+    border-color: var(--color-miss-icon);
+    box-shadow:
+      inset 0 1px 0 var(--color-btn-sheen),
+      inset 0 -3px 0 var(--color-miss-lip),
+      0 0 0 2px var(--color-miss-icon);
+  }
+
   .ms-card:active:not(:disabled) {
     transform: translateY(1.5px);
   }
@@ -2409,6 +2462,22 @@
   .ms-card.is-selected .ms-check {
     border-color: var(--color-brand-border);
     background-color: var(--color-brand);
+  }
+
+  .ms-card.is-miss .ms-check {
+    border-color: var(--color-miss-icon);
+    background-color: var(--color-miss-icon);
+    color: #ffffff;
+  }
+
+  :global([data-theme='dark']) .ms-card.is-miss .ms-check {
+    color: #17181c;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :global(:root:not([data-theme='light'])) .ms-card.is-miss .ms-check {
+      color: #17181c;
+    }
   }
 
   .ms-ruler-header {
@@ -2818,6 +2887,10 @@
     font-weight: 600;
     color: var(--color-text-secondary);
     text-align: center;
+  }
+
+  .is-caption-hidden {
+    visibility: hidden;
   }
 
   .race-wrap {

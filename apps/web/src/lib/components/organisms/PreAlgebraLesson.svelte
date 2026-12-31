@@ -4113,6 +4113,15 @@
 
   /* Mobile Portrait (390x844) */
   @media (max-width: 640px) {
+    .example-modal {
+      width: min(500px, calc(100vw - 16px));
+      padding: 14px 10px;
+    }
+
+    .example-modal__demo {
+      padding: 10px 6px;
+    }
+
     .prompt-heading {
       font-size: 19px;
       line-height: 1.22;

@@ -95,6 +95,18 @@ const SMOKE_ROUTES: readonly SmokeRouteCheck[] = [
     expectedStatus: 200,
     requireSecurityHeaders: true,
   },
+  {
+    method: 'GET',
+    path: '/learn/math/pre-algebra-expressions',
+    expectedStatus: 200,
+    requireSecurityHeaders: true,
+  },
+  {
+    method: 'GET',
+    path: '/learn/math/pre-algebra-expressions/variables-and-structure',
+    expectedStatus: 200,
+    requireSecurityHeaders: true,
+  },
   { method: 'GET', path: '/press', expectedStatus: 200, requireSecurityHeaders: true },
   { method: 'GET', path: '/press/media', expectedStatus: 200, requireSecurityHeaders: true },
   { method: 'GET', path: '/press/social', expectedStatus: 200, requireSecurityHeaders: true },

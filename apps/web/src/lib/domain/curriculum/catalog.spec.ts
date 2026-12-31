@@ -44,7 +44,7 @@ describe('curriculum catalog', () => {
     expect(upcoming.every((subject) => subject.statusLabel === 'Soon')).toBe(true);
     expect(getSubjectById('math')?.trackTitle).toBe('Foundations of Mathematics');
     expect(getSubjectById('math')?.stages).toBe(
-      'Pre-K to Advanced Level (77 courses; Stages 1 and 2 live)',
+      'Pre-K to Advanced Level (77 courses; Stages 1 to 3 live)',
     );
   });
 

@@ -75,6 +75,8 @@ const SUBITIZING_REVIEW_URL =
   'https://github.com/Quaint-Studios/StudyTree/blob/main/curriculum/mathematics/stage-1/01-subitizing/README.md';
 const FRACTIONS_REVIEW_URL =
   'https://github.com/Quaint-Studios/StudyTree/blob/main/curriculum/mathematics/stage-2/09-fractions-decimals-percentages/README.md';
+const PRE_ALGEBRA_REVIEW_URL =
+  'https://github.com/Quaint-Studios/StudyTree/blob/main/curriculum/mathematics/stage-3/16-pre-algebra-expressions/README.md';
 
 export const MATH_ALL_STAGE_DEFINITIONS: readonly MathStageDefinition[] = [
   {
@@ -548,10 +550,14 @@ export const MATH_COURSES: readonly CurriculumCourseSummary[] = [
     description:
       'Use variables, integer exponent laws, scientific notation, combining like terms, and balanced one- and two-step equations.',
     unitCount: 6,
-    status: 'upcoming',
+    status: 'ready',
     prerequisiteIds: ['math-c13-order-of-operations', 'math-c14-integers-rational-numbers'],
     schoolEquivalents:
       'Pre-Algebra (together with Courses 14 to 17) / Grades 6 to 8 Expressions & Exponents (UK KS3)',
+    reviewStatus: 'in-review',
+    reviewUrl: PRE_ALGEBRA_REVIEW_URL,
+    featuredLessonSlug: 'variables-and-structure',
+    readyLessonIds: getReadyMathLessonIdsForCourse('pre-algebra-expressions'),
     aliases: [
       'pre-algebra',
       'prealgebra',

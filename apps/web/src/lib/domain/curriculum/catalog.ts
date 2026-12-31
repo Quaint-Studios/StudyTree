@@ -132,7 +132,7 @@ export const SUBJECTS: readonly CurriculumSubject[] = [
     icon: 'pi',
     status: 'active',
     statusLabel: 'In Progress',
-    stages: 'Pre-K to Advanced Level (77 courses; Stages 1 and 2 live)',
+    stages: 'Pre-K to Advanced Level (77 courses; Stages 1 to 3 live)',
     previewCourses: ['Number Sense', 'Algebra I & II', 'Calculus', 'Linear Algebra', 'Topology'],
     href: '/learn/math',
     trackTitle: 'Foundations of Mathematics',

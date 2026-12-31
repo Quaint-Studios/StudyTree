@@ -13,6 +13,7 @@ import {
   NUMBER_LINE_OVERVIEW_CONTENT,
   SAME_SIZE_OVERVIEW_CONTENT,
 } from '#lib/domain/curriculum/manifests/fractions-decimals-percentages.ts';
+import { VARIABLES_AND_STRUCTURE_OVERVIEW_CONTENT } from '#lib/domain/curriculum/manifests/pre-algebra-expressions.ts';
 import {
   hasBespokeMathCourseManifest,
   loadMathCourseManifest,
@@ -317,6 +318,54 @@ describe('lazy per-course Mathematics manifests', () => {
       },
       next: null,
     });
+  });
+
+  it('lazy-loads the bespoke Pre-Algebra manifest with Unit 1 ready and Units 2..6 upcoming', async () => {
+    expect(hasBespokeMathCourseManifest('pre-algebra-expressions')).toBe(true);
+
+    const manifest = await loadMathCourseManifest('pre-algebra-expressions');
+    expect(manifest).not.toBeNull();
+    expect(manifest?.isSynthesized).toBe(false);
+    expect(manifest?.hasRichSyllabus).toBe(false);
+    expect(manifest?.course.slug).toBe('pre-algebra-expressions');
+    expect(manifest?.courseHref).toBe('/learn/math/pre-algebra-expressions');
+    expect(manifest?.featuredLessonSlug).toBe('variables-and-structure');
+    expect(manifest?.courseWorkload).toBe('PT6M');
+    expect(manifest?.typicalAgeRange).toBe('11-14');
+    expect(manifest?.ogImageKey).toBe('general');
+    expect(manifest?.updatedAt).toBe('2026-12-30');
+    expect(manifest?.units).toHaveLength(6);
+    expect(manifest?.readyLessonCount).toBe(1);
+    expect(manifest?.totalLessonCount).toBe(1);
+    expect(manifest?.units[0]?.status).toBe('ready');
+    for (let idx = 1; idx < 6; idx += 1) {
+      expect(manifest?.units[idx]?.status, `Unit ${idx + 1}`).toBe('upcoming');
+      expect(manifest?.units[idx]?.lessons, `Unit ${idx + 1} lessons`).toEqual([]);
+    }
+
+    const l1 = await loadMathLessonDetail('pre-algebra-expressions', 'variables-and-structure');
+    expect(l1).not.toBeNull();
+    expect(l1?.unit.unitNumber).toBe(1);
+    expect(l1?.lesson.id).toBe('math-s3-16-u1-variables-and-structure');
+    expect(l1?.lesson.progressLessonId).toBe('math-s3-16-u1-variables-and-structure');
+    expect(l1?.lesson.title).toBe('What a Variable Really Means');
+    expect(l1?.lesson.subtitle).toBe('6 untimed puzzles');
+    expect(l1?.lesson.engine).toBe('prealgebra');
+    expect(l1?.lesson.specId).toBe('variables-and-structure');
+    expect(l1?.lesson.status).toBe('ready');
+    expect(l1?.lesson.timeRequired).toBe('PT6M');
+    expect(l1?.lesson.educationalLevel).toBe('Grades 6 to 8 (UK KS3)');
+    expect(l1?.lesson.overviewHref).toBe(
+      '/learn/math/pre-algebra-expressions/variables-and-structure',
+    );
+    expect(l1?.lesson.practiceHref).toBe(
+      '/learn/math/pre-algebra-expressions/variables-and-structure/practice',
+    );
+    expect(l1?.lesson.overviewContent).toEqual(VARIABLES_AND_STRUCTURE_OVERVIEW_CONTENT);
+
+    expect(
+      manifest ? getAdjacentMathLessons(manifest, 'variables-and-structure') : null,
+    ).toBeNull();
   });
 
   it('lazy-loads authored Open Syllabus manifests across Stages 1 to 6 for all non-bespoke courses', async () => {

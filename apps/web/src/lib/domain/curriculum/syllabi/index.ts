@@ -39,10 +39,9 @@ export const INDEXABLE_MATH_SYLLABUS_META: readonly IndexableSyllabusMeta[] = [
   { courseSlug: 'elementary-geometry', stageNumber: 2, updatedAt: '2026-12-21' },
   { courseSlug: 'elementary-data-graphing', stageNumber: 2, updatedAt: '2026-12-21' },
 
-  // Stage 3: Middle School (6 Open Syllabi)
+  // Stage 3: Middle School (5 Open Syllabi)
   { courseSlug: 'integers-rational-numbers', stageNumber: 3, updatedAt: '2026-12-21' },
   { courseSlug: 'ratios-rates-proportions', stageNumber: 3, updatedAt: '2026-12-21' },
-  { courseSlug: 'pre-algebra-expressions', stageNumber: 3, updatedAt: '2026-12-21' },
   { courseSlug: 'linear-equations-inequalities', stageNumber: 3, updatedAt: '2026-12-21' },
   { courseSlug: 'coordinate-geometry', stageNumber: 3, updatedAt: '2026-12-21' },
   { courseSlug: 'basic-probability-statistics', stageNumber: 3, updatedAt: '2026-12-21' },

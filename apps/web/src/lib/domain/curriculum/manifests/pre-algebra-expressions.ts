@@ -1,0 +1,278 @@
+/**
+ * Lazy-loaded Course, Unit, and Lesson manifest for Stage 3 Course 16:
+ * Pre-Algebra: Expressions & Early Equations.
+ */
+
+import type { LessonOverviewContent } from '#lib/domain/curriculum/catalog.ts';
+import {
+  getMathCourseBySlug,
+  getMathCourseHref,
+  getMathLessonHref,
+  getMathLessonPracticeHref,
+} from '#lib/domain/curriculum/math-courses.ts';
+import type {
+  CurriculumCourseManifest,
+  CurriculumUnit,
+} from '#lib/domain/curriculum/math-manifests.ts';
+
+const preAlgebraCourse = getMathCourseBySlug('pre-algebra-expressions');
+if (!preAlgebraCourse) {
+  throw new Error(
+    'Missing canonical Pre-Algebra: Expressions & Early Equations course summary in MATH_COURSES.',
+  );
+}
+
+const COURSE_SLUG = preAlgebraCourse.slug;
+const VARIABLES_AND_STRUCTURE_LESSON_SLUG = 'variables-and-structure';
+const PRE_ALGEBRA_REVIEW_URL =
+  'https://github.com/Quaint-Studios/StudyTree/blob/main/curriculum/mathematics/stage-3/16-pre-algebra-expressions/README.md';
+
+export const VARIABLES_AND_STRUCTURE_OVERVIEW_CONTENT: LessonOverviewContent = {
+  seoTitle: 'What a Variable Really Means: Pre-Algebra Lesson | StudyTree',
+  seoDescription:
+    'Read variables as varying numbers, distinguish 3x from place-value digits, and build linear rules across 6 visual puzzles for ages 11 to 14.',
+  excerpt:
+    'In arithmetic, placing 3 beside 4 forms the two-digit number 34, and every problem collapses to a single number. In algebra, writing $3x$ means three copies of a varying number $x$, so $3x$ equals 12 when $x = 4$ and $3x + 2$ keeps variable bars separate from unit tiles.',
+  facts: [
+    { label: 'Length', value: '6 interactive puzzles (~6 min)' },
+    { label: 'Focus', value: 'Variables, coefficients, and algebraic terms' },
+    { label: 'Pacing', value: 'Untimed answers' },
+  ],
+  roundGroupsHeading: 'What happens in the 6 puzzles',
+  roundGroups: [
+    {
+      tag: 'Puzzles 1 to 2',
+      title: 'Reading 3x as multiplication and testing claims with counterexamples',
+      description:
+        'Predict the value of $3x$ when $x = 4$ before the Rule Machine shutter opens to show three bars of 4, then test whether $x + 5$ is always bigger than $2x$ across multiple inputs.',
+    },
+    {
+      tag: 'Puzzles 3 to 4',
+      title: 'Probing hidden rules and building terms with variable bars',
+      description:
+        'Run inputs through a closed Rule Machine to separate $x + 3$, $2x + 1$, and $3x - 1$, then build $3x + 2$ using separate $x$-bars and unit tiles.',
+    },
+    {
+      tag: 'Puzzles 5 to 6',
+      title: 'Designing rules for a target and spotting equivalent forms',
+      description:
+        'Build a rule using $x$ that outputs 14 when $x = 4$ with plain 14 locked out, then pick every expression equal to $3x$ among $x + x + x$, $3 + x$, $x + 2x$, and $30 + x$.',
+    },
+  ],
+  parentGuideHeading: 'For parents and instructors',
+  parentGuideParagraphs: [
+    'Beginning algebra students often carry place-value habits straight into symbols, reading $3x$ as 34 when $x = 4$ or expecting $3x + 2$ to collapse into 5 identical pieces. Opening with a brief visual preview and keeping shutters closed until a learner commits makes multiplication and term separation visible without rote drills.',
+    'Every puzzle stays untimed with a worked example available anytime. On a first miss, StudyTree offers a conceptual nudge and Try Again without giving away the answer, then reveals the full variable-bar or substitution proof once solved or after a second try.',
+  ],
+  curriculumFitHeading: 'Where this fits in Mathematics',
+  curriculumFitNoPrereqsLead: 'Opens Stage 3 Pre-Algebra.',
+  curriculumFitNoPrereqsBody:
+    'Builds on numerical expressions and signed arithmetic to establish variable meaning and algebraic structure before combining like terms, distributing, and solving balanced equations.',
+  curriculumFitFooter: 'Part of Stage 3: Middle School in Mathematics',
+  faqHeading: 'Common questions about variables and terms',
+  faqs: [
+    {
+      id: 'variables-faq-concat',
+      question: 'Why does 3x equal 12 instead of 34 when x equals 4?',
+      answer:
+        'In base-ten numerals, placing 3 beside 4 means 3 tens and 4 ones. In algebra, writing a numeric coefficient next to a variable means multiplication, so $3x$ stands for 3 times $x$ (or $x + x + x$), giving $3(4) = 12$.',
+    },
+    {
+      id: 'variables-faq-vary',
+      question: 'Why can one counterexample disprove a claim about an algebraic expression?',
+      answer:
+        'A variable like $x$ represents a quantity that can take many different values rather than one fixed number. Testing $x = 2$ makes $x + 5$ larger than $2x$ ($7 > 4$), yet testing $x = 8$ gives $13 < 16$, proving $x + 5$ is not always bigger.',
+    },
+    {
+      id: 'variables-faq-tiles',
+      question: 'Why do x-bars and 1-tiles stay in separate lanes when building 3x + 2?',
+      answer:
+        'An $x$-bar represents a variable length whose value can change, whereas each 1-tile always equals 1. Keeping three $x$-bars apart from two 1-tiles shows why $3x + 2$ cannot merge into 5 copies of the same unit.',
+    },
+  ],
+  ctaTitle: 'Ready to try What a Variable Really Means?',
+  ctaSubtitle: '6 untimed visual puzzles, clear proof reveals, jump right in.',
+};
+
+const PRE_ALGEBRA_UNITS: readonly CurriculumUnit[] = [
+  {
+    id: 'math-c16-u1',
+    unitNumber: 1,
+    label: 'Unit 1',
+    title: 'Variables, constants, coefficients, and algebraic terms',
+    description:
+      'Read algebraic expressions structurally by identifying variables, numeric coefficients, constants, factors, and separate terms.',
+    status: 'ready',
+    lessons: [
+      {
+        id: 'math-s3-16-u1-variables-and-structure',
+        progressLessonId: 'math-s3-16-u1-variables-and-structure',
+        slug: VARIABLES_AND_STRUCTURE_LESSON_SLUG,
+        courseSlug: COURSE_SLUG,
+        unitNumber: 1,
+        lessonNumber: 1,
+        title: 'What a Variable Really Means',
+        subtitle: '6 untimed puzzles',
+        description:
+          'Read variables as varying numbers, distinguish 3x from place-value digits, deduce input-output rules, and build algebraic terms.',
+        status: 'ready',
+        engine: 'prealgebra',
+        specId: VARIABLES_AND_STRUCTURE_LESSON_SLUG,
+        overviewHref: getMathLessonHref(COURSE_SLUG, VARIABLES_AND_STRUCTURE_LESSON_SLUG),
+        practiceHref: getMathLessonPracticeHref(COURSE_SLUG, VARIABLES_AND_STRUCTURE_LESSON_SLUG),
+        updatedAt: '2026-12-30',
+        ogImageKey: 'general',
+        timeRequired: 'PT6M',
+        reviewStatus: 'in-review',
+        reviewUrl: PRE_ALGEBRA_REVIEW_URL,
+        educationalLevel: 'Grades 6 to 8 (UK KS3)',
+        teaches: [
+          'Interpreting a variable as a varying quantity rather than a fixed digit or label',
+          'Distinguishing coefficient multiplication (3x) from place-value concatenation and addition',
+          'Deducing linear input-output rules and building structured variable and constant terms',
+        ],
+        overviewContent: VARIABLES_AND_STRUCTURE_OVERVIEW_CONTENT,
+      },
+    ],
+  },
+  {
+    id: 'math-c16-u2',
+    unitNumber: 2,
+    label: 'Unit 2',
+    title: 'Integer exponent laws and scientific notation',
+    description:
+      'Derive and apply product, quotient, power-of-a-power, zero-exponent ($a^0 = 1$), and negative-exponent ($a^{-n} = \\frac{1}{a^n}$) rules, then compare and compute with numbers in scientific notation ($c \\times 10^n$).',
+    status: 'upcoming',
+    lessons: [],
+  },
+  {
+    id: 'math-c16-u3',
+    unitNumber: 3,
+    label: 'Unit 3',
+    title: 'Evaluating expressions with signed numbers and powers',
+    description:
+      'Substitute positive and negative rational values into algebraic expressions carefully using parentheses around negative inputs and order-of-operations rules.',
+    status: 'upcoming',
+    lessons: [],
+  },
+  {
+    id: 'math-c16-u4',
+    unitNumber: 4,
+    label: 'Unit 4',
+    title: 'Distributive property and combining like terms',
+    description:
+      'Simplify multi-term expressions using algebra tiles and structural rules, including distributing negative coefficients such as $-2(x - 5)$ and merging like variable terms.',
+    status: 'upcoming',
+    lessons: [],
+  },
+  {
+    id: 'math-c16-u5',
+    unitNumber: 5,
+    label: 'Unit 5',
+    title: 'One-step and two-step equations as balanced systems',
+    description:
+      'Treat the equal sign as a balance statement and isolate unknowns in one- and two-step linear equations by applying inverse operations equally to both sides.',
+    status: 'upcoming',
+    lessons: [],
+  },
+  {
+    id: 'math-c16-u6',
+    unitNumber: 6,
+    label: 'Unit 6',
+    title: 'Translating word problems into expressions and equations',
+    description:
+      'Define a clear variable for an unknown quantity and translate real-world relationships into algebraic expressions and solvable equations.',
+    status: 'upcoming',
+    lessons: [],
+  },
+] as const;
+
+let readyLessonCount = 0;
+let totalLessonCount = 0;
+for (const unit of PRE_ALGEBRA_UNITS) {
+  totalLessonCount += unit.lessons.length;
+  for (const lesson of unit.lessons) {
+    if (lesson.status === 'ready') {
+      readyLessonCount += 1;
+    }
+  }
+}
+
+export const PRE_ALGEBRA_EXPRESSIONS_MANIFEST: CurriculumCourseManifest = {
+  course: preAlgebraCourse,
+  isSynthesized: false,
+  hasRichSyllabus: false,
+  updatedAt: '2026-12-30',
+  ogImageKey: 'general',
+  typicalAgeRange: '11-14',
+  courseWorkload: 'PT6M',
+  seoTitle: 'Pre-Algebra Expressions & Equations: Free Course | StudyTree',
+  seoDescription:
+    'Build intuition for variables, algebraic terms, like terms, and balanced equations for ages 11 to 14 with free interactive lessons.',
+  excerpt:
+    'Pre-algebra shifts learners from computing single arithmetic answers to working with general symbolic structure. This course introduces variables and terms, integer exponent laws and scientific notation, expression simplification with signed coefficients, and solving one- and two-step equations as balanced systems.',
+  educationalLevel: 'Middle School (Ages 11 to 14)',
+  courseHref: getMathCourseHref(COURSE_SLUG),
+  featuredLessonSlug: VARIABLES_AND_STRUCTURE_LESSON_SLUG,
+  readyLessonCount,
+  totalLessonCount,
+  units: PRE_ALGEBRA_UNITS,
+  prerequisiteBridgeNotes: {
+    'math-c17-linear-equations-inequalities':
+      'Extends balanced one- and two-step solving into multi-step equations, inequalities, and functions.',
+    'math-c20-algebra-i':
+      'Carries variable structure and equivalence-preserving transformations directly into Algebra I.',
+  },
+  milestones: [
+    'Applies integer exponent laws including zero and negative exponents and computes fluently in scientific notation.',
+    'Simplifies linear expressions accurately using the distributive property with negative signs and like-term grouping.',
+    'Solves one-step and two-step equations with signed rational numbers while verifying each solution by substitution.',
+    'Translates everyday relationships into well-defined variables, algebraic expressions, and equations.',
+  ],
+  misconceptions: [
+    {
+      title: 'Reading 3x as concatenated digits (34 when x = 4)',
+      explanation:
+        'Used to place value where 3 beside 4 means 34, beginners sometimes replace $x$ inside $3x$ without multiplying. Expanding $3x$ into $x + x + x$ makes it clear that $3x$ means 3 times 4, or 12.',
+    },
+    {
+      title: 'Thinking negative exponents create negative numbers (2^-3 = -8)',
+      explanation:
+        'A minus sign in an exponent looks like a negative sign in front of a number. Stepping down a power ladder ($2^3 = 8$, $2^2 = 4$, $2^1 = 2$, $2^0 = 1$, $2^{-1} = \\frac{1}{2}$, $2^{-2} = \\frac{1}{4}$) shows that each step divides by 2 and stays positive.',
+    },
+    {
+      title: 'Using the equal sign as a "compute next" arrow (8 + 4 = 12 + 5 = 17)',
+      explanation:
+        'Treating "=" as an action button instead of a balance statement breaks algebraic reasoning because $8 + 4$ does not equal $12 + 5$. Checking that both sides hold the exact same value builds relational equality.',
+    },
+    {
+      title: 'Dropping the negative sign on the second term when distributing',
+      explanation:
+        'When expanding $-2(x - 5)$, students often write $-2x - 10$ instead of $-2x + 10$. Reading the subtraction inside parentheses as adding $-5$ clarifies that $(-2) \\times (-5)$ equals $+10$.',
+    },
+  ],
+  faqs: [
+    {
+      question: 'Why does any nonzero number raised to the zero power equal 1 instead of 0?',
+      answer:
+        'Follow the division pattern for powers: $2^3 = 8$, $2^2 = 4$, $2^1 = 2$. Each time the exponent drops by 1, you divide the value by 2, so $2^0$ must be 2 divided by 2, which is 1.',
+    },
+    {
+      question: 'Why does a negative exponent like 2^-3 equal 1/8 instead of -8?',
+      answer:
+        'A negative exponent records repeated division by the base rather than a negative sign. Continuing the halving pattern below $2^0 = 1$ gives $2^{-1} = \\frac{1}{2}$, $2^{-2} = \\frac{1}{4}$, and $2^{-3} = \\frac{1}{8}$.',
+    },
+    {
+      question: 'Why can you combine 3x + 5x into 8x, but you cannot combine 3x + 5?',
+      answer:
+        'In $3x + 5x$, both terms count copies of the same unknown unit $x$, so 3 copies plus 5 copies make 8 copies ($8x$). In $3x + 5$, the 5 is a plain constant without an $x$, so they represent different units unless you know what $x$ equals.',
+    },
+    {
+      question: 'What makes a scientific notation number properly normalized?',
+      answer:
+        'In standard scientific notation $c \\times 10^n$, the leading factor $c$ must be at least 1 and strictly less than 10, while $n$ is an integer. A number like $42 \\times 10^5$ is rewritten as $4.2 \\times 10^6$ so magnitudes can be compared at a glance.',
+    },
+  ],
+};
+
+export default PRE_ALGEBRA_EXPRESSIONS_MANIFEST;

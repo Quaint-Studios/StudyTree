@@ -2,10 +2,12 @@
   import { resolve } from '$app/paths';
   import type { CurriculumLessonDetail } from '#lib/domain/curriculum/math-manifests.ts';
   import type { FractionsLessonSpec } from '#lib/domain/exercises/fractions/index.ts';
+  import type { PreAlgebraLessonSpec } from '#lib/domain/exercises/prealgebra/index.ts';
   import type { SubitizingLessonSpec } from '#lib/domain/exercises/subitizing/index.ts';
   import Button from '#lib/components/atoms/Button.svelte';
   import FractionsLesson from '#lib/components/organisms/FractionsLesson.svelte';
   import type { PracticeNextLessonLink } from '#lib/components/organisms/PracticeSessionChrome.svelte';
+  import PreAlgebraLesson from '#lib/components/organisms/PreAlgebraLesson.svelte';
   import SubitizingLesson from '#lib/components/organisms/SubitizingLesson.svelte';
 
   type Props = {
@@ -19,6 +21,7 @@
     priorCourseLessonsCompleted?: boolean;
     spec?: SubitizingLessonSpec;
     fractionsSpec?: FractionsLessonSpec;
+    preAlgebraSpec?: PreAlgebraLessonSpec;
     renderedMathMap?: Readonly<Record<string, string>>;
     nextLesson?: PracticeNextLessonLink | null;
   };
@@ -34,6 +37,7 @@
     priorCourseLessonsCompleted = false,
     spec,
     fractionsSpec,
+    preAlgebraSpec,
     renderedMathMap = {},
     nextLesson = null,
   }: Props = $props();
@@ -45,7 +49,9 @@
   );
   const resolvedExitHref = $derived(exitHref ?? lessonHref);
   const resolvedCourseHref = $derived(courseHref ?? `/learn/math/${lesson.courseSlug}`);
-  const sessionKey = $derived(spec?.id ?? fractionsSpec?.id ?? lesson.progressLessonId);
+  const sessionKey = $derived(
+    spec?.id ?? fractionsSpec?.id ?? preAlgebraSpec?.id ?? lesson.progressLessonId,
+  );
 </script>
 
 {#snippet unavailableFallback()}
@@ -86,8 +92,20 @@
         courseHref={resolvedCourseHref}
         {courseTitle}
       />
-    {:else if lesson.engine === 'prealgebra'}
-      {@render unavailableFallback()}
+    {:else if lesson.engine === 'prealgebra' && preAlgebraSpec}
+      <PreAlgebraLesson
+        lessonId={lesson.progressLessonId}
+        spec={preAlgebraSpec}
+        {renderedMathMap}
+        {isGuest}
+        {activeChildName}
+        {priorCourseLessonsCompleted}
+        {nextLesson}
+        exitHref={resolvedExitHref}
+        overviewHref={lessonHref}
+        courseHref={resolvedCourseHref}
+        {courseTitle}
+      />
     {:else}
       {@render unavailableFallback()}
     {/if}

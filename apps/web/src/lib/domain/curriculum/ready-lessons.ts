@@ -93,6 +93,14 @@ export const READY_MATH_LESSONS: readonly ReadyMathLessonEntry[] = Object.freeze
     overviewHref: '/learn/math/fractions-decimals-percentages/benchmark-comparing',
     practiceHref: '/learn/math/fractions-decimals-percentages/benchmark-comparing/practice',
   }),
+  Object.freeze({
+    id: 'math-s3-16-u1-variables-and-structure',
+    courseSlug: 'pre-algebra-expressions',
+    lessonSlug: 'variables-and-structure',
+    title: 'What a Variable Really Means',
+    overviewHref: '/learn/math/pre-algebra-expressions/variables-and-structure',
+    practiceHref: '/learn/math/pre-algebra-expressions/variables-and-structure/practice',
+  }),
 ]);
 
 const EMPTY_READY_LESSONS: readonly ReadyMathLessonEntry[] = Object.freeze([]);

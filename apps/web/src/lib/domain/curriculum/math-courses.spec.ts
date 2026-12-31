@@ -174,6 +174,19 @@ describe('77-course Mathematics subject index', () => {
     expect(fractions?.reviewUrl).toBe(
       'https://github.com/Quaint-Studios/StudyTree/blob/main/curriculum/mathematics/stage-2/09-fractions-decimals-percentages/README.md',
     );
+
+    const preAlgebra = getMathCourseBySlug('pre-algebra-expressions');
+    expect(preAlgebra).not.toBeNull();
+    expect(preAlgebra?.status).toBe('ready');
+    expect(preAlgebra?.featuredLessonSlug).toBe('variables-and-structure');
+    expect(preAlgebra?.readyLessonIds).toEqual(['math-s3-16-u1-variables-and-structure']);
+    expect(preAlgebra?.readyLessonIds).toEqual(
+      getReadyMathLessonIdsForCourse('pre-algebra-expressions'),
+    );
+    expect(preAlgebra?.reviewStatus).toBe('in-review');
+    expect(preAlgebra?.reviewUrl).toBe(
+      'https://github.com/Quaint-Studios/StudyTree/blob/main/curriculum/mathematics/stage-3/16-pre-algebra-expressions/README.md',
+    );
   });
 
   it('resolves prototype-safe lookups, URL helpers, and course DAG traversals', () => {
@@ -397,7 +410,7 @@ describe('77-course Mathematics subject index', () => {
         stageNumber: 3,
         shortTitle: 'Middle School',
         courseCount: 6,
-        liveCount: 0,
+        liveCount: 1,
         ageLabel: 'Ages 11-14',
         topicSummary: 'Ratios, integers & pre-algebra',
       },
@@ -434,7 +447,7 @@ describe('77-course Mathematics subject index', () => {
     const totalLive = MATH_STAGE_QUICK_JUMP_ITEMS.reduce((sum, item) => sum + item.liveCount, 0);
     expect(totalCourses).toBe(77);
     expect(totalCourses).toBe(MATH_COURSES.length);
-    expect(totalLive).toBe(2);
+    expect(totalLive).toBe(3);
 
     const customSubset = getMathStageQuickJumpItems(
       MATH_COURSES.filter((course) => course.stageNumber === 4).map((course, idx) =>

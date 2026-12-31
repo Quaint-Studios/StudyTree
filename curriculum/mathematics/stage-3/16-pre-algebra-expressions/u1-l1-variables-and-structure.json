@@ -1,0 +1,352 @@
+{
+  "schemaVersion": 2,
+  "id": "math-s3-16-u1-variables-and-structure",
+  "slug": "variables-and-structure",
+  "subject": "mathematics",
+  "stage": 3,
+  "unitNumber": 1,
+  "lessonNumber": 1,
+  "title": "What a Variable Really Means",
+  "mobileTitle": "What a Variable Means",
+  "meta": "Stage 3 | Unit 1 | Lesson 1",
+  "license": "CC-BY-SA-4.0",
+  "reviewStatus": "in-review",
+  "prerequisites": [],
+  "isCourseFinale": false,
+  "dualCue": {
+    "xPos": "leaf-solid",
+    "onePos": "sky-hatch",
+    "neg": "coral-crosshatch"
+  },
+  "intro": {
+    "variant": "rule-machine",
+    "pillLabel": "See it first",
+    "heading": "How the Rule Machine works",
+    "caption": "Test inputs to spot a rule, or build matching x-bars and 1-tiles.",
+    "startCtaLabel": "Start Practice",
+    "dummyRuleKey": "2x+3",
+    "dummyCoeff": 2,
+    "dummyConstant": 3,
+    "toggleInputs": [5, 3],
+    "toggleLabels": ["Try x = 3", "Try x = 5"],
+    "katexKeys": ["2x+3", "x=5", "x=3"]
+  },
+  "completion": {
+    "strongTitle": "Nice work!",
+    "strongBody": "You interpreted variables as varying numbers, read 3x as multiplication, and built structured algebraic terms.",
+    "growingTitle": "Good practice!",
+    "growingBody": "You tested inputs, checked counterexamples, and separated variable terms from constant terms.",
+    "trickyTitle": "That set was tricky.",
+    "trickyBody": "Reading algebraic structure takes practice. Run this set again now that you have seen the visual proofs."
+  },
+  "puzzles": [
+    {
+      "id": "L1-P1",
+      "kind": "rule-machine-eval",
+      "diagnosticTag": "concatenation-place-value",
+      "prompt": "If x = 4, what is the value of 3x?",
+      "expressionKey": "3x",
+      "inputKey": "x=4",
+      "xValue": 4,
+      "copies": 3,
+      "proofKey": "chk_l1_p1",
+      "proofPill": "3 copies of 4 = 12",
+      "choices": [
+        { "value": "34", "label": "34" },
+        { "value": "12", "label": "12" },
+        { "value": "7", "label": "7" }
+      ],
+      "correctValue": "12",
+      "katexKeys": ["3x", "x=4", "chk_l1_p1"],
+      "exampleSpec": {
+        "format": "rule-machine",
+        "title": "Evaluating a Rule Machine",
+        "bullets": [
+          "Substitute the input number in place of x inside the rule.",
+          "Multiply the coefficient by x before adding any extra constant."
+        ]
+      },
+      "hit": {
+        "title": "Exact reading.",
+        "body": "Writing 3 next to x means 3 times x, not placing digits side by side. Three groups of 4 equal 12."
+      },
+      "miss1Concat": {
+        "title": "Watch out for place value.",
+        "body": "In algebra, placing a number beside a variable does not glue digits into 34. What operation joins 3 and x?"
+      },
+      "miss1Add": {
+        "title": "Check the operation.",
+        "body": "Adding 3 and 4 would be written 3 + x. What does writing 3 directly next to x mean?"
+      },
+      "miss2": {
+        "title": "Here is how 3x expands.",
+        "body": "Writing 3 beside x means 3 times x. With x = 4, three bars of 4 total 12."
+      }
+    },
+    {
+      "id": "L1-P2",
+      "kind": "broken-claim",
+      "claimVariant": "table-compare",
+      "diagnosticTag": "concatenation-place-value",
+      "context": "Maya tested x = 2 and claimed x + 5 is always bigger than 2x.",
+      "prompt": "Is x + 5 always bigger than 2x?",
+      "leftKey": "x+5",
+      "rightKey": "2x",
+      "proofRows": [
+        {
+          "inputKey": "x=2",
+          "leftVal": 7,
+          "rightVal": 4,
+          "relation": ">",
+          "isCounter": false
+        },
+        {
+          "inputKey": "x=5",
+          "leftVal": 10,
+          "rightVal": 10,
+          "relation": "=",
+          "isCounter": false
+        },
+        {
+          "inputKey": "x=8",
+          "leftVal": 13,
+          "rightVal": 16,
+          "relation": "<",
+          "isCounter": true
+        }
+      ],
+      "choices": [
+        { "value": "yes", "label": "Yes, x + 5 is always bigger" },
+        { "value": "no", "label": "No, 2x can be equal or bigger" }
+      ],
+      "correctValue": "no",
+      "katexKeys": ["x+5", "2x", "x=2", "x=5", "x=8"],
+      "exampleSpec": {
+        "format": "broken-claim",
+        "title": "Testing a claim with a counterexample",
+        "bullets": [
+          "Test more than one value instead of trusting a single example.",
+          "One counterexample is enough to prove an always claim false."
+        ]
+      },
+      "hit": {
+        "title": "Solid counterexample.",
+        "body": "A variable can take many values. At x = 5 both expressions equal 10, and at x = 8, 2x reaches 16 while x + 5 is 13."
+      },
+      "miss": {
+        "title": "One counterexample settles it.",
+        "body": "At x = 2, x + 5 is larger, yet at x = 8, x + 5 equals 13 while 2x equals 16. Because x can vary, x + 5 is not always bigger."
+      }
+    },
+    {
+      "id": "L1-P3",
+      "kind": "rule-machine-probe",
+      "diagnosticTag": "concatenation-place-value",
+      "prompt": "Test inputs in the machine, then pick its hidden rule.",
+      "initialProbe": { "input": 2, "inputKey": "x=2", "output": 5 },
+      "probes": [
+        {
+          "input": 2,
+          "inputKey": "x=2",
+          "output": 5,
+          "proofKey": "chk_l1_p3_2"
+        },
+        {
+          "input": 5,
+          "inputKey": "x=5",
+          "output": 11,
+          "proofKey": "chk_l1_p3_5"
+        },
+        {
+          "input": 10,
+          "inputKey": "x=10",
+          "output": 21,
+          "proofKey": "chk_l1_p3_10"
+        }
+      ],
+      "choices": [
+        { "value": "x+3", "exprKey": "x+3" },
+        { "value": "2x+1", "exprKey": "2x+1" },
+        { "value": "3x-1", "exprKey": "3x-1" }
+      ],
+      "correctValue": "2x+1",
+      "correctExprKey": "2x+1",
+      "katexKeys": [
+        "x=2",
+        "x=5",
+        "x=10",
+        "x+3",
+        "2x+1",
+        "3x-1",
+        "chk_l1_p3_2",
+        "chk_l1_p3_5",
+        "chk_l1_p3_10"
+      ],
+      "exampleSpec": {
+        "format": "rule-machine",
+        "title": "Testing a Rule Machine",
+        "bullets": [
+          "Tap input switches to record outputs in the table below.",
+          "Pick the rule that matches every tested input and output."
+        ]
+      },
+      "hit": {
+        "title": "Rule deduced.",
+        "body": "All three rules match x = 2, but only 2x + 1 produces 11 for x = 5 and 21 for x = 10."
+      },
+      "miss1OneProbe": {
+        "title": "Test another input.",
+        "body": "All three rules output 5 when x = 2. Run x = 5 or x = 10 through the machine to separate them."
+      },
+      "miss1MultiProbe": {
+        "title": "Check every tested row.",
+        "body": "The hidden rule must match every input-output pair in your table, not just x = 2."
+      },
+      "miss2": {
+        "title": "Here is the hidden rule.",
+        "body": "All three input-output pairs match 2x + 1: 2(2) + 1 = 5, 2(5) + 1 = 11, and 2(10) + 1 = 21."
+      }
+    },
+    {
+      "id": "L1-P4",
+      "kind": "rule-machine-build",
+      "diagnosticTag": "concatenation-place-value",
+      "prompt": "Build 3x + 2 inside the Rule Machine using x-bars and 1-tiles.",
+      "targetExprKey": "3x+2",
+      "targetX": 3,
+      "targetOnes": 2,
+      "maxX": 5,
+      "maxOnes": 5,
+      "katexKeys": ["x", "3x", "3x+2"],
+      "exampleSpec": {
+        "format": "tile-builder",
+        "title": "Building with x-bars and 1-tiles",
+        "showZeroPairNote": false,
+        "bullets": [
+          "Put x-bars in the green lane and 1-tiles in the blue lane.",
+          "Keep variable bars and unit tiles separate without merging counts."
+        ]
+      },
+      "hit": {
+        "title": "Clean structure.",
+        "body": "3x + 2 pairs three x-bars with two 1-tiles without mixing variable lengths and unit tiles."
+      },
+      "miss1Collapsed": {
+        "title": "Keep x-bars and 1-tiles separate.",
+        "body": "3x + 2 is not 5 of the same piece. The 3 counts x-bars, and the 2 counts plain 1-tiles."
+      },
+      "miss1Count": {
+        "title": "Check each tile count.",
+        "body": "Match the number of x-bars to 3x, and match the number of 1-tiles to + 2."
+      },
+      "missReveal": {
+        "title": "Here is 3x + 2.",
+        "body": "The term 3x uses three x-bars, and the constant 2 uses two 1-tiles. Variable bars and unit tiles stay in separate groups."
+      }
+    },
+    {
+      "id": "L1-P5",
+      "kind": "rule-machine-constrain",
+      "diagnosticTag": "concatenation-place-value",
+      "prompt": "Build a rule using x that outputs 14 when x = 4. Plain 14 is locked.",
+      "xValue": 4,
+      "targetTotal": 14,
+      "coeffOptions": [0, 1, 2, 3, 4],
+      "lockedCoeffs": [0],
+      "constOptions": [-2, 0, 2, 6, 10],
+      "canonicalReveal": { "coeff": 3, "constant": 2, "exprKey": "3x+2" },
+      "katexKeys": ["x=4", "x+10", "2x+6", "3x+2", "4x-2"],
+      "exampleSpec": {
+        "format": "constraint-builder",
+        "title": "Building a rule plate to hit a target",
+        "bullets": [
+          "Pick nonzero x groups and extra ones that hit the target.",
+          "Multiply x groups by the input, then add extra ones."
+        ]
+      },
+      "hit": {
+        "title": "Valid rule.",
+        "bodyTemplate": "When x = 4, {expr} outputs 14. Many different algebraic rules can match one target value."
+      },
+      "miss1Low": {
+        "title": "Below 14 when x = 4.",
+        "body": "Multiply your x groups by 4, then add your extra ones. Your current rule lands below 14."
+      },
+      "miss1High": {
+        "title": "Above 14 when x = 4.",
+        "body": "Multiply your x groups by 4, then add your extra ones. Your current rule lands above 14."
+      },
+      "missReveal": {
+        "title": "One valid match is 3x + 2.",
+        "body": "Substituting x = 4 into 3x + 2 gives 3(4) + 2 = 14. Other valid matches include x + 10, 2x + 6, and 4x - 2."
+      }
+    },
+    {
+      "id": "L1-P6",
+      "kind": "multi-select-equiv",
+      "diagnosticTag": "concatenation-place-value",
+      "prompt": "Pick every expression equal to 3x.",
+      "targetExprKey": "3x",
+      "proofTestX": 4,
+      "options": [
+        {
+          "id": "x+x+x",
+          "exprKey": "x+x+x",
+          "isMatch": true,
+          "valAtTestX": 12,
+          "xCount": 3,
+          "oneCount": 0
+        },
+        {
+          "id": "3+x",
+          "exprKey": "3+x",
+          "isMatch": false,
+          "valAtTestX": 7,
+          "xCount": 1,
+          "oneCount": 3
+        },
+        {
+          "id": "x+2x",
+          "exprKey": "x+2x",
+          "isMatch": true,
+          "valAtTestX": 12,
+          "xCount": 3,
+          "oneCount": 0
+        },
+        {
+          "id": "30+x",
+          "exprKey": "30+x",
+          "isMatch": false,
+          "valAtTestX": 34,
+          "xCount": 1,
+          "oneCount": 30
+        }
+      ],
+      "katexKeys": ["3x", "x=4", "x+x+x", "3+x", "x+2x", "30+x"],
+      "exampleSpec": {
+        "format": "multi-select-equiv",
+        "title": "Picking every equivalent expression",
+        "bullets": [
+          "Select every card that matches the target for any x value.",
+          "Test a quick value like x = 3 to spot mismatches."
+        ]
+      },
+      "hit": {
+        "title": "All matches found.",
+        "body": "Both x + x + x and x + 2x total three copies of x, while 3 + x and 30 + x only contain one x."
+      },
+      "miss1Missing": {
+        "title": "One match is still missing.",
+        "body": "Every expression equal to 3x must always contain exactly three copies of x for any value of x."
+      },
+      "miss1Wrong": {
+        "title": "Check each selected card.",
+        "body": "At least one selected card does not equal 3x. Test x = 4 mentally across your picks to spot mismatches."
+      },
+      "miss2": {
+        "title": "These two expressions equal 3x.",
+        "body": "Both x + x + x and x + 2x combine into three copies of x. By contrast, 3 + x adds 3 once, and 30 + x adds 30."
+      }
+    }
+  ]
+}

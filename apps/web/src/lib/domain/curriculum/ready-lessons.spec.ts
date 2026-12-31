@@ -161,7 +161,20 @@ describe('static ready Mathematics lesson registry', () => {
       'math-s2-09-u2-same-size-different-cuts',
       'math-s2-09-u2-benchmark-comparing',
     ]);
-    expect(READY_MATH_LESSONS).toHaveLength(8);
+    const variablesLesson = getReadyMathLessonById('math-s3-16-u1-variables-and-structure');
+    expect(variablesLesson).toEqual({
+      id: 'math-s3-16-u1-variables-and-structure',
+      courseSlug: 'pre-algebra-expressions',
+      lessonSlug: 'variables-and-structure',
+      title: 'What a Variable Really Means',
+      overviewHref: '/learn/math/pre-algebra-expressions/variables-and-structure',
+      practiceHref: '/learn/math/pre-algebra-expressions/variables-and-structure/practice',
+    });
+    expect(getReadyMathLessonsForCourse('pre-algebra-expressions')).toEqual([variablesLesson]);
+    expect(getReadyMathLessonIdsForCourse('pre-algebra-expressions')).toEqual([
+      'math-s3-16-u1-variables-and-structure',
+    ]);
+    expect(READY_MATH_LESSONS).toHaveLength(9);
 
     for (const missingKey of [
       '',

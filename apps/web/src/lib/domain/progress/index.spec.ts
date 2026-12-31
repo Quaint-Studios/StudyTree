@@ -87,6 +87,7 @@ describe('progress domain helpers and trackable lesson allowlist', () => {
       'math-s2-09-u1-fractions-on-the-number-line',
       'math-s2-09-u2-same-size-different-cuts',
       'math-s2-09-u2-benchmark-comparing',
+      'math-s3-16-u1-variables-and-structure',
     ]);
     expect(isTrackableLessonId('math-s1-01-subitizing')).toBe(true);
     expect(isTrackableLessonId('math-s1-01-u2-seeing-five-as-parts')).toBe(true);
@@ -96,6 +97,7 @@ describe('progress domain helpers and trackable lesson allowlist', () => {
     expect(isTrackableLessonId('math-s2-09-u1-fractions-on-the-number-line')).toBe(true);
     expect(isTrackableLessonId('math-s2-09-u2-same-size-different-cuts')).toBe(true);
     expect(isTrackableLessonId('math-s2-09-u2-benchmark-comparing')).toBe(true);
+    expect(isTrackableLessonId('math-s3-16-u1-variables-and-structure')).toBe(true);
     expect(isTrackableLessonId(SUBITIZING_DEFAULT_SPEC.id)).toBe(true);
 
     for (const badId of [
@@ -275,6 +277,21 @@ describe('parseRecordLessonCompletionPayload strict validation and prototype-pol
       ok: true,
       data: {
         lessonId: 'math-s2-09-u2-benchmark-comparing',
+        completionTier: 'strong',
+        practiceMode: 'standard',
+      },
+    });
+
+    expect(
+      parseRecordLessonCompletionPayload({
+        lessonId: 'math-s3-16-u1-variables-and-structure',
+        completionTier: 'strong',
+        practiceMode: 'standard',
+      }),
+    ).toEqual({
+      ok: true,
+      data: {
+        lessonId: 'math-s3-16-u1-variables-and-structure',
         completionTier: 'strong',
         practiceMode: 'standard',
       },

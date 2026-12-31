@@ -49,6 +49,7 @@ describe('getAdjacentMathCourses', () => {
     const liveCourseHrefs = new Set([
       '/learn/math/subitizing',
       '/learn/math/fractions-decimals-percentages',
+      '/learn/math/pre-algebra-expressions',
     ]);
 
     for (const course of MATH_COURSES) {
@@ -88,6 +89,23 @@ describe('getAdjacentMathCourses', () => {
       href: '/learn/math/fractions-decimals-percentages',
       title: '09. Fractions, Decimals & Percentages',
       meta: 'Stage 2',
+      statusLabel: null,
+      badge: null,
+    });
+
+    const ratiosNav = getAdjacentMathCourses('ratios-rates-proportions');
+    expect(ratiosNav?.next).toEqual({
+      href: '/learn/math/pre-algebra-expressions',
+      title: '16. Pre-Algebra: Expressions & Early Equations',
+      meta: 'Stage 3',
+      statusLabel: null,
+      badge: null,
+    });
+    const linearNav = getAdjacentMathCourses('linear-equations-inequalities');
+    expect(linearNav?.prev).toEqual({
+      href: '/learn/math/pre-algebra-expressions',
+      title: '16. Pre-Algebra: Expressions & Early Equations',
+      meta: 'Stage 3',
       statusLabel: null,
       badge: null,
     });
@@ -234,6 +252,11 @@ describe('getAdjacentMathLessons', () => {
       },
       next: null,
     });
+
+    const preAlgebra = await loadMathCourseManifest('pre-algebra-expressions');
+    expect(preAlgebra).not.toBeNull();
+    if (!preAlgebra) return;
+    expect(getAdjacentMathLessons(preAlgebra, 'variables-and-structure')).toBeNull();
   });
 
   it('links adjacent navigable lessons across units and omits live status labels', async () => {

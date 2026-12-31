@@ -447,7 +447,7 @@ describe('4-level Mathematics SSR contracts and bundle boundaries', () => {
     }
     expect(body).toContain('Mathematics curriculum questions');
     expect(body).toContain('All 6 stages (77)');
-    expect(body).toContain('2 live | 75 planned');
+    expect(body).toContain('3 live | 74 planned');
     expect(body).toContain('id="stage-1"');
     expect(body).toContain('id="stage-6"');
     expect(body).toContain('Stage 1: Early Childhood');
@@ -524,7 +524,7 @@ describe('4-level Mathematics SSR contracts and bundle boundaries', () => {
     for (const stageNum of [1, 2, 3, 4, 5, 6]) {
       expect(hostileRender.body).toContain(`id="stage-${stageNum}"`);
     }
-    expect(hostileRender.body).toContain('2 live | 75 planned');
+    expect(hostileRender.body).toContain('3 live | 74 planned');
   });
 
   it('renders /learn/math/subitizing Course Hub with 4 units, guide sections, Course + FAQPage JSON-LD, and ready actions', async () => {
@@ -2587,7 +2587,7 @@ describe('4-level Mathematics SSR contracts and bundle boundaries', () => {
     expect(overviewRender.body).not.toMatch(/\son[a-z]+\s*=/i);
 
     const sitemapXml = buildSitemapXml('https://studytree.org');
-    expect(sitemapXml.match(/<url>/g)).toHaveLength(93);
+    expect(sitemapXml.match(/<url>/g)).toHaveLength(94);
     expect(sitemapXml).toContain(
       '<loc>https://studytree.org/learn/math/subitizing/parts-that-make-the-same-whole</loc>',
     );
@@ -4138,5 +4138,221 @@ describe('4-level Mathematics SSR contracts and bundle boundaries', () => {
     expect(mathExprSsr.body).toContain('math-expr--lg');
     expect(mathExprSsr.body).not.toContain('math-expr__fallback');
     expect(mathExprSsr.body).not.toMatch(/<[a-z][^>]*\son[a-z]+\s*=/i);
+  });
+
+  it('loads and SSR-renders Pre-Algebra course, Unit 1 Lesson 1 overview, and practice server data with pre-rendered KaTeX and finale gating', async () => {
+    const courseLoad = _createMathCourseLoad();
+    const lessonLoad = _createMathLessonLoad();
+    const practiceLoad = _createMathPracticeLoad();
+
+    // Course hub loads bespoke manifest with Unit 1 ready and Units 2..6 upcoming.
+    const courseData = await courseLoad({
+      params: { course: 'pre-algebra-expressions' },
+      locals: { user: undefined },
+      cookies: makeEmptyCookies(),
+    });
+    expect(courseData.manifest.course.slug).toBe('pre-algebra-expressions');
+    expect(courseData.manifest.isSynthesized).toBe(false);
+    expect(courseData.manifest.hasRichSyllabus).toBe(false);
+    expect(courseData.manifest.readyLessonCount).toBe(1);
+    expect(courseData.manifest.units).toHaveLength(6);
+
+    const courseRender = render(MathCoursePage, {
+      props: {
+        data: {
+          ...guestPageData,
+          ...courseData,
+        },
+      },
+    });
+    expect(courseRender.head).toMatch(
+      /<link\s+rel="canonical"\s+href="https:\/\/studytree\.org\/learn\/math\/pre-algebra-expressions"\s*\/?>/,
+    );
+    expect(courseRender.head).toMatch(/<meta\s+name="robots"\s+content="index, follow"\s*\/?>/);
+    const courseJsonLdMatches = [
+      ...courseRender.head.matchAll(
+        /<script\b[^>]*\btype="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/g,
+      ),
+    ];
+    expect(courseJsonLdMatches).toHaveLength(1);
+    const courseJsonLd = JSON.parse(courseJsonLdMatches[0][1]) as {
+      '@graph': Record<string, unknown>[];
+    };
+    const courseNode = courseJsonLd['@graph'].find((node) => node['@type'] === 'Course');
+    expect(courseNode?.['@id']).toBe(
+      'https://studytree.org/learn/math/pre-algebra-expressions#course',
+    );
+    expect(courseNode?.['typicalAgeRange']).toBe('11-14');
+    expect(courseRender.body).toContain('Pre-Algebra: Expressions &amp; Early Equations');
+    expect(courseRender.body).toContain('What a Variable Really Means');
+    expect(courseRender.body).toContain(
+      'href="/learn/math/pre-algebra-expressions/variables-and-structure"',
+    );
+    expect(courseRender.body).toContain(
+      'href="/learn/math/pre-algebra-expressions/variables-and-structure/practice"',
+    );
+    expect(courseRender.body).not.toContain('plausible.quaintstudios.com');
+    expect(courseRender.body).not.toMatch(/<[a-z][^>]*\son[a-z]+\s*=/i);
+
+    // Lesson overview renders SSR KaTeX prose and plain-text LearningResource JSON-LD.
+    const lessonData = await lessonLoad({
+      params: {
+        course: 'pre-algebra-expressions',
+        lesson: 'variables-and-structure',
+      },
+      locals: { user: undefined },
+      cookies: makeEmptyCookies(),
+    });
+    expect(lessonData.lesson.progressLessonId).toBe('math-s3-16-u1-variables-and-structure');
+    expect(lessonData.renderedMath.excerptHtml).toContain('<span class="katex">');
+    expect(lessonData.renderedMath.excerptHtml).toContain('<math');
+    expect(lessonData.renderedMath.roundGroupDescriptionsHtml[0]).toContain('<span class="katex">');
+    expect(lessonData.renderedMath.parentGuideParagraphsHtml[0]).toContain('<span class="katex">');
+    expect(lessonData.renderedMath.faqAnswersHtml[0]).toContain('<span class="katex">');
+
+    const lessonRender = render(MathLessonPage, {
+      props: {
+        data: {
+          ...guestPageData,
+          ...lessonData,
+        },
+      },
+    });
+    expect(lessonRender.head).toMatch(
+      /<link\s+rel="canonical"\s+href="https:\/\/studytree\.org\/learn\/math\/pre-algebra-expressions\/variables-and-structure"\s*\/?>/,
+    );
+    expect(lessonRender.head).toMatch(/<meta\s+name="robots"\s+content="index, follow"\s*\/?>/);
+    const lessonJsonLdMatches = [
+      ...lessonRender.head.matchAll(
+        /<script\b[^>]*\btype="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/g,
+      ),
+    ];
+    expect(lessonJsonLdMatches).toHaveLength(1);
+    expect(lessonJsonLdMatches[0][1]).not.toContain('$');
+    const parsedLessonJsonLd = JSON.parse(lessonJsonLdMatches[0][1]) as {
+      '@graph': Record<string, unknown>[];
+    };
+    const serializedParsedLessonJsonLd = JSON.stringify(parsedLessonJsonLd);
+    expect(serializedParsedLessonJsonLd).not.toContain('$');
+    expect(serializedParsedLessonJsonLd).not.toContain('\\');
+    expect(
+      parsedLessonJsonLd['@graph'].find((node) => node['@type'] === 'LearningResource')?.['image'],
+    ).toBe(OG_IMAGES.general.url);
+    expect(lessonRender.body).toContain('What a Variable Really Means');
+    expect(lessonRender.body).toContain('<span class="katex">');
+    expect(lessonRender.body).toContain(
+      'href="/learn/math/pre-algebra-expressions/variables-and-structure/practice"',
+    );
+    expect(lessonRender.body).not.toContain('plausible.quaintstudios.com');
+    expect(lessonRender.body).not.toMatch(/<[a-z][^>]*\son[a-z]+\s*=/i);
+
+    // Practice server loader loads validated preAlgebraSpec + pre-rendered KaTeX map.
+    const practiceData = await practiceLoad({
+      params: {
+        course: 'pre-algebra-expressions',
+        lesson: 'variables-and-structure',
+      },
+      url: new URL(
+        'https://studytree.org/learn/math/pre-algebra-expressions/variables-and-structure/practice?from=course',
+      ),
+    });
+    expect(practiceData.courseSlug).toBe('pre-algebra-expressions');
+    expect(practiceData.courseTitle).toBe('Pre-Algebra: Expressions & Early Equations');
+    expect(practiceData.lesson.engine).toBe('prealgebra');
+    expect(practiceData.lessonSpec).toBeNull();
+    expect(practiceData.fractionsSpec).toBeNull();
+    expect(practiceData.preAlgebraSpec).not.toBeNull();
+    expect(practiceData.preAlgebraSpec?.id).toBe('math-s3-16-u1-variables-and-structure');
+    expect(practiceData.preAlgebraSpec?.puzzles).toHaveLength(6);
+    expect(practiceData.preAlgebraSpec?.isCourseFinale).toBe(false);
+    expect(practiceData.priorCourseLessonsCompleted).toBe(false);
+    expect(practiceData.nextLesson).toBeNull();
+    expect(practiceData.exitHref).toBe('/learn/math/pre-algebra-expressions');
+
+    for (const key of [
+      '2x+3',
+      'x=5',
+      'x=3',
+      '3x',
+      'x=4',
+      'chk_l1_p1',
+      'x+5',
+      '2x',
+      '2x+1',
+      'chk_l1_p3_10',
+      '3x+2',
+      'x+10',
+      '2x+6',
+      '4x-2',
+      '3(4)+2=14',
+      'x+x+x',
+      'x+2x',
+      '30+x',
+    ]) {
+      expect(Object.hasOwn(practiceData.renderedMathMap, key), `missing key ${key}`).toBe(true);
+      expect(practiceData.renderedMathMap[key], key).toContain('<span class="katex">');
+      expect(practiceData.renderedMathMap[key], key).toContain('<math');
+      expect(practiceData.renderedMathMap[key], key).not.toMatch(/\son[a-z]+\s*=/i);
+    }
+
+    // Missing prealgebra spec fails closed with 404.
+    const failClosedPracticeLoad = _createMathPracticeLoad({
+      loadPreAlgebraSpec: async () => null,
+    });
+    await expectHttp404(() =>
+      failClosedPracticeLoad({
+        params: {
+          course: 'pre-algebra-expressions',
+          lesson: 'variables-and-structure',
+        },
+      }),
+    );
+
+    // Pre-Algebra finale gating checks tenant progress only for signed-in users and fails closed for guests.
+    let preAlgebraTenantReads = 0;
+    const finalePreAlgebraLoad = _createMathPracticeLoad({
+      loadPreAlgebraSpec: async () =>
+        practiceData.preAlgebraSpec
+          ? { ...practiceData.preAlgebraSpec, isCourseFinale: true }
+          : null,
+      progressDeps: {
+        tenantRouter: {
+          getExistingTenantDb: async () => {
+            preAlgebraTenantReads += 1;
+            return null;
+          },
+        },
+      },
+    });
+    const guestFinale = await finalePreAlgebraLoad({
+      params: {
+        course: 'pre-algebra-expressions',
+        lesson: 'variables-and-structure',
+      },
+      locals: { user: undefined },
+      cookies: makeEmptyCookies(),
+    });
+    expect(preAlgebraTenantReads).toBe(0);
+    expect(guestFinale.priorCourseLessonsCompleted).toBe(false);
+
+    const signedInFinaleNoTenant = await finalePreAlgebraLoad({
+      params: {
+        course: 'pre-algebra-expressions',
+        lesson: 'variables-and-structure',
+      },
+      locals: {
+        user: {
+          id: 'usr_maya',
+          name: 'Maya Chen',
+          email: 'maya@studytree.example',
+          emailVerified: true,
+          createdAt: new Date('2026-12-01T00:00:00.000Z'),
+          updatedAt: new Date('2026-12-01T00:00:00.000Z'),
+        },
+      },
+      cookies: makeEmptyCookies(),
+    });
+    expect(preAlgebraTenantReads).toBe(1);
+    expect(signedInFinaleNoTenant.priorCourseLessonsCompleted).toBe(false);
   });
 });

@@ -32,6 +32,7 @@ import {
   getPreAlgebraVisualState,
   initPreAlgebra,
   isBinaryCounterexamplePuzzle,
+  loadPreAlgebraLessonSpec,
   parsePreAlgebraLessonSpec,
   PIN_DRIFT_EPSILON_PX,
   summarizePreAlgebraCompletion,
@@ -1942,6 +1943,40 @@ describe('Pre-Algebra adversarial schema and real server KaTeX compilation Eval'
     }
 
     expect(totalCompiledKeys).toBeGreaterThan(120);
+  });
+
+  it('loads the live variables-and-structure JSON spec by slug and canonical ID, passes full MVU playability, and compiles every SSR KaTeX key', async () => {
+    const bySlug = await loadPreAlgebraLessonSpec('variables-and-structure');
+    const byCanonicalId = await loadPreAlgebraLessonSpec('math-s3-16-u1-variables-and-structure');
+    expect(bySlug).not.toBeNull();
+    expect(byCanonicalId).toEqual(bySlug);
+    if (!bySlug) return;
+
+    expect(bySlug.puzzles).toHaveLength(6);
+    expect(bySlug.intro?.variant).toBe('rule-machine');
+
+    const latexMap = collectPreAlgebraSpecLatexKeys(bySlug);
+    const entries = Object.entries(latexMap);
+    expect(entries.length).toBeGreaterThan(50);
+    for (const [exprKey, latex] of entries) {
+      expect(exprKey.length).toBeGreaterThan(0);
+      const html = renderLatexToHtml(latex);
+      expect(html).toContain('katex');
+      expect(html).not.toContain('katex-error');
+    }
+
+    const rng = createSeededRng(20261231);
+    let state = initPreAlgebra(bySlug);
+    expect(state.phase).toBe('intro');
+    [state] = updatePreAlgebra(state, { type: 'StartPractice' });
+    for (let idx = 0; idx < bySlug.puzzles.length; idx += 1) {
+      assertAntiSpoilerOnActiveOrRetry(state);
+      state = solveCurrentPuzzleRandomValidPath(state, rng);
+      expect(state.feedback?.outcome).toBe('correct');
+      [state] = updatePreAlgebra(state, { type: 'AdvancePuzzle' });
+    }
+    expect(state.phase).toBe('complete');
+    expect(state.completionTier).toBe('strong');
   });
 
   it('rejects hostile LaTeX payloads and malformed specs fail-closed', () => {

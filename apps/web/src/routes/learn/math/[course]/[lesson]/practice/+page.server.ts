@@ -15,6 +15,11 @@ import {
   loadFractionsLessonSpec,
 } from '#lib/domain/exercises/fractions/lesson-spec.ts';
 import type { FractionsLessonSpec } from '#lib/domain/exercises/fractions/types.ts';
+import {
+  collectPreAlgebraSpecLatexKeys,
+  loadPreAlgebraLessonSpec,
+} from '#lib/domain/exercises/prealgebra/lesson-spec.ts';
+import type { PreAlgebraLessonSpec } from '#lib/domain/exercises/prealgebra/types.ts';
 import { loadSubitizingLessonSpec } from '#lib/domain/exercises/subitizing/lesson-spec.ts';
 import type { SubitizingLessonSpec } from '#lib/domain/exercises/subitizing/types.ts';
 import type { LessonProgressSummary } from '#lib/domain/progress/index.ts';
@@ -52,6 +57,7 @@ export interface MathPracticeLoadDeps {
   readonly loadDetail?: typeof loadMathLessonDetail;
   readonly loadSpec?: typeof loadSubitizingLessonSpec;
   readonly loadFractionsSpec?: typeof loadFractionsLessonSpec;
+  readonly loadPreAlgebraSpec?: typeof loadPreAlgebraLessonSpec;
   readonly progressDeps?: LearnProgressLoadDeps;
 }
 
@@ -233,6 +239,7 @@ export function _createMathPracticeLoad(deps: MathPracticeLoadDeps = {}) {
   const loadDetail = deps.loadDetail ?? loadMathLessonDetail;
   const loadSpec = deps.loadSpec ?? loadSubitizingLessonSpec;
   const loadFractionsSpec = deps.loadFractionsSpec ?? loadFractionsLessonSpec;
+  const loadPreAlgebraSpec = deps.loadPreAlgebraSpec ?? loadPreAlgebraLessonSpec;
   const progressDeps = deps.progressDeps ?? defaultLearnProgressLoadDeps;
 
   return async ({ params, url, locals, cookies }: MathPracticeLoadEvent) => {
@@ -243,6 +250,7 @@ export function _createMathPracticeLoad(deps: MathPracticeLoadDeps = {}) {
 
     let lessonSpec: SubitizingLessonSpec | null = null;
     let fractionsSpec: FractionsLessonSpec | null = null;
+    let preAlgebraSpec: PreAlgebraLessonSpec | null = null;
     let renderedMathMap: Readonly<Record<string, string>> = _preRenderPracticeMathMap();
 
     if (loaded.lesson.engine === 'subitizing') {
@@ -262,10 +270,21 @@ export function _createMathPracticeLoad(deps: MathPracticeLoadDeps = {}) {
       renderedMathMap = _preRenderPracticeMathMap(
         collectFractionsSpecLatexKeys(resolvedFractionsSpec),
       );
+    } else if (loaded.lesson.engine === 'prealgebra') {
+      const resolvedPreAlgebraSpec = await loadPreAlgebraSpec(
+        loaded.lesson.specId ?? loaded.lesson.slug,
+      );
+      if (!resolvedPreAlgebraSpec) {
+        error(404, 'Practice workspace not found');
+      }
+      preAlgebraSpec = resolvedPreAlgebraSpec;
+      renderedMathMap = _preRenderPracticeMathMap(
+        collectPreAlgebraSpecLatexKeys(resolvedPreAlgebraSpec),
+      );
     }
 
     let priorCourseLessonsCompleted = false;
-    if (fractionsSpec?.isCourseFinale && locals?.user) {
+    if ((fractionsSpec?.isCourseFinale || preAlgebraSpec?.isCourseFinale) && locals?.user) {
       const tenantData = await loadLearnerTenantData(
         progressDeps,
         {
@@ -298,6 +317,7 @@ export function _createMathPracticeLoad(deps: MathPracticeLoadDeps = {}) {
       lesson: loaded.lesson,
       lessonSpec,
       fractionsSpec,
+      preAlgebraSpec,
       renderedMathMap,
       priorCourseLessonsCompleted,
       nextLesson,

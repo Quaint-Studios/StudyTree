@@ -115,6 +115,7 @@ const BESPOKE_MANIFEST_LOADERS: ReadonlyMap<string, CourseManifestLoader> = new 
 >([
   ['subitizing', () => import('./manifests/subitizing.ts')],
   ['fractions-decimals-percentages', () => import('./manifests/fractions-decimals-percentages.ts')],
+  ['pre-algebra-expressions', () => import('./manifests/pre-algebra-expressions.ts')],
 ]);
 
 /**
@@ -173,6 +174,18 @@ export const LIVE_MATH_SEO_ENTRIES: readonly LiveMathCourseSeoEntry[] = [
         lessonSlug: 'benchmark-comparing',
         path: '/learn/math/fractions-decimals-percentages/benchmark-comparing',
         updatedAt: '2026-12-28',
+      },
+    ],
+  },
+  {
+    courseSlug: 'pre-algebra-expressions',
+    path: '/learn/math/pre-algebra-expressions',
+    updatedAt: '2026-12-30',
+    readyLessons: [
+      {
+        lessonSlug: 'variables-and-structure',
+        path: '/learn/math/pre-algebra-expressions/variables-and-structure',
+        updatedAt: '2026-12-30',
       },
     ],
   },

@@ -1871,11 +1871,24 @@ describe('Pre-Algebra lesson spec validation and security boundaries', () => {
     expect(Object.hasOwn(map4, 'chk_intro_l4')).toBe(true);
   });
 
-  it('fails closed to null in lazy loadPreAlgebraLessonSpec for unregistered or hostile slugs and supports custom loaders', async () => {
+  it('loads the live variables-and-structure spec by slug or canonical ID and fails closed for unregistered or hostile slugs', async () => {
     expect(await loadPreAlgebraLessonSpec('unknown-slug')).toBeNull();
     expect(await loadPreAlgebraLessonSpec('../etc/passwd')).toBeNull();
     expect(await loadPreAlgebraLessonSpec('__proto__')).toBeNull();
-    expect(await loadPreAlgebraLessonSpec('variables-and-structure')).toBeNull();
+    expect(await loadPreAlgebraLessonSpec('like-terms-and-distributing')).toBeNull();
+
+    const bySlug = await loadPreAlgebraLessonSpec('variables-and-structure');
+    expect(bySlug).not.toBeNull();
+    expect(bySlug?.id).toBe('math-s3-16-u1-variables-and-structure');
+    expect(bySlug?.slug).toBe('variables-and-structure');
+    expect(bySlug?.reviewStatus).toBe('in-review');
+    expect(bySlug?.isCourseFinale).toBe(false);
+    expect(bySlug?.intro?.variant).toBe('rule-machine');
+    expect(bySlug?.puzzles).toHaveLength(6);
+    expect(bySlug?.puzzles.every((puzzle) => puzzle.exampleSpec !== undefined)).toBe(true);
+
+    const byCanonicalId = await loadPreAlgebraLessonSpec('math-s3-16-u1-variables-and-structure');
+    expect(byCanonicalId).toEqual(bySlug);
 
     const loaded = await loadPreAlgebraLessonSpec('math-s3-16-u1-variables-and-structure', {
       'variables-and-structure': async () => ({ default: createLesson1Raw() }),

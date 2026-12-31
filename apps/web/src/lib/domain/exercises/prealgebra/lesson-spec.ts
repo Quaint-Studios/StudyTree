@@ -682,7 +682,10 @@ const PREALGEBRA_SPEC_ALIASES: Readonly<Record<string, PreAlgebraSpecId>> = Obje
 
 export type PreAlgebraSpecLoaderMap = Partial<Record<PreAlgebraSpecId, () => Promise<unknown>>>;
 
-const DEFAULT_PREALGEBRA_SPEC_LOADERS: PreAlgebraSpecLoaderMap = Object.freeze({});
+const DEFAULT_PREALGEBRA_SPEC_LOADERS: PreAlgebraSpecLoaderMap = Object.freeze({
+  'variables-and-structure': () =>
+    import('@curriculum/mathematics/stage-3/16-pre-algebra-expressions/u1-l1-variables-and-structure.json'),
+});
 const defaultSpecCache = new Map<PreAlgebraSpecId, PreAlgebraLessonSpec>();
 
 function assertNever(value: never, context = 'value'): never {

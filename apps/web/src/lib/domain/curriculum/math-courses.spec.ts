@@ -183,6 +183,7 @@ describe('77-course Mathematics subject index', () => {
       'math-s3-16-u1-variables-and-structure',
       'math-s3-16-u4-like-terms-and-distributing',
       'math-s3-16-u5-equations-as-balanced-scales',
+      'math-s3-16-u5-two-step-equations-undoing',
     ]);
     expect(preAlgebra?.readyLessonIds).toEqual(
       getReadyMathLessonIdsForCourse('pre-algebra-expressions'),

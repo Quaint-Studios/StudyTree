@@ -41,6 +41,8 @@ import {
   DEFAULT_PROGRESS_PROFILE_ID,
   type LessonProgressSummary,
 } from '#lib/domain/progress/index.ts';
+import type { TenantDb } from '#lib/server/db/tenant/router.ts';
+import type { LessonProgressRow } from '#lib/server/db/tenant/schema.ts';
 import { OG_IMAGES } from '#lib/domain/seo/metadata.ts';
 import { buildSitemapXml } from '#lib/domain/seo/sitemap.ts';
 import {
@@ -2587,12 +2589,15 @@ describe('4-level Mathematics SSR contracts and bundle boundaries', () => {
     expect(overviewRender.body).not.toMatch(/\son[a-z]+\s*=/i);
 
     const sitemapXml = buildSitemapXml('https://studytree.org');
-    expect(sitemapXml.match(/<url>/g)).toHaveLength(96);
+    expect(sitemapXml.match(/<url>/g)).toHaveLength(97);
     expect(sitemapXml).toContain(
       '<loc>https://studytree.org/learn/math/subitizing/parts-that-make-the-same-whole</loc>',
     );
     expect(sitemapXml).toContain(
       '<loc>https://studytree.org/learn/math/pre-algebra-expressions/equations-as-balanced-scales</loc>',
+    );
+    expect(sitemapXml).toContain(
+      '<loc>https://studytree.org/learn/math/pre-algebra-expressions/two-step-equations-undoing</loc>',
     );
     expect(sitemapXml).toContain('<loc>https://studytree.org/press/social</loc>');
     expect(sitemapXml).not.toContain('/practice');
@@ -4143,12 +4148,12 @@ describe('4-level Mathematics SSR contracts and bundle boundaries', () => {
     expect(mathExprSsr.body).not.toMatch(/<[a-z][^>]*\son[a-z]+\s*=/i);
   });
 
-  it('loads and SSR-renders Pre-Algebra course, Unit 1 Lesson 1, Unit 4 Lesson 1, and Unit 5 Lesson 1 overviews, and practice server data with pre-rendered KaTeX, next-lesson handoffs, and finale gating', async () => {
+  it('loads and SSR-renders Pre-Algebra course, all 4 Unit 1, 4, and 5 lesson overviews, and practice server data with pre-rendered KaTeX, next-lesson handoffs, and verified finale gating', async () => {
     const courseLoad = _createMathCourseLoad();
     const lessonLoad = _createMathLessonLoad();
     const practiceLoad = _createMathPracticeLoad();
 
-    // Course hub loads bespoke manifest with Units 1, 4, and 5 ready and Units 2, 3, and 6 upcoming.
+    // Course hub loads bespoke manifest with Units 1, 4, and 5 ready (4 lessons) and Units 2, 3, and 6 upcoming.
     const courseData = await courseLoad({
       params: { course: 'pre-algebra-expressions' },
       locals: { user: undefined },
@@ -4157,7 +4162,7 @@ describe('4-level Mathematics SSR contracts and bundle boundaries', () => {
     expect(courseData.manifest.course.slug).toBe('pre-algebra-expressions');
     expect(courseData.manifest.isSynthesized).toBe(false);
     expect(courseData.manifest.hasRichSyllabus).toBe(false);
-    expect(courseData.manifest.readyLessonCount).toBe(3);
+    expect(courseData.manifest.readyLessonCount).toBe(4);
     expect(courseData.manifest.units).toHaveLength(6);
 
     const courseRender = render(MathCoursePage, {
@@ -4190,6 +4195,7 @@ describe('4-level Mathematics SSR contracts and bundle boundaries', () => {
     expect(courseRender.body).toContain('What a Variable Really Means');
     expect(courseRender.body).toContain('Combining Like Terms &amp; Distributing');
     expect(courseRender.body).toContain('Equations as Balanced Scales');
+    expect(courseRender.body).toContain('Two-Step Equations &amp; Undoing Order');
     expect(courseRender.body).toContain(
       'href="/learn/math/pre-algebra-expressions/variables-and-structure"',
     );
@@ -4207,6 +4213,12 @@ describe('4-level Mathematics SSR contracts and bundle boundaries', () => {
     );
     expect(courseRender.body).toContain(
       'href="/learn/math/pre-algebra-expressions/equations-as-balanced-scales/practice"',
+    );
+    expect(courseRender.body).toContain(
+      'href="/learn/math/pre-algebra-expressions/two-step-equations-undoing"',
+    );
+    expect(courseRender.body).toContain(
+      'href="/learn/math/pre-algebra-expressions/two-step-equations-undoing/practice"',
     );
     expect(courseRender.body).not.toContain('plausible.quaintstudios.com');
     expect(courseRender.body).not.toMatch(/<[a-z][^>]*\son[a-z]+\s*=/i);
@@ -4522,10 +4534,14 @@ describe('4-level Mathematics SSR contracts and bundle boundaries', () => {
       'href="/learn/math/pre-algebra-expressions/like-terms-and-distributing"',
     );
     expect(u5LessonRender.body).toContain('Back to Unit 4');
+    expect(u5LessonRender.body).toContain(
+      'href="/learn/math/pre-algebra-expressions/two-step-equations-undoing"',
+    );
+    expect(u5LessonRender.body).toContain('Two-Step Equations &amp; Undoing Order');
     expect(u5LessonRender.body).not.toContain('plausible.quaintstudios.com');
     expect(u5LessonRender.body).not.toMatch(/<[a-z][^>]*\son[a-z]+\s*=/i);
 
-    // Unit 5 Lesson 1 practice loads validated preAlgebraSpec + SSR KaTeX map cleanly.
+    // Unit 5 Lesson 1 practice loads validated preAlgebraSpec + SSR KaTeX map and hands off to Unit 5 Lesson 2.
     const u5PracticeData = await practiceLoad({
       params: {
         course: 'pre-algebra-expressions',
@@ -4545,8 +4561,25 @@ describe('4-level Mathematics SSR contracts and bundle boundaries', () => {
     expect(u5PracticeData.preAlgebraSpec?.puzzles).toHaveLength(6);
     expect(u5PracticeData.preAlgebraSpec?.isCourseFinale).toBe(false);
     expect(u5PracticeData.priorCourseLessonsCompleted).toBe(false);
-    expect(u5PracticeData.nextLesson).toBeNull();
+    expect(u5PracticeData.nextLesson).toEqual({
+      title: 'Two-Step Equations & Undoing Order',
+      href: '/learn/math/pre-algebra-expressions/two-step-equations-undoing/practice',
+    });
     expect(u5PracticeData.exitHref).toBe('/learn/math/pre-algebra-expressions');
+
+    const u5PracticeFromLearn = await practiceLoad({
+      params: {
+        course: 'pre-algebra-expressions',
+        lesson: 'equations-as-balanced-scales',
+      },
+      url: new URL(
+        'https://studytree.org/learn/math/pre-algebra-expressions/equations-as-balanced-scales/practice?from=learn',
+      ),
+    });
+    expect(u5PracticeFromLearn.nextLesson).toEqual({
+      title: 'Two-Step Equations & Undoing Order',
+      href: '/learn/math/pre-algebra-expressions/two-step-equations-undoing/practice?from=learn',
+    });
 
     for (const key of [
       'x+2=6',
@@ -4604,6 +4637,165 @@ describe('4-level Mathematics SSR contracts and bundle boundaries', () => {
       expect(u5PracticeData.renderedMathMap[key], key).not.toMatch(/\son[a-z]+\s*=/i);
     }
 
+    // Unit 5 Lesson 2 overview renders SSR KaTeX prose, Unit 5 back-link, and plain-text JSON-LD.
+    const u5L2LessonData = await lessonLoad({
+      params: {
+        course: 'pre-algebra-expressions',
+        lesson: 'two-step-equations-undoing',
+      },
+      locals: { user: undefined },
+      cookies: makeEmptyCookies(),
+    });
+    expect(u5L2LessonData.lesson.progressLessonId).toBe('math-s3-16-u5-two-step-equations-undoing');
+    expect(u5L2LessonData.renderedMath.excerptHtml).toContain('<span class="katex">');
+    expect(u5L2LessonData.renderedMath.excerptHtml).toContain('<math');
+    expect(u5L2LessonData.renderedMath.roundGroupDescriptionsHtml[0]).toContain(
+      '<span class="katex">',
+    );
+    expect(u5L2LessonData.renderedMath.parentGuideParagraphsHtml[0]).toContain(
+      '<span class="katex">',
+    );
+    expect(u5L2LessonData.renderedMath.faqAnswersHtml[0]).toContain('<span class="katex">');
+
+    const u5L2LessonRender = render(MathLessonPage, {
+      props: {
+        data: {
+          ...guestPageData,
+          ...u5L2LessonData,
+        },
+      },
+    });
+    expect(u5L2LessonRender.head).toMatch(
+      /<link\s+rel="canonical"\s+href="https:\/\/studytree\.org\/learn\/math\/pre-algebra-expressions\/two-step-equations-undoing"\s*\/?>/,
+    );
+    expect(u5L2LessonRender.head).toMatch(/<meta\s+name="robots"\s+content="index, follow"\s*\/?>/);
+    const u5L2JsonLdMatches = [
+      ...u5L2LessonRender.head.matchAll(
+        /<script\b[^>]*\btype="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/g,
+      ),
+    ];
+    expect(u5L2JsonLdMatches).toHaveLength(1);
+    const parsedU5L2JsonLd = JSON.parse(u5L2JsonLdMatches[0][1]) as {
+      '@graph': Record<string, unknown>[];
+    };
+    const serializedU5L2JsonLd = JSON.stringify(parsedU5L2JsonLd);
+    expect(serializedU5L2JsonLd).not.toContain('$');
+    expect(serializedU5L2JsonLd).not.toContain('\\');
+    expect(
+      parsedU5L2JsonLd['@graph'].find((node) => node['@type'] === 'LearningResource')?.['image'],
+    ).toBe(OG_IMAGES.general.url);
+    expect(u5L2LessonRender.body).toContain('Two-Step Equations &amp; Undoing Order');
+    expect(u5L2LessonRender.body).toContain('<span class="katex">');
+    expect(u5L2LessonRender.body).toContain(
+      'href="/learn/math/pre-algebra-expressions/two-step-equations-undoing/practice"',
+    );
+    expect(u5L2LessonRender.body).toContain(
+      'href="/learn/math/pre-algebra-expressions/equations-as-balanced-scales"',
+    );
+    expect(u5L2LessonRender.body).toContain('Equations as Balanced Scales');
+    expect(u5L2LessonRender.body).not.toContain('plausible.quaintstudios.com');
+    expect(u5L2LessonRender.body).not.toMatch(/<[a-z][^>]*\son[a-z]+\s*=/i);
+
+    // Unit 5 Lesson 2 practice loads validated finale preAlgebraSpec + full SSR KaTeX map with nextLesson: null.
+    const u5L2PracticeData = await practiceLoad({
+      params: {
+        course: 'pre-algebra-expressions',
+        lesson: 'two-step-equations-undoing',
+      },
+      url: new URL(
+        'https://studytree.org/learn/math/pre-algebra-expressions/two-step-equations-undoing/practice?from=course',
+      ),
+    });
+    expect(u5L2PracticeData.courseSlug).toBe('pre-algebra-expressions');
+    expect(u5L2PracticeData.courseTitle).toBe('Pre-Algebra: Expressions & Early Equations');
+    expect(u5L2PracticeData.lesson.engine).toBe('prealgebra');
+    expect(u5L2PracticeData.lessonSpec).toBeNull();
+    expect(u5L2PracticeData.fractionsSpec).toBeNull();
+    expect(u5L2PracticeData.preAlgebraSpec).not.toBeNull();
+    expect(u5L2PracticeData.preAlgebraSpec?.id).toBe('math-s3-16-u5-two-step-equations-undoing');
+    expect(u5L2PracticeData.preAlgebraSpec?.puzzles).toHaveLength(6);
+    expect(u5L2PracticeData.preAlgebraSpec?.isCourseFinale).toBe(true);
+    expect(u5L2PracticeData.priorCourseLessonsCompleted).toBe(false);
+    expect(u5L2PracticeData.nextLesson).toBeNull();
+    expect(u5L2PracticeData.exitHref).toBe('/learn/math/pre-algebra-expressions');
+
+    for (const key of [
+      '2x+1=9',
+      '2x=8',
+      'x=4',
+      '2x+1',
+      '9',
+      '2x',
+      '8',
+      'x',
+      '4',
+      'chk_intro_l4',
+      '2x+3=11',
+      '2x+3',
+      '11',
+      'chk_l4_p1',
+      '2x+6=14',
+      'x+6=7',
+      'x+3=7',
+      'x=1',
+      '2x+6',
+      '14',
+      'x+6',
+      '7',
+      'x+3',
+      '1',
+      'chk_l4_p2_bad',
+      'chk_l4_p2_ok',
+      '3(x+2)=15',
+      'x+2=5',
+      '3x+6=15',
+      '3x=9',
+      'x=3',
+      '3(x+2)',
+      '15',
+      'x+2',
+      '5',
+      '3x+6',
+      '3x',
+      '3',
+      'chk_l4_p3',
+      '2x-5=9',
+      '2x=14',
+      'x=7',
+      '2x-5',
+      '+5',
+      '-5',
+      'chk_l4_p4',
+      '-3x+4=13',
+      '-3x=9',
+      'x=-3',
+      '-3x+4',
+      '13',
+      '-3x',
+      '-3',
+      'chk_l4_p5',
+      '5x-7=2x+8',
+      '3x-7=8',
+      '5x=2x+15',
+      '3x=15',
+      'x=5',
+      '5x-7',
+      '2x+8',
+      '3x-7',
+      '5x',
+      '2x+15',
+      'chk_l4_p6',
+      'x-2',
+      '6',
+    ]) {
+      expect(Object.hasOwn(u5L2PracticeData.renderedMathMap, key), `missing U5 L2 key ${key}`).toBe(
+        true,
+      );
+      expect(u5L2PracticeData.renderedMathMap[key], key).toContain('<span class="katex">');
+      expect(u5L2PracticeData.renderedMathMap[key], key).toContain('<math');
+      expect(u5L2PracticeData.renderedMathMap[key], key).not.toMatch(/\son[a-z]+\s*=/i);
+    }
+
     // Missing prealgebra spec fails closed with 404.
     const failClosedPracticeLoad = _createMathPracticeLoad({
       loadPreAlgebraSpec: async () => null,
@@ -4612,56 +4804,175 @@ describe('4-level Mathematics SSR contracts and bundle boundaries', () => {
       failClosedPracticeLoad({
         params: {
           course: 'pre-algebra-expressions',
-          lesson: 'variables-and-structure',
+          lesson: 'two-step-equations-undoing',
         },
       }),
     );
 
-    // Pre-Algebra finale gating checks tenant progress only for signed-in users and fails closed for guests.
-    let preAlgebraTenantReads = 0;
+    // Verified Pre-Algebra finale gating on live two-step-equations-undoing:
+    // guest fails closed with zero Tenant DB reads; signed-in requires all 3 prior lessons completed.
+    const preAlgebraManifest = await loadMathCourseManifest('pre-algebra-expressions');
+    expect(preAlgebraManifest).not.toBeNull();
+    if (preAlgebraManifest) {
+      const makeSummary = (
+        lessonId: string,
+        status: 'completed' | 'mastered' = 'completed',
+      ): LessonProgressSummary => ({
+        profileId: 'self',
+        lessonId,
+        status,
+        sessionsCompleted: 1,
+        bestTier: status === 'mastered' ? 'strong' : 'growing',
+        lastTier: status === 'mastered' ? 'strong' : 'growing',
+        lastMode: 'standard',
+        lastCompletedAt: '2026-12-30T12:00:00.000Z',
+        updatedAt: '2026-12-30T12:00:00.000Z',
+      });
+
+      expect(
+        _hasCompletedPriorCourseLessons(
+          preAlgebraManifest,
+          'math-s3-16-u5-two-step-equations-undoing',
+          {},
+        ),
+      ).toBe(false);
+      expect(
+        _hasCompletedPriorCourseLessons(
+          preAlgebraManifest,
+          'math-s3-16-u5-two-step-equations-undoing',
+          {
+            'math-s3-16-u1-variables-and-structure': makeSummary(
+              'math-s3-16-u1-variables-and-structure',
+              'mastered',
+            ),
+            'math-s3-16-u4-like-terms-and-distributing': makeSummary(
+              'math-s3-16-u4-like-terms-and-distributing',
+            ),
+          },
+        ),
+      ).toBe(false);
+      expect(
+        _hasCompletedPriorCourseLessons(
+          preAlgebraManifest,
+          'math-s3-16-u5-two-step-equations-undoing',
+          {
+            'math-s3-16-u1-variables-and-structure': makeSummary(
+              'math-s3-16-u1-variables-and-structure',
+              'mastered',
+            ),
+            'math-s3-16-u4-like-terms-and-distributing': makeSummary(
+              'math-s3-16-u4-like-terms-and-distributing',
+            ),
+            'math-s3-16-u5-equations-as-balanced-scales': makeSummary(
+              'math-s3-16-u5-equations-as-balanced-scales',
+              'mastered',
+            ),
+          },
+        ),
+      ).toBe(true);
+    }
+
+    const signedInUser = {
+      id: 'usr_maya',
+      name: 'Maya Chen',
+      email: 'maya@studytree.example',
+      emailVerified: true,
+      createdAt: new Date('2026-12-01T00:00:00.000Z'),
+      updatedAt: new Date('2026-12-01T00:00:00.000Z'),
+    };
+    const makeStubTenantDb = (lessonIds: readonly string[]): TenantDb => {
+      const now = new Date('2026-12-30T12:00:00.000Z');
+      const rows: LessonProgressRow[] = lessonIds.map((lessonId) => ({
+        profileId: 'self',
+        lessonId,
+        status: 'completed',
+        sessionsCompleted: 1,
+        bestTier: 'growing',
+        lastTier: 'growing',
+        lastMode: 'standard',
+        lastCompletedAt: now,
+        createdAt: now,
+        updatedAt: now,
+      }));
+      return {
+        select: () => ({
+          from: () => ({
+            where: () => ({
+              orderBy: async () => rows,
+            }),
+          }),
+        }),
+      } as unknown as TenantDb;
+    };
+
+    let tenantReadCount = 0;
+    let activeTenantDb: TenantDb | null = null;
     const finalePreAlgebraLoad = _createMathPracticeLoad({
-      loadPreAlgebraSpec: async () =>
-        practiceData.preAlgebraSpec
-          ? { ...practiceData.preAlgebraSpec, isCourseFinale: true }
-          : null,
       progressDeps: {
         tenantRouter: {
           getExistingTenantDb: async () => {
-            preAlgebraTenantReads += 1;
-            return null;
+            tenantReadCount += 1;
+            return activeTenantDb;
           },
         },
       },
     });
+
+    // Guest session: fails closed to false with ZERO Tenant DB reads.
     const guestFinale = await finalePreAlgebraLoad({
       params: {
         course: 'pre-algebra-expressions',
-        lesson: 'variables-and-structure',
+        lesson: 'two-step-equations-undoing',
       },
       locals: { user: undefined },
       cookies: makeEmptyCookies(),
     });
-    expect(preAlgebraTenantReads).toBe(0);
+    expect(tenantReadCount).toBe(0);
     expect(guestFinale.priorCourseLessonsCompleted).toBe(false);
 
+    // Signed-in user with no existing tenant DB: fails closed to false without provisioning.
     const signedInFinaleNoTenant = await finalePreAlgebraLoad({
       params: {
         course: 'pre-algebra-expressions',
-        lesson: 'variables-and-structure',
+        lesson: 'two-step-equations-undoing',
       },
-      locals: {
-        user: {
-          id: 'usr_maya',
-          name: 'Maya Chen',
-          email: 'maya@studytree.example',
-          emailVerified: true,
-          createdAt: new Date('2026-12-01T00:00:00.000Z'),
-          updatedAt: new Date('2026-12-01T00:00:00.000Z'),
-        },
-      },
+      locals: { user: signedInUser },
       cookies: makeEmptyCookies(),
     });
-    expect(preAlgebraTenantReads).toBe(1);
+    expect(tenantReadCount).toBe(1);
     expect(signedInFinaleNoTenant.priorCourseLessonsCompleted).toBe(false);
+
+    // Signed-in user with only 2 of 3 prior lessons completed: fails closed to false.
+    activeTenantDb = makeStubTenantDb([
+      'math-s3-16-u1-variables-and-structure',
+      'math-s3-16-u4-like-terms-and-distributing',
+    ]);
+    const signedInTwoOfThree = await finalePreAlgebraLoad({
+      params: {
+        course: 'pre-algebra-expressions',
+        lesson: 'two-step-equations-undoing',
+      },
+      locals: { user: signedInUser },
+      cookies: makeEmptyCookies(),
+    });
+    expect(tenantReadCount).toBe(2);
+    expect(signedInTwoOfThree.priorCourseLessonsCompleted).toBe(false);
+
+    // Signed-in user with all 3 prior lessons completed: verified true!
+    activeTenantDb = makeStubTenantDb([
+      'math-s3-16-u1-variables-and-structure',
+      'math-s3-16-u4-like-terms-and-distributing',
+      'math-s3-16-u5-equations-as-balanced-scales',
+    ]);
+    const signedInAllThree = await finalePreAlgebraLoad({
+      params: {
+        course: 'pre-algebra-expressions',
+        lesson: 'two-step-equations-undoing',
+      },
+      locals: { user: signedInUser },
+      cookies: makeEmptyCookies(),
+    });
+    expect(tenantReadCount).toBe(3);
+    expect(signedInAllThree.priorCourseLessonsCompleted).toBe(true);
   });
 });

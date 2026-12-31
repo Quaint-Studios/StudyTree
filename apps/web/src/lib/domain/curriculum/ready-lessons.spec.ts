@@ -190,17 +190,28 @@ describe('static ready Mathematics lesson registry', () => {
       overviewHref: '/learn/math/pre-algebra-expressions/equations-as-balanced-scales',
       practiceHref: '/learn/math/pre-algebra-expressions/equations-as-balanced-scales/practice',
     });
+    const twoStepLesson = getReadyMathLessonById('math-s3-16-u5-two-step-equations-undoing');
+    expect(twoStepLesson).toEqual({
+      id: 'math-s3-16-u5-two-step-equations-undoing',
+      courseSlug: 'pre-algebra-expressions',
+      lessonSlug: 'two-step-equations-undoing',
+      title: 'Two-Step Equations & Undoing Order',
+      overviewHref: '/learn/math/pre-algebra-expressions/two-step-equations-undoing',
+      practiceHref: '/learn/math/pre-algebra-expressions/two-step-equations-undoing/practice',
+    });
     expect(getReadyMathLessonsForCourse('pre-algebra-expressions')).toEqual([
       variablesLesson,
       likeTermsLesson,
       balancedScalesLesson,
+      twoStepLesson,
     ]);
     expect(getReadyMathLessonIdsForCourse('pre-algebra-expressions')).toEqual([
       'math-s3-16-u1-variables-and-structure',
       'math-s3-16-u4-like-terms-and-distributing',
       'math-s3-16-u5-equations-as-balanced-scales',
+      'math-s3-16-u5-two-step-equations-undoing',
     ]);
-    expect(READY_MATH_LESSONS).toHaveLength(11);
+    expect(READY_MATH_LESSONS).toHaveLength(12);
 
     for (const missingKey of [
       '',

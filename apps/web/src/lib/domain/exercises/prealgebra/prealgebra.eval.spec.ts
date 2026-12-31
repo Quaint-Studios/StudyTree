@@ -2088,6 +2088,103 @@ describe('Pre-Algebra adversarial schema and real server KaTeX compilation Eval'
     }
   });
 
+  it('loads the live two-step-equations-undoing JSON spec by slug and canonical ID, passes full MVU playability and geometry verification, and compiles every SSR KaTeX key', async () => {
+    const bySlug = await loadPreAlgebraLessonSpec('two-step-equations-undoing');
+    const byCanonicalId = await loadPreAlgebraLessonSpec(
+      'math-s3-16-u5-two-step-equations-undoing',
+    );
+    expect(bySlug).not.toBeNull();
+    expect(byCanonicalId).toEqual(bySlug);
+    if (!bySlug) return;
+
+    expect(bySlug.unitNumber).toBe(5);
+    expect(bySlug.lessonNumber).toBe(2);
+    expect(bySlug.isCourseFinale).toBe(true);
+    expect(bySlug.prerequisites).toEqual(['math-s3-16-u5-equations-as-balanced-scales']);
+    expect(bySlug.puzzles).toHaveLength(6);
+    expect(bySlug.intro?.variant).toBe('two-step-undoing');
+
+    const latexMap = collectPreAlgebraSpecLatexKeys(bySlug);
+    const entries = Object.entries(latexMap);
+    expect(entries.length).toBeGreaterThan(45);
+    for (const requiredSplitKey of [
+      '2x+1',
+      '9',
+      '2x',
+      '8',
+      'x',
+      '4',
+      '2x+3',
+      '11',
+      '2x+6',
+      '14',
+      'x+6',
+      '7',
+      'x+3',
+      '3(x+2)',
+      '15',
+      'x+2',
+      '5',
+      '3x+6',
+      '3x',
+      '3',
+      '2x-5',
+      '-3x+4',
+      '13',
+      '-3x',
+      '-3',
+      '5x-7',
+      '2x+8',
+      '3x-7',
+      '5x',
+      '2x+15',
+      'x-2',
+      '6',
+    ]) {
+      expect(
+        Object.hasOwn(latexMap, requiredSplitKey),
+        `missing split key ${requiredSplitKey}`,
+      ).toBe(true);
+    }
+
+    for (const [exprKey, latex] of entries) {
+      expect(exprKey.length).toBeGreaterThan(0);
+      const html = renderLatexToHtml(latex);
+      expect(html).toContain('katex');
+      expect(html).not.toContain('katex-error');
+    }
+
+    const rng = createSeededRng(20261234);
+    for (let run = 0; run < 20; run += 1) {
+      let state = initPreAlgebra(bySlug, { sessionNumber: run === 0 ? 1 : 2 });
+      if (run === 0) {
+        expect(state.phase).toBe('intro');
+        const introVis = getPreAlgebraVisualState(state);
+        expect(introVis.kind).toBe('intro');
+        [state] = updatePreAlgebra(state, { type: 'StartPractice' });
+      }
+      expect(state.phase).toBe('active');
+      for (let idx = 0; idx < bySlug.puzzles.length; idx += 1) {
+        assertAntiSpoilerOnActiveOrRetry(state);
+        state = solveCurrentPuzzleRandomValidPath(state, rng);
+        expect(state.feedback?.outcome).toBe('correct');
+        const solvedVis = getPreAlgebraVisualState(state);
+        if (solvedVis.kind === 'equation-stepper') {
+          const check = verifyPreAlgebraGeometry({
+            kinematics: solvedVis.kinematics ?? undefined,
+            leftPanLayout: solvedVis.leftPanLayout ?? undefined,
+            rightPanLayout: solvedVis.rightPanLayout ?? undefined,
+            signedZeroPair: solvedVis.signedZeroPairGeometry ?? undefined,
+          });
+          expect(check.errors).toEqual([]);
+        }
+        [state] = updatePreAlgebra(state, { type: 'AdvancePuzzle' });
+      }
+      expect(state.phase).toBe('complete');
+      expect(state.completionTier).toBe('strong');
+    }
+  });
+
   it('rejects hostile LaTeX payloads and malformed specs fail-closed', () => {
     const hostileKeys = [
       '\\href{javascript:alert(1)}{x}',

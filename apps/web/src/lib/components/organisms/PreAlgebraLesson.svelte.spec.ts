@@ -6,6 +6,7 @@ import { render } from 'vitest-browser-svelte';
 import rawL1Spec from '@curriculum/mathematics/stage-3/16-pre-algebra-expressions/u1-l1-variables-and-structure.json';
 import rawL2Spec from '@curriculum/mathematics/stage-3/16-pre-algebra-expressions/u4-l1-like-terms-and-distributing.json';
 import rawL3Spec from '@curriculum/mathematics/stage-3/16-pre-algebra-expressions/u5-l1-equations-as-balanced-scales.json';
+import rawL4Spec from '@curriculum/mathematics/stage-3/16-pre-algebra-expressions/u5-l2-two-step-equations-undoing.json';
 import type { CurriculumLessonDetail } from '#lib/domain/curriculum/math-manifests.ts';
 import {
   collectPreAlgebraSpecLatexKeys,
@@ -21,6 +22,7 @@ import PreAlgebraLesson from '#lib/components/organisms/PreAlgebraLesson.svelte'
 const L1_SPEC: PreAlgebraLessonSpec = parsePreAlgebraLessonSpec(rawL1Spec);
 const L2_SPEC: PreAlgebraLessonSpec = parsePreAlgebraLessonSpec(rawL2Spec);
 const L3_SPEC: PreAlgebraLessonSpec = parsePreAlgebraLessonSpec(rawL3Spec);
+const L4_SPEC: PreAlgebraLessonSpec = parsePreAlgebraLessonSpec(rawL4Spec);
 
 function escapeTestHtml(value: string): string {
   return value
@@ -44,6 +46,7 @@ function buildTestRenderedMathMap(spec: PreAlgebraLessonSpec): Readonly<Record<s
 const TEST_MATH_MAP = buildTestRenderedMathMap(L1_SPEC);
 const TEST_L2_MATH_MAP = buildTestRenderedMathMap(L2_SPEC);
 const TEST_L3_MATH_MAP = buildTestRenderedMathMap(L3_SPEC);
+const TEST_L4_MATH_MAP = buildTestRenderedMathMap(L4_SPEC);
 
 const MOCK_LESSON_DETAIL: CurriculumLessonDetail = {
   id: 'math-s3-16-u1-variables-and-structure',
@@ -206,6 +209,149 @@ function createL3StateAtPuzzle(targetPuzzleIndex: number): PreAlgebraState {
   return state;
 }
 
+function createL4StateAtPuzzle(targetPuzzleIndex: number): PreAlgebraState {
+  let state = initPreAlgebra(L4_SPEC);
+  [state] = updatePreAlgebra(state, { type: 'StartPractice' });
+
+  const solvers: ReadonlyArray<() => void> = [
+    () => {
+      [state] = updatePreAlgebra(state, { type: 'SelectEquationStep', actionId: 'sub3' });
+      [state] = updatePreAlgebra(state, { type: 'ApplyEquationStep' });
+      [state] = updatePreAlgebra(state, { type: 'SelectEquationStep', actionId: 'div2' });
+      [state] = updatePreAlgebra(state, { type: 'ApplyEquationStep' });
+      [state] = updatePreAlgebra(state, { type: 'AdvancePuzzle' });
+    },
+    () => {
+      [state] = updatePreAlgebra(state, { type: 'SelectChoice', value: 'no' });
+      [state] = updatePreAlgebra(state, { type: 'SubmitAnswer' });
+      [state] = updatePreAlgebra(state, { type: 'AdvancePuzzle' });
+    },
+    () => {
+      [state] = updatePreAlgebra(state, { type: 'SelectEquationStep', actionId: 'div3' });
+      [state] = updatePreAlgebra(state, { type: 'ApplyEquationStep' });
+      [state] = updatePreAlgebra(state, { type: 'SelectEquationStep', actionId: 'sub2' });
+      [state] = updatePreAlgebra(state, { type: 'ApplyEquationStep' });
+      [state] = updatePreAlgebra(state, { type: 'AdvancePuzzle' });
+    },
+    () => {
+      [state] = updatePreAlgebra(state, { type: 'SelectEquationStep', actionId: 'add5' });
+      [state] = updatePreAlgebra(state, { type: 'ApplyEquationStep' });
+      [state] = updatePreAlgebra(state, { type: 'SelectEquationStep', actionId: 'div2' });
+      [state] = updatePreAlgebra(state, { type: 'ApplyEquationStep' });
+      [state] = updatePreAlgebra(state, { type: 'AdvancePuzzle' });
+    },
+    () => {
+      [state] = updatePreAlgebra(state, { type: 'SelectEquationStep', actionId: 'sub4' });
+      [state] = updatePreAlgebra(state, { type: 'ApplyEquationStep' });
+      [state] = updatePreAlgebra(state, { type: 'SelectEquationStep', actionId: 'divNeg3' });
+      [state] = updatePreAlgebra(state, { type: 'ApplyEquationStep' });
+      [state] = updatePreAlgebra(state, { type: 'AdvancePuzzle' });
+    },
+  ];
+
+  for (let i = 0; i < targetPuzzleIndex; i += 1) {
+    solvers[i]?.();
+  }
+  return state;
+}
+
+function createL4CompletedState(firstTryWins: number): PreAlgebraState {
+  let state = initPreAlgebra(L4_SPEC);
+  [state] = updatePreAlgebra(state, { type: 'StartPractice' });
+
+  const solveRight = [
+    () => {
+      [state] = updatePreAlgebra(state, { type: 'SelectEquationStep', actionId: 'sub3' });
+      [state] = updatePreAlgebra(state, { type: 'ApplyEquationStep' });
+      [state] = updatePreAlgebra(state, { type: 'SelectEquationStep', actionId: 'div2' });
+      [state] = updatePreAlgebra(state, { type: 'ApplyEquationStep' });
+    },
+    () => {
+      [state] = updatePreAlgebra(state, { type: 'SelectChoice', value: 'no' });
+      [state] = updatePreAlgebra(state, { type: 'SubmitAnswer' });
+    },
+    () => {
+      [state] = updatePreAlgebra(state, { type: 'SelectEquationStep', actionId: 'div3' });
+      [state] = updatePreAlgebra(state, { type: 'ApplyEquationStep' });
+      [state] = updatePreAlgebra(state, { type: 'SelectEquationStep', actionId: 'sub2' });
+      [state] = updatePreAlgebra(state, { type: 'ApplyEquationStep' });
+    },
+    () => {
+      [state] = updatePreAlgebra(state, { type: 'SelectEquationStep', actionId: 'add5' });
+      [state] = updatePreAlgebra(state, { type: 'ApplyEquationStep' });
+      [state] = updatePreAlgebra(state, { type: 'SelectEquationStep', actionId: 'div2' });
+      [state] = updatePreAlgebra(state, { type: 'ApplyEquationStep' });
+    },
+    () => {
+      [state] = updatePreAlgebra(state, { type: 'SelectEquationStep', actionId: 'sub4' });
+      [state] = updatePreAlgebra(state, { type: 'ApplyEquationStep' });
+      [state] = updatePreAlgebra(state, { type: 'SelectEquationStep', actionId: 'divNeg3' });
+      [state] = updatePreAlgebra(state, { type: 'ApplyEquationStep' });
+    },
+    () => {
+      [state] = updatePreAlgebra(state, { type: 'SelectEquationStep', actionId: 'sub2x' });
+      [state] = updatePreAlgebra(state, { type: 'ApplyEquationStep' });
+      [state] = updatePreAlgebra(state, { type: 'SelectEquationStep', actionId: 'add7' });
+      [state] = updatePreAlgebra(state, { type: 'ApplyEquationStep' });
+      [state] = updatePreAlgebra(state, { type: 'SelectEquationStep', actionId: 'div3' });
+      [state] = updatePreAlgebra(state, { type: 'ApplyEquationStep' });
+    },
+  ];
+
+  const missThenResolve = [
+    () => {
+      [state] = updatePreAlgebra(state, { type: 'SelectEquationStep', actionId: 'add3' });
+      [state] = updatePreAlgebra(state, { type: 'ApplyEquationStep' });
+      [state] = updatePreAlgebra(state, { type: 'RetryPuzzle' });
+      [state] = updatePreAlgebra(state, { type: 'SelectEquationStep', actionId: 'div2' });
+      [state] = updatePreAlgebra(state, { type: 'ApplyEquationStep' });
+    },
+    () => {
+      [state] = updatePreAlgebra(state, { type: 'SelectChoice', value: 'yes' });
+      [state] = updatePreAlgebra(state, { type: 'SubmitAnswer' });
+    },
+    () => {
+      [state] = updatePreAlgebra(state, { type: 'SelectEquationStep', actionId: 'sub2' });
+      [state] = updatePreAlgebra(state, { type: 'ApplyEquationStep' });
+      [state] = updatePreAlgebra(state, { type: 'RetryPuzzle' });
+      [state] = updatePreAlgebra(state, { type: 'SelectEquationStep', actionId: 'sub2' });
+      [state] = updatePreAlgebra(state, { type: 'ApplyEquationStep' });
+    },
+    () => {
+      [state] = updatePreAlgebra(state, { type: 'SelectEquationStep', actionId: 'sub5' });
+      [state] = updatePreAlgebra(state, { type: 'ApplyEquationStep' });
+      [state] = updatePreAlgebra(state, { type: 'RetryPuzzle' });
+      [state] = updatePreAlgebra(state, { type: 'SelectEquationStep', actionId: 'div2' });
+      [state] = updatePreAlgebra(state, { type: 'ApplyEquationStep' });
+    },
+    () => {
+      [state] = updatePreAlgebra(state, { type: 'SelectEquationStep', actionId: 'add4' });
+      [state] = updatePreAlgebra(state, { type: 'ApplyEquationStep' });
+      [state] = updatePreAlgebra(state, { type: 'RetryPuzzle' });
+      [state] = updatePreAlgebra(state, { type: 'SelectEquationStep', actionId: 'divNeg3' });
+      [state] = updatePreAlgebra(state, { type: 'ApplyEquationStep' });
+    },
+    () => {
+      [state] = updatePreAlgebra(state, { type: 'SelectEquationStep', actionId: 'add2x' });
+      [state] = updatePreAlgebra(state, { type: 'ApplyEquationStep' });
+      [state] = updatePreAlgebra(state, { type: 'RetryPuzzle' });
+      [state] = updatePreAlgebra(state, { type: 'SelectEquationStep', actionId: 'sub7' });
+      [state] = updatePreAlgebra(state, { type: 'ApplyEquationStep' });
+    },
+  ];
+
+  for (let i = 0; i < L4_SPEC.puzzles.length; i += 1) {
+    if (i < firstTryWins) {
+      solveRight[i]();
+    } else {
+      missThenResolve[i]();
+    }
+    [state] = updatePreAlgebra(state, { type: 'AdvancePuzzle' });
+  }
+
+  return state;
+}
+
 function createL1CompletedState(firstTryWins: number): PreAlgebraState {
   let state = initPreAlgebra(L1_SPEC);
   [state] = updatePreAlgebra(state, { type: 'StartPractice' });
@@ -316,6 +462,21 @@ function assertZeroRawLatexDelimiters(): void {
   const visibleText = root?.innerText ?? '';
   expect(visibleText).not.toContain('$');
   expect(visibleText).not.toContain('\\');
+}
+
+function assertStationaryCenterEquals(selector = '.eq-sign'): void {
+  const signs = Array.from(document.querySelectorAll(selector));
+  expect(signs.length).toBeGreaterThanOrEqual(2);
+  const firstRect = signs[0].getBoundingClientRect();
+  const anchorCenter = firstRect.left + firstRect.width / 2;
+  for (let i = 1; i < signs.length; i += 1) {
+    const rect = signs[i].getBoundingClientRect();
+    const center = rect.left + rect.width / 2;
+    expect(
+      Math.abs(center - anchorCenter),
+      `Equation row ${i} equals sign must stay centered within 1px`,
+    ).toBeLessThanOrEqual(1.0);
+  }
 }
 
 function assertBalanceSvgFontFloor(): void {
@@ -2315,6 +2476,851 @@ describe('PreAlgebraLesson organism', () => {
 
       await view.unmount();
     }
+
+    expect(consoleErrors).toEqual([]);
+    expect(pageErrors).toEqual([]);
+  });
+
+  it('runs Two-Step Equations intro through all 6 puzzles to honest guest completion and auto-skips intro on Practice Again', async () => {
+    await page.viewport(1440, 900);
+    render(PreAlgebraLesson, {
+      spec: L4_SPEC,
+      renderedMathMap: TEST_L4_MATH_MAP,
+      isGuest: true,
+      priorCourseLessonsCompleted: false,
+      exitHref: '/learn/math/pre-algebra-expressions/two-step-equations-undoing',
+      courseHref: '/learn/math/pre-algebra-expressions',
+      courseTitle: 'Pre-Algebra: Expressions & Early Equations',
+    });
+
+    // Intro card: 0 of 6, See it first, stationary-center = step ladder 2x + 1 = 9 -> 2x = 8 -> x = 4 + check
+    await expect.element(page.getByText('0 of 6')).toBeVisible();
+    await expect.element(page.getByText('See it first')).toBeVisible();
+    await expect
+      .element(page.getByRole('heading', { name: 'Undoing two steps and checking your root' }))
+      .toBeVisible();
+    await expect.element(page.getByText('Signed tiles replace pans for negatives')).toBeVisible();
+    await expect
+      .element(page.getByRole('button', { name: /See Example/i }))
+      .not.toBeInTheDocument();
+
+    const introTape = document.querySelector('[data-intro-eq-tape="true"]') as HTMLElement | null;
+    expect(introTape).not.toBeNull();
+    expect(introTape?.querySelectorAll('[data-eq-row-variant]')).toHaveLength(3);
+    assertStationaryCenterEquals('[data-intro-eq-tape="true"] .eq-sign');
+    expect(document.querySelector('[data-intro-check="true"]')?.textContent).toContain(
+      '2(4) + 1 = 9',
+    );
+
+    const startBtn = document.querySelector('[id$="-dock-start"]') as HTMLButtonElement | null;
+    expect(startBtn).not.toBeNull();
+    expect(startBtn!.getBoundingClientRect().height).toBeGreaterThanOrEqual(52 - 0.5);
+    assertZeroDuplicateSvgIds();
+    assertTypographyAndTouchTargets();
+    assertNoHorizontalOverflow();
+    assertZeroRawLatexDelimiters();
+
+    // Start Practice transitions to Puzzle 1
+    await page.getByRole('button', { name: 'Start Practice' }).click();
+    await expect.element(page.getByText('1 of 6')).toBeVisible();
+    expect(document.activeElement?.classList.contains('prompt-heading')).toBe(true);
+
+    // Puzzle 1: 2x + 3 = 11 -> -3 -> /2 -> x = 4
+    await page.getByRole('button', { name: 'Subtract 3 from both sides' }).click();
+    await page.getByRole('button', { name: 'Apply Step' }).click();
+    await page.getByRole('button', { name: 'Divide both sides by 2' }).click();
+    await page.getByRole('button', { name: 'Apply Step' }).click();
+    await expect.element(page.getByRole('status').getByText('Clean two-step solve.')).toBeVisible();
+    await page.getByRole('button', { name: 'Continue' }).click();
+
+    // Puzzle 2: Priya's partial-division broken claim -> No
+    await expect.element(page.getByText('2 of 6')).toBeVisible();
+    await page.getByRole('radio', { name: 'No, 6 must also be divided by 2' }).click();
+    await page.getByRole('button', { name: 'Check' }).click();
+    await expect.element(page.getByRole('status').getByText('Sharp catch.')).toBeVisible();
+    await page.getByRole('button', { name: 'Continue' }).click();
+
+    // Puzzle 3: 3(x + 2) = 15 -> /3 -> -2 -> x = 3
+    await expect.element(page.getByText('3 of 6')).toBeVisible();
+    await page.getByRole('button', { name: 'Divide both sides by 3' }).click();
+    await page.getByRole('button', { name: 'Apply Step' }).click();
+    await page.getByRole('button', { name: 'Subtract 2 from both sides' }).click();
+    await page.getByRole('button', { name: 'Apply Step' }).click();
+    await expect.element(page.getByRole('status').getByText('Flexible strategy.')).toBeVisible();
+    await page.getByRole('button', { name: 'Continue' }).click();
+
+    // Puzzle 4: 2x - 5 = 9 -> +5 -> /2 -> x = 7
+    await expect.element(page.getByText('4 of 6')).toBeVisible();
+    await page.getByRole('button', { name: 'Add 5 to both sides' }).click();
+    await page.getByRole('button', { name: 'Apply Step' }).click();
+    await page.getByRole('button', { name: 'Divide both sides by 2' }).click();
+    await page.getByRole('button', { name: 'Apply Step' }).click();
+    await expect
+      .element(page.getByRole('status').getByText('Beyond physical weights.'))
+      .toBeVisible();
+    await page.getByRole('button', { name: 'Continue' }).click();
+
+    // Puzzle 5: -3x + 4 = 13 -> -4 -> /(-3) -> x = -3
+    await expect.element(page.getByText('5 of 6')).toBeVisible();
+    await page.getByRole('button', { name: 'Subtract 4 from both sides' }).click();
+    await page.getByRole('button', { name: 'Apply Step' }).click();
+    await page.getByRole('button', { name: 'Divide both sides by -3' }).click();
+    await page.getByRole('button', { name: 'Apply Step' }).click();
+    await expect
+      .element(page.getByRole('status').getByText('Negative sign mastered.'))
+      .toBeVisible();
+    await page.getByRole('button', { name: 'Continue' }).click();
+
+    // Puzzle 6: 5x - 7 = 2x + 8 -> -2x -> +7 -> /3 -> x = 5
+    await expect.element(page.getByText('6 of 6')).toBeVisible();
+    await page.getByRole('button', { name: 'Subtract 2x from both sides' }).click();
+    await page.getByRole('button', { name: 'Apply Step' }).click();
+    await page.getByRole('button', { name: 'Add 7 to both sides' }).click();
+    await page.getByRole('button', { name: 'Apply Step' }).click();
+    await page.getByRole('button', { name: 'Divide both sides by 3' }).click();
+    await page.getByRole('button', { name: 'Apply Step' }).click();
+    await expect.element(page.getByRole('status').getByText('Every step verified.')).toBeVisible();
+    await page.getByRole('button', { name: 'Continue' }).click();
+
+    // Honest guest completion: standard Nice work!, zero course-finale badge, zero Next Lesson
+    await expect.element(page.getByRole('heading', { name: 'Nice work!' })).toBeVisible();
+    await expect
+      .element(page.getByRole('heading', { name: 'Stage 3 Pre-Algebra complete!' }))
+      .not.toBeInTheDocument();
+    await expect.element(page.getByText('All 4 Lessons Finished')).not.toBeInTheDocument();
+    await expect.element(page.getByRole('link', { name: /Next Lesson/i })).not.toBeInTheDocument();
+    await expect
+      .element(
+        page.getByRole('link', { name: 'Back to Pre-Algebra: Expressions & Early Equations' }),
+      )
+      .toHaveAttribute('href', '/learn/math/pre-algebra-expressions');
+    const completeText =
+      (document.querySelector('.complete-screen') as HTMLElement | null)?.innerText ?? '';
+    expect(completeText).not.toMatch(/%|\b[A-F][+-]?\b|6\s*\/\s*6/);
+    assertZeroRawLatexDelimiters();
+    assertTypographyAndTouchTargets();
+
+    // Practice Again auto-skips intro straight to Puzzle 1
+    await page.getByRole('button', { name: 'Practice Again' }).click();
+    await expect.element(page.getByText('1 of 6')).toBeVisible();
+    await expect.element(page.getByText('See it first')).not.toBeInTheDocument();
+    expect(
+      document.querySelector('[data-session-number]')?.getAttribute('data-session-number'),
+    ).toBe('2');
+
+    expect(consoleErrors).toEqual([]);
+    expect(pageErrors).toEqual([]);
+  });
+
+  it('syncs linked-pan stepper with zero-CLS armed preview and Attempt-1 retry on 2x + 3 = 11, and reveals Priya half-division counterexample on 2x + 6 = 14', async () => {
+    await page.viewport(1440, 900);
+
+    // Linked-pan 2x + 3 = 11
+    const p1View = await render(PreAlgebraLesson, {
+      spec: L4_SPEC,
+      initialState: createL4StateAtPuzzle(0),
+      renderedMathMap: TEST_L4_MATH_MAP,
+      isGuest: true,
+    });
+
+    expect(document.querySelector('[data-stepper-mode]')?.getAttribute('data-stepper-mode')).toBe(
+      'linked-pan',
+    );
+    expect(
+      document.querySelectorAll('[data-pan-side="left"] [data-pan-token="x-bar"]'),
+    ).toHaveLength(2);
+    expect(
+      document.querySelectorAll('[data-pan-side="left"] [data-pan-token="one-tile"]'),
+    ).toHaveLength(3);
+    expect(
+      document.querySelectorAll('[data-pan-side="right"] [data-pan-token="five-bar"]'),
+    ).toHaveLength(2);
+    expect(
+      document.querySelectorAll('[data-pan-side="right"] [data-pan-token="one-tile"]'),
+    ).toHaveLength(1);
+
+    // Zero-CLS armed preview chip before and after arming wrong-order Divide by 2
+    const desktopChip = document.querySelector(
+      '[data-armed-preview-chip="desktop"]',
+    ) as HTMLElement;
+    const eqTape = document.querySelector('[data-eq-tape="true"]') as HTMLElement;
+    const actionsGrid = document.querySelector('.step-actions-grid') as HTMLElement;
+    expect(getComputedStyle(desktopChip).visibility).toBe('hidden');
+    const tapeHeightBefore = eqTape.getBoundingClientRect().height;
+    const actionsTopBefore = actionsGrid.getBoundingClientRect().top;
+
+    await page.getByRole('button', { name: 'Divide both sides by 2' }).click();
+    expect(getComputedStyle(desktopChip).visibility).toBe('visible');
+    expect(desktopChip.textContent?.trim()).toBe('Selected: / 2 both sides');
+    expect(Math.abs(eqTape.getBoundingClientRect().height - tapeHeightBefore)).toBeLessThanOrEqual(
+      0.5,
+    );
+    expect(
+      Math.abs(actionsGrid.getBoundingClientRect().top - actionsTopBefore),
+    ).toBeLessThanOrEqual(0.5);
+    const applyBtn = document.querySelector('[id$="-dock-check"]') as HTMLButtonElement;
+    expect(applyBtn.classList.contains('kc-btn--armed')).toBe(true);
+
+    // Attempt-1 wrong-order step: non-spoiling Try Again only, stays at n0
+    await page.getByRole('button', { name: 'Apply Step' }).click();
+    await expect
+      .element(page.getByRole('status').getByText('Undo + 3 before dividing.'))
+      .toBeVisible();
+    await expect.element(page.getByRole('button', { name: 'Try Again' })).toBeVisible();
+    await expect.element(page.getByRole('button', { name: 'Continue' })).not.toBeInTheDocument();
+    expect(document.querySelector('[data-stepper-node]')?.getAttribute('data-stepper-node')).toBe(
+      'n0',
+    );
+
+    // Retry and use keyboard parity (ArrowRight / ArrowLeft + Enter) to solve 2x + 3 = 11 -> x = 4
+    await page.getByRole('button', { name: 'Try Again' }).click();
+    const firstStepBtn = document.querySelector('[data-step-action="sub3"]') as HTMLButtonElement;
+    firstStepBtn.focus();
+    await userEvent.keyboard('{ArrowRight}');
+    expect(document.activeElement?.getAttribute('data-step-action')).toBe('add3');
+    await userEvent.keyboard('{ArrowLeft}');
+    expect(document.activeElement?.getAttribute('data-step-action')).toBe('sub3');
+    await userEvent.keyboard(' ');
+    await tick();
+    expect(desktopChip.textContent?.trim()).toBe('Selected: - 3 both sides');
+    await userEvent.keyboard('{Enter}');
+    await tick();
+
+    expect(document.querySelector('[data-stepper-node]')?.getAttribute('data-stepper-node')).toBe(
+      'n1',
+    );
+    expect(document.querySelector('[data-scale-ghost-side="left"]')).not.toBeNull();
+    expect(document.querySelector('[data-scale-ghost-side="right"]')).not.toBeNull();
+    assertStationaryCenterEquals('[data-eq-tape="true"] .eq-sign');
+
+    await page.getByRole('button', { name: 'Divide both sides by 2' }).click();
+    await page.getByRole('button', { name: 'Apply Step' }).click();
+    await expect.element(page.getByRole('status').getByText('Clean two-step solve.')).toBeVisible();
+    expect(document.querySelector('[data-substitution-check="true"]')?.textContent).toContain(
+      '2(4) + 3 = 11',
+    );
+    assertStationaryCenterEquals('[data-eq-tape="true"] .eq-sign');
+    assertZeroDuplicateSvgIds();
+    await p1View.unmount();
+
+    // Priya's partial-division broken claim: 2x + 6 = 14 -> x + 6 = 7
+    const p2View = await render(PreAlgebraLesson, {
+      spec: L4_SPEC,
+      initialState: createL4StateAtPuzzle(1),
+      renderedMathMap: TEST_L4_MATH_MAP,
+      isGuest: true,
+    });
+
+    expect(document.querySelector('[data-partial-division-state="pre-commit"]')).not.toBeNull();
+    expect(document.querySelector('[data-counterexample-proof]')).toBeNull();
+
+    // Wrong binary pick reveals counterexample immediately with [Try Again | Continue]
+    await page.getByRole('radio', { name: 'Yes, it is valid' }).click();
+    await page.getByRole('button', { name: 'Check' }).click();
+    await expect
+      .element(page.getByRole('status').getByText('Every term must be divided by 2.'))
+      .toBeVisible();
+    expect(document.querySelector('[data-partial-division-state="revealed"]')).not.toBeNull();
+    expect(document.querySelector('[data-counterexample-proof="valid"]')?.textContent).toContain(
+      '2(4) + 6 = 14',
+    );
+    expect(document.querySelector('[data-counterexample-proof="invalid"]')?.textContent).toContain(
+      '2(1) + 6 = 8 != 14',
+    );
+    expect(
+      document.querySelectorAll('[data-partial-division-proof="valid"] [data-tile-kind="x-pos"]'),
+    ).toHaveLength(1);
+    expect(
+      document.querySelectorAll('[data-partial-division-proof="valid"] [data-tile-kind="one-pos"]'),
+    ).toHaveLength(3);
+    assertZeroDuplicateSvgIds();
+
+    // Mobile Landscape (844x390): side-by-side [Try Again | Continue] with 0px overflow
+    await page.viewport(844, 390);
+    await tick();
+    const retryBtn = document.querySelector('[id$="-dock-retry"]') as HTMLButtonElement | null;
+    const continueBtn = document.querySelector(
+      '[id$="-dock-continue"]',
+    ) as HTMLButtonElement | null;
+    expect(retryBtn).not.toBeNull();
+    expect(continueBtn).not.toBeNull();
+    const retryRect = retryBtn!.getBoundingClientRect();
+    const continueRect = continueBtn!.getBoundingClientRect();
+    expect(retryRect.height).toBeGreaterThanOrEqual(44 - 0.5);
+    expect(continueRect.height).toBeGreaterThanOrEqual(44 - 0.5);
+    expect(retryRect.right).toBeLessThanOrEqual(continueRect.left + 0.5);
+    assertNoHorizontalOverflow();
+    await p2View.unmount();
+
+    expect(consoleErrors).toEqual([]);
+    expect(pageErrors).toEqual([]);
+  });
+
+  it('accepts BOTH valid strategies independently on 3(x + 2) = 15 (divide-first AND distribute-first) with synced crate pans', async () => {
+    await page.viewport(1440, 900);
+
+    // Path A: Divide both sides by 3 -> Subtract 2
+    const pathAView = await render(PreAlgebraLesson, {
+      spec: L4_SPEC,
+      initialState: createL4StateAtPuzzle(2),
+      renderedMathMap: TEST_L4_MATH_MAP,
+      isGuest: true,
+    });
+
+    expect(document.querySelectorAll('[data-pan-side="left"] [data-pan-frame-row]')).toHaveLength(
+      3,
+    );
+    expect(
+      document.querySelectorAll('[data-pan-side="left"] [data-pan-token="x-bar"]'),
+    ).toHaveLength(3);
+    expect(
+      document.querySelectorAll('[data-pan-side="right"] [data-pan-token="five-bar"]'),
+    ).toHaveLength(3);
+
+    // Attempt-1 wrong inner move (-2 early) stays on n0
+    await page.getByRole('button', { name: 'Subtract 2 from both sides' }).click();
+    await page.getByRole('button', { name: 'Apply Step' }).click();
+    await expect
+      .element(page.getByRole('status').getByText('The + 2 sits inside 3 groups.'))
+      .toBeVisible();
+    await page.getByRole('button', { name: 'Try Again' }).click();
+
+    await page.getByRole('button', { name: 'Divide both sides by 3' }).click();
+    await page.getByRole('button', { name: 'Apply Step' }).click();
+    expect(document.querySelector('[data-stepper-node]')?.getAttribute('data-stepper-node')).toBe(
+      'divPath',
+    );
+    expect(
+      document.querySelectorAll('[data-pan-side="left"] [data-pan-token="x-bar"]'),
+    ).toHaveLength(1);
+    expect(
+      document.querySelectorAll('[data-pan-side="left"] [data-pan-token="one-tile"]'),
+    ).toHaveLength(2);
+    expect(
+      document.querySelectorAll('[data-pan-side="right"] [data-pan-token="five-bar"]'),
+    ).toHaveLength(1);
+
+    await page.getByRole('button', { name: 'Subtract 2 from both sides' }).click();
+    await page.getByRole('button', { name: 'Apply Step' }).click();
+    await expect.element(page.getByRole('status').getByText('Flexible strategy.')).toBeVisible();
+    expect(document.querySelector('[data-substitution-check="true"]')?.textContent).toContain(
+      '3(3 + 2) = 15',
+    );
+    assertStationaryCenterEquals('[data-eq-tape="true"] .eq-sign');
+    await pathAView.unmount();
+
+    // Path B: Distribute 3 across (x + 2) -> Subtract 6 -> Divide both sides by 3
+    const pathBView = await render(PreAlgebraLesson, {
+      spec: L4_SPEC,
+      initialState: createL4StateAtPuzzle(2),
+      renderedMathMap: TEST_L4_MATH_MAP,
+      isGuest: true,
+    });
+
+    await page.getByRole('button', { name: 'Distribute 3 across (x + 2)' }).click();
+    await page.getByRole('button', { name: 'Apply Step' }).click();
+    expect(document.querySelector('[data-stepper-node]')?.getAttribute('data-stepper-node')).toBe(
+      'distPath1',
+    );
+    expect(
+      document.querySelectorAll('[data-pan-side="left"] [data-pan-token="x-bar"]'),
+    ).toHaveLength(3);
+    expect(
+      document.querySelectorAll('[data-pan-side="left"] [data-pan-token="five-bar"]'),
+    ).toHaveLength(1);
+    expect(
+      document.querySelectorAll('[data-pan-side="left"] [data-pan-token="one-tile"]'),
+    ).toHaveLength(1);
+
+    await page.getByRole('button', { name: 'Subtract 6 from both sides' }).click();
+    await page.getByRole('button', { name: 'Apply Step' }).click();
+    expect(document.querySelector('[data-stepper-node]')?.getAttribute('data-stepper-node')).toBe(
+      'distPath2',
+    );
+
+    await page.getByRole('button', { name: 'Divide both sides by 3' }).click();
+    await page.getByRole('button', { name: 'Apply Step' }).click();
+    await expect.element(page.getByRole('status').getByText('Flexible strategy.')).toBeVisible();
+    expect(document.querySelector('[data-substitution-check="true"]')?.textContent).toContain(
+      '3(3 + 2) = 15',
+    );
+    assertStationaryCenterEquals('[data-eq-tape="true"] .eq-sign');
+    assertZeroDuplicateSvgIds();
+    await pathBView.unmount();
+
+    expect(consoleErrors).toEqual([]);
+    expect(pageErrors).toEqual([]);
+  });
+
+  it('fades pans to signed zero-pair tiles on 2x - 5 = 9, preserves reduced-motion opacity 0 cancellation, and opens stepper-signed See Example modal with 0 duplicate SVG IDs', async () => {
+    await page.viewport(1440, 900);
+    await setReducedMotionEmulation(true);
+    render(PreAlgebraLesson, {
+      spec: L4_SPEC,
+      initialState: createL4StateAtPuzzle(3),
+      renderedMathMap: TEST_L4_MATH_MAP,
+      isGuest: true,
+    });
+
+    // Transition badge, signed zero-pair rail (0 PanBalanceSvg), canonical x-bars aria wording
+    expect(document.querySelector('[data-stepper-mode]')?.getAttribute('data-stepper-mode')).toBe(
+      'signed-zero-pair',
+    );
+    expect(document.querySelectorAll('[data-transition-badge="true"]')).toHaveLength(1);
+    await expect.element(page.getByText('Signed tiles replace pans for negatives')).toBeVisible();
+    expect(document.querySelector('[data-pan-balance="true"]')).toBeNull();
+
+    const rail = document.querySelector('[data-signed-zero-pair-rail="true"]') as HTMLElement;
+    expect(rail).not.toBeNull();
+    const railAria = rail.getAttribute('aria-label') ?? '';
+    expect(railAria).toContain('x-bars');
+    expect(railAria.toLowerCase()).not.toContain('x-bag');
+    expect(
+      document.querySelectorAll('[data-signed-side="left"] [data-tile-kind="x-pos"]'),
+    ).toHaveLength(2);
+    expect(
+      document.querySelectorAll('[data-signed-side="left"] [data-tile-kind="one-neg"]'),
+    ).toHaveLength(5);
+    expect(
+      document.querySelectorAll('[data-signed-side="right"] [data-tile-kind="one-pos"]'),
+    ).toHaveLength(9);
+
+    // Non-integer ~2.4:1 aspect ratio on signed rail x-bars
+    const xBarRect = document
+      .querySelector('[data-signed-side="left"] [data-tile-kind="x-pos"]')!
+      .getBoundingClientRect();
+    const xAspect = xBarRect.width / xBarRect.height;
+    expect(xAspect).toBeGreaterThanOrEqual(2.2);
+    expect(xAspect).toBeLessThanOrEqual(2.6);
+
+    // Open See Example (stepper-signed) modal: compact signed preview + stationary = tape + 0 duplicate SVG IDs
+    const triggerBtn = document.querySelector('.see-example-pill') as HTMLButtonElement;
+    await page.getByRole('button', { name: 'See example for this puzzle' }).click();
+    const dialog = document.querySelector('[role="dialog"]') as HTMLElement;
+    expect(dialog.getAttribute('data-example-format')).toBe('stepper-signed');
+    expect(dialog.querySelector('[data-example-signed-preview="true"]')).not.toBeNull();
+    expect(dialog.querySelector('[data-example-eq-tape="true"]')).not.toBeNull();
+    assertStationaryCenterEquals('[data-example-eq-tape="true"] .eq-sign');
+    assertZeroDuplicateSvgIds();
+
+    // Focus return via Back to Practice, Escape, and scrim
+    await page.getByRole('button', { name: 'Back to Practice' }).click();
+    await expect.element(page.getByRole('dialog')).not.toBeInTheDocument();
+    expect(document.activeElement).toBe(triggerBtn);
+
+    await page.getByRole('button', { name: 'See example for this puzzle' }).click();
+    await userEvent.keyboard('{Escape}');
+    await expect.element(page.getByRole('dialog')).not.toBeInTheDocument();
+    expect(document.activeElement).toBe(triggerBtn);
+
+    await page.getByRole('button', { name: 'See example for this puzzle' }).click();
+    (document.querySelector('.example-scrim') as HTMLElement).click();
+    await tick();
+    await expect.element(page.getByRole('dialog')).not.toBeInTheDocument();
+    expect(document.activeElement).toBe(triggerBtn);
+
+    // Apply +5 both sides under prefers-reduced-motion: 5 zero-pairs cancel cleanly at opacity 0 with 0 void box
+    await page.getByRole('button', { name: 'Add 5 to both sides' }).click();
+    await page.getByRole('button', { name: 'Apply Step' }).click();
+    expect(document.querySelector('[data-stepper-node]')?.getAttribute('data-stepper-node')).toBe(
+      'n1',
+    );
+    expect(document.querySelector('[data-signed-zp-chip="true"]')?.textContent?.trim()).toBe(
+      '5 zero-pairs cancelled',
+    );
+    const cancelledTiles = Array.from(
+      document.querySelectorAll('[data-signed-zp-cancelled="true"] [data-tile-cancelled="true"]'),
+    );
+    expect(cancelledTiles).toHaveLength(10);
+    for (const tile of cancelledTiles) {
+      expect(getComputedStyle(tile).opacity).toBe('0');
+    }
+    const ghostHost = document.querySelector('.signed-zp-ghosts') as HTMLElement;
+    expect(ghostHost.getBoundingClientRect().width).toBe(0);
+    expect(ghostHost.getBoundingClientRect().height).toBe(0);
+    expect(
+      document.querySelectorAll(
+        '[data-signed-side="right"] [data-tile-kind="one-pos"][data-tile-cancelled="false"]',
+      ),
+    ).toHaveLength(14);
+    assertZeroDuplicateSvgIds();
+
+    // Divide by 2 -> x = 7 + 2(7) - 5 = 9 check
+    await page.getByRole('button', { name: 'Divide both sides by 2' }).click();
+    await page.getByRole('button', { name: 'Apply Step' }).click();
+    await expect
+      .element(page.getByRole('status').getByText('Beyond physical weights.'))
+      .toBeVisible();
+    expect(
+      document.querySelectorAll('[data-signed-side="left"] [data-tile-kind="x-pos"]'),
+    ).toHaveLength(1);
+    expect(
+      document.querySelectorAll('[data-signed-side="right"] [data-tile-kind="one-pos"]'),
+    ).toHaveLength(7);
+    expect(document.querySelector('[data-substitution-check="true"]')?.textContent).toContain(
+      '2(7) - 5 = 9',
+    );
+    assertStationaryCenterEquals('[data-eq-tape="true"] .eq-sign');
+
+    expect(consoleErrors).toEqual([]);
+    expect(pageErrors).toEqual([]);
+  });
+
+  it('solves symbolic-only negative root -3x + 4 = 13 with live LHS = RHS verification and supports Attempt-2 canonical reveal', async () => {
+    await page.viewport(1440, 900);
+
+    // Solve flow with Attempt-1 sign error check
+    const solveView = await render(PreAlgebraLesson, {
+      spec: L4_SPEC,
+      initialState: createL4StateAtPuzzle(4),
+      renderedMathMap: TEST_L4_MATH_MAP,
+      isGuest: true,
+    });
+
+    expect(document.querySelector('[data-stepper-mode]')?.getAttribute('data-stepper-mode')).toBe(
+      'symbolic-only',
+    );
+    expect(document.querySelector('[data-pan-balance="true"]')).toBeNull();
+    expect(document.querySelector('[data-signed-zero-pair-rail="true"]')).toBeNull();
+
+    const pendingBar = document.querySelector('[data-substitution-check="pending"]');
+    expect(pendingBar).not.toBeNull();
+    expect(pendingBar?.textContent).toContain('-3x + 4');
+    expect(pendingBar?.textContent).toContain('13');
+
+    await page.getByRole('button', { name: 'Subtract 4 from both sides' }).click();
+    await page.getByRole('button', { name: 'Apply Step' }).click();
+    expect(document.querySelector('[data-stepper-node]')?.getAttribute('data-stepper-node')).toBe(
+      'n1',
+    );
+
+    // Attempt-1 dividing by +3 gives non-spoiling sign nudge
+    await page.getByRole('button', { name: 'Divide both sides by 3' }).click();
+    await page.getByRole('button', { name: 'Apply Step' }).click();
+    await expect
+      .element(page.getByRole('status').getByText('That leaves -x, not x.'))
+      .toBeVisible();
+    await expect.element(page.getByRole('button', { name: 'Continue' })).not.toBeInTheDocument();
+    await page.getByRole('button', { name: 'Try Again' }).click();
+
+    await page.getByRole('button', { name: 'Divide both sides by -3' }).click();
+    await page.getByRole('button', { name: 'Apply Step' }).click();
+    await expect
+      .element(page.getByRole('status').getByText('Negative sign mastered.'))
+      .toBeVisible();
+    expect(document.querySelector('[data-substitution-check="pending"]')).toBeNull();
+    expect(document.querySelector('[data-substitution-check="true"]')?.textContent).toContain(
+      '-3(-3) + 4 = 13',
+    );
+    assertStationaryCenterEquals('[data-eq-tape="true"] .eq-sign');
+    await solveView.unmount();
+
+    // Attempt-2 canonical step reveal flow
+    const revealView = await render(PreAlgebraLesson, {
+      spec: L4_SPEC,
+      initialState: createL4StateAtPuzzle(4),
+      renderedMathMap: TEST_L4_MATH_MAP,
+      isGuest: true,
+    });
+
+    await page.getByRole('button', { name: 'Add 4 to both sides' }).click();
+    await page.getByRole('button', { name: 'Apply Step' }).click();
+    await expect
+      .element(page.getByRole('status').getByText('Check the sign on + 4.'))
+      .toBeVisible();
+    await expect.element(page.getByRole('button', { name: 'Continue' })).not.toBeInTheDocument();
+
+    await page.getByRole('button', { name: 'Try Again' }).click();
+    await page.getByRole('button', { name: 'Divide both sides by -3' }).click();
+    await page.getByRole('button', { name: 'Apply Step' }).click();
+    await expect
+      .element(page.getByRole('status').getByText('Dividing by -3 gives x = -3.'))
+      .toBeVisible();
+    await expect.element(page.getByRole('button', { name: 'Try Again' })).toBeVisible();
+    await expect.element(page.getByRole('button', { name: 'Continue' })).toBeVisible();
+    expect(document.querySelector('[data-stepper-node]')?.getAttribute('data-stepper-node')).toBe(
+      'done',
+    );
+    expect(document.querySelector('[data-substitution-check="true"]')?.textContent).toContain(
+      '-3(-3) + 4 = 13',
+    );
+    assertStationaryCenterEquals('[data-eq-tape="true"] .eq-sign');
+    await revealView.unmount();
+
+    expect(consoleErrors).toEqual([]);
+    expect(pageErrors).toEqual([]);
+  });
+
+  it('accepts BOTH dual-order symbolic paths on 5x - 7 = 2x + 8 (-2x first vs +7 first) with Start Over reset and 18 = 18 verification', async () => {
+    await page.viewport(1440, 900);
+
+    // Path A: -2x -> +7 -> /3
+    const pathAView = await render(PreAlgebraLesson, {
+      spec: L4_SPEC,
+      initialState: createL4StateAtPuzzle(5),
+      renderedMathMap: TEST_L4_MATH_MAP,
+      isGuest: true,
+    });
+
+    expect(document.querySelector('[data-substitution-check="pending"]')?.textContent).toContain(
+      '5x - 7',
+    );
+    expect(document.querySelector('[data-substitution-check="pending"]')?.textContent).toContain(
+      '2x + 8',
+    );
+
+    await page.getByRole('button', { name: 'Subtract 2x from both sides' }).click();
+    await page.getByRole('button', { name: 'Apply Step' }).click();
+    expect(document.querySelector('[data-stepper-node]')?.getAttribute('data-stepper-node')).toBe(
+      'afterSub2x',
+    );
+
+    await page.getByRole('button', { name: 'Add 7 to both sides' }).click();
+    await page.getByRole('button', { name: 'Apply Step' }).click();
+    expect(document.querySelector('[data-stepper-node]')?.getAttribute('data-stepper-node')).toBe(
+      'readyDiv',
+    );
+
+    await page.getByRole('button', { name: 'Divide both sides by 3' }).click();
+    await page.getByRole('button', { name: 'Apply Step' }).click();
+    await expect.element(page.getByRole('status').getByText('Every step verified.')).toBeVisible();
+    expect(document.querySelector('[data-substitution-check="true"]')?.textContent).toContain(
+      '5(5) - 7 = 18 = 2(5) + 8',
+    );
+    assertStationaryCenterEquals('[data-eq-tape="true"] .eq-sign');
+    await pathAView.unmount();
+
+    // Path B: +7 -> Start Over reset check -> +7 -> -2x -> /3
+    const pathBView = await render(PreAlgebraLesson, {
+      spec: L4_SPEC,
+      initialState: createL4StateAtPuzzle(5),
+      renderedMathMap: TEST_L4_MATH_MAP,
+      isGuest: true,
+    });
+
+    await page.getByRole('button', { name: 'Add 7 to both sides' }).click();
+    await page.getByRole('button', { name: 'Apply Step' }).click();
+    expect(document.querySelector('[data-stepper-node]')?.getAttribute('data-stepper-node')).toBe(
+      'afterAdd7',
+    );
+
+    // Start Over returns cleanly to n0
+    await page.getByRole('button', { name: 'Start Over' }).click();
+    expect(document.querySelector('[data-stepper-node]')?.getAttribute('data-stepper-node')).toBe(
+      'n0',
+    );
+
+    await page.getByRole('button', { name: 'Add 7 to both sides' }).click();
+    await page.getByRole('button', { name: 'Apply Step' }).click();
+    expect(document.querySelector('[data-stepper-node]')?.getAttribute('data-stepper-node')).toBe(
+      'afterAdd7',
+    );
+
+    await page.getByRole('button', { name: 'Subtract 2x from both sides' }).click();
+    await page.getByRole('button', { name: 'Apply Step' }).click();
+    expect(document.querySelector('[data-stepper-node]')?.getAttribute('data-stepper-node')).toBe(
+      'readyDiv',
+    );
+
+    await page.getByRole('button', { name: 'Divide both sides by 3' }).click();
+    await page.getByRole('button', { name: 'Apply Step' }).click();
+    await expect.element(page.getByRole('status').getByText('Every step verified.')).toBeVisible();
+    expect(document.querySelector('[data-substitution-check="true"]')?.textContent).toContain(
+      '5(5) - 7 = 18 = 2(5) + 8',
+    );
+    assertStationaryCenterEquals('[data-eq-tape="true"] .eq-sign');
+    await pathBView.unmount();
+
+    expect(consoleErrors).toEqual([]);
+    expect(pageErrors).toEqual([]);
+  });
+
+  it('enforces honest guest vs verified signed-in course-finale gating and responsive Light/Dark zero-overflow parity across all Two-Step Equations modes', async () => {
+    await page.viewport(1440, 900);
+
+    // Guest Strong (priorCourseLessonsCompleted = false): no course-finale badge or title
+    const guestStrong = await render(PreAlgebraLesson, {
+      spec: L4_SPEC,
+      initialState: createL4CompletedState(6),
+      renderedMathMap: TEST_L4_MATH_MAP,
+      isGuest: true,
+      priorCourseLessonsCompleted: false,
+      exitHref: '/learn/math/pre-algebra-expressions/two-step-equations-undoing',
+      courseHref: '/learn/math/pre-algebra-expressions',
+      courseTitle: 'Pre-Algebra: Expressions & Early Equations',
+    });
+    await expect.element(page.getByRole('heading', { name: 'Nice work!' })).toBeVisible();
+    await expect
+      .element(page.getByRole('heading', { name: 'Stage 3 Pre-Algebra complete!' }))
+      .not.toBeInTheDocument();
+    await expect.element(page.getByText('All 4 Lessons Finished')).not.toBeInTheDocument();
+    await expect.element(page.getByRole('link', { name: /Next Lesson/i })).not.toBeInTheDocument();
+    await expect
+      .element(
+        page.getByRole('link', { name: 'Back to Pre-Algebra: Expressions & Early Equations' }),
+      )
+      .toHaveAttribute('href', '/learn/math/pre-algebra-expressions');
+    const guestText =
+      (document.querySelector('.complete-screen') as HTMLElement | null)?.innerText ?? '';
+    expect(guestText).not.toMatch(/%|\b[A-F][+-]?\b|6\s*\/\s*6/);
+    await guestStrong.unmount();
+
+    // Verified signed-in Strong (priorCourseLessonsCompleted = true): course-finale kicker and title
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(() =>
+      Promise.resolve(
+        new Response(JSON.stringify({ ok: true }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      ),
+    );
+    const verifiedStrong = await render(PreAlgebraLesson, {
+      spec: L4_SPEC,
+      initialState: createL4CompletedState(6),
+      renderedMathMap: TEST_L4_MATH_MAP,
+      isGuest: false,
+      priorCourseLessonsCompleted: true,
+      exitHref: '/learn/math/pre-algebra-expressions/two-step-equations-undoing',
+      courseHref: '/learn/math/pre-algebra-expressions',
+      courseTitle: 'Pre-Algebra: Expressions & Early Equations',
+    });
+    await expect.element(page.getByText('All 4 Lessons Finished')).toBeVisible();
+    await expect
+      .element(page.getByRole('heading', { name: 'Stage 3 Pre-Algebra complete!' }))
+      .toBeVisible();
+    await expect.element(page.getByRole('link', { name: /Next Lesson/i })).not.toBeInTheDocument();
+    const verifiedStrongText =
+      (document.querySelector('.complete-screen') as HTMLElement | null)?.innerText ?? '';
+    expect(verifiedStrongText).not.toMatch(/%|\b[A-F][+-]?\b|6\s*\/\s*6/);
+    await verifiedStrong.unmount();
+
+    // Verified signed-in Growing: All 4 Lessons Finished kicker and Good practice!
+    const verifiedGrowing = await render(PreAlgebraLesson, {
+      spec: L4_SPEC,
+      initialState: createL4CompletedState(3),
+      renderedMathMap: TEST_L4_MATH_MAP,
+      isGuest: false,
+      priorCourseLessonsCompleted: true,
+      exitHref: '/learn/math/pre-algebra-expressions/two-step-equations-undoing',
+      courseHref: '/learn/math/pre-algebra-expressions',
+      courseTitle: 'Pre-Algebra: Expressions & Early Equations',
+    });
+    await expect.element(page.getByText('All 4 Lessons Finished')).toBeVisible();
+    await expect.element(page.getByRole('heading', { name: 'Good practice!' })).toBeVisible();
+    const verifiedGrowingText =
+      (document.querySelector('.complete-screen') as HTMLElement | null)?.innerText ?? '';
+    expect(verifiedGrowingText).not.toMatch(/%|\b[A-F][+-]?\b|3\s*\/\s*6/);
+    await verifiedGrowing.unmount();
+
+    // Verified signed-in Tricky: That set was tricky., no finale kicker or title
+    const verifiedTricky = await render(PreAlgebraLesson, {
+      spec: L4_SPEC,
+      initialState: createL4CompletedState(1),
+      renderedMathMap: TEST_L4_MATH_MAP,
+      isGuest: false,
+      priorCourseLessonsCompleted: true,
+      exitHref: '/learn/math/pre-algebra-expressions/two-step-equations-undoing',
+      courseHref: '/learn/math/pre-algebra-expressions',
+      courseTitle: 'Pre-Algebra: Expressions & Early Equations',
+    });
+    await expect.element(page.getByRole('heading', { name: 'That set was tricky.' })).toBeVisible();
+    await expect.element(page.getByText('All 4 Lessons Finished')).not.toBeInTheDocument();
+    await expect
+      .element(page.getByRole('heading', { name: 'Stage 3 Pre-Algebra complete!' }))
+      .not.toBeInTheDocument();
+    await expect.element(page.getByRole('button', { name: 'Try Again' })).toBeVisible();
+    await verifiedTricky.unmount();
+    fetchSpy.mockRestore();
+
+    // Light and Dark themes across Mobile Portrait (390x844) and Landscape (844x390) on intro, linked-pan, signed-zero-pair, and symbolic-only modes
+    for (const theme of ['light', 'dark'] as const) {
+      document.documentElement.dataset.theme = theme;
+      for (const targetState of [
+        initPreAlgebra(L4_SPEC),
+        createL4StateAtPuzzle(0),
+        createL4StateAtPuzzle(2),
+        createL4StateAtPuzzle(3),
+        createL4StateAtPuzzle(5),
+      ]) {
+        const view = await render(PreAlgebraLesson, {
+          spec: L4_SPEC,
+          initialState: targetState,
+          renderedMathMap: TEST_L4_MATH_MAP,
+          isGuest: true,
+        });
+
+        await page.viewport(390, 844);
+        await tick();
+        assertNoHorizontalOverflow();
+        assertTypographyAndTouchTargets(44);
+        assertZeroDuplicateSvgIds();
+        assertZeroRawLatexDelimiters();
+        if (document.querySelector('.roberval-svg')) {
+          assertBalanceSvgFontFloor();
+        }
+        const portraitText =
+          (document.querySelector('.practice-session-chrome') as HTMLElement | null)?.innerText ??
+          '';
+        expect(portraitText.toLowerCase()).not.toContain('x-bag');
+
+        await page.viewport(844, 390);
+        await tick();
+        assertNoHorizontalOverflow();
+        assertTypographyAndTouchTargets(40);
+        assertZeroDuplicateSvgIds();
+        assertZeroRawLatexDelimiters();
+        if (document.querySelector('.roberval-svg')) {
+          assertBalanceSvgFontFloor();
+        }
+        const stageVisual = document.querySelector('.stage-visual') as HTMLElement | null;
+        if (stageVisual) {
+          expect(
+            stageVisual.scrollHeight,
+            `stage-visual must not vertically clip in landscape (${theme})`,
+          ).toBeLessThanOrEqual(stageVisual.clientHeight + 2);
+        }
+
+        await view.unmount();
+      }
+    }
+
+    // Mobile portrait armed-step preview chip 0.0px CLS on signed-zero-pair and landscape armed symbolic-only 4-action grid
+    document.documentElement.dataset.theme = 'dark';
+    const zpMobileView = await render(PreAlgebraLesson, {
+      spec: L4_SPEC,
+      initialState: createL4StateAtPuzzle(3),
+      renderedMathMap: TEST_L4_MATH_MAP,
+      isGuest: true,
+    });
+    await page.viewport(390, 844);
+    await tick();
+    const mobileTape = document.querySelector('[data-eq-tape="true"]') as HTMLElement;
+    const mobileChip = document.querySelector('[data-armed-preview-chip="mobile"]') as HTMLElement;
+    const tapeHeightBefore = mobileTape.getBoundingClientRect().height;
+    expect(getComputedStyle(mobileChip).visibility).toBe('hidden');
+    await page.getByRole('button', { name: 'Add 5 to both sides' }).click();
+    expect(getComputedStyle(mobileChip).visibility).toBe('visible');
+    expect(mobileChip.textContent?.trim()).toBe('Selected: + 5 both sides');
+    expect(
+      Math.abs(mobileTape.getBoundingClientRect().height - tapeHeightBefore),
+    ).toBeLessThanOrEqual(0.5);
+    assertNoHorizontalOverflow();
+    await zpMobileView.unmount();
+
+    const p6LandscapeView = await render(PreAlgebraLesson, {
+      spec: L4_SPEC,
+      initialState: createL4StateAtPuzzle(5),
+      renderedMathMap: TEST_L4_MATH_MAP,
+      isGuest: true,
+    });
+    await page.viewport(844, 390);
+    await tick();
+    await page.getByRole('button', { name: 'Subtract 2x from both sides' }).click();
+    assertNoHorizontalOverflow();
+    assertTypographyAndTouchTargets(40);
+    const p6StageVisual = document.querySelector('.stage-visual') as HTMLElement;
+    expect(p6StageVisual.scrollHeight).toBeLessThanOrEqual(p6StageVisual.clientHeight + 2);
+    await p6LandscapeView.unmount();
 
     expect(consoleErrors).toEqual([]);
     expect(pageErrors).toEqual([]);

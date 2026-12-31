@@ -12,7 +12,6 @@
     summarizePreAlgebraCompletion,
     updatePreAlgebra,
     type AreaRegionKey,
-    type EquationStepActionSpec,
     type PreAlgebraChoiceOption,
     type PreAlgebraLessonSpec,
     type PreAlgebraMsg,
@@ -24,6 +23,7 @@
     type AlgebraTileDisplayItem,
   } from '#lib/components/molecules/AlgebraTileCanvas.svelte';
   import AreaDistributeStage from '#lib/components/molecules/AreaDistributeStage.svelte';
+  import EquationStepperStage from '#lib/components/molecules/EquationStepperStage.svelte';
   import PanBalanceSvg from '#lib/components/molecules/PanBalanceSvg.svelte';
   import RuleMachineStage from '#lib/components/molecules/RuleMachineStage.svelte';
   import PracticeSessionChrome, {
@@ -166,6 +166,7 @@
   let introPulseKey = $state(0);
   let activeScaleGhost = $state<ScaleGhostSpec | null>(null);
   let scaleGhostKey = $state(0);
+  let stepAnimKey = $state(0);
 
   function focusElementById(id: string) {
     if (typeof document === 'undefined') {
@@ -211,6 +212,10 @@
     isCorrectFeedback || (isComplete && lessonState.completionTier === 'strong'),
   );
 
+  const effectiveNextLesson = $derived(
+    lessonState.spec.isCourseFinale === true ? null : nextLesson,
+  );
+
   const chromeCompletion = $derived.by<PracticeCompletionState | null>(() => {
     if (!isComplete) {
       return null;
@@ -252,16 +257,18 @@
     ) {
       activeScaleGhost = null;
       scaleGhostKey = 0;
+      stepAnimKey = 0;
     }
 
     if (msg.type === 'SubmitAnswer' || msg.type === 'ApplyEquationStep') {
       commitAnimKey += 1;
-      if (
-        msg.type === 'ApplyEquationStep' &&
-        nextState.phase === 'feedback' &&
-        nextState.feedback?.outcome !== 'correct'
-      ) {
-        activeScaleGhost = null;
+      if (msg.type === 'ApplyEquationStep') {
+        if (nextState.currentStepNodeId !== prevState.currentStepNodeId) {
+          stepAnimKey += 1;
+        }
+        if (nextState.phase === 'feedback' && nextState.feedback?.outcome !== 'correct') {
+          activeScaleGhost = null;
+        }
       }
     } else if (msg.type === 'ProbeInput') {
       probePulseKey += 1;
@@ -511,40 +518,6 @@
     }
   }
 
-  function handleStepActionKeydown(
-    event: KeyboardEvent,
-    index: number,
-    actions: readonly EquationStepActionSpec[],
-  ) {
-    if (lessonState.phase !== 'active' || actions.length === 0) {
-      return;
-    }
-    if (event.key === 'Enter') {
-      const current = actions[index];
-      if (current && lessonState.selectedStepActionId === current.id && canSubmit) {
-        event.preventDefault();
-        event.stopPropagation();
-        void handleSubmit();
-      }
-      return;
-    }
-    let nextIndex: number | null = null;
-    if (event.key === 'ArrowRight' || event.key === 'ArrowDown') {
-      nextIndex = (index + 1) % actions.length;
-    } else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') {
-      nextIndex = (index - 1 + actions.length) % actions.length;
-    } else if (event.key === 'Home') {
-      nextIndex = 0;
-    } else if (event.key === 'End') {
-      nextIndex = actions.length - 1;
-    }
-    if (nextIndex !== null) {
-      event.preventDefault();
-      event.stopPropagation();
-      focusElementById(`${safePrefix}-step-act-${nextIndex}`);
-    }
-  }
-
   function handleModalKeydown(event: KeyboardEvent) {
     if (!lessonState.exampleOpen) {
       return;
@@ -738,7 +711,9 @@
 {#snippet stageTopBar()}
   <div class="stage-top-bar">
     {#if currentPuzzle.kind === 'equation-stepper' && currentPuzzle.transitionBadge}
-      <span class="stage-transition-badge">{currentPuzzle.transitionBadge}</span>
+      <span class="stage-transition-badge" data-transition-badge="true">
+        {currentPuzzle.transitionBadge}
+      </span>
     {/if}
     <button
       type="button"
@@ -758,16 +733,14 @@
 {#snippet eqTapeRow(
   equationKey: string,
   opTag: string | null,
-  rowVariant: 'past' | 'active' | 'solved',
+  rowVariant: 'past' | 'solved',
   sizeVariant: 'sm' | 'md' | 'lg',
-  armedPreviewText: string | null,
 )}
   {@const sides = splitEquationSides(equationKey)}
   {@const hasSplitMath =
     sides !== null &&
     hasRenderedMathKey(renderedMathMap, sides.lhs) &&
     hasRenderedMathKey(renderedMathMap, sides.rhs)}
-  {@const isActive = rowVariant === 'active'}
   <div
     class="eq-row eq-row--{rowVariant}"
     class:eq-row--whole={!hasSplitMath}
@@ -783,17 +756,6 @@
         <MathExpression exprKey={sides.rhs} {renderedMathMap} size={sizeVariant} />
         {#if opTag}
           <span class="eq-op-tag">{opTag}</span>
-        {:else if isActive}
-          <span class="eq-armed-slot eq-armed-slot--desktop">
-            <span
-              class="eq-armed-chip"
-              class:is-empty={!armedPreviewText}
-              aria-hidden={!armedPreviewText}
-              data-armed-preview-chip="desktop"
-            >
-              {armedPreviewText ? `Selected: ${armedPreviewText}` : 'Selected: placeholder'}
-            </span>
-          </span>
         {/if}
       </div>
     {:else}
@@ -804,31 +766,7 @@
       <div class="eq-whole-aside">
         {#if opTag}
           <span class="eq-op-tag">{opTag}</span>
-        {:else if isActive}
-          <span class="eq-armed-slot eq-armed-slot--desktop">
-            <span
-              class="eq-armed-chip"
-              class:is-empty={!armedPreviewText}
-              aria-hidden={!armedPreviewText}
-              data-armed-preview-chip="desktop"
-            >
-              {armedPreviewText ? `Selected: ${armedPreviewText}` : 'Selected: placeholder'}
-            </span>
-          </span>
         {/if}
-      </div>
-    {/if}
-
-    {#if isActive}
-      <div class="eq-armed-row-mobile">
-        <span
-          class="eq-armed-chip"
-          class:is-empty={!armedPreviewText}
-          aria-hidden={!armedPreviewText}
-          data-armed-preview-chip="mobile"
-        >
-          {armedPreviewText ? `Selected: ${armedPreviewText}` : 'Selected: placeholder'}
-        </span>
       </div>
     {/if}
   </div>
@@ -850,7 +788,7 @@
     {overviewHref}
     {courseHref}
     {courseTitle}
-    {nextLesson}
+    nextLesson={effectiveNextLesson}
     completion={chromeCompletion}
     class="prealgebra-lesson"
   >
@@ -1081,23 +1019,21 @@
                 </div>
               {:else if intro.variant === 'two-step-undoing'}
                 <div class="intro-l4-wrap" data-intro-variant="two-step-undoing">
-                  <span class="stage-transition-badge">{intro.transitionBadge}</span>
-                  <div class="intro-step-list" aria-label="Sample equation steps">
+                  <span class="stage-transition-badge" data-transition-badge="true">
+                    {intro.transitionBadge}
+                  </span>
+                  <div class="eq-tape" aria-label="Sample equation steps" data-intro-eq-tape="true">
                     {#each intro.steps as step, idx (step.equationKey)}
                       {@const isLast = idx === intro.steps.length - 1}
-                      <div class="intro-step-row" class:intro-step-row--solved={isLast}>
-                        <MathExpression
-                          exprKey={step.equationKey}
-                          {renderedMathMap}
-                          size={isLast ? 'md' : 'sm'}
-                        />
-                        {#if step.opTag}
-                          <span class="eq-op-tag">{step.opTag}</span>
-                        {/if}
-                      </div>
+                      {@render eqTapeRow(
+                        step.equationKey,
+                        step.opTag,
+                        isLast ? 'solved' : 'past',
+                        isLast ? 'lg' : 'sm',
+                      )}
                     {/each}
                   </div>
-                  <div class="proof-pill proof-pill--leaf">
+                  <div class="sub-check-bar" data-intro-check="true">
                     <span>LHS = RHS check:</span>
                     <MathExpression exprKey={intro.dummyCheckKey} {renderedMathMap} size="sm" />
                   </div>
@@ -1288,7 +1224,7 @@
                   {/if}
                 {:else if currentPuzzle.claimVariant === 'partial-division'}
                   {#if !visualState.revealProof}
-                    <div class="claim-dual-cards">
+                    <div class="claim-dual-cards" data-partial-division-state="pre-commit">
                       <div class="claim-panel">
                         <span class="claim-panel-title">Original equation</span>
                         <MathExpression
@@ -1298,7 +1234,7 @@
                         />
                       </div>
                       <div class="claim-panel">
-                        <span class="claim-panel-title">Claimed first step</span>
+                        <span class="claim-panel-title">Priya's first step</span>
                         <MathExpression
                           exprKey={currentPuzzle.badStepKey}
                           {renderedMathMap}
@@ -1312,15 +1248,24 @@
                       </div>
                     </div>
                   {:else}
-                    <div class="claim-dual-cards">
-                      <div class="claim-panel claim-panel--leaf">
-                        <span class="claim-panel-title">Divide every term</span>
+                    <div class="claim-dual-cards" data-partial-division-state="revealed">
+                      <div
+                        class="claim-panel claim-panel--leaf"
+                        data-partial-division-proof="valid"
+                      >
+                        <span class="claim-panel-title">Divide every term by 2</span>
                         <MathExpression
                           exprKey={currentPuzzle.goodStepKey}
                           {renderedMathMap}
                           size="lg"
                         />
-                        <div class="proof-pill proof-pill--leaf">
+                        <AlgebraTileCanvas
+                          mode="rack"
+                          items={buildTileItems(1, 3)}
+                          compact={true}
+                          centered={true}
+                        />
+                        <div class="proof-pill proof-pill--leaf" data-counterexample-proof="valid">
                           <MathExpression
                             exprKey={currentPuzzle.goodCheckKey}
                             {renderedMathMap}
@@ -1328,14 +1273,25 @@
                           />
                         </div>
                       </div>
-                      <div class="claim-panel claim-panel--amber">
-                        <span class="claim-panel-title">Claim fails check</span>
+                      <div
+                        class="claim-panel claim-panel--amber"
+                        data-partial-division-proof="invalid"
+                      >
+                        <span class="claim-panel-title">Priya's claim fails check</span>
                         <MathExpression
                           exprKey={currentPuzzle.badStepKey}
                           {renderedMathMap}
                           size="lg"
                         />
-                        <div class="proof-pill proof-pill--amber">
+                        <MathExpression
+                          exprKey={currentPuzzle.badRootKey}
+                          {renderedMathMap}
+                          size="md"
+                        />
+                        <div
+                          class="proof-pill proof-pill--amber"
+                          data-counterexample-proof="invalid"
+                        >
                           <MathExpression
                             exprKey={currentPuzzle.badCheckKey}
                             {renderedMathMap}
@@ -1654,50 +1610,23 @@
                 {/if}
               </div>
             {:else if currentPuzzle.kind === 'equation-stepper' && visualState.kind === 'equation-stepper'}
-              {@const visibleHistory = visualState.stepHistory.slice(-3)}
-              <div
-                class="stepper-stage"
-                data-stepper-mode={visualState.visualMode}
-                data-stepper-node={visualState.currentNodeId}
-              >
-                {#if (visualState.visualMode === 'pan-balance' || visualState.visualMode === 'linked-pan') && visualState.kinematics && visualState.leftPanLayout && visualState.rightPanLayout}
-                  <div class="stepper-upper">
-                    <div class="balance-svg-wrap">
-                      <PanBalanceSvg
-                        kinematics={visualState.kinematics}
-                        leftPanLayout={visualState.leftPanLayout}
-                        rightPanLayout={visualState.rightPanLayout}
-                        ghost={activeScaleGhost}
-                        animKey={scaleGhostKey}
-                      />
-                    </div>
-                  </div>
-                {/if}
-
-                <div class="eq-tape" aria-label="Equation steps" data-eq-tape="true">
-                  {#each visibleHistory as entry, hIdx (`${entry.nodeId}-${hIdx}`)}
-                    {@render eqTapeRow(entry.equationKey, entry.opTag, 'past', 'sm', null)}
-                  {/each}
-                  {@render eqTapeRow(
-                    visualState.currentEquationKey,
-                    null,
-                    visualState.isSolvedNode ? 'solved' : 'active',
-                    'lg',
-                    visualState.isSolvedNode ? null : visualState.armedPreviewText,
-                  )}
-                </div>
-
-                {#if visualState.showSubstitutionProof && visualState.substitutionKey}
-                  <div class="sub-check-bar" data-substitution-check="true">
-                    <span>Substitution check:</span>
-                    <MathExpression
-                      exprKey={visualState.substitutionKey}
-                      {renderedMathMap}
-                      size="sm"
-                    />
-                  </div>
-                {/if}
-              </div>
+              <EquationStepperStage
+                section="visual"
+                idPrefix="{safePrefix}-step"
+                puzzle={currentPuzzle}
+                {visualState}
+                {renderedMathMap}
+                locked={lessonState.phase !== 'active'}
+                feedbackOutcome={lessonState.feedback?.outcome ?? null}
+                {canSubmit}
+                activeGhost={activeScaleGhost}
+                {scaleGhostKey}
+                {stepAnimKey}
+                showTransitionBadge={false}
+                onSelectAction={handleSelectEquationStep}
+                onResetPuzzle={handleResetPuzzle}
+                onApplyStep={handleSubmit}
+              />
             {:else}
               <div class="stage-fallback">
                 <p class="claim-context">
@@ -1888,62 +1817,23 @@
               {/each}
             </div>
           {:else if currentPuzzle.kind === 'equation-stepper' && visualState.kind === 'equation-stepper'}
-            {@const activeNode = currentPuzzle.nodes[visualState.currentNodeId]}
-            {@const showStepReset =
-              visualState.stepHistory.length > 0 &&
-              !visualState.isSolvedNode &&
-              lessonState.phase === 'active'}
-            <div class="stepper-controls-head">
-              <p
-                class="helper-caption"
-                class:is-hidden-locked={visualState.hideActiveHelperCaption}
-                aria-hidden={visualState.hideActiveHelperCaption}
-              >
-                Pick the next balanced step
-              </p>
-              {#if showStepReset}
-                <button
-                  type="button"
-                  id="{safePrefix}-stepper-reset"
-                  class="kc-btn kc-btn--outline kc-btn--quiet stepper-reset-btn"
-                  onclick={handleResetPuzzle}
-                >
-                  Start Over
-                </button>
-              {/if}
-            </div>
-
-            {#if activeNode && !visualState.isSolvedNode}
-              <div
-                class="step-actions-grid"
-                class:step-actions-grid--4={activeNode.actions.length >= 4}
-                role="group"
-                aria-label="Equation step choices"
-              >
-                {#each activeNode.actions as act, idx (act.id)}
-                  {@const isSelected = visualState.selectedActionId === act.id}
-                  {@const stepVariant =
-                    lessonState.phase !== 'active' && isRetryFeedback && isSelected
-                      ? 'kc-btn--miss'
-                      : isSelected
-                        ? 'kc-btn--selected'
-                        : 'kc-btn--outline'}
-                  <button
-                    type="button"
-                    id="{safePrefix}-step-act-{idx}"
-                    class="kc-btn step-btn {stepVariant}"
-                    disabled={lessonState.phase !== 'active'}
-                    aria-pressed={isSelected}
-                    data-step-action={act.id}
-                    data-step-armed={isSelected ? 'true' : 'false'}
-                    onclick={() => handleSelectEquationStep(act.id)}
-                    onkeydown={(event) => handleStepActionKeydown(event, idx, activeNode.actions)}
-                  >
-                    {act.label}
-                  </button>
-                {/each}
-              </div>
-            {/if}
+            <EquationStepperStage
+              section="controls"
+              idPrefix="{safePrefix}-step"
+              puzzle={currentPuzzle}
+              {visualState}
+              {renderedMathMap}
+              locked={lessonState.phase !== 'active'}
+              feedbackOutcome={lessonState.feedback?.outcome ?? null}
+              {canSubmit}
+              activeGhost={activeScaleGhost}
+              {scaleGhostKey}
+              {stepAnimKey}
+              showTransitionBadge={false}
+              onSelectAction={handleSelectEquationStep}
+              onResetPuzzle={handleResetPuzzle}
+              onApplyStep={handleSubmit}
+            />
           {:else if currentPuzzle.kind === 'multi-select-equiv' && visualState.kind === 'multi-select-equiv'}
             <p class="helper-caption is-hidden-locked" aria-hidden="true">Pick all that match</p>
           {/if}
@@ -2310,17 +2200,33 @@
                 </div>
               </div>
             {:else}
-              <div class="example-demo-steps">
-                <div class="example-demo-step-row">
-                  <MathExpression exprKey="x-2=4" {renderedMathMap} size="md" />
-                  <span class="eq-op-tag">+ 2 both sides</span>
+              <div
+                class="example-signed-rail"
+                role="region"
+                aria-label="Example signed tiles: left side holds 1 positive x-bar and 2 negative 1-tiles, equals right side holding 4 positive 1-tiles"
+                data-example-signed-preview="true"
+              >
+                <div class="example-signed-side">
+                  <AlgebraTileCanvas
+                    mode="rack"
+                    items={[{ kind: 'x-pos' }, { kind: 'one-neg' }, { kind: 'one-neg' }]}
+                    compact={true}
+                    centered={true}
+                  />
                 </div>
-                <div class="example-demo-step-row example-demo-step-row--solved">
-                  <MathExpression exprKey="x=6" {renderedMathMap} size="md" />
-                  <span class="proof-pill proof-pill--leaf">
-                    <span>Check:</span>
-                    <MathExpression exprKey="6-2=4" {renderedMathMap} size="sm" />
-                  </span>
+                <span class="example-signed-eq" aria-hidden="true">=</span>
+                <div class="example-signed-side">
+                  <AlgebraTileCanvas
+                    mode="rack"
+                    items={[
+                      { kind: 'one-pos' },
+                      { kind: 'one-pos' },
+                      { kind: 'one-pos' },
+                      { kind: 'one-pos' },
+                    ]}
+                    compact={true}
+                    centered={true}
+                  />
                 </div>
               </div>
               <div class="example-demo-row">
@@ -2332,6 +2238,18 @@
                 />
                 <ArrowRight size={14} aria-hidden="true" />
                 <span class="intro-zp-zero">0</span>
+              </div>
+              <div
+                class="eq-tape eq-tape--example"
+                aria-label="Example equation steps"
+                data-example-eq-tape="true"
+              >
+                {@render eqTapeRow('x-2=4', '+ 2 both sides', 'past', 'sm')}
+                {@render eqTapeRow('x=6', null, 'solved', 'md')}
+              </div>
+              <div class="proof-pill proof-pill--leaf">
+                <span>Check:</span>
+                <MathExpression exprKey="6-2=4" {renderedMathMap} size="sm" />
               </div>
             {/if}
           </div>
@@ -2948,23 +2866,6 @@
     color: var(--color-success-fg);
   }
 
-  .stepper-stage {
-    width: 100%;
-    max-width: 620px;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 8px;
-  }
-
-  .stepper-upper {
-    width: 100%;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-  }
-
   .eq-tape {
     width: 100%;
     max-width: 560px;
@@ -2979,28 +2880,28 @@
     z-index: var(--z-guide);
   }
 
+  .eq-tape--example {
+    max-width: 400px;
+    padding: 7px 10px;
+    gap: 4px;
+  }
+
   .eq-row {
     display: grid;
-    grid-template-columns: 1fr 24px 1fr;
+    grid-template-columns: minmax(0, 1fr) 24px minmax(0, 1fr);
     align-items: center;
     position: relative;
     min-height: 28px;
   }
 
   .eq-row--whole {
-    grid-template-columns: 1fr auto 1fr;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
     column-gap: 8px;
   }
 
   .eq-row--past {
     opacity: 0.72;
     font-size: 15px;
-  }
-
-  .eq-row--active {
-    padding: 3px 6px;
-    border-radius: 8px;
-    background-color: var(--color-surface-subtle);
   }
 
   .eq-row--solved {
@@ -3050,41 +2951,6 @@
     min-width: 0;
   }
 
-  /* Reserved inline slot prevents vertical or horizontal layout shift when arming a step. */
-  .eq-armed-slot {
-    display: inline-flex;
-    align-items: center;
-    justify-content: flex-end;
-    min-height: 24px;
-    flex-shrink: 0;
-  }
-
-  .eq-armed-row-mobile {
-    display: none;
-    grid-column: 1 / -1;
-    justify-content: center;
-    min-height: 24px;
-  }
-
-  .eq-armed-chip {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    padding: 1px 9px;
-    border-radius: 999px;
-    font-family: var(--font-sans);
-    font-size: 14px;
-    font-weight: 700;
-    background-color: var(--color-brand-subtle);
-    border: 1px solid var(--color-brand-border);
-    color: var(--color-brand-subtle-fg);
-    white-space: nowrap;
-  }
-
-  .eq-armed-chip.is-empty {
-    visibility: hidden;
-  }
-
   .sub-check-bar {
     width: 100%;
     max-width: 560px;
@@ -3103,66 +2969,65 @@
     z-index: var(--z-badge);
   }
 
-  .stepper-controls-head {
-    width: 100%;
-    max-width: 580px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 10px;
-    flex-wrap: wrap;
-  }
-
-  .step-actions-grid {
-    display: grid;
-    gap: 8px;
-    width: 100%;
-    max-width: 620px;
-    grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
-  }
-
-  .step-actions-grid--4 {
-    grid-template-columns: repeat(2, 1fr);
-    max-width: 580px;
-  }
-
-  .step-btn {
-    min-height: 48px;
-    padding: 6px 14px 8px;
-    font-size: 15px;
-    white-space: normal;
-    text-align: center;
-  }
-
   .example-modal__scale {
     width: 100%;
     display: flex;
     justify-content: center;
   }
 
-  .intro-step-list {
+  .example-signed-rail {
     width: 100%;
-    max-width: 440px;
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-  }
-
-  .intro-step-row {
-    display: flex;
+    max-width: 400px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 30px minmax(0, 1fr);
     align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    padding: 8px 12px;
-    border-radius: 10px;
+    gap: 6px;
+    padding: 8px 10px;
+    border-radius: 12px;
     background-color: var(--color-surface);
     border: 1.5px solid var(--color-border);
   }
 
-  .intro-step-row--solved {
+  .example-signed-side {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 0;
+  }
+
+  .example-signed-side :global(.tile-rack) {
+    min-height: 0;
+    gap: 4px;
+  }
+
+  .example-signed-side :global(.alg-tile--x-pos),
+  .example-signed-side :global(.alg-tile--x-neg) {
+    width: 54px;
+    height: 24px;
+    font-size: 14px;
+  }
+
+  .example-signed-side :global(.alg-tile--one-pos),
+  .example-signed-side :global(.alg-tile--one-neg) {
+    width: 24px;
+    height: 24px;
+    font-size: 14px;
+  }
+
+  .example-signed-eq {
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
     background-color: var(--color-success-subtle);
-    border-color: var(--color-success-border);
+    border: 1.5px solid var(--color-success-border);
     color: var(--color-success-fg);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-family: var(--font-display);
+    font-size: 16px;
+    font-weight: 700;
+    margin: 0 auto;
   }
 
   .eq-op-tag {
@@ -4346,6 +4211,15 @@
       gap: 7px;
     }
 
+    .stage-top-bar .see-example-pill {
+      order: 0;
+    }
+
+    .stage-top-bar .stage-transition-badge {
+      order: 1;
+      margin: 0 auto;
+    }
+
     .balance-pan-labels {
       grid-template-columns: 1fr 1fr;
       gap: 6px;
@@ -4357,27 +4231,9 @@
       justify-self: center;
     }
 
-    .eq-row--active {
-      row-gap: 4px;
-    }
-
-    .eq-armed-slot--desktop {
-      display: none;
-    }
-
-    .eq-armed-row-mobile {
-      display: flex;
-    }
-
-    .step-actions-grid,
-    .step-actions-grid--4 {
-      grid-template-columns: 1fr;
-      gap: 6px;
-    }
-
-    .step-btn {
-      min-height: 44px;
-      padding: 4px 12px 5px;
+    .eq-tape {
+      padding: 6px 10px;
+      gap: 3px;
     }
 
     .ms-proof-list {
@@ -4623,12 +4479,8 @@
       max-width: 336px;
     }
 
-    .stepper-stage {
-      gap: 4px;
-    }
-
-    .stepper-stage .balance-svg-wrap {
-      max-width: 326px;
+    .intro-l4-wrap {
+      gap: 5px;
     }
 
     .balance-pan-labels {
@@ -4654,19 +4506,6 @@
       padding: 3px 10px;
       gap: 6px;
       font-size: 14px;
-    }
-
-    .step-actions-grid,
-    .step-actions-grid--4 {
-      grid-template-columns: 1fr;
-      gap: 5px;
-    }
-
-    .step-btn {
-      min-height: 44px;
-      padding: 4px 10px 5px;
-      font-size: 14px;
-      line-height: 1.15;
     }
 
     .choice-btn {

@@ -1,0 +1,778 @@
+{
+  "schemaVersion": 2,
+  "id": "math-s3-16-u5-two-step-equations-undoing",
+  "slug": "two-step-equations-undoing",
+  "subject": "mathematics",
+  "stage": 3,
+  "unitNumber": 5,
+  "lessonNumber": 2,
+  "title": "Two-Step Equations & Undoing Order",
+  "mobileTitle": "Two-Step Equations",
+  "meta": "Stage 3 | Unit 5 | Lesson 2",
+  "license": "CC-BY-SA-4.0",
+  "reviewStatus": "in-review",
+  "prerequisites": ["math-s3-16-u5-equations-as-balanced-scales"],
+  "isCourseFinale": true,
+  "dualCue": {
+    "xPos": "leaf-solid",
+    "onePos": "sky-hatch",
+    "neg": "coral-crosshatch"
+  },
+  "intro": {
+    "variant": "two-step-undoing",
+    "pillLabel": "See it first",
+    "heading": "Undoing two steps and checking your root",
+    "caption": "Undo one operation at a time on both sides, then plug your answer back in to verify.",
+    "startCtaLabel": "Start Practice",
+    "transitionBadge": "Signed tiles replace pans for negatives",
+    "steps": [
+      { "equationKey": "2x+1=9", "opTag": "- 1 both sides" },
+      { "equationKey": "2x=8", "opTag": "/ 2 both sides" },
+      { "equationKey": "x=4", "opTag": null }
+    ],
+    "dummyCheckKey": "chk_intro_l4",
+    "katexKeys": [
+      "2x+1=9",
+      "2x=8",
+      "x=4",
+      "2x+1",
+      "9",
+      "2x",
+      "8",
+      "x",
+      "4",
+      "chk_intro_l4"
+    ]
+  },
+  "completion": {
+    "strongTitle": "Nice work!",
+    "strongBody": "You solved two-step, parenthesized, signed, and two-sided equations by applying inverse operations to both sides and checking by substitution.",
+    "growingTitle": "Good practice!",
+    "growingBody": "You worked through undoing order, negative coefficients, and substitution checks step by step.",
+    "trickyTitle": "That set was tricky.",
+    "trickyBody": "Multi-step equations with negative signs take practice. Run this set again now that you have seen each step-by-step proof.",
+    "courseCompleteTitle": "Stage 3 Pre-Algebra complete!",
+    "courseCompleteKicker": "All 4 Lessons Finished"
+  },
+  "puzzles": [
+    {
+      "id": "L4-P1",
+      "kind": "equation-stepper",
+      "visualMode": "linked-pan",
+      "diagnosticTag": "operational-equals-unbalanced-move",
+      "prompt": "Undo the operations in order to solve 2x + 3 = 11.",
+      "startNodeId": "n0",
+      "targetNodeId": "done",
+      "substitutionKey": "chk_l4_p1",
+      "canonicalPath": ["n0", "n1", "done"],
+      "nodes": {
+        "n0": {
+          "equationKey": "2x+3=11",
+          "left": { "x": 2, "ones": 3 },
+          "right": { "x": 0, "ones": 11 },
+          "actions": [
+            {
+              "id": "sub3",
+              "label": "Subtract 3 from both sides",
+              "opTag": "- 3 both sides",
+              "previewTag": "- 3 both sides",
+              "ghost": { "type": "remove-ones", "count": 3 },
+              "nextNodeId": "n1"
+            },
+            {
+              "id": "add3",
+              "label": "Add 3 to both sides",
+              "previewTag": "+ 3 both sides",
+              "miss": {
+                "title": "Use the inverse operation.",
+                "body": "Adding 3 turns + 3 into + 6 instead of clearing the constant term."
+              }
+            },
+            {
+              "id": "div2",
+              "label": "Divide both sides by 2",
+              "previewTag": "/ 2 both sides",
+              "miss": {
+                "title": "Undo + 3 before dividing.",
+                "body": "Dividing first splits the 3 ones in half. Clear + 3 first to keep whole numbers."
+              }
+            }
+          ]
+        },
+        "n1": {
+          "equationKey": "2x=8",
+          "left": { "x": 2, "ones": 0 },
+          "right": { "x": 0, "ones": 8 },
+          "actions": [
+            {
+              "id": "div2",
+              "label": "Divide both sides by 2",
+              "opTag": "/ 2 both sides",
+              "previewTag": "/ 2 both sides",
+              "ghost": { "type": "remove-x", "count": 1 },
+              "nextNodeId": "done"
+            },
+            {
+              "id": "sub2",
+              "label": "Subtract 2 from both sides",
+              "previewTag": "- 2 both sides",
+              "miss": {
+                "title": "2 multiplies x.",
+                "body": "2x means 2 times x, not x + 2. Which inverse operation undoes multiplication?"
+              }
+            },
+            {
+              "id": "mul2",
+              "label": "Multiply both sides by 2",
+              "previewTag": "* 2 both sides",
+              "miss": {
+                "title": "Multiplying doubles both sides.",
+                "body": "Multiplying by 2 turns 2x into 4x. Undo multiplying by 2 using its inverse."
+              }
+            }
+          ]
+        },
+        "done": {
+          "equationKey": "x=4",
+          "left": { "x": 1, "ones": 0 },
+          "right": { "x": 0, "ones": 4 },
+          "actions": []
+        }
+      },
+      "katexKeys": [
+        "2x+3=11",
+        "2x=8",
+        "x=4",
+        "2x+3",
+        "11",
+        "2x",
+        "8",
+        "x",
+        "4",
+        "chk_l4_p1"
+      ],
+      "exampleSpec": {
+        "format": "stepper-pan",
+        "title": "Isolating x with balanced pan moves",
+        "bullets": [
+          "Apply the exact same move to both pans to stay level.",
+          "Select a move, then press Apply Step to isolate x."
+        ],
+        "katexKeys": ["x+2", "6", "x", "4"]
+      },
+      "hit": {
+        "title": "Clean two-step solve.",
+        "body": "Subtracting 3 leaves 2x = 8, and dividing by 2 gives x = 4. Checking 2(4) + 3 confirms 11."
+      },
+      "missReveal": {
+        "title": "Undoing + 3 then times 2 gives x = 4.",
+        "body": "Subtracting 3 from both sides leaves 2x = 8, and dividing both sides by 2 gives x = 4. Checking 2(4) + 3 confirms 11."
+      }
+    },
+    {
+      "id": "L4-P2",
+      "kind": "broken-claim",
+      "claimVariant": "partial-division",
+      "diagnosticTag": "negative-distribution-sign-drop",
+      "context": "Priya divided 2x and 14 by 2 in 2x + 6 = 14, writing x + 6 = 7 and x = 1.",
+      "prompt": "Is Priya's first step valid?",
+      "equationKey": "2x+6=14",
+      "badStepKey": "x+6=7",
+      "goodStepKey": "x+3=7",
+      "badRootKey": "x=1",
+      "badCheckKey": "chk_l4_p2_bad",
+      "goodCheckKey": "chk_l4_p2_ok",
+      "choices": [
+        { "value": "yes", "label": "Yes, it is valid" },
+        { "value": "no", "label": "No, 6 must also be divided by 2" }
+      ],
+      "correctValue": "no",
+      "katexKeys": [
+        "2x+6=14",
+        "x+6=7",
+        "x+3=7",
+        "x=1",
+        "x=4",
+        "2x+6",
+        "14",
+        "x+6",
+        "7",
+        "x+3",
+        "x",
+        "1",
+        "4",
+        "chk_l4_p2_bad",
+        "chk_l4_p2_ok"
+      ],
+      "exampleSpec": {
+        "format": "broken-claim",
+        "title": "Testing a claim with a counterexample",
+        "bullets": [
+          "Test more than one value instead of trusting a single example.",
+          "One counterexample is enough to prove an always claim false."
+        ]
+      },
+      "hit": {
+        "title": "Sharp catch.",
+        "body": "Dividing the entire left side by 2 halves both 2x and 6 to give x + 3 = 7 (x = 4). Checking x = 1 fails: 2(1) + 6 = 8."
+      },
+      "miss": {
+        "title": "Every term must be divided by 2.",
+        "body": "Splitting the full left side (2x + 6) into two equal halves yields x + 3 = 7, so x = 4. Priya's x = 1 fails the check because 2(1) + 6 equals 8, not 14."
+      }
+    },
+    {
+      "id": "L4-P3",
+      "kind": "equation-stepper",
+      "visualMode": "linked-pan",
+      "diagnosticTag": "operational-equals-unbalanced-move",
+      "prompt": "Solve 3(x + 2) = 15. Dividing by 3 first or distributing first both work.",
+      "startNodeId": "n0",
+      "targetNodeId": "done",
+      "substitutionKey": "chk_l4_p3",
+      "canonicalPath": ["n0", "divPath", "done"],
+      "nodes": {
+        "n0": {
+          "equationKey": "3(x+2)=15",
+          "groups": 3,
+          "groupContents": { "x": 1, "ones": 2 },
+          "right": { "x": 0, "ones": 15, "alignGroups": 3 },
+          "actions": [
+            {
+              "id": "div3",
+              "label": "Divide both sides by 3",
+              "opTag": "/ 3 both sides",
+              "previewTag": "/ 3 both sides",
+              "ghost": { "type": "remove-x", "count": 2 },
+              "nextNodeId": "divPath"
+            },
+            {
+              "id": "dist3",
+              "label": "Distribute 3 across (x + 2)",
+              "opTag": "Distribute 3",
+              "previewTag": "Distribute 3",
+              "nextNodeId": "distPath1"
+            },
+            {
+              "id": "sub2",
+              "label": "Subtract 2 from both sides",
+              "previewTag": "- 2 both sides",
+              "miss": {
+                "title": "The + 2 sits inside 3 groups.",
+                "body": "Each of the 3 groups contains + 2, so the left side holds 6 ones in total, not 2. Deal with the outer factor of 3 first."
+              }
+            }
+          ]
+        },
+        "divPath": {
+          "equationKey": "x+2=5",
+          "left": { "x": 1, "ones": 2 },
+          "right": { "x": 0, "ones": 5 },
+          "actions": [
+            {
+              "id": "sub2",
+              "label": "Subtract 2 from both sides",
+              "opTag": "- 2 both sides",
+              "previewTag": "- 2 both sides",
+              "ghost": { "type": "remove-ones", "count": 2 },
+              "nextNodeId": "done"
+            },
+            {
+              "id": "add2",
+              "label": "Add 2 to both sides",
+              "previewTag": "+ 2 both sides",
+              "miss": {
+                "title": "Use the inverse of + 2.",
+                "body": "Adding 2 changes + 2 into + 4 instead of isolating x. Which inverse operation cancels + 2?"
+              }
+            }
+          ]
+        },
+        "distPath1": {
+          "equationKey": "3x+6=15",
+          "left": { "x": 3, "ones": 6 },
+          "right": { "x": 0, "ones": 15 },
+          "actions": [
+            {
+              "id": "sub6",
+              "label": "Subtract 6 from both sides",
+              "opTag": "- 6 both sides",
+              "previewTag": "- 6 both sides",
+              "ghost": { "type": "remove-ones", "count": 3 },
+              "nextNodeId": "distPath2"
+            },
+            {
+              "id": "sub2",
+              "label": "Subtract 2 from both sides",
+              "previewTag": "- 2 both sides",
+              "miss": {
+                "title": "Clear the full constant term.",
+                "body": "After distributing 3, the constant term is + 6 rather than + 2. Which move clears the entire constant term?"
+              }
+            }
+          ]
+        },
+        "distPath2": {
+          "equationKey": "3x=9",
+          "left": { "x": 3, "ones": 0 },
+          "right": { "x": 0, "ones": 9 },
+          "actions": [
+            {
+              "id": "div3",
+              "label": "Divide both sides by 3",
+              "opTag": "/ 3 both sides",
+              "previewTag": "/ 3 both sides",
+              "ghost": { "type": "remove-x", "count": 2 },
+              "nextNodeId": "done"
+            },
+            {
+              "id": "sub3",
+              "label": "Subtract 3 from both sides",
+              "previewTag": "- 3 both sides",
+              "miss": {
+                "title": "3 multiplies x.",
+                "body": "3x means 3 times x, not x + 3. Which inverse operation undoes multiplication?"
+              }
+            }
+          ]
+        },
+        "done": {
+          "equationKey": "x=3",
+          "left": { "x": 1, "ones": 0 },
+          "right": { "x": 0, "ones": 3 },
+          "actions": []
+        }
+      },
+      "katexKeys": [
+        "3(x+2)=15",
+        "x+2=5",
+        "3x+6=15",
+        "3x=9",
+        "x=3",
+        "3(x+2)",
+        "15",
+        "x+2",
+        "5",
+        "3x+6",
+        "3x",
+        "9",
+        "x",
+        "3",
+        "chk_l4_p3"
+      ],
+      "exampleSpec": {
+        "format": "stepper-pan",
+        "title": "Isolating x with balanced pan moves",
+        "bullets": [
+          "Apply the exact same move to both pans to stay level.",
+          "Select a move, then press Apply Step to isolate x."
+        ],
+        "katexKeys": ["x+2", "6", "x", "4"]
+      },
+      "hit": {
+        "title": "Flexible strategy.",
+        "body": "Both dividing by 3 first and distributing first lead cleanly to x = 3. Checking 3(3 + 2) confirms 15."
+      },
+      "missReveal": {
+        "title": "Both valid paths reach x = 3.",
+        "body": "Dividing both sides by 3 gives x + 2 = 5 and x = 3; distributing first gives 3x + 6 = 15, 3x = 9, and x = 3. Checking 3(3 + 2) confirms 15."
+      }
+    },
+    {
+      "id": "L4-P4",
+      "kind": "equation-stepper",
+      "visualMode": "signed-zero-pair",
+      "transitionBadge": "Signed tiles replace pans for negatives",
+      "diagnosticTag": "operational-equals-unbalanced-move",
+      "prompt": "Use signed zero-pairs to solve 2x - 5 = 9.",
+      "startNodeId": "n0",
+      "targetNodeId": "done",
+      "substitutionKey": "chk_l4_p4",
+      "canonicalPath": ["n0", "n1", "done"],
+      "nodes": {
+        "n0": {
+          "equationKey": "2x-5=9",
+          "left": { "x": 2, "ones": -5 },
+          "right": { "x": 0, "ones": 9 },
+          "actions": [
+            {
+              "id": "add5",
+              "label": "Add 5 to both sides",
+              "opTag": "+ 5 both sides",
+              "previewTag": "+ 5 both sides",
+              "nextNodeId": "n1"
+            },
+            {
+              "id": "sub5",
+              "label": "Subtract 5 from both sides",
+              "previewTag": "- 5 both sides",
+              "miss": {
+                "title": "Use the opposite sign.",
+                "body": "Subtracting 5 from -5 produces -10 instead of zero. Which signed move cancels -5 into zero-pairs?"
+              }
+            },
+            {
+              "id": "div2",
+              "label": "Divide both sides by 2",
+              "previewTag": "/ 2 both sides",
+              "miss": {
+                "title": "Cancel -5 first.",
+                "body": "Dividing first splits -5 in half. Clear the -5 constant term first so both sides stay whole numbers."
+              }
+            }
+          ]
+        },
+        "n1": {
+          "equationKey": "2x=14",
+          "left": { "x": 2, "ones": 0, "cancelledPairs": 5 },
+          "right": { "x": 0, "ones": 14 },
+          "actions": [
+            {
+              "id": "div2",
+              "label": "Divide both sides by 2",
+              "opTag": "/ 2 both sides",
+              "previewTag": "/ 2 both sides",
+              "nextNodeId": "done"
+            },
+            {
+              "id": "sub2",
+              "label": "Subtract 2 from both sides",
+              "previewTag": "- 2 both sides",
+              "miss": {
+                "title": "2 multiplies x.",
+                "body": "2x means 2 times x, not x + 2. Which inverse operation undoes multiplying by 2?"
+              }
+            }
+          ]
+        },
+        "done": {
+          "equationKey": "x=7",
+          "left": { "x": 1, "ones": 0 },
+          "right": { "x": 0, "ones": 7 },
+          "actions": []
+        }
+      },
+      "katexKeys": [
+        "2x-5=9",
+        "2x=14",
+        "x=7",
+        "2x-5",
+        "9",
+        "2x",
+        "14",
+        "x",
+        "7",
+        "+5",
+        "-5",
+        "chk_l4_p4"
+      ],
+      "exampleSpec": {
+        "format": "stepper-signed",
+        "title": "Undoing signed terms on both sides",
+        "bullets": [
+          "Use the inverse operation on both sides to cancel extra terms.",
+          "Plug your final x back into the equation to verify equality."
+        ],
+        "katexKeys": ["x-2", "4", "x", "6"]
+      },
+      "hit": {
+        "title": "Beyond physical weights.",
+        "body": "Adding +5 zero-pairs cancels -5 to leave 2x = 14, and dividing by 2 gives x = 7. Checking 2(7) - 5 confirms 9."
+      },
+      "missReveal": {
+        "title": "Adding 5 then dividing by 2 gives x = 7.",
+        "body": "Adding +5 zero-pairs to both sides cancels -5 to leave 2x = 14, and dividing by 2 gives x = 7. Checking 2(7) - 5 confirms 9."
+      }
+    },
+    {
+      "id": "L4-P5",
+      "kind": "equation-stepper",
+      "visualMode": "symbolic-only",
+      "subLeftPendingKey": "-3x+4",
+      "subRightPendingKey": "13",
+      "diagnosticTag": "negative-distribution-sign-drop",
+      "prompt": "Solve -3x + 4 = 13. Watch the negative coefficient on x.",
+      "startNodeId": "n0",
+      "targetNodeId": "done",
+      "substitutionKey": "chk_l4_p5",
+      "canonicalPath": ["n0", "n1", "done"],
+      "nodes": {
+        "n0": {
+          "equationKey": "-3x+4=13",
+          "actions": [
+            {
+              "id": "sub4",
+              "label": "Subtract 4 from both sides",
+              "opTag": "- 4 both sides",
+              "previewTag": "- 4 both sides",
+              "nextNodeId": "n1"
+            },
+            {
+              "id": "add4",
+              "label": "Add 4 to both sides",
+              "previewTag": "+ 4 both sides",
+              "miss": {
+                "title": "Check the sign on + 4.",
+                "body": "Adding 4 changes + 4 into + 8 instead of clearing it. Which inverse operation cancels + 4?"
+              }
+            },
+            {
+              "id": "divNeg3",
+              "label": "Divide both sides by -3",
+              "previewTag": "/ (-3) both sides",
+              "miss": {
+                "title": "Clear the constant term first.",
+                "body": "Dividing before clearing + 4 splits 4 by -3 into a fraction. Clear + 4 before undoing the coefficient."
+              }
+            }
+          ]
+        },
+        "n1": {
+          "equationKey": "-3x=9",
+          "actions": [
+            {
+              "id": "divNeg3",
+              "label": "Divide both sides by -3",
+              "opTag": "/ (-3) both sides",
+              "previewTag": "/ (-3) both sides",
+              "nextNodeId": "done"
+            },
+            {
+              "id": "div3",
+              "label": "Divide both sides by 3",
+              "previewTag": "/ 3 both sides",
+              "diagnosticTag": "negative-distribution-sign-drop",
+              "miss": {
+                "title": "That leaves -x, not x.",
+                "body": "Dividing -3x by +3 leaves -x = 3. What divisor turns the full coefficient -3 into +1?"
+              }
+            },
+            {
+              "id": "add3",
+              "label": "Add 3 to both sides",
+              "previewTag": "+ 3 both sides",
+              "miss": {
+                "title": "-3 multiplies x.",
+                "body": "In -3x, the -3 is a factor multiplying x, not subtraction. Which inverse operation undoes multiplication by -3?"
+              }
+            }
+          ]
+        },
+        "done": {
+          "equationKey": "x=-3",
+          "actions": []
+        }
+      },
+      "katexKeys": [
+        "-3x+4=13",
+        "-3x=9",
+        "x=-3",
+        "-3x+4",
+        "13",
+        "-3x",
+        "9",
+        "x",
+        "-3",
+        "chk_l4_p5"
+      ],
+      "exampleSpec": {
+        "format": "stepper-signed",
+        "title": "Undoing signed terms on both sides",
+        "bullets": [
+          "Use the inverse operation on both sides to cancel extra terms.",
+          "Plug your final x back into the equation to verify equality."
+        ],
+        "katexKeys": ["x-2", "4", "x", "6"]
+      },
+      "hit": {
+        "title": "Negative sign mastered.",
+        "body": "Dividing 9 by -3 gives x = -3. Checking -3(-3) + 4 = 9 + 4 confirms 13."
+      },
+      "missReveal": {
+        "title": "Dividing by -3 gives x = -3.",
+        "body": "Subtracting 4 from both sides leaves -3x = 9, and dividing both sides by -3 yields x = -3. Checking -3(-3) + 4 confirms 13."
+      }
+    },
+    {
+      "id": "L4-P6",
+      "kind": "equation-stepper",
+      "visualMode": "symbolic-only",
+      "subLeftPendingKey": "5x-7",
+      "subRightPendingKey": "2x+8",
+      "diagnosticTag": "operational-equals-unbalanced-move",
+      "prompt": "Solve 5x - 7 = 2x + 8 step by step without a balance scale.",
+      "startNodeId": "n0",
+      "targetNodeId": "done",
+      "substitutionKey": "chk_l4_p6",
+      "canonicalPath": ["n0", "afterSub2x", "readyDiv", "done"],
+      "nodes": {
+        "n0": {
+          "equationKey": "5x-7=2x+8",
+          "actions": [
+            {
+              "id": "sub2x",
+              "label": "Subtract 2x from both sides",
+              "opTag": "- 2x both sides",
+              "previewTag": "- 2x both sides",
+              "nextNodeId": "afterSub2x"
+            },
+            {
+              "id": "add7",
+              "label": "Add 7 to both sides",
+              "opTag": "+ 7 both sides",
+              "previewTag": "+ 7 both sides",
+              "nextNodeId": "afterAdd7"
+            },
+            {
+              "id": "add2x",
+              "label": "Add 2x to both sides",
+              "previewTag": "+ 2x both sides",
+              "miss": {
+                "title": "Still x on both sides.",
+                "body": "Adding 2x creates 7x - 7 = 4x + 8, keeping variable terms on both sides. Choose a move that cancels a term on one side."
+              }
+            },
+            {
+              "id": "sub7",
+              "label": "Subtract 7 from both sides",
+              "previewTag": "- 7 both sides",
+              "miss": {
+                "title": "Use the opposite sign on -7.",
+                "body": "Subtracting 7 from -7 gives -14 instead of zero. Which inverse operation cancels -7?"
+              }
+            }
+          ]
+        },
+        "afterSub2x": {
+          "equationKey": "3x-7=8",
+          "actions": [
+            {
+              "id": "add7",
+              "label": "Add 7 to both sides",
+              "opTag": "+ 7 both sides",
+              "previewTag": "+ 7 both sides",
+              "nextNodeId": "readyDiv"
+            },
+            {
+              "id": "sub7",
+              "label": "Subtract 7 from both sides",
+              "previewTag": "- 7 both sides",
+              "miss": {
+                "title": "Use the opposite sign on -7.",
+                "body": "Subtracting 7 turns -7 into -14 instead of zero. Which inverse operation clears -7 to isolate 3x?"
+              }
+            },
+            {
+              "id": "div3",
+              "label": "Divide both sides by 3",
+              "previewTag": "/ 3 both sides",
+              "miss": {
+                "title": "Undo -7 before dividing.",
+                "body": "Dividing first leaves a fraction from -7. Clear the constant term first so the numbers stay whole."
+              }
+            }
+          ]
+        },
+        "afterAdd7": {
+          "equationKey": "5x=2x+15",
+          "actions": [
+            {
+              "id": "sub2x",
+              "label": "Subtract 2x from both sides",
+              "opTag": "- 2x both sides",
+              "previewTag": "- 2x both sides",
+              "nextNodeId": "readyDiv"
+            },
+            {
+              "id": "add2x",
+              "label": "Add 2x to both sides",
+              "previewTag": "+ 2x both sides",
+              "miss": {
+                "title": "Collect x on one side.",
+                "body": "Adding 2x creates 7x = 4x + 15, leaving variable terms on both sides. Which move clears 2x from the right side?"
+              }
+            },
+            {
+              "id": "div5",
+              "label": "Divide both sides by 5",
+              "previewTag": "/ 5 both sides",
+              "miss": {
+                "title": "Collect x terms first.",
+                "body": "2x is still on the right side, so dividing by 5 leaves a fractional variable term. Clear the right-hand variable term first."
+              }
+            }
+          ]
+        },
+        "readyDiv": {
+          "equationKey": "3x=15",
+          "actions": [
+            {
+              "id": "div3",
+              "label": "Divide both sides by 3",
+              "opTag": "/ 3 both sides",
+              "previewTag": "/ 3 both sides",
+              "nextNodeId": "done"
+            },
+            {
+              "id": "sub3",
+              "label": "Subtract 3 from both sides",
+              "previewTag": "- 3 both sides",
+              "miss": {
+                "title": "3 multiplies x.",
+                "body": "3x means 3 times x, not x + 3. Which inverse operation undoes multiplication by 3?"
+              }
+            },
+            {
+              "id": "mul3",
+              "label": "Multiply both sides by 3",
+              "previewTag": "* 3 both sides",
+              "miss": {
+                "title": "Use the inverse of times 3.",
+                "body": "Multiplying turns 3x = 15 into 9x = 45 instead of isolating x. Which inverse operation undoes multiplication?"
+              }
+            }
+          ]
+        },
+        "done": {
+          "equationKey": "x=5",
+          "actions": []
+        }
+      },
+      "katexKeys": [
+        "5x-7=2x+8",
+        "3x-7=8",
+        "5x=2x+15",
+        "3x=15",
+        "x=5",
+        "5x-7",
+        "2x+8",
+        "3x-7",
+        "8",
+        "5x",
+        "2x+15",
+        "3x",
+        "15",
+        "x",
+        "5",
+        "chk_l4_p6"
+      ],
+      "exampleSpec": {
+        "format": "stepper-signed",
+        "title": "Undoing signed terms on both sides",
+        "bullets": [
+          "Use the inverse operation on both sides to cancel extra terms.",
+          "Plug your final x back into the equation to verify equality."
+        ],
+        "katexKeys": ["x-2", "4", "x", "6"]
+      },
+      "hit": {
+        "title": "Every step verified.",
+        "body": "Collecting 2x and cancelling -7 leaves 3x = 15, so x = 5. Substituting 5 gives 18 on both sides."
+      },
+      "missReveal": {
+        "title": "Collecting terms gives x = 5.",
+        "body": "Subtracting 2x and adding 7 on both sides yields 3x = 15, so x = 5. Substituting 5 gives 18 on both sides."
+      }
+    }
+  ]
+}

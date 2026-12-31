@@ -689,6 +689,8 @@ const DEFAULT_PREALGEBRA_SPEC_LOADERS: PreAlgebraSpecLoaderMap = Object.freeze({
     import('@curriculum/mathematics/stage-3/16-pre-algebra-expressions/u4-l1-like-terms-and-distributing.json'),
   'equations-as-balanced-scales': () =>
     import('@curriculum/mathematics/stage-3/16-pre-algebra-expressions/u5-l1-equations-as-balanced-scales.json'),
+  'two-step-equations-undoing': () =>
+    import('@curriculum/mathematics/stage-3/16-pre-algebra-expressions/u5-l2-two-step-equations-undoing.json'),
 });
 const defaultSpecCache = new Map<PreAlgebraSpecId, PreAlgebraLessonSpec>();
 

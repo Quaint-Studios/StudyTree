@@ -197,6 +197,11 @@ export const LIVE_MATH_SEO_ENTRIES: readonly LiveMathCourseSeoEntry[] = [
         path: '/learn/math/pre-algebra-expressions/equations-as-balanced-scales',
         updatedAt: '2026-12-30',
       },
+      {
+        lessonSlug: 'two-step-equations-undoing',
+        path: '/learn/math/pre-algebra-expressions/two-step-equations-undoing',
+        updatedAt: '2026-12-30',
+      },
     ],
   },
 ];

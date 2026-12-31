@@ -16,6 +16,7 @@ import {
 import {
   EQUATIONS_AS_BALANCED_SCALES_OVERVIEW_CONTENT,
   LIKE_TERMS_AND_DISTRIBUTING_OVERVIEW_CONTENT,
+  TWO_STEP_EQUATIONS_OVERVIEW_CONTENT,
   VARIABLES_AND_STRUCTURE_OVERVIEW_CONTENT,
 } from '#lib/domain/curriculum/manifests/pre-algebra-expressions.ts';
 import {
@@ -334,13 +335,13 @@ describe('lazy per-course Mathematics manifests', () => {
     expect(manifest?.course.slug).toBe('pre-algebra-expressions');
     expect(manifest?.courseHref).toBe('/learn/math/pre-algebra-expressions');
     expect(manifest?.featuredLessonSlug).toBe('variables-and-structure');
-    expect(manifest?.courseWorkload).toBe('PT18M');
+    expect(manifest?.courseWorkload).toBe('PT24M');
     expect(manifest?.typicalAgeRange).toBe('11-14');
     expect(manifest?.ogImageKey).toBe('general');
     expect(manifest?.updatedAt).toBe('2026-12-30');
     expect(manifest?.units).toHaveLength(6);
-    expect(manifest?.readyLessonCount).toBe(3);
-    expect(manifest?.totalLessonCount).toBe(3);
+    expect(manifest?.readyLessonCount).toBe(4);
+    expect(manifest?.totalLessonCount).toBe(4);
     expect(manifest?.units[0]?.status).toBe('ready');
     expect(manifest?.units[3]?.status).toBe('ready');
     expect(manifest?.units[4]?.status).toBe('ready');
@@ -414,6 +415,27 @@ describe('lazy per-course Mathematics manifests', () => {
     );
     expect(l3?.lesson.overviewContent).toEqual(EQUATIONS_AS_BALANCED_SCALES_OVERVIEW_CONTENT);
 
+    const l4 = await loadMathLessonDetail('pre-algebra-expressions', 'two-step-equations-undoing');
+    expect(l4).not.toBeNull();
+    expect(l4?.unit.unitNumber).toBe(5);
+    expect(l4?.lesson.lessonNumber).toBe(2);
+    expect(l4?.lesson.id).toBe('math-s3-16-u5-two-step-equations-undoing');
+    expect(l4?.lesson.progressLessonId).toBe('math-s3-16-u5-two-step-equations-undoing');
+    expect(l4?.lesson.title).toBe('Two-Step Equations & Undoing Order');
+    expect(l4?.lesson.subtitle).toBe('6 untimed puzzles');
+    expect(l4?.lesson.engine).toBe('prealgebra');
+    expect(l4?.lesson.specId).toBe('two-step-equations-undoing');
+    expect(l4?.lesson.status).toBe('ready');
+    expect(l4?.lesson.timeRequired).toBe('PT6M');
+    expect(l4?.lesson.educationalLevel).toBe('Grades 6 to 8 (UK KS3)');
+    expect(l4?.lesson.overviewHref).toBe(
+      '/learn/math/pre-algebra-expressions/two-step-equations-undoing',
+    );
+    expect(l4?.lesson.practiceHref).toBe(
+      '/learn/math/pre-algebra-expressions/two-step-equations-undoing/practice',
+    );
+    expect(l4?.lesson.overviewContent).toEqual(TWO_STEP_EQUATIONS_OVERVIEW_CONTENT);
+
     expect(manifest ? getAdjacentMathLessons(manifest, 'variables-and-structure') : null).toEqual({
       prev: null,
       next: {
@@ -453,6 +475,25 @@ describe('lazy per-course Mathematics manifests', () => {
         meta: '',
         statusLabel: null,
         badge: 'Back to Unit 4',
+      },
+      next: {
+        href: '/learn/math/pre-algebra-expressions/two-step-equations-undoing',
+        title: 'Two-Step Equations & Undoing Order',
+        meta: 'Unit 5',
+        statusLabel: null,
+        badge: null,
+      },
+    });
+
+    expect(
+      manifest ? getAdjacentMathLessons(manifest, 'two-step-equations-undoing') : null,
+    ).toEqual({
+      prev: {
+        href: '/learn/math/pre-algebra-expressions/equations-as-balanced-scales',
+        title: 'Equations as Balanced Scales',
+        meta: 'Unit 5',
+        statusLabel: null,
+        badge: null,
       },
       next: null,
     });

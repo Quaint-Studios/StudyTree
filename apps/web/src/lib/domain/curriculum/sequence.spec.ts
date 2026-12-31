@@ -290,6 +290,22 @@ describe('getAdjacentMathLessons', () => {
         statusLabel: null,
         badge: 'Back to Unit 4',
       },
+      next: {
+        href: '/learn/math/pre-algebra-expressions/two-step-equations-undoing',
+        title: 'Two-Step Equations & Undoing Order',
+        meta: 'Unit 5',
+        statusLabel: null,
+        badge: null,
+      },
+    });
+    expect(getAdjacentMathLessons(preAlgebra, 'two-step-equations-undoing')).toEqual({
+      prev: {
+        href: '/learn/math/pre-algebra-expressions/equations-as-balanced-scales',
+        title: 'Equations as Balanced Scales',
+        meta: 'Unit 5',
+        statusLabel: null,
+        badge: null,
+      },
       next: null,
     });
   });

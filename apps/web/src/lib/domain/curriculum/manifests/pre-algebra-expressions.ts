@@ -26,6 +26,7 @@ const COURSE_SLUG = preAlgebraCourse.slug;
 const VARIABLES_AND_STRUCTURE_LESSON_SLUG = 'variables-and-structure';
 const LIKE_TERMS_AND_DISTRIBUTING_LESSON_SLUG = 'like-terms-and-distributing';
 const EQUATIONS_AS_BALANCED_SCALES_LESSON_SLUG = 'equations-as-balanced-scales';
+const TWO_STEP_EQUATIONS_LESSON_SLUG = 'two-step-equations-undoing';
 const PRE_ALGEBRA_REVIEW_URL =
   'https://github.com/Quaint-Studios/StudyTree/blob/main/curriculum/mathematics/stage-3/16-pre-algebra-expressions/README.md';
 
@@ -232,6 +233,73 @@ export const EQUATIONS_AS_BALANCED_SCALES_OVERVIEW_CONTENT: LessonOverviewConten
   ctaSubtitle: '6 untimed visual puzzles, clear proof reveals, jump right in.',
 };
 
+export const TWO_STEP_EQUATIONS_OVERVIEW_CONTENT: LessonOverviewContent = {
+  seoTitle: 'Two-Step Equations & Undoing Order: Math Lesson | StudyTree',
+  seoDescription:
+    'Solve two-step, parenthesized, signed, and two-sided equations by applying inverse operations to both sides and checking roots across 6 puzzles.',
+  excerpt:
+    'Once balanced pan moves feel solid on positive equations, two-step solving connects visual balance to formal symbolic steps. Across equations like $2x + 3 = 11$, $3(x + 2) = 15$, $2x - 5 = 9$, and $5x - 7 = 2x + 8$, learners undo operations in order on both sides, switch cleanly to signed zero-pairs when negatives appear, and verify every answer by substitution.',
+  facts: [
+    { label: 'Length', value: '6 interactive puzzles (~6 min)' },
+    { label: 'Focus', value: 'Two-step solving, negatives, and checks' },
+    { label: 'Pacing', value: 'Untimed answers' },
+  ],
+  roundGroupsHeading: 'What happens in the 6 puzzles',
+  roundGroups: [
+    {
+      tag: 'Puzzles 1 to 2',
+      title: 'Linking balanced pans to symbolic steps and spotting partial division',
+      description:
+        'Undo addition and multiplication in order to solve $2x + 3 = 11$ with a linked scale and equation tape, then test whether dividing only $2x$ and $14$ by $2$ in $2x + 6 = 14$ is valid.',
+    },
+    {
+      tag: 'Puzzles 3 to 4',
+      title: 'Solving parenthesized equations two ways and using signed zero-pairs',
+      description:
+        'Solve $3(x + 2) = 15$ by either dividing both sides by $3$ first or distributing first, then transition from weight pans to signed zero-pairs to cancel $-5$ in $2x - 5 = 9$.',
+    },
+    {
+      tag: 'Puzzles 5 to 6',
+      title: 'Handling negative coefficients and solving with x on both sides',
+      description:
+        'Track the negative coefficient in $-3x + 4 = 13$ to reach $x = -3$, then solve $5x - 7 = 2x + 8$ symbolically in either order and verify both sides equal $18$.',
+    },
+  ],
+  parentGuideHeading: 'For parents and instructors',
+  parentGuideParagraphs: [
+    'Physical balance scales make positive equations concrete, yet weight metaphors break down once subtraction or negative numbers appear. This lesson bridges from linked balance pans on $2x + 3 = 11$ and $3(x + 2) = 15$ into signed zero-pairs on $2x - 5 = 9$ and pure symbolic steps with live substitution checks on $-3x + 4 = 13$ and $5x - 7 = 2x + 8$.',
+    'Every puzzle stays untimed with a worked example available anytime. On a first miss, StudyTree offers a conceptual nudge and Try Again without giving away the answer, then reveals the complete step chain and substitution check once solved or after a second try.',
+  ],
+  curriculumFitHeading: 'Where this fits in Mathematics',
+  curriculumFitNoPrereqsLead: 'Completes Unit 5 in Stage 3 Pre-Algebra.',
+  curriculumFitNoPrereqsBody:
+    'Builds directly on Equations as Balanced Scales by connecting pan moves to multi-step inverse operations, negative coefficients, and substitution checks before Linear Equations & Inequalities.',
+  curriculumFitFooter: 'Part of Stage 3: Middle School in Mathematics',
+  faqHeading: 'Common questions about two-step equations',
+  faqs: [
+    {
+      id: 'two-step-faq-undoing-order',
+      question: 'Why do you usually undo + 3 before dividing by 2 when solving 2x + 3 = 11?',
+      answer:
+        'Undoing the outer $+3$ first keeps every term a whole number ($2x = 8$, then $x = 4$). Dividing the whole equation by $2$ first is also mathematically valid, yet it creates fractions ($x + \\frac{3}{2} = \\frac{11}{2}$) that add unnecessary arithmetic.',
+    },
+    {
+      id: 'two-step-faq-both-paths',
+      question: 'Why do both dividing by 3 first and distributing first work on 3(x + 2) = 15?',
+      answer:
+        'Because $3$ multiplies the entire quantity $(x + 2)$ and $15$ divides evenly by $3$, dividing both sides by $3$ immediately gives $x + 2 = 5$ and $x = 3$. Distributing first gives $3x + 6 = 15$, then $3x = 9$, and the exact same root $x = 3$.',
+    },
+    {
+      id: 'two-step-faq-signed-tiles',
+      question: 'Why do signed tiles replace physical balance pans for equations like 2x - 5 = 9?',
+      answer:
+        'Physical weights can model positive quantities cleanly, whereas negative values like $-5$ or $-3x$ cannot sit naturally as mass on a scale pan. Switching to additive zero-pairs ($-5$ paired with $+5$ equals $0$) and substitution checks ($2(7) - 5 = 9$) preserves equality for all signed numbers.',
+    },
+  ],
+  ctaTitle: 'Ready to try Two-Step Equations & Undoing Order?',
+  ctaSubtitle: '6 untimed visual puzzles, clear proof reveals, jump right in.',
+};
+
 const PRE_ALGEBRA_UNITS: readonly CurriculumUnit[] = [
   {
     id: 'math-c16-u1',
@@ -377,6 +445,35 @@ const PRE_ALGEBRA_UNITS: readonly CurriculumUnit[] = [
         ],
         overviewContent: EQUATIONS_AS_BALANCED_SCALES_OVERVIEW_CONTENT,
       },
+      {
+        id: 'math-s3-16-u5-two-step-equations-undoing',
+        progressLessonId: 'math-s3-16-u5-two-step-equations-undoing',
+        slug: TWO_STEP_EQUATIONS_LESSON_SLUG,
+        courseSlug: COURSE_SLUG,
+        unitNumber: 5,
+        lessonNumber: 2,
+        title: 'Two-Step Equations & Undoing Order',
+        subtitle: '6 untimed puzzles',
+        description:
+          'Bridge balanced scales to symbolic two-step equations, parentheses, signed zero-pairs, negative solutions, and variables on both sides.',
+        status: 'ready',
+        engine: 'prealgebra',
+        specId: TWO_STEP_EQUATIONS_LESSON_SLUG,
+        overviewHref: getMathLessonHref(COURSE_SLUG, TWO_STEP_EQUATIONS_LESSON_SLUG),
+        practiceHref: getMathLessonPracticeHref(COURSE_SLUG, TWO_STEP_EQUATIONS_LESSON_SLUG),
+        updatedAt: '2026-12-30',
+        ogImageKey: 'general',
+        timeRequired: 'PT6M',
+        reviewStatus: 'in-review',
+        reviewUrl: PRE_ALGEBRA_REVIEW_URL,
+        educationalLevel: 'Grades 6 to 8 (UK KS3)',
+        teaches: [
+          'Applying inverse operations in order across both sides of two-step and parenthesized equations',
+          'Using signed zero-pairs and negative division to solve equations with subtraction and negative roots',
+          'Collecting variable terms on one side and verifying solutions by direct substitution',
+        ],
+        overviewContent: TWO_STEP_EQUATIONS_OVERVIEW_CONTENT,
+      },
     ],
   },
   {
@@ -409,7 +506,7 @@ export const PRE_ALGEBRA_EXPRESSIONS_MANIFEST: CurriculumCourseManifest = {
   updatedAt: '2026-12-30',
   ogImageKey: 'general',
   typicalAgeRange: '11-14',
-  courseWorkload: 'PT18M',
+  courseWorkload: 'PT24M',
   seoTitle: 'Pre-Algebra Expressions & Equations: Free Course | StudyTree',
   seoDescription:
     'Build intuition for variables, algebraic terms, like terms, and balanced equations for ages 11 to 14 with free interactive lessons.',

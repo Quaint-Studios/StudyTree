@@ -117,6 +117,14 @@ export const READY_MATH_LESSONS: readonly ReadyMathLessonEntry[] = Object.freeze
     overviewHref: '/learn/math/pre-algebra-expressions/equations-as-balanced-scales',
     practiceHref: '/learn/math/pre-algebra-expressions/equations-as-balanced-scales/practice',
   }),
+  Object.freeze({
+    id: 'math-s3-16-u5-two-step-equations-undoing',
+    courseSlug: 'pre-algebra-expressions',
+    lessonSlug: 'two-step-equations-undoing',
+    title: 'Two-Step Equations & Undoing Order',
+    overviewHref: '/learn/math/pre-algebra-expressions/two-step-equations-undoing',
+    practiceHref: '/learn/math/pre-algebra-expressions/two-step-equations-undoing/practice',
+  }),
 ]);
 
 const EMPTY_READY_LESSONS: readonly ReadyMathLessonEntry[] = Object.freeze([]);

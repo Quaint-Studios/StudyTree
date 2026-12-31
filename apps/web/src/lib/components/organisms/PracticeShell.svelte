@@ -86,6 +86,8 @@
         courseHref={resolvedCourseHref}
         {courseTitle}
       />
+    {:else if lesson.engine === 'prealgebra'}
+      {@render unavailableFallback()}
     {:else}
       {@render unavailableFallback()}
     {/if}

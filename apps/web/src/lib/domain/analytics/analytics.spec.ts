@@ -37,6 +37,12 @@ describe('analytics policy constants and account eligibility', () => {
       '/learn/math/elementary-measurement',
       '/learn/math/elementary-geometry',
       '/learn/math/elementary-data-graphing',
+      '/learn/math/integers-rational-numbers',
+      '/learn/math/ratios-rates-proportions',
+      '/learn/math/pre-algebra-expressions',
+      '/learn/math/linear-equations-inequalities',
+      '/learn/math/coordinate-geometry',
+      '/learn/math/basic-probability-statistics',
     ]);
     expect(PRIVATE_ROUTE_PREFIXES).toEqual([
       '/account',
@@ -93,7 +99,7 @@ describe('analytics route eligibility and URL sanitization', () => {
     }
   });
 
-  it('blocks child-directed Stage 1 and Stage 2 lessons and private routes across case, subpath, query, and encoded variants', () => {
+  it('blocks child- and youth-directed Stage 1, Stage 2, and Stage 3 lessons and private routes across case, subpath, query, and encoded variants', () => {
     const blockedPaths = [
       '/learn/math/subitizing',
       '/learn/math/subitizing/',
@@ -113,6 +119,15 @@ describe('analytics route eligibility and URL sanitization', () => {
       '/learn/math/elementary-data-graphing',
       '/LEARN/MATH/ARITHMETIC/',
       '/learn/math/%61rithmetic',
+      '/learn/math/integers-rational-numbers',
+      '/learn/math/ratios-rates-proportions',
+      '/learn/math/pre-algebra-expressions',
+      '/learn/math/pre-algebra-expressions/balance-scale',
+      '/learn/math/linear-equations-inequalities',
+      '/learn/math/coordinate-geometry',
+      '/learn/math/basic-probability-statistics',
+      '/LEARN/MATH/PRE-ALGEBRA-EXPRESSIONS/',
+      '/learn/math/%70re-algebra-expressions',
       '/account',
       '/account/',
       '/account/profile',
@@ -181,6 +196,15 @@ describe('analytics route eligibility and URL sanitization', () => {
     expect(isAnalyticsAllowed({ pathname: '/learn/math/arithmetic', accountAllowed: true })).toBe(
       false,
     );
+    expect(
+      isAnalyticsAllowed({ pathname: '/learn/math/pre-algebra-expressions', accountAllowed: true }),
+    ).toBe(false);
+    expect(
+      isAnalyticsAllowed({
+        pathname: '/learn/math/ratios-rates-proportions',
+        accountAllowed: true,
+      }),
+    ).toBe(false);
     expect(isAnalyticsAllowed({ pathname: '/learn/math/algebra-i', accountAllowed: true })).toBe(
       true,
     );

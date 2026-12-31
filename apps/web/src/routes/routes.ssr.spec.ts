@@ -1067,7 +1067,7 @@ describe('auth and workspace route SSR privacy and UI contracts', () => {
     const normalizedPrivacy = privacy.body.replace(/\s+/g, ' ');
     expect(normalizedPrivacy).toContain('Privacy Policy');
     expect(normalizedPrivacy).toContain('Effective date: December 14, 2026');
-    expect(normalizedPrivacy).toContain('Last updated: December 23, 2026');
+    expect(normalizedPrivacy).toContain('Last updated: December 30, 2026');
     expect(normalizedPrivacy).toContain('GitHub Private Vulnerability Reporting');
     expect(privacy.body).toContain(
       'https://github.com/Quaint-Studios/StudyTree/security/advisories/new',
@@ -1095,8 +1095,11 @@ describe('auth and workspace route SSR privacy and UI contracts', () => {
     );
     expect(normalizedPrivacy).toContain('Mathematics subject hub');
     expect(normalizedPrivacy).toContain(
-      'Stage 1 and Stage 2 child-directed courses (ages 2 to 11)',
+      'Stage 1, Stage 2, and Stage 3 child- and youth-directed courses (ages 2 to 14)',
     );
+    expect(normalizedPrivacy).not.toContain('Stage 1 and Stage 2 child-directed courses');
+    expect(normalizedPrivacy).not.toContain('ages 2 to 11');
+    expect(normalizedPrivacy).not.toContain('Stage 1 and Stage 2 course guides');
     expect(normalizedPrivacy).not.toContain('Stage 1 child-directed courses');
     expect(normalizedPrivacy).not.toContain('Stage 1 child-directed lessons');
     expect(normalizedPrivacy).toContain('st_guest_progress');

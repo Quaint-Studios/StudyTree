@@ -244,6 +244,8 @@ describe('root layout CSP compliance and Plausible gating parity', () => {
       '/learn/math/subitizing/flash-and-five-frames',
       '/learn/math/subitizing/flash-and-five-frames/practice',
       '/learn/math/subitizing/flash-and-five-frames/practice/',
+      '/learn/math/pre-algebra-expressions',
+      '/learn/math/ratios-rates-proportions',
       '/learn/math/algebra-i/unit-1/practice',
       '/account',
       '/family',

@@ -50,6 +50,7 @@ import {
   QUAINT_STUDIOS_URL,
   STUDY_TREE_ORG_ID,
 } from '#lib/domain/seo/structured-data.ts';
+import MathExpression from '#lib/components/atoms/MathExpression.svelte';
 import SeoHead from '#lib/components/atoms/SeoHead.svelte';
 import LessonHeader from '#lib/components/molecules/LessonHeader.svelte';
 import TenFrameSvg from '#lib/components/molecules/TenFrameSvg.svelte';
@@ -107,6 +108,10 @@ const FRACTIONS_LESSON_SOURCE = readFileSync(
 );
 const FRACTION_EXPRESSION_SOURCE = readFileSync(
   new URL('../../../lib/components/atoms/FractionExpression.svelte', import.meta.url),
+  'utf8',
+);
+const MATH_EXPRESSION_SOURCE = readFileSync(
+  new URL('../../../lib/components/atoms/MathExpression.svelte', import.meta.url),
   'utf8',
 );
 const FRACTION_BAR_SVG_SOURCE = readFileSync(
@@ -4027,6 +4032,7 @@ describe('4-level Mathematics SSR contracts and bundle boundaries', () => {
     // pre-rendered KaTeX HTML, zero inline event handlers, and zero client katex imports.
     for (const source of [
       FRACTION_EXPRESSION_SOURCE,
+      MATH_EXPRESSION_SOURCE,
       FRACTION_BAR_SVG_SOURCE,
       FRACTION_CUT_PICKER_SOURCE,
       FRACTION_NUMBER_LINE_SVG_SOURCE,
@@ -4074,5 +4080,63 @@ describe('4-level Mathematics SSR contracts and bundle boundaries', () => {
     expect(practicePageSsr.body).toContain('<span class="katex">');
     expect(practicePageSsr.body).not.toContain('bar-seg');
     expect(practicePageSsr.body).not.toMatch(/<[a-z][^>]*\son[a-z]+\s*=/i);
+  });
+
+  it('dispatches prealgebra lessons to the safe PracticeShell fallback and SSR-renders MathExpression safely', async () => {
+    const loaded = await loadMathLessonDetail('subitizing', 'flash-and-five-frames');
+    expect(loaded).not.toBeNull();
+    if (!loaded) return;
+
+    const prealgebraLesson = {
+      ...loaded.lesson,
+      id: 'math-s3-16-u1-balance-and-equality',
+      progressLessonId: 'math-s3-16-u1-balance-and-equality',
+      slug: 'balance-and-equality',
+      courseSlug: 'pre-algebra-expressions',
+      title: 'Balance and Equality',
+      engine: 'prealgebra' as const,
+      overviewHref: '/learn/math/pre-algebra-expressions/balance-and-equality',
+      practiceHref: '/learn/math/pre-algebra-expressions/balance-and-equality/practice',
+    };
+
+    const renderedMathMap = _preRenderPracticeMathMap({
+      '3x + 2': '3x + 2',
+      '-2(x - 5)': '-2(x - 5)',
+    });
+
+    const prealgebraShell = render(PracticeShell, {
+      props: {
+        lesson: prealgebraLesson,
+        lessonHref: '/learn/math/pre-algebra-expressions/balance-and-equality',
+        courseHref: '/learn/math/pre-algebra-expressions',
+        courseTitle: 'Pre-Algebra: Expressions & Early Equations',
+        renderedMathMap,
+      },
+    });
+    expect(prealgebraShell.body).toContain('Balance and Equality');
+    expect(prealgebraShell.body).toContain(
+      'Interactive practice for this lesson is not available yet.',
+    );
+    expect(prealgebraShell.body).toContain(
+      'href="/learn/math/pre-algebra-expressions/balance-and-equality"',
+    );
+    expect(prealgebraShell.body).not.toContain('subitizing-lesson');
+    expect(prealgebraShell.body).not.toContain('fractions-lesson');
+    expect(prealgebraShell.body).not.toMatch(/<[a-z][^>]*\son[a-z]+\s*=/i);
+
+    const mathExprSsr = render(MathExpression, {
+      props: {
+        exprKey: '-2(x - 5)',
+        renderedMathMap,
+        size: 'lg',
+      },
+    });
+    expect(mathExprSsr.body).toContain('role="math"');
+    expect(mathExprSsr.body).toContain('aria-label="negative 2 times the quantity x minus 5"');
+    expect(mathExprSsr.body).toContain('<span class="katex">');
+    expect(mathExprSsr.body).toContain('<math');
+    expect(mathExprSsr.body).toContain('math-expr--lg');
+    expect(mathExprSsr.body).not.toContain('math-expr__fallback');
+    expect(mathExprSsr.body).not.toMatch(/<[a-z][^>]*\son[a-z]+\s*=/i);
   });
 });

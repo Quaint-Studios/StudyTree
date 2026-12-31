@@ -20,17 +20,33 @@ const STAGE_2_EXPECTED_SLUGS = [
   'elementary-data-graphing',
 ] as const;
 
-describe('child-directed Stage 1, Stage 2, and practice analytics route policy', () => {
-  it('derives child-directed prefixes from all 6 Stage 1 and 7 Stage 2 math courses and blocks every course and nested route', () => {
+const STAGE_3_EXPECTED_SLUGS = [
+  'integers-rational-numbers',
+  'ratios-rates-proportions',
+  'pre-algebra-expressions',
+  'linear-equations-inequalities',
+  'coordinate-geometry',
+  'basic-probability-statistics',
+] as const;
+
+describe('child- and youth-directed Stage 1, Stage 2, Stage 3, and practice analytics route policy', () => {
+  it('derives blocked prefixes from all 6 Stage 1, 7 Stage 2, and 6 Stage 3 math courses and blocks every course and nested route', () => {
     const stage2Slugs = getMathCoursesByStage(2).map((course) => course.slug);
+    const stage3Slugs = getMathCoursesByStage(3).map((course) => course.slug);
     expect(STAGE_1_MATH_COURSE_SLUGS).toHaveLength(6);
     expect(stage2Slugs).toEqual([...STAGE_2_EXPECTED_SLUGS]);
+    expect(stage3Slugs).toEqual([...STAGE_3_EXPECTED_SLUGS]);
     expect(CHILD_DIRECTED_ROUTE_PREFIXES).toEqual([
       ...STAGE_1_MATH_COURSE_SLUGS.map((slug) => `/learn/math/${slug}`),
       ...STAGE_2_EXPECTED_SLUGS.map((slug) => `/learn/math/${slug}`),
+      ...STAGE_3_EXPECTED_SLUGS.map((slug) => `/learn/math/${slug}`),
     ]);
 
-    for (const slug of [...STAGE_1_MATH_COURSE_SLUGS, ...STAGE_2_EXPECTED_SLUGS]) {
+    for (const slug of [
+      ...STAGE_1_MATH_COURSE_SLUGS,
+      ...STAGE_2_EXPECTED_SLUGS,
+      ...STAGE_3_EXPECTED_SLUGS,
+    ]) {
       const variants = [
         `/learn/math/${slug}`,
         `/learn/math/${slug}/`,
@@ -97,6 +113,15 @@ describe('child-directed Stage 1, Stage 2, and practice analytics route policy',
       '/learn/math/fractions-decimals-percentages/benchmark-comparing/practice?from=learn',
       '/LEARN/MATH/FRACTIONS-DECIMALS-PERCENTAGES/BENCHMARK-COMPARING/PRACTICE',
       '/learn/math/%66ractions-decimals-percentages/benchmark-comparing',
+      '/learn/math/pre-algebra-expressions',
+      '/learn/math/pre-algebra-expressions/',
+      '/learn/math/pre-algebra-expressions/balance-and-equality',
+      '/learn/math/pre-algebra-expressions/balance-and-equality/practice',
+      '/LEARN/MATH/PRE-ALGEBRA-EXPRESSIONS/BALANCE-AND-EQUALITY',
+      '/learn/math/%70re-algebra-expressions/balance-and-equality',
+      '/learn/math/ratios-rates-proportions',
+      '/learn/math/%72atios-rates-proportions',
+      '/learn/math/algebra-i/../pre-algebra-expressions',
     ];
 
     for (const pathname of blockedVariants) {
@@ -152,14 +177,13 @@ describe('child-directed Stage 1, Stage 2, and practice analytics route policy',
     }
   });
 
-  it('keeps general public discovery, /try, /login, /signup, and Stage 3 to 6 overview pages eligible when not child-locked', () => {
+  it('keeps general public discovery, /try, /login, /signup, and Stage 4 to 6 overview pages eligible when not child-locked', () => {
     const allowedPaths = [
       '/learn',
       '/learn/math',
       '/learn/math/',
-      '/learn/math/ratios-rates-proportions',
-      '/learn/math/pre-algebra-expressions',
       '/learn/math/algebra-i',
+      '/learn/math/euclidean-geometry',
       '/learn/math/algebra-i/factoring-quadratics',
       '/learn/math/algebra-i/practice-guide',
       '/learn/math/integral-calculus',

@@ -177,7 +177,7 @@ describe('StudyTreeAnalytics client facade', () => {
       r: 'https://search.example/results',
     });
 
-    // SPA navigation onto a Stage 1 or Stage 2 child-directed route immediately drops queued/engagement beacons.
+    // SPA navigation onto a Stage 1, Stage 2, or Stage 3 child- or youth-directed route immediately drops queued/engagement beacons.
     (win.location as { pathname: string }).pathname = '/learn/math/subitizing';
     expect(
       initArgs?.transformRequest?.({
@@ -191,6 +191,14 @@ describe('StudyTreeAnalytics client facade', () => {
       initArgs?.transformRequest?.({
         n: 'engagement',
         u: 'https://studytree.org/learn/math/fractions-decimals-percentages',
+      }),
+    ).toBeNull();
+
+    (win.location as { pathname: string }).pathname = '/learn/math/pre-algebra-expressions';
+    expect(
+      initArgs?.transformRequest?.({
+        n: 'engagement',
+        u: 'https://studytree.org/learn/math/pre-algebra-expressions',
       }),
     ).toBeNull();
 
@@ -271,6 +279,12 @@ describe('StudyTreeAnalytics client facade', () => {
       '/learn/math/elementary-measurement',
       '/learn/math/elementary-geometry',
       '/learn/math/elementary-data-graphing',
+      '/learn/math/integers-rational-numbers',
+      '/learn/math/ratios-rates-proportions',
+      '/learn/math/pre-algebra-expressions',
+      '/learn/math/linear-equations-inequalities',
+      '/learn/math/coordinate-geometry',
+      '/learn/math/basic-probability-statistics',
       '/account',
       '/account/settings',
       '/admin',
@@ -293,7 +307,7 @@ describe('StudyTreeAnalytics client facade', () => {
       expect(win.plausible, pathname).toBeUndefined();
     }
 
-    // Stage 3 to 6 course overviews remain eligible for guests and verified adults.
+    // Stage 4 to 6 course overviews remain eligible for guests and verified adults.
     const { plausible, callSpy } = createPlausibleSpy();
     const adultWin = createMockWindow({ pathname: '/learn/math/algebra-i', plausible });
     const adultClient = new StudyTreeAnalytics(() => adultWin);

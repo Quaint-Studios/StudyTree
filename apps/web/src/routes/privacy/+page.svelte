@@ -46,7 +46,7 @@
   headingId="privacy-heading"
   title="Privacy Policy"
   effectiveDate="December 14, 2026"
-  lastUpdated="December 23, 2026"
+  lastUpdated="December 30, 2026"
   tocItems={TOC_ITEMS}
 >
   {#snippet intro()}
@@ -143,8 +143,8 @@
             <td>
               Self-hosted, cookie-free Plausible Community Edition hosted in Germany (EU) by Quaint
               Studios LLC. Blocked completely for accounts under 18, accounts with a missing or
-              unreadable age band, active child learning profiles, Stage 1 and Stage 2
-              child-directed courses (ages 2 to 11), including the
+              unreadable age band, active child learning profiles, Stage 1, Stage 2, and Stage 3
+              child- and youth-directed courses (ages 2 to 14), including the
               <a
                 href={resolve('/learn/math/[course]', { course: 'subitizing' })}
                 class="legal-link"
@@ -607,24 +607,25 @@
         device.
       </li>
       <li>
-        Every visitor (including anonymous guests) on Stage 1 and Stage 2 child-directed courses
-        (ages 2 to 11), including the
+        Every visitor (including anonymous guests) on Stage 1, Stage 2, and Stage 3 child- and
+        youth-directed courses (ages 2 to 14), including the
         <a href={resolve('/learn/math/[course]', { course: 'subitizing' })} class="legal-link">
           Stage 1 Subitizing lesson
         </a>
-        overview and practice pages and all Stage 1 and Stage 2 course guides and future lessons. Note:
-        if an unauthenticated visitor or adult account in self mode visits or clicks a lesson card on
-        the public
+        overview and practice pages and all Stage 1, Stage 2, and Stage 3 course guides and future lessons.
+        Note: if an unauthenticated visitor or adult account in self mode visits or clicks a lesson card
+        on the public
         <a href={resolve('/')} class="legal-link">home page</a>,
         <a href={resolve('/learn')} class="legal-link">Learn hub</a>, or
         <a href={resolve('/learn/math')} class="legal-link">Mathematics subject hub</a>, an
         aggregate page view or lesson-launch click may be counted on the hub page before entering
-        the zero-analytics Stage 1 and Stage 2 child-directed courses (ages 2 to 11).
+        the zero-analytics Stage 1, Stage 2, and Stage 3 child- and youth-directed courses (ages 2
+        to 14).
       </li>
       <li>
         Every visitor on signed-in account, family, feedback, password-recovery and
-        email-verification, progress API, data-export, administrative, Stage 1 and Stage 2
-        child-directed courses (ages 2 to 11), and interactive practice routes (including
+        email-verification, progress API, data-export, administrative, Stage 1, Stage 2, and Stage 3
+        child- and youth-directed courses (ages 2 to 14), and interactive practice routes (including
         <a href={resolve('/account')} class="legal-link">Account Settings</a>,
         <a href={resolve('/family')} class="legal-link">Family Settings</a>, password-reset and
         email-verification confirmation pages, and the adult feedback inbox and notification
@@ -789,8 +790,8 @@
 
     <h3>Children under 13 (US COPPA)</h3>
     <p>
-      Children under 13 can practice all StudyTree lessons without creating an account. On Stage 1
-      and Stage 2 child-directed courses (ages 2 to 11), such as the
+      Children under 13 can practice all StudyTree lessons without creating an account. On Stage 1,
+      Stage 2, and Stage 3 child- and youth-directed courses (ages 2 to 14), such as the
       <a href={resolve('/learn/math/[course]', { course: 'subitizing' })} class="legal-link">
         Stage 1 Subitizing lesson
       </a>, guest practice runs strictly in browser memory by default with no lesson cookies, no

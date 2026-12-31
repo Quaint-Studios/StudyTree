@@ -131,6 +131,11 @@ describe('resolveBaseLocaleRedirectLocation and /en 308 canonical redirects', ()
         expectedLocation: '/learn/math/arithmetic',
         expectedReferrerPolicy: 'same-origin',
       },
+      {
+        url: 'https://studytree.org/en/learn/math/pre-algebra-expressions',
+        expectedLocation: '/learn/math/pre-algebra-expressions',
+        expectedReferrerPolicy: 'same-origin',
+      },
     ];
 
     for (const testCase of cases) {
@@ -353,8 +358,8 @@ describe('applyBaselineSecurityHeaders global response hardening', () => {
       '/',
       '/learn',
       '/learn/math',
-      '/learn/math/ratios-rates-proportions',
       '/learn/math/algebra-i',
+      '/learn/math/euclidean-geometry',
       '/learn/math/linear-algebra',
       '/learn/math/measure-theory',
       '/press',
@@ -380,6 +385,12 @@ describe('applyBaselineSecurityHeaders global response hardening', () => {
       '/learn/math/elementary-measurement',
       '/learn/math/elementary-geometry',
       '/learn/math/elementary-data-graphing',
+      '/learn/math/integers-rational-numbers',
+      '/learn/math/ratios-rates-proportions',
+      '/learn/math/pre-algebra-expressions',
+      '/learn/math/linear-equations-inequalities',
+      '/learn/math/coordinate-geometry',
+      '/learn/math/basic-probability-statistics',
       '/learn/math/algebra-i/unit-1/practice',
       '/learn/math/placement',
       '/learn/progress',

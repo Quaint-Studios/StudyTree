@@ -24,7 +24,7 @@ import type {
 } from '#lib/domain/curriculum/syllabi/types.ts';
 import type { OgImageKey } from '#lib/domain/seo/metadata.ts';
 
-export type CurriculumPracticeEngine = 'subitizing' | 'fractions' | null;
+export type CurriculumPracticeEngine = 'subitizing' | 'fractions' | 'prealgebra' | null;
 
 export interface CurriculumLessonDetail {
   readonly id: string;

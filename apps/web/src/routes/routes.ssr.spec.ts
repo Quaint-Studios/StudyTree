@@ -1025,7 +1025,7 @@ describe('auth and workspace route SSR privacy and UI contracts', () => {
     expect(activeDashboard.body).toContain('Parental consent confirmed');
     expect(activeDashboard.body).toContain('Practice as Mia');
     expect(activeDashboard.body).toContain('Practice as Leo');
-    expect(activeDashboard.body).toContain('1 of 9 lessons completed');
+    expect(activeDashboard.body).toContain('1 of 10 lessons completed');
     expect(activeDashboard.body).toContain('Not started yet');
     expect(activeDashboard.body).toContain('Export JSON');
     expect(activeDashboard.body).toContain('Preview behavior');

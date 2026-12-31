@@ -24,6 +24,7 @@ if (!preAlgebraCourse) {
 
 const COURSE_SLUG = preAlgebraCourse.slug;
 const VARIABLES_AND_STRUCTURE_LESSON_SLUG = 'variables-and-structure';
+const LIKE_TERMS_AND_DISTRIBUTING_LESSON_SLUG = 'like-terms-and-distributing';
 const PRE_ALGEBRA_REVIEW_URL =
   'https://github.com/Quaint-Studios/StudyTree/blob/main/curriculum/mathematics/stage-3/16-pre-algebra-expressions/README.md';
 
@@ -91,6 +92,75 @@ export const VARIABLES_AND_STRUCTURE_OVERVIEW_CONTENT: LessonOverviewContent = {
     },
   ],
   ctaTitle: 'Ready to try What a Variable Really Means?',
+  ctaSubtitle: '6 untimed visual puzzles, clear proof reveals, jump right in.',
+};
+
+export const LIKE_TERMS_AND_DISTRIBUTING_OVERVIEW_CONTENT: LessonOverviewContent = {
+  seoTitle: 'Combining Like Terms & Distributing: Math Lesson | StudyTree',
+  seoDescription:
+    'Combine like terms with algebra tiles, cancel zero-pairs, and distribute signed factors across 6 visual puzzles for ages 11 to 14.',
+  excerpt:
+    'In algebra, $3x + 5$ cannot collapse into $8x$ because variable $x$-bars and plain unit tiles measure different quantities. Using dual-cue algebra tiles, additive zero-pairs ($+x$ and $-x$), and two-region area rectangles makes grouping like terms and distributing signed factors like $-2(x - 5) = -2x + 10$ clear before symbolic shortcuts.',
+  facts: [
+    { label: 'Length', value: '6 interactive puzzles (~6 min)' },
+    { label: 'Focus', value: 'Like terms, zero-pairs, and distribution' },
+    { label: 'Pacing', value: 'Untimed answers' },
+  ],
+  roundGroupsHeading: 'What happens in the 6 puzzles',
+  roundGroups: [
+    {
+      tag: 'Puzzles 1 to 2',
+      title: 'Grouping like terms and refuting 3x + 5 = 8x',
+      description:
+        'Simplify $2x + 3 + x$ before scattered tiles slide into separate $x$-bar and 1-tile lanes, then test whether $3x + 5$ and $8x$ are equivalent using $x = 2$ as a counterexample.',
+    },
+    {
+      tag: 'Puzzles 3 to 4',
+      title: 'Distributing positive and negative factors on area rectangles',
+      description:
+        'Fill both regions of an area rectangle to expand $3(x + 2)$ into $3x + 6$, then track both negative signs on $-2(x - 5)$ to see why $(-2)(-5)$ flips to $+10$.',
+    },
+    {
+      tag: 'Puzzles 5 to 6',
+      title: 'Cancelling zero-pairs and matching equivalent expressions',
+      description:
+        'Cancel a $+x$ and $-x$ zero-pair to simplify $4x - x + 2 + 5$ into $3x + 7$, then pick every expression equivalent to $2(x + 3) + x$ among $3x + 6$, $3(x + 2)$, $2x + 3 + x$, and $2x + 6 + x$.',
+    },
+  ],
+  parentGuideHeading: 'For parents and instructors',
+  parentGuideParagraphs: [
+    'Middle-schoolers frequently merge constants into variable terms (writing $3x + 5$ as $8x$) or drop the sign flip when multiplying two negatives in $-2(x - 5)$. Separating $x$-bars from 1-tiles, cancelling $+x$ and $-x$ pairs directly on one board, and filling two-region area rectangles ground each algebraic rule visually.',
+    'Every puzzle stays untimed with a worked example available anytime. On a first miss, StudyTree offers a conceptual nudge and Try Again without spoiling the answer, then reveals the grouped tiles, unfolded area rows, or $x = 2$ check once solved or after a second try.',
+  ],
+  curriculumFitHeading: 'Where this fits in Mathematics',
+  curriculumFitNoPrereqsLead: 'Continues Stage 3 Pre-Algebra.',
+  curriculumFitNoPrereqsBody:
+    'Builds directly on What a Variable Really Means by turning variable-bar structure into like-term simplification, zero-pair cancellation, and signed distribution before solving balanced equations.',
+  curriculumFitFooter: 'Part of Stage 3: Middle School in Mathematics',
+  faqHeading: 'Common questions about like terms and distributing',
+  faqs: [
+    {
+      id: 'like-terms-faq-zero-pair',
+      question:
+        'How does cancelling a +x and -x zero-pair simplify an expression like 4x - x + 2 + 5?',
+      answer:
+        'Adding $+x$ and $-x$ always totals 0 for every value of $x$, so one positive $x$-bar and one negative $-x$-bar cancel out cleanly. Removing that zero-pair leaves three $x$-bars ($3x$) alongside $2 + 5 = 7$ unit tiles, giving $3x + 7$.',
+    },
+    {
+      id: 'like-terms-faq-negative-distribute',
+      question: 'Why does expanding -2(x - 5) give -2x + 10 instead of -2x - 10?',
+      answer:
+        'Rewrite the subtraction inside the parentheses as $x + (-5)$ so each term keeps its sign. Multiplying $-2$ by $x$ produces $-2x$, and multiplying $-2$ by $-5$ reverses the negative sign to $+10$, giving $-2x + 10$.',
+    },
+    {
+      id: 'like-terms-faq-area-model',
+      question:
+        'How does a two-region area rectangle prevent forgetting the second term when distributing?',
+      answer:
+        'An area rectangle splits the width into two visible boxes, such as $x$ and $+2$ for $3(x + 2)$. Multiplying the outer height $3$ across both boxes ensures you compute $3x$ and $+6$ instead of leaving $+2$ untouched.',
+    },
+  ],
+  ctaTitle: 'Ready to try Combining Like Terms & Distributing?',
   ctaSubtitle: '6 untimed visual puzzles, clear proof reveals, jump right in.',
 };
 
@@ -162,8 +232,41 @@ const PRE_ALGEBRA_UNITS: readonly CurriculumUnit[] = [
     title: 'Distributive property and combining like terms',
     description:
       'Simplify multi-term expressions using algebra tiles and structural rules, including distributing negative coefficients such as $-2(x - 5)$ and merging like variable terms.',
-    status: 'upcoming',
-    lessons: [],
+    status: 'ready',
+    lessons: [
+      {
+        id: 'math-s3-16-u4-like-terms-and-distributing',
+        progressLessonId: 'math-s3-16-u4-like-terms-and-distributing',
+        slug: LIKE_TERMS_AND_DISTRIBUTING_LESSON_SLUG,
+        courseSlug: COURSE_SLUG,
+        unitNumber: 4,
+        lessonNumber: 1,
+        title: 'Combining Like Terms & Distributing',
+        subtitle: '6 untimed puzzles',
+        description:
+          'Combine like terms with algebra tiles, expand parentheses using area models, handle negative signs, and cancel zero-pairs.',
+        status: 'ready',
+        engine: 'prealgebra',
+        specId: LIKE_TERMS_AND_DISTRIBUTING_LESSON_SLUG,
+        overviewHref: getMathLessonHref(COURSE_SLUG, LIKE_TERMS_AND_DISTRIBUTING_LESSON_SLUG),
+        practiceHref: getMathLessonPracticeHref(
+          COURSE_SLUG,
+          LIKE_TERMS_AND_DISTRIBUTING_LESSON_SLUG,
+        ),
+        updatedAt: '2026-12-30',
+        ogImageKey: 'general',
+        timeRequired: 'PT6M',
+        reviewStatus: 'in-review',
+        reviewUrl: PRE_ALGEBRA_REVIEW_URL,
+        educationalLevel: 'Grades 6 to 8 (UK KS3)',
+        teaches: [
+          'Grouping like variable terms and plain constants without conjoining unlike terms',
+          'Distributing positive and negative factors across parentheses with area rectangles',
+          'Cancelling additive zero-pairs and recognizing equivalent algebraic expressions',
+        ],
+        overviewContent: LIKE_TERMS_AND_DISTRIBUTING_OVERVIEW_CONTENT,
+      },
+    ],
   },
   {
     id: 'math-c16-u5',
@@ -205,7 +308,7 @@ export const PRE_ALGEBRA_EXPRESSIONS_MANIFEST: CurriculumCourseManifest = {
   updatedAt: '2026-12-30',
   ogImageKey: 'general',
   typicalAgeRange: '11-14',
-  courseWorkload: 'PT6M',
+  courseWorkload: 'PT12M',
   seoTitle: 'Pre-Algebra Expressions & Equations: Free Course | StudyTree',
   seoDescription:
     'Build intuition for variables, algebraic terms, like terms, and balanced equations for ages 11 to 14 with free interactive lessons.',

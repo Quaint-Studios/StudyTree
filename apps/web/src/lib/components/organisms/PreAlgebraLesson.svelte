@@ -4,11 +4,13 @@
   import { formatAlgebraSpokenLabel } from '#lib/domain/math/spoken-expression.ts';
   import {
     canSubmitPreAlgebraAnswer,
+    formatLinearExprKey,
     getCurrentPreAlgebraPuzzle,
     getPreAlgebraVisualState,
     initPreAlgebra,
     summarizePreAlgebraCompletion,
     updatePreAlgebra,
+    type AreaRegionKey,
     type PreAlgebraChoiceOption,
     type PreAlgebraLessonSpec,
     type PreAlgebraMsg,
@@ -18,6 +20,7 @@
   import AlgebraTileCanvas, {
     type AlgebraTileDisplayItem,
   } from '#lib/components/molecules/AlgebraTileCanvas.svelte';
+  import AreaDistributeStage from '#lib/components/molecules/AreaDistributeStage.svelte';
   import RuleMachineStage from '#lib/components/molecules/RuleMachineStage.svelte';
   import PracticeSessionChrome, {
     type PracticeCompletionState,
@@ -270,6 +273,18 @@
     dispatch({ type: 'AdjustTile', tile, delta });
   }
 
+  function handleCancelZeroPair() {
+    dispatch({ type: 'CancelZeroPair' });
+  }
+
+  function handleSetAreaRegion(region: AreaRegionKey) {
+    dispatch({ type: 'SetActiveAreaRegion', region });
+  }
+
+  function handleSelectAreaChoice(choice: string, region?: AreaRegionKey) {
+    dispatch({ type: 'SelectAreaChoice', choice, ...(region ? { region } : {}) });
+  }
+
   function handleSelectCoeff(coeff: number) {
     dispatch({ type: 'SelectConstraintCoeff', coeff });
   }
@@ -473,6 +488,21 @@
       return;
     }
 
+    if (
+      lessonState.phase === 'active' &&
+      currentPuzzle.kind === 'area-canvas' &&
+      (event.key === 'ArrowLeft' || event.key === 'ArrowRight')
+    ) {
+      const insideInteractive = target?.closest('button, [role="button"], [role="radio"]');
+      if (!insideInteractive) {
+        event.preventDefault();
+        const region: AreaRegionKey = event.key === 'ArrowLeft' ? 'left' : 'right';
+        dispatch({ type: 'SetActiveAreaRegion', region });
+        focusElementById(`${safePrefix}-area-cell-${region}`);
+        return;
+      }
+    }
+
     if (lessonState.phase === 'active' && /^[1-9]$/.test(event.key)) {
       const idx = Number(event.key) - 1;
       if (
@@ -487,12 +517,29 @@
         }
         return;
       }
-      if (currentPuzzle.kind === 'broken-claim') {
+      if (
+        currentPuzzle.kind === 'broken-claim' ||
+        currentPuzzle.kind === 'tile-canvas-choice' ||
+        currentPuzzle.kind === 'balance-predict'
+      ) {
         const choice = currentPuzzle.choices[idx];
         if (choice) {
           event.preventDefault();
           dispatch({ type: 'SelectChoice', value: choice.value });
           focusElementById(`${safePrefix}-choice-${idx}`);
+        }
+        return;
+      }
+      if (currentPuzzle.kind === 'area-canvas') {
+        const opts =
+          lessonState.activeAreaRegion === 'left'
+            ? currentPuzzle.leftOptions
+            : currentPuzzle.rightOptions;
+        const opt = opts[idx];
+        if (opt !== undefined) {
+          event.preventDefault();
+          dispatch({ type: 'SelectAreaChoice', choice: opt });
+          focusElementById(`${safePrefix}-area-opt-${idx}`);
         }
         return;
       }
@@ -707,7 +754,22 @@
                   <div class="intro-card-panel">
                     <span class="intro-panel-label">Area distribution</span>
                     <div class="intro-area-mini">
-                      <div class="intro-area-corner" aria-hidden="true">x</div>
+                      <div class="intro-area-corner">
+                        <svg
+                          width="13"
+                          height="13"
+                          viewBox="0 0 16 16"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="2.2"
+                          stroke-linecap="round"
+                          role="img"
+                          aria-label="multiply"
+                        >
+                          <line x1="3" y1="3" x2="13" y2="13" />
+                          <line x1="13" y1="3" x2="3" y2="13" />
+                        </svg>
+                      </div>
                       <div class="intro-area-head intro-area-head--leaf">
                         <MathExpression
                           exprKey={intro.dummyLeftHeaderKey}
@@ -967,7 +1029,7 @@
                         centered={true}
                       />
                       {#if visualState.revealProof}
-                        <div class="proof-pill proof-pill--leaf">
+                        <div class="proof-pill proof-pill--leaf" data-counterexample-proof="left">
                           <MathExpression
                             exprKey={currentPuzzle.leftProofKey}
                             {renderedMathMap}
@@ -992,7 +1054,7 @@
                         centered={true}
                       />
                       {#if visualState.revealProof}
-                        <div class="proof-pill proof-pill--amber">
+                        <div class="proof-pill proof-pill--amber" data-counterexample-proof="right">
                           <MathExpression
                             exprKey={currentPuzzle.rightProofKey}
                             {renderedMathMap}
@@ -1003,7 +1065,7 @@
                     </div>
                   </div>
                   {#if visualState.revealProof}
-                    <div class="proof-pill proof-pill--amber">
+                    <div class="proof-pill proof-pill--amber" data-counterexample-gap="true">
                       <span>At x = {currentPuzzle.proofTestX}:</span>
                       <MathExpression
                         exprKey={`${currentPuzzle.leftVal}!=${currentPuzzle.rightVal}`}
@@ -1187,6 +1249,60 @@
                   {/each}
                 </div>
               {/if}
+            {:else if currentPuzzle.kind === 'tile-canvas-choice' && visualState.kind === 'tile-canvas-choice'}
+              <div class="tile-workspace">
+                <AlgebraTileCanvas
+                  mode="scattered-choice"
+                  boardTitle="Algebra tile canvas"
+                  sourceExprKey={currentPuzzle.sourceExprKey}
+                  groupedExprKey={formatLinearExprKey(
+                    currentPuzzle.groupedX,
+                    currentPuzzle.groupedOnes,
+                  )}
+                  scatteredGroups={visualState.scatteredGroups}
+                  groupedX={currentPuzzle.groupedX}
+                  groupedOnes={currentPuzzle.groupedOnes}
+                  showGroupedLanes={visualState.showGroupedLanes}
+                  {renderedMathMap}
+                  {commitAnimKey}
+                />
+              </div>
+            {:else if currentPuzzle.kind === 'area-canvas' && visualState.kind === 'area-canvas'}
+              <AreaDistributeStage
+                section="visual"
+                idPrefix="{safePrefix}-area"
+                puzzle={currentPuzzle}
+                {visualState}
+                {renderedMathMap}
+                locked={lessonState.phase !== 'active'}
+                feedbackOutcome={lessonState.feedback?.outcome ?? null}
+                {canSubmit}
+                {commitAnimKey}
+                onSelectRegion={handleSetAreaRegion}
+                onSelectChoice={handleSelectAreaChoice}
+                onSubmitAnswer={handleSubmit}
+              />
+            {:else if currentPuzzle.kind === 'tile-canvas-build' && visualState.kind === 'tile-canvas-build'}
+              <div class="tile-workspace">
+                <AlgebraTileCanvas
+                  mode="builder"
+                  showZeroPairStrip={true}
+                  sourceExprKey={currentPuzzle.sourceExprKey}
+                  zeroPairCancelled={visualState.zeroPairCancelled}
+                  boardTitle={visualState.revealProof ? 'Simplified model' : 'Your model'}
+                  xCount={visualState.xCount}
+                  oneCount={visualState.oneCount}
+                  maxX={currentPuzzle.maxX}
+                  maxOnes={currentPuzzle.maxOnes}
+                  builtExprKey={visualState.builtExprKey}
+                  {renderedMathMap}
+                  revealed={visualState.revealProof}
+                  disabled={lessonState.phase !== 'active'}
+                  compact={true}
+                  onAdjustTile={handleAdjustTile}
+                  onCancelZeroPair={handleCancelZeroPair}
+                />
+              </div>
             {:else}
               <div class="stage-fallback">
                 <p class="claim-context">
@@ -1282,6 +1398,66 @@
                   {/if}
                 </button>
               {/each}
+            </div>
+          {:else if currentPuzzle.kind === 'tile-canvas-choice' && visualState.kind === 'tile-canvas-choice'}
+            <div class="choices-grid choices-grid--3" role="radiogroup" aria-label="Answer choices">
+              {#each currentPuzzle.choices as choice, idx (choice.value)}
+                {@const isSelected = lessonState.selectedChoice === choice.value}
+                <button
+                  type="button"
+                  id="{safePrefix}-choice-{idx}"
+                  class="kc-btn choice-btn {getChoiceVariantClass(
+                    choice,
+                    currentPuzzle.correctValue,
+                    visualState.revealProof,
+                  )}"
+                  role="radio"
+                  aria-checked={isSelected}
+                  disabled={lessonState.phase !== 'active'}
+                  data-choice-value={choice.value}
+                  onclick={() => handleSelectChoice(choice.value)}
+                  onkeydown={(event) => handleChoiceKeydown(event, idx, currentPuzzle.choices)}
+                >
+                  {#if choice.exprKey}
+                    <MathExpression exprKey={choice.exprKey} {renderedMathMap} size="md" />
+                  {:else}
+                    {choice.label ?? choice.value}
+                  {/if}
+                </button>
+              {/each}
+            </div>
+          {:else if currentPuzzle.kind === 'area-canvas' && visualState.kind === 'area-canvas'}
+            <AreaDistributeStage
+              section="controls"
+              idPrefix="{safePrefix}-area"
+              puzzle={currentPuzzle}
+              {visualState}
+              {renderedMathMap}
+              locked={lessonState.phase !== 'active'}
+              feedbackOutcome={lessonState.feedback?.outcome ?? null}
+              {canSubmit}
+              {commitAnimKey}
+              onSelectRegion={handleSetAreaRegion}
+              onSelectChoice={handleSelectAreaChoice}
+              onSubmitAnswer={handleSubmit}
+            />
+          {:else if currentPuzzle.kind === 'tile-canvas-build' && visualState.kind === 'tile-canvas-build'}
+            <div class="build-controls-row">
+              <div class="landscape-target-chip">
+                <MathExpression exprKey={currentPuzzle.sourceExprKey} {renderedMathMap} size="sm" />
+              </div>
+              <button
+                type="button"
+                id="{safePrefix}-tile-reset"
+                class="kc-btn kc-btn--outline kc-btn--quiet"
+                disabled={lessonState.phase !== 'active' ||
+                  (visualState.xCount === 0 &&
+                    visualState.oneCount === 0 &&
+                    !visualState.zeroPairCancelled)}
+                onclick={handleResetPuzzle}
+              >
+                Start Over
+              </button>
             </div>
           {:else if currentPuzzle.kind === 'multi-select-equiv' && visualState.kind === 'multi-select-equiv'}
             <p class="helper-caption is-hidden-locked" aria-hidden="true">Pick all that match</p>
@@ -1526,12 +1702,21 @@
               <div class="example-demo-row">
                 <AlgebraTileCanvas
                   mode="rack"
-                  items={[
-                    { kind: 'x-pos' },
-                    { kind: 'one-pos' },
-                    { kind: 'one-pos' },
-                    { kind: 'x-pos' },
-                  ]}
+                  items={[{ kind: 'x-pos' }]}
+                  compact={true}
+                  centered={true}
+                />
+                <span class="example-demo-plus" aria-hidden="true">+</span>
+                <AlgebraTileCanvas
+                  mode="rack"
+                  items={[{ kind: 'one-pos' }, { kind: 'one-pos' }]}
+                  compact={true}
+                  centered={true}
+                />
+                <span class="example-demo-plus" aria-hidden="true">+</span>
+                <AlgebraTileCanvas
+                  mode="rack"
+                  items={[{ kind: 'x-pos' }]}
                   compact={true}
                   centered={true}
                 />
@@ -1550,7 +1735,22 @@
               </div>
             {:else if activeExample.format === 'area-distribute'}
               <div class="example-demo-area">
-                <div class="example-demo-area-cell" aria-hidden="true">x</div>
+                <div class="example-demo-area-cell">
+                  <svg
+                    width="12"
+                    height="12"
+                    viewBox="0 0 16 16"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2.2"
+                    stroke-linecap="round"
+                    role="img"
+                    aria-label="multiply"
+                  >
+                    <line x1="3" y1="3" x2="13" y2="13" />
+                    <line x1="13" y1="3" x2="3" y2="13" />
+                  </svg>
+                </div>
                 <div class="example-demo-area-cell example-demo-area-cell--leaf">
                   <MathExpression exprKey="x" {renderedMathMap} size="sm" />
                 </div>
@@ -2695,6 +2895,34 @@
     border-radius: 10px;
   }
 
+  .tile-workspace {
+    width: 100%;
+    max-width: 640px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .build-controls-row {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .landscape-target-chip {
+    display: none;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: 40px;
+    padding: 4px 14px;
+    border-radius: 12px;
+    background-color: var(--color-surface);
+    border: 1.5px solid var(--color-border);
+    color: var(--color-text);
+  }
+
   .choices-grid {
     display: grid;
     gap: 10px;
@@ -2704,6 +2932,11 @@
   .choices-grid--2 {
     grid-template-columns: repeat(2, 1fr);
     max-width: 560px;
+  }
+
+  .choices-grid--3 {
+    grid-template-columns: repeat(3, 1fr);
+    max-width: 580px;
   }
 
   .choice-btn {
@@ -3261,6 +3494,11 @@
       gap: 8px;
     }
 
+    .intro-card-panel {
+      padding: 10px 12px;
+      gap: 7px;
+    }
+
     .claim-context {
       font-size: 14px;
       line-height: 1.25;
@@ -3276,10 +3514,40 @@
       gap: 8px;
     }
 
+    .claim-panel {
+      padding: 8px;
+      gap: 5px;
+    }
+
+    .claim-panel :global(.alg-tile--x-pos),
+    .claim-panel :global(.alg-tile--x-neg) {
+      width: 56px;
+      height: 24px;
+      font-size: 14px;
+    }
+
+    .claim-panel :global(.alg-tile--one-pos),
+    .claim-panel :global(.alg-tile--one-neg) {
+      width: 24px;
+      height: 24px;
+      font-size: 14px;
+    }
+
+    .claim-panel :global(.tile-rack) {
+      gap: 4px;
+      min-height: 0;
+    }
+
     .choices-grid--2 {
       grid-template-columns: 1fr;
       max-width: 100%;
       gap: 8px;
+    }
+
+    .choices-grid--3 {
+      grid-template-columns: repeat(3, 1fr);
+      max-width: 100%;
+      gap: 7px;
     }
 
     .ms-proof-list {
@@ -3418,6 +3686,75 @@
       gap: 6px;
     }
 
+    .intro-l2-grid {
+      grid-template-columns: 1.12fr 1fr;
+      gap: 8px;
+    }
+
+    .intro-card-panel {
+      padding: 8px;
+      gap: 6px;
+    }
+
+    .intro-area-mini {
+      grid-template-columns: 36px 1.25fr 1fr;
+      grid-template-rows: 30px minmax(64px, auto);
+      gap: 4px;
+    }
+
+    .intro-zp-badge {
+      flex-wrap: nowrap;
+      gap: 5px;
+      padding: 6px 8px;
+    }
+
+    .intro-zp-badge :global(.alg-tile--x-pos),
+    .intro-zp-badge :global(.alg-tile--x-neg) {
+      width: 52px;
+      height: 24px;
+      font-size: 14px;
+    }
+
+    .tile-workspace {
+      gap: 5px;
+    }
+
+    .landscape-target-chip {
+      display: inline-flex;
+    }
+
+    .claim-wrap {
+      gap: 4px;
+    }
+
+    .claim-dual-cards {
+      gap: 8px;
+    }
+
+    .claim-panel {
+      padding: 6px 8px;
+      gap: 4px;
+    }
+
+    .claim-panel :global(.tile-rack) {
+      gap: 3px;
+      min-height: 0;
+    }
+
+    .claim-panel :global(.alg-tile--x-pos),
+    .claim-panel :global(.alg-tile--x-neg) {
+      width: 52px;
+      height: 22px;
+      font-size: 14px;
+    }
+
+    .claim-panel :global(.alg-tile--one-pos),
+    .claim-panel :global(.alg-tile--one-neg) {
+      width: 22px;
+      height: 22px;
+      font-size: 14px;
+    }
+
     .claim-context {
       font-size: 14px;
       line-height: 1.2;
@@ -3431,6 +3768,12 @@
 
     .choices-grid--2 {
       grid-template-columns: 1fr;
+      max-width: 100%;
+      gap: 6px;
+    }
+
+    .choices-grid--3 {
+      grid-template-columns: repeat(3, 1fr);
       max-width: 100%;
       gap: 6px;
     }

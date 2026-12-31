@@ -1871,11 +1871,11 @@ describe('Pre-Algebra lesson spec validation and security boundaries', () => {
     expect(Object.hasOwn(map4, 'chk_intro_l4')).toBe(true);
   });
 
-  it('loads the live variables-and-structure spec by slug or canonical ID and fails closed for unregistered or hostile slugs', async () => {
+  it('loads live Pre-Algebra lesson specs by slug or canonical ID and fails closed for unregistered or hostile slugs', async () => {
     expect(await loadPreAlgebraLessonSpec('unknown-slug')).toBeNull();
     expect(await loadPreAlgebraLessonSpec('../etc/passwd')).toBeNull();
     expect(await loadPreAlgebraLessonSpec('__proto__')).toBeNull();
-    expect(await loadPreAlgebraLessonSpec('like-terms-and-distributing')).toBeNull();
+    expect(await loadPreAlgebraLessonSpec('equations-as-balanced-scales')).toBeNull();
 
     const bySlug = await loadPreAlgebraLessonSpec('variables-and-structure');
     expect(bySlug).not.toBeNull();
@@ -1889,6 +1889,24 @@ describe('Pre-Algebra lesson spec validation and security boundaries', () => {
 
     const byCanonicalId = await loadPreAlgebraLessonSpec('math-s3-16-u1-variables-and-structure');
     expect(byCanonicalId).toEqual(bySlug);
+
+    const l2BySlug = await loadPreAlgebraLessonSpec('like-terms-and-distributing');
+    expect(l2BySlug).not.toBeNull();
+    expect(l2BySlug?.id).toBe('math-s3-16-u4-like-terms-and-distributing');
+    expect(l2BySlug?.slug).toBe('like-terms-and-distributing');
+    expect(l2BySlug?.unitNumber).toBe(4);
+    expect(l2BySlug?.lessonNumber).toBe(1);
+    expect(l2BySlug?.reviewStatus).toBe('in-review');
+    expect(l2BySlug?.isCourseFinale).toBe(false);
+    expect(l2BySlug?.prerequisites).toEqual(['math-s3-16-u1-variables-and-structure']);
+    expect(l2BySlug?.intro?.variant).toBe('tiles-and-area');
+    expect(l2BySlug?.puzzles).toHaveLength(6);
+    expect(l2BySlug?.puzzles.every((puzzle) => puzzle.exampleSpec !== undefined)).toBe(true);
+
+    const l2ByCanonicalId = await loadPreAlgebraLessonSpec(
+      'math-s3-16-u4-like-terms-and-distributing',
+    );
+    expect(l2ByCanonicalId).toEqual(l2BySlug);
 
     const loaded = await loadPreAlgebraLessonSpec('math-s3-16-u1-variables-and-structure', {
       'variables-and-structure': async () => ({ default: createLesson1Raw() }),

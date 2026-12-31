@@ -1,14 +1,14 @@
-# Pre-Algebra: Expressions & Early Equations (StudyTree Stage 3 Math, Unit 1)
+# Pre-Algebra: Expressions & Early Equations (StudyTree Stage 3 Math, Units 1 and 4)
 
-_In Review: cleared for early StudyTree interactive practice in Middle School Mathematics for Unit 1 Lesson 1 (Variables and Structure: What a Variable Really Means), while Unit 4 (Combining Like Terms & Distributing) and Unit 5 (Equations as Balanced Scales and Two-Step Equations & Undoing Order) follow next; still needs a middle-school math educator pass before we drop the public "In Review" tag._
+_In Review: cleared for early StudyTree interactive practice in Middle School Mathematics across Unit 1 Lesson 1 (Variables and Structure: What a Variable Really Means) and Unit 4 Lesson 1 (Combining Like Terms & Distributing), while Unit 5 (Equations as Balanced Scales and Two-Step Equations & Undoing Order) follows next; still needs a middle-school math educator pass before we drop the public "In Review" tag._
 
-Students arrive at middle-school algebra with years of dependable arithmetic habits: placing 3 next to 4 builds the two-digit numeral 34, and every calculation collapses cleanly to a single numeric answer. When letters enter the page, those arithmetic habits collide with symbolic structure. Large-scale secondary studies show that most beginning algebra learners first interpret letters as fixed single numbers or shorthand object labels rather than varying quantities [1, 2, 4], read `3x` as place-value concatenation (`34` when `x = 4`) [5], and resist leaving multi-term expressions like `3x + 2` uncollapsed [3, 6]. Rather than drilling symbolic shortcuts first, StudyTree opens Stage 3 pre-algebra by grounding variables directly inside interactive rule machines, counterexample tables, and separated variable-bar trays [9, 10, 13].
+Students arrive at middle-school algebra with years of dependable arithmetic habits: placing 3 next to 4 builds the two-digit numeral 34, and every calculation collapses cleanly to a single numeric answer. When letters enter the page, those arithmetic habits collide with symbolic structure. Large-scale secondary studies show that most beginning algebra learners first interpret letters as fixed single numbers or shorthand object labels rather than varying quantities [1, 2, 4], read `3x` as place-value concatenation (`34` when `x = 4`) [5], and resist leaving multi-term expressions like `3x + 2` uncollapsed [3, 6]. Rather than drilling symbolic shortcuts first, StudyTree opens Stage 3 pre-algebra by grounding variables, like terms, and signed distribution directly inside interactive rule machines, counterexample tables, separated variable-bar trays, and area rectangles [9, 10, 13, 17].
 
-## Why rule machines and variable bars beat symbol rules alone
+## Why rule machines, tiles, and area models beat symbol rules alone
 
-Middle-school algebra errors around variables, unlike-term conjoining, and equality are both persistent across school years and strongly predictive of later algebra outcomes [6, 8]. Randomized classroom trials show that dynamic interactive notation environments produce stronger gains in algebraic equivalence and structural understanding than static online problem sets with text hints [9, 10]. Pairing those visual interactions with deliberate error analysis, where learners evaluate and refute plausible incorrect claims, outperforms studying correct examples alone [7, 13].
+Middle-school algebra errors around variables, unlike-term conjoining, negative-sign distribution, and equality are both persistent across school years and strongly predictive of later algebra outcomes [6, 8]. Recent classroom and interview studies also find that students rarely apply the distributive property spontaneously across Grades 6 to 8 without structured visual reflection [17]. Randomized middle-school trials show that dynamic interactive notation environments produce stronger gains in algebraic equivalence and structural understanding than static online problem sets with text hints [9, 10]. Pairing those visual interactions with deliberate error analysis, where learners evaluate and refute plausible incorrect claims, outperforms studying correct examples alone [7, 13].
 
-Visual design choices also prevent unintended shortcuts. In StudyTree, variable `x`-bars use a non-integer width relative to `1`-tiles and sit in a separate lane with distinct color and hatch cues so learners cannot assume `x` represents a fixed whole number or merge `3x` and `+ 2` into five identical pieces [3, 5]. Feedback stays task-focused and untimed with zero raw percentages or letter grades on learner screens: controlled studies with early adolescents show that adding numerical grades beside diagnostic explanations draws attention away from the mathematical proof and lowers subsequent learning compared to task-involving feedback alone [11, 12].
+Visual design choices also prevent unintended shortcuts. In StudyTree, variable `x`-bars use a non-integer width relative to `1`-tiles and sit in a separate lane with distinct color and hatch cues so learners cannot assume `x` represents a fixed whole number or merge `3x` and `+ 2` into five identical pieces [3, 5, 18, 19]. Additive zero-pairs (`+x` and `-x`) cancel visibly on one unified board, and two-region area models keep every term inside parentheses visible while multiplying by positive or negative factors [8, 17, 18, 19]. Feedback stays task-focused and untimed with zero raw percentages or letter grades on learner screens: controlled studies with early adolescents show that adding numerical grades beside diagnostic explanations draws attention away from the mathematical proof and lowers subsequent learning compared to task-involving feedback alone [11, 12].
 
 ## Variables and structure (Unit 1, Lesson 1)
 
@@ -21,25 +21,36 @@ Unit 1 Lesson 1 (_What a Variable Really Means_) opens with a short interactive 
 - A constrained rule-plate challenge locks `0` `x groups` so plain `14` is disallowed and asks learners to build any linear rule using `x` that outputs `14` when `x = 4` (accepting `x + 10`, `2x + 6`, `3x + 2`, or `4x - 2`).
 - A multi-select structure hunt closes the set by asking learners to pick every expression equal to `3x` among `x + x + x`, `3 + x`, `x + 2x`, and `30 + x` before parallel variable-bar rows and `x = 4` checks verify the matches.
 
-## What follows next (Units 4 and 5)
+## Combining like terms and distributing (Unit 4, Lesson 1)
 
-Once variable structure is steady, the next live lessons in this course build directly on the same visual language:
+Unit 4 Lesson 1 (_Combining Like Terms & Distributing_) opens with a visual preview showing both a two-region area rectangle (`2(x + 1) = 2x + 2`) and an opposite-tile zero-pair (`+x` and `-x` cancelling to `0`), paired with a worked-example dialog on every puzzle across six untimed puzzles:
 
-- **Unit 4, Lesson 1 (_Combining Like Terms & Distributing_):** Extends `x`-bars and `1`-tiles to negative zero-pair cancellation (`+x` and `-x`) and two-region area models for positive and negative distribution (`3(x + 2)` and `-2(x - 5)`).
+- Learners simplify `2x + 3 + x` (`3x + 3`, `6x`, or `2x + 4`) while the starting tiles remain scattered, then watch matching `x`-bars and `1`-tiles slide into separate lanes to defeat unlike-term conjoining directly [3, 6, 18, 19].
+- A counterexample claim tests whether Leo's simplification `3x + 5 = 8x` is valid, revealing separated tile models beside paired `x = 2` substitution checks (`3(2) + 5 = 11` versus `8(2) = 16`) [3, 7, 8].
+- A direct-click positive area rectangle invites learners to fill both regions of `3(x + 2)` before unfolding three rows of `(x + 2)` tiles (`3x + 6`) so neither term inside parentheses is dropped [17].
+- A direct-click signed area model extends distribution to `-2(x - 5)`, highlighting `x - 5` as `x + (-5)` and showing the sign reversal `(-2)(-5) = +10` (`-2x + 10`) [6, 8, 17].
+- A single-board tile builder for `4x - x + 2 + 5` places a dedicated `Cancel +x / -x pair` control above the board so learners cancel one zero-pair to zero and assemble the remaining `3x + 7` [18, 19].
+- A multi-select equivalence hunt closes the set by asking learners to select every form equal to `2(x + 3) + x` (`3x + 6`, `3(x + 2)`, and `2x + 6 + x`, refuting `2x + 3 + x`) before parallel tile rows and `x = 2` evaluations verify every match [17].
+
+## What follows next (Unit 5)
+
+Once variable structure, like-term grouping, and signed distribution are steady, Unit 5 builds directly on the same visual language:
+
 - **Unit 5, Lessons 1 and 2 (_Equations as Balanced Scales_ and _Two-Step Equations & Undoing Order_):** Confronts the operational equal-sign habit [14, 15] using a balanced pan scale for positive equations before fading cleanly to linked symbolic inverse steps and substitution checks when negative terms appear [16].
 
 ## Where learners get stuck
 
-Four recurring middle-school error patterns guide Attempt-1 non-spoiling nudges and post-commit visual proofs across this course:
+Five recurring middle-school error patterns guide Attempt-1 non-spoiling nudges and post-commit visual proofs across this course:
 
 - **Place-value concatenation:** Evaluating `3x` as `34` when `x = 4` or reading `3x` as `3 + x` instead of three copies of `x` [5].
 - **Single-value variable bias:** Treating `x` as a single tested number (assuming `x + 5 > 2x` holds forever after checking `x = 2`) rather than a quantity that varies [1, 2, 4].
-- **Lack of closure and merging unlike terms:** Expecting `3x + 2` to collapse into five identical pieces or adding constants into variable coefficients [3, 6, 8].
+- **Lack of closure and merging unlike terms:** Expecting `3x + 2` to collapse into five identical pieces, simplifying `3x + 5` to `8x`, or treating a lone `x` as a `1`-tile [3, 6, 8, 18, 19].
+- **Distributive and negative-sign drops:** Multiplying only the first term inside parentheses (`3(x + 2)` written as `3x + 2`) or writing `-2(x - 5)` as `-2x - 10` instead of `-2x + 10` [6, 8, 17].
 - **Operational equal-sign habits:** Reading `=` as an action button rather than a balance relationship between two equivalent expressions [14, 15].
 
 ## What still needs educator eyes
 
-Before removing the public "In Review" tag on studytree.org, we want middle-school math educators (Grades 6 to 8 / UK KS3) to pressure-test whether the opening Rule Machine preview and worked-example dialogs clarify each interaction without giving away the live puzzle answers, whether the Attempt-1 non-spoiling nudges guide students cleanly toward testing extra inputs (`x = 5`, `x = 10`) and keeping `x`-bars separate from `1`-tiles, whether the locked-zero rule plate (`x = 4` to `14` using `x groups` and `Extra ones`) invites flexible rule construction, and whether the six-puzzle pacing feels focused and complete for a single practice session.
+Before removing the public "In Review" tag on studytree.org, we want middle-school math educators (Grades 6 to 8 / UK KS3) to pressure-test whether the opening visual previews and worked-example dialogs clarify each interaction without giving away live puzzle answers, whether Attempt-1 non-spoiling nudges guide students cleanly toward testing extra inputs (`x = 5`, `x = 10`), keeping `x`-bars separate from `1`-tiles, tracking the sign flip in `-2(x - 5)`, and cancelling `+x / -x` zero-pairs, and whether the six-puzzle pacing feels focused and complete for a single practice session.
 
 ## Sources
 
@@ -59,3 +70,6 @@ Before removing the public "In Review" tag on studytree.org, we want middle-scho
 14. Kieran, C. (1981), "Concepts associated with the equality symbol," _Educational Studies in Mathematics_ ([DOI](https://doi.org/10.1007/BF00311062))
 15. Knuth, E. J., Stephens, A. C., McNeil, N. M., & Alibali, M. W. (2006), "Does Understanding the Equal Sign Matter? Evidence from Solving Equations," _Journal for Research in Mathematics Education_ ([DOI](https://doi.org/10.2307/30034852))
 16. Fyfe, E. R., McNeil, N. M., Son, J. Y., & Goldstone, R. L. (2014), "Concreteness Fading in Mathematics and Science Instruction: a Systematic Review," _Educational Psychology Review_ ([DOI](https://doi.org/10.1007/s10648-014-9249-3))
+17. Clerjuste, S. N., Guang, C., Miller-Cotto, D., & McNeil, N. M. (2024), "Unpacking the challenges and predictors of elementary-middle school students' use of the distributive property," _Journal of Experimental Child Psychology_ ([DOI](https://doi.org/10.1016/j.jecp.2024.105922))
+18. Dibbs, R. A., Hott, B. L., Martin, A., Raymond, L., & Kline, T. (2020), "Combining Like Terms: A Qualitative Meta-synthesis of Algebra I Interventions in Mathematics and Special Education," _International Journal of Education in Mathematics, Science and Technology_ ([DOI](https://doi.org/10.46328/ijemst.v8i3.862))
+19. Stemele, B. P., & Asvat, Z. J. (2024), "Exploring Learner Errors and Misconceptions in Algebraic Expressions with Grade 9 Learners Through the use of Algebra Tiles," _African Journal of Research in Mathematics, Science and Technology Education_ ([DOI](https://doi.org/10.1080/18117295.2024.2334989))

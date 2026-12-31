@@ -187,6 +187,11 @@ export const LIVE_MATH_SEO_ENTRIES: readonly LiveMathCourseSeoEntry[] = [
         path: '/learn/math/pre-algebra-expressions/variables-and-structure',
         updatedAt: '2026-12-30',
       },
+      {
+        lessonSlug: 'like-terms-and-distributing',
+        path: '/learn/math/pre-algebra-expressions/like-terms-and-distributing',
+        updatedAt: '2026-12-30',
+      },
     ],
   },
 ];

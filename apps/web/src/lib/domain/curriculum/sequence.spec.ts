@@ -256,7 +256,26 @@ describe('getAdjacentMathLessons', () => {
     const preAlgebra = await loadMathCourseManifest('pre-algebra-expressions');
     expect(preAlgebra).not.toBeNull();
     if (!preAlgebra) return;
-    expect(getAdjacentMathLessons(preAlgebra, 'variables-and-structure')).toBeNull();
+    expect(getAdjacentMathLessons(preAlgebra, 'variables-and-structure')).toEqual({
+      prev: null,
+      next: {
+        href: '/learn/math/pre-algebra-expressions/like-terms-and-distributing',
+        title: 'Combining Like Terms & Distributing',
+        meta: '',
+        statusLabel: null,
+        badge: 'Enters Unit 4',
+      },
+    });
+    expect(getAdjacentMathLessons(preAlgebra, 'like-terms-and-distributing')).toEqual({
+      prev: {
+        href: '/learn/math/pre-algebra-expressions/variables-and-structure',
+        title: 'What a Variable Really Means',
+        meta: '',
+        statusLabel: null,
+        badge: 'Back to Unit 1',
+      },
+      next: null,
+    });
   });
 
   it('links adjacent navigable lessons across units and omits live status labels', async () => {

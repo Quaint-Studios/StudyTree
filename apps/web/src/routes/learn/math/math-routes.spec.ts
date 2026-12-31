@@ -2587,7 +2587,7 @@ describe('4-level Mathematics SSR contracts and bundle boundaries', () => {
     expect(overviewRender.body).not.toMatch(/\son[a-z]+\s*=/i);
 
     const sitemapXml = buildSitemapXml('https://studytree.org');
-    expect(sitemapXml.match(/<url>/g)).toHaveLength(94);
+    expect(sitemapXml.match(/<url>/g)).toHaveLength(95);
     expect(sitemapXml).toContain(
       '<loc>https://studytree.org/learn/math/subitizing/parts-that-make-the-same-whole</loc>',
     );
@@ -4140,12 +4140,12 @@ describe('4-level Mathematics SSR contracts and bundle boundaries', () => {
     expect(mathExprSsr.body).not.toMatch(/<[a-z][^>]*\son[a-z]+\s*=/i);
   });
 
-  it('loads and SSR-renders Pre-Algebra course, Unit 1 Lesson 1 overview, and practice server data with pre-rendered KaTeX and finale gating', async () => {
+  it('loads and SSR-renders Pre-Algebra course, Unit 1 Lesson 1 and Unit 4 Lesson 1 overviews, and practice server data with pre-rendered KaTeX, next-lesson handoffs, and finale gating', async () => {
     const courseLoad = _createMathCourseLoad();
     const lessonLoad = _createMathLessonLoad();
     const practiceLoad = _createMathPracticeLoad();
 
-    // Course hub loads bespoke manifest with Unit 1 ready and Units 2..6 upcoming.
+    // Course hub loads bespoke manifest with Units 1 and 4 ready and Units 2, 3, 5, and 6 upcoming.
     const courseData = await courseLoad({
       params: { course: 'pre-algebra-expressions' },
       locals: { user: undefined },
@@ -4154,7 +4154,7 @@ describe('4-level Mathematics SSR contracts and bundle boundaries', () => {
     expect(courseData.manifest.course.slug).toBe('pre-algebra-expressions');
     expect(courseData.manifest.isSynthesized).toBe(false);
     expect(courseData.manifest.hasRichSyllabus).toBe(false);
-    expect(courseData.manifest.readyLessonCount).toBe(1);
+    expect(courseData.manifest.readyLessonCount).toBe(2);
     expect(courseData.manifest.units).toHaveLength(6);
 
     const courseRender = render(MathCoursePage, {
@@ -4185,11 +4185,18 @@ describe('4-level Mathematics SSR contracts and bundle boundaries', () => {
     expect(courseNode?.['typicalAgeRange']).toBe('11-14');
     expect(courseRender.body).toContain('Pre-Algebra: Expressions &amp; Early Equations');
     expect(courseRender.body).toContain('What a Variable Really Means');
+    expect(courseRender.body).toContain('Combining Like Terms &amp; Distributing');
     expect(courseRender.body).toContain(
       'href="/learn/math/pre-algebra-expressions/variables-and-structure"',
     );
     expect(courseRender.body).toContain(
       'href="/learn/math/pre-algebra-expressions/variables-and-structure/practice"',
+    );
+    expect(courseRender.body).toContain(
+      'href="/learn/math/pre-algebra-expressions/like-terms-and-distributing"',
+    );
+    expect(courseRender.body).toContain(
+      'href="/learn/math/pre-algebra-expressions/like-terms-and-distributing/practice"',
     );
     expect(courseRender.body).not.toContain('plausible.quaintstudios.com');
     expect(courseRender.body).not.toMatch(/<[a-z][^>]*\son[a-z]+\s*=/i);
@@ -4243,10 +4250,14 @@ describe('4-level Mathematics SSR contracts and bundle boundaries', () => {
     expect(lessonRender.body).toContain(
       'href="/learn/math/pre-algebra-expressions/variables-and-structure/practice"',
     );
+    expect(lessonRender.body).toContain(
+      'href="/learn/math/pre-algebra-expressions/like-terms-and-distributing"',
+    );
+    expect(lessonRender.body).toContain('Enters Unit 4');
     expect(lessonRender.body).not.toContain('plausible.quaintstudios.com');
     expect(lessonRender.body).not.toMatch(/<[a-z][^>]*\son[a-z]+\s*=/i);
 
-    // Practice server loader loads validated preAlgebraSpec + pre-rendered KaTeX map.
+    // Practice server loader loads validated preAlgebraSpec + pre-rendered KaTeX map and hands off to Unit 4 Lesson 1.
     const practiceData = await practiceLoad({
       params: {
         course: 'pre-algebra-expressions',
@@ -4266,8 +4277,25 @@ describe('4-level Mathematics SSR contracts and bundle boundaries', () => {
     expect(practiceData.preAlgebraSpec?.puzzles).toHaveLength(6);
     expect(practiceData.preAlgebraSpec?.isCourseFinale).toBe(false);
     expect(practiceData.priorCourseLessonsCompleted).toBe(false);
-    expect(practiceData.nextLesson).toBeNull();
+    expect(practiceData.nextLesson).toEqual({
+      title: 'Combining Like Terms & Distributing',
+      href: '/learn/math/pre-algebra-expressions/like-terms-and-distributing/practice',
+    });
     expect(practiceData.exitHref).toBe('/learn/math/pre-algebra-expressions');
+
+    const u1PracticeFromLearn = await practiceLoad({
+      params: {
+        course: 'pre-algebra-expressions',
+        lesson: 'variables-and-structure',
+      },
+      url: new URL(
+        'https://studytree.org/learn/math/pre-algebra-expressions/variables-and-structure/practice?from=learn',
+      ),
+    });
+    expect(u1PracticeFromLearn.nextLesson).toEqual({
+      title: 'Combining Like Terms & Distributing',
+      href: '/learn/math/pre-algebra-expressions/like-terms-and-distributing/practice?from=learn',
+    });
 
     for (const key of [
       '2x+3',
@@ -4293,6 +4321,118 @@ describe('4-level Mathematics SSR contracts and bundle boundaries', () => {
       expect(practiceData.renderedMathMap[key], key).toContain('<span class="katex">');
       expect(practiceData.renderedMathMap[key], key).toContain('<math');
       expect(practiceData.renderedMathMap[key], key).not.toMatch(/\son[a-z]+\s*=/i);
+    }
+
+    // Unit 4 Lesson 1 overview renders SSR KaTeX prose, Back to Unit 1 link, and plain-text JSON-LD.
+    const u4LessonData = await lessonLoad({
+      params: {
+        course: 'pre-algebra-expressions',
+        lesson: 'like-terms-and-distributing',
+      },
+      locals: { user: undefined },
+      cookies: makeEmptyCookies(),
+    });
+    expect(u4LessonData.lesson.progressLessonId).toBe('math-s3-16-u4-like-terms-and-distributing');
+    expect(u4LessonData.renderedMath.excerptHtml).toContain('<span class="katex">');
+    expect(u4LessonData.renderedMath.excerptHtml).toContain('<math');
+    expect(u4LessonData.renderedMath.roundGroupDescriptionsHtml[0]).toContain(
+      '<span class="katex">',
+    );
+    expect(u4LessonData.renderedMath.parentGuideParagraphsHtml[0]).toContain(
+      '<span class="katex">',
+    );
+    expect(u4LessonData.renderedMath.faqAnswersHtml[0]).toContain('<span class="katex">');
+
+    const u4LessonRender = render(MathLessonPage, {
+      props: {
+        data: {
+          ...guestPageData,
+          ...u4LessonData,
+        },
+      },
+    });
+    expect(u4LessonRender.head).toMatch(
+      /<link\s+rel="canonical"\s+href="https:\/\/studytree\.org\/learn\/math\/pre-algebra-expressions\/like-terms-and-distributing"\s*\/?>/,
+    );
+    expect(u4LessonRender.head).toMatch(/<meta\s+name="robots"\s+content="index, follow"\s*\/?>/);
+    const u4JsonLdMatches = [
+      ...u4LessonRender.head.matchAll(
+        /<script\b[^>]*\btype="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/g,
+      ),
+    ];
+    expect(u4JsonLdMatches).toHaveLength(1);
+    const parsedU4JsonLd = JSON.parse(u4JsonLdMatches[0][1]) as {
+      '@graph': Record<string, unknown>[];
+    };
+    const serializedU4JsonLd = JSON.stringify(parsedU4JsonLd);
+    expect(serializedU4JsonLd).not.toContain('$');
+    expect(serializedU4JsonLd).not.toContain('\\');
+    expect(
+      parsedU4JsonLd['@graph'].find((node) => node['@type'] === 'LearningResource')?.['image'],
+    ).toBe(OG_IMAGES.general.url);
+    expect(u4LessonRender.body).toContain('Combining Like Terms &amp; Distributing');
+    expect(u4LessonRender.body).toContain('<span class="katex">');
+    expect(u4LessonRender.body).toContain(
+      'href="/learn/math/pre-algebra-expressions/like-terms-and-distributing/practice"',
+    );
+    expect(u4LessonRender.body).toContain(
+      'href="/learn/math/pre-algebra-expressions/variables-and-structure"',
+    );
+    expect(u4LessonRender.body).toContain('Back to Unit 1');
+    expect(u4LessonRender.body).not.toContain('plausible.quaintstudios.com');
+    expect(u4LessonRender.body).not.toMatch(/<[a-z][^>]*\son[a-z]+\s*=/i);
+
+    // Unit 4 Lesson 1 practice loads validated preAlgebraSpec + SSR KaTeX map cleanly.
+    const u4PracticeData = await practiceLoad({
+      params: {
+        course: 'pre-algebra-expressions',
+        lesson: 'like-terms-and-distributing',
+      },
+      url: new URL(
+        'https://studytree.org/learn/math/pre-algebra-expressions/like-terms-and-distributing/practice?from=course',
+      ),
+    });
+    expect(u4PracticeData.courseSlug).toBe('pre-algebra-expressions');
+    expect(u4PracticeData.courseTitle).toBe('Pre-Algebra: Expressions & Early Equations');
+    expect(u4PracticeData.lesson.engine).toBe('prealgebra');
+    expect(u4PracticeData.lessonSpec).toBeNull();
+    expect(u4PracticeData.fractionsSpec).toBeNull();
+    expect(u4PracticeData.preAlgebraSpec).not.toBeNull();
+    expect(u4PracticeData.preAlgebraSpec?.id).toBe('math-s3-16-u4-like-terms-and-distributing');
+    expect(u4PracticeData.preAlgebraSpec?.puzzles).toHaveLength(6);
+    expect(u4PracticeData.preAlgebraSpec?.isCourseFinale).toBe(false);
+    expect(u4PracticeData.priorCourseLessonsCompleted).toBe(false);
+    expect(u4PracticeData.nextLesson).toBeNull();
+    expect(u4PracticeData.exitHref).toBe('/learn/math/pre-algebra-expressions');
+
+    for (const key of [
+      '2(x+1)=2x+2',
+      '2x+3+x',
+      '3x+3',
+      '6x',
+      '2x+4',
+      '3x+5',
+      '8x',
+      'chk_l2_p2_a',
+      'chk_l2_p2_b',
+      '11!=16',
+      '3(x+2)',
+      '3x+6',
+      '-2(x-5)',
+      '-2x+10',
+      '4x-x+2+5',
+      '3x+7',
+      '2(x+3)+x',
+      '2x+6+x',
+      'x=2',
+      '-x',
+    ]) {
+      expect(Object.hasOwn(u4PracticeData.renderedMathMap, key), `missing U4 key ${key}`).toBe(
+        true,
+      );
+      expect(u4PracticeData.renderedMathMap[key], key).toContain('<span class="katex">');
+      expect(u4PracticeData.renderedMathMap[key], key).toContain('<math');
+      expect(u4PracticeData.renderedMathMap[key], key).not.toMatch(/\son[a-z]+\s*=/i);
     }
 
     // Missing prealgebra spec fails closed with 404.

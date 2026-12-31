@@ -13,7 +13,10 @@ import {
   NUMBER_LINE_OVERVIEW_CONTENT,
   SAME_SIZE_OVERVIEW_CONTENT,
 } from '#lib/domain/curriculum/manifests/fractions-decimals-percentages.ts';
-import { VARIABLES_AND_STRUCTURE_OVERVIEW_CONTENT } from '#lib/domain/curriculum/manifests/pre-algebra-expressions.ts';
+import {
+  LIKE_TERMS_AND_DISTRIBUTING_OVERVIEW_CONTENT,
+  VARIABLES_AND_STRUCTURE_OVERVIEW_CONTENT,
+} from '#lib/domain/curriculum/manifests/pre-algebra-expressions.ts';
 import {
   hasBespokeMathCourseManifest,
   loadMathCourseManifest,
@@ -320,7 +323,7 @@ describe('lazy per-course Mathematics manifests', () => {
     });
   });
 
-  it('lazy-loads the bespoke Pre-Algebra manifest with Unit 1 ready and Units 2..6 upcoming', async () => {
+  it('lazy-loads the bespoke Pre-Algebra manifest with Units 1 and 4 ready and Units 2, 3, 5, and 6 upcoming', async () => {
     expect(hasBespokeMathCourseManifest('pre-algebra-expressions')).toBe(true);
 
     const manifest = await loadMathCourseManifest('pre-algebra-expressions');
@@ -330,15 +333,16 @@ describe('lazy per-course Mathematics manifests', () => {
     expect(manifest?.course.slug).toBe('pre-algebra-expressions');
     expect(manifest?.courseHref).toBe('/learn/math/pre-algebra-expressions');
     expect(manifest?.featuredLessonSlug).toBe('variables-and-structure');
-    expect(manifest?.courseWorkload).toBe('PT6M');
+    expect(manifest?.courseWorkload).toBe('PT12M');
     expect(manifest?.typicalAgeRange).toBe('11-14');
     expect(manifest?.ogImageKey).toBe('general');
     expect(manifest?.updatedAt).toBe('2026-12-30');
     expect(manifest?.units).toHaveLength(6);
-    expect(manifest?.readyLessonCount).toBe(1);
-    expect(manifest?.totalLessonCount).toBe(1);
+    expect(manifest?.readyLessonCount).toBe(2);
+    expect(manifest?.totalLessonCount).toBe(2);
     expect(manifest?.units[0]?.status).toBe('ready');
-    for (let idx = 1; idx < 6; idx += 1) {
+    expect(manifest?.units[3]?.status).toBe('ready');
+    for (const idx of [1, 2, 4, 5]) {
       expect(manifest?.units[idx]?.status, `Unit ${idx + 1}`).toBe('upcoming');
       expect(manifest?.units[idx]?.lessons, `Unit ${idx + 1} lessons`).toEqual([]);
     }
@@ -363,9 +367,50 @@ describe('lazy per-course Mathematics manifests', () => {
     );
     expect(l1?.lesson.overviewContent).toEqual(VARIABLES_AND_STRUCTURE_OVERVIEW_CONTENT);
 
+    const l2 = await loadMathLessonDetail('pre-algebra-expressions', 'like-terms-and-distributing');
+    expect(l2).not.toBeNull();
+    expect(l2?.unit.unitNumber).toBe(4);
+    expect(l2?.lesson.lessonNumber).toBe(1);
+    expect(l2?.lesson.id).toBe('math-s3-16-u4-like-terms-and-distributing');
+    expect(l2?.lesson.progressLessonId).toBe('math-s3-16-u4-like-terms-and-distributing');
+    expect(l2?.lesson.title).toBe('Combining Like Terms & Distributing');
+    expect(l2?.lesson.subtitle).toBe('6 untimed puzzles');
+    expect(l2?.lesson.engine).toBe('prealgebra');
+    expect(l2?.lesson.specId).toBe('like-terms-and-distributing');
+    expect(l2?.lesson.status).toBe('ready');
+    expect(l2?.lesson.timeRequired).toBe('PT6M');
+    expect(l2?.lesson.educationalLevel).toBe('Grades 6 to 8 (UK KS3)');
+    expect(l2?.lesson.overviewHref).toBe(
+      '/learn/math/pre-algebra-expressions/like-terms-and-distributing',
+    );
+    expect(l2?.lesson.practiceHref).toBe(
+      '/learn/math/pre-algebra-expressions/like-terms-and-distributing/practice',
+    );
+    expect(l2?.lesson.overviewContent).toEqual(LIKE_TERMS_AND_DISTRIBUTING_OVERVIEW_CONTENT);
+
+    expect(manifest ? getAdjacentMathLessons(manifest, 'variables-and-structure') : null).toEqual({
+      prev: null,
+      next: {
+        href: '/learn/math/pre-algebra-expressions/like-terms-and-distributing',
+        title: 'Combining Like Terms & Distributing',
+        meta: '',
+        statusLabel: null,
+        badge: 'Enters Unit 4',
+      },
+    });
+
     expect(
-      manifest ? getAdjacentMathLessons(manifest, 'variables-and-structure') : null,
-    ).toBeNull();
+      manifest ? getAdjacentMathLessons(manifest, 'like-terms-and-distributing') : null,
+    ).toEqual({
+      prev: {
+        href: '/learn/math/pre-algebra-expressions/variables-and-structure',
+        title: 'What a Variable Really Means',
+        meta: '',
+        statusLabel: null,
+        badge: 'Back to Unit 1',
+      },
+      next: null,
+    });
   });
 
   it('lazy-loads authored Open Syllabus manifests across Stages 1 to 6 for all non-bespoke courses', async () => {

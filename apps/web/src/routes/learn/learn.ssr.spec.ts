@@ -294,7 +294,7 @@ describe('/learn molecules and 3-layout SSR contracts', () => {
     expect(guestDefault.body).toContain('Live interactive lesson');
     expect(guestDefault.body).toContain('Browse all 77 Math courses');
     expect(guestDefault.body).toContain('Pre-K to Graduate');
-    expect(guestDefault.body).toContain('3 live courses (9 lessons), 74 course guides');
+    expect(guestDefault.body).toContain('3 live courses (10 lessons), 74 course guides');
     expect(guestDefault.body).toContain('Find your grade or level');
     expect(guestDefault.body).toContain(
       'Pick a level below to view courses, unit outlines, and prerequisites.',
@@ -315,7 +315,7 @@ describe('/learn molecules and 3-layout SSR contracts', () => {
     expect(guestDefault.body).toContain('1 live course (4 lessons), 5 course guides');
     expect(guestDefault.body).toContain('View full Math catalog');
     expect(guestDefault.body).toContain('Browse all 77 Mathematics courses');
-    expect(guestDefault.body).toContain('3 live courses (9 lessons) and 74 course guides');
+    expect(guestDefault.body).toContain('3 live courses (10 lessons) and 74 course guides');
     expect(guestDefault.body).toContain('Practice soon');
     expect(guestDefault.body).toContain('View Course Guide');
     expect(guestDefault.body).not.toContain('aria-label="Locked"');

@@ -685,6 +685,8 @@ export type PreAlgebraSpecLoaderMap = Partial<Record<PreAlgebraSpecId, () => Pro
 const DEFAULT_PREALGEBRA_SPEC_LOADERS: PreAlgebraSpecLoaderMap = Object.freeze({
   'variables-and-structure': () =>
     import('@curriculum/mathematics/stage-3/16-pre-algebra-expressions/u1-l1-variables-and-structure.json'),
+  'like-terms-and-distributing': () =>
+    import('@curriculum/mathematics/stage-3/16-pre-algebra-expressions/u4-l1-like-terms-and-distributing.json'),
 });
 const defaultSpecCache = new Map<PreAlgebraSpecId, PreAlgebraLessonSpec>();
 

@@ -1,0 +1,339 @@
+{
+  "schemaVersion": 2,
+  "id": "math-s3-16-u4-like-terms-and-distributing",
+  "slug": "like-terms-and-distributing",
+  "subject": "mathematics",
+  "stage": 3,
+  "unitNumber": 4,
+  "lessonNumber": 1,
+  "title": "Combining Like Terms & Distributing",
+  "mobileTitle": "Like Terms & Distributing",
+  "meta": "Stage 3 | Unit 4 | Lesson 1",
+  "license": "CC-BY-SA-4.0",
+  "reviewStatus": "in-review",
+  "prerequisites": ["math-s3-16-u1-variables-and-structure"],
+  "isCourseFinale": false,
+  "dualCue": {
+    "xPos": "leaf-solid",
+    "onePos": "sky-hatch",
+    "neg": "coral-crosshatch"
+  },
+  "intro": {
+    "variant": "tiles-and-area",
+    "pillLabel": "See it first",
+    "heading": "How Tiles and Area Models work",
+    "caption": "Combine same-shape tiles, cancel + and - pairs to 0, and multiply across each area box.",
+    "startCtaLabel": "Start Practice",
+    "dummyAreaExprKey": "2(x+1)=2x+2",
+    "dummyFactorKey": "2",
+    "dummyLeftHeaderKey": "x",
+    "dummyRightHeaderKey": "+1",
+    "dummyLeftProductKey": "2x",
+    "dummyRightProductKey": "+2",
+    "dummyZeroPairLabel": "Opposite tiles cancel to 0",
+    "katexKeys": ["2", "x", "+1", "2x", "+2", "2(x+1)=2x+2"]
+  },
+  "completion": {
+    "strongTitle": "Nice work!",
+    "strongBody": "You grouped like terms without conjoining constants, distributed across parentheses, and handled negative signs cleanly.",
+    "growingTitle": "Good practice!",
+    "growingBody": "You checked tile groupings, area models, and sign flips across multi-term expressions.",
+    "trickyTitle": "That set was tricky.",
+    "trickyBody": "Distributing and combining like terms takes practice. Run this set again now that you have seen each visual proof."
+  },
+  "puzzles": [
+    {
+      "id": "L2-P1",
+      "kind": "tile-canvas-choice",
+      "diagnosticTag": "conjoining-unlike-terms",
+      "prompt": "Simplify 2x + 3 + x.",
+      "sourceExprKey": "2x+3+x",
+      "scatteredGroups": [
+        { "kind": "x-pos", "count": 2 },
+        { "kind": "one-pos", "count": 3 },
+        { "kind": "x-pos", "count": 1 }
+      ],
+      "groupedX": 3,
+      "groupedOnes": 3,
+      "choices": [
+        { "value": "3x+3", "exprKey": "3x+3" },
+        { "value": "6x", "exprKey": "6x" },
+        { "value": "2x+4", "exprKey": "2x+4" }
+      ],
+      "correctValue": "3x+3",
+      "katexKeys": ["2x+3+x", "3x+3", "6x", "2x+4"],
+      "exampleSpec": {
+        "format": "tile-simplify-choice",
+        "title": "Grouping like terms with tiles",
+        "bullets": [
+          "Group matching x-bars together and keep plain 1-tiles separate.",
+          "A single x counts as 1x, never as a plain 1-tile."
+        ]
+      },
+      "hit": {
+        "title": "Grouped cleanly.",
+        "body": "Two x-bars plus one more x-bar make 3x, while the three 1-tiles stay separate as + 3."
+      },
+      "miss1Conjoin": {
+        "title": "Do not merge x-bars with 1-tiles.",
+        "body": "6x treats the three plain 1-tiles as if they were x-bars. Count x-bars and 1-tiles in separate totals."
+      },
+      "miss1AddOne": {
+        "title": "Count what the single x represents.",
+        "body": "A lone x is 1x (one x-bar), not a plain 1-tile. Combine it with 2x."
+      },
+      "miss2": {
+        "title": "Like terms combine to 3x + 3.",
+        "body": "The 2x bars and the single x bar merge into 3x, while the three 1-tiles remain separate as + 3."
+      }
+    },
+    {
+      "id": "L2-P2",
+      "kind": "broken-claim",
+      "claimVariant": "tile-counterexample",
+      "diagnosticTag": "conjoining-unlike-terms",
+      "context": "Leo simplified 3x + 5 to 8x.",
+      "prompt": "Are 3x + 5 and 8x equivalent?",
+      "leftKey": "3x+5",
+      "rightKey": "8x",
+      "proofTestX": 2,
+      "leftProofKey": "chk_l2_p2_a",
+      "rightProofKey": "chk_l2_p2_b",
+      "leftVal": 11,
+      "rightVal": 16,
+      "leftTiles": { "x": 3, "ones": 5 },
+      "rightTiles": { "x": 8, "ones": 0 },
+      "choices": [
+        { "value": "yes", "label": "Yes, they are equivalent" },
+        { "value": "no", "label": "No, they are not equivalent" }
+      ],
+      "correctValue": "no",
+      "katexKeys": ["3x+5", "8x", "x=2", "chk_l2_p2_a", "chk_l2_p2_b"],
+      "exampleSpec": {
+        "format": "broken-claim",
+        "title": "Testing a claim with a counterexample",
+        "bullets": [
+          "Test more than one value instead of trusting a single example.",
+          "One counterexample is enough to prove an always claim false."
+        ]
+      },
+      "hit": {
+        "title": "Good catch.",
+        "body": "At x = 2, 3x + 5 equals 11 while 8x equals 16. You cannot combine an x-term with a plain constant."
+      },
+      "miss": {
+        "title": "Testing x = 2 separates them.",
+        "body": "When x = 2, 3x + 5 equals 11 while 8x equals 16. Constant tiles and x-bars cannot merge into one term."
+      }
+    },
+    {
+      "id": "L2-P3",
+      "kind": "area-canvas",
+      "diagnosticTag": "negative-distribution-sign-drop",
+      "prompt": "Expand 3(x + 2) by filling both regions of the area rectangle.",
+      "exprKey": "3(x+2)",
+      "factorKey": "3",
+      "isNegativeFactor": false,
+      "leftHeaderKey": "x",
+      "rightHeaderKey": "+2",
+      "leftOptions": ["3x", "x", "x+3"],
+      "rightOptions": ["+6", "+2", "+5"],
+      "correctLeft": "3x",
+      "correctRight": "+6",
+      "resultExprKey": "3x+6",
+      "rows": 3,
+      "onesPerRow": 2,
+      "katexKeys": ["3(x+2)", "3", "x", "+2", "3x", "x+3", "+6", "+5", "3x+6"],
+      "exampleSpec": {
+        "format": "area-distribute",
+        "title": "Distributing across an area model",
+        "bullets": [
+          "Tap either box and multiply the outer factor by its width.",
+          "Track every sign closely: a negative times a negative turns positive."
+        ]
+      },
+      "hit": {
+        "title": "Full distribution.",
+        "body": "Three rows of (x + 2) build 3x in the left region and + 6 in the right region."
+      },
+      "miss1DropSecond": {
+        "title": "Multiply both terms inside.",
+        "body": "The factor 3 multiplies x and also multiplies + 2. What is 3 times 2?"
+      },
+      "miss1General": {
+        "title": "Multiply height by each width.",
+        "body": "Multiply the left edge (3) by x for the first region, and multiply 3 by + 2 for the second region."
+      },
+      "missReveal": {
+        "title": "The full area is 3x + 6.",
+        "body": "Three rows of x + 2 form three x-bars (3x) alongside three pairs of ones (+ 6)."
+      }
+    },
+    {
+      "id": "L2-P4",
+      "kind": "area-canvas",
+      "diagnosticTag": "negative-distribution-sign-drop",
+      "prompt": "Expand -2(x - 5) by filling both regions of the area model.",
+      "exprKey": "-2(x-5)",
+      "factorKey": "-2",
+      "isNegativeFactor": true,
+      "leftHeaderKey": "x",
+      "rightHeaderKey": "-5",
+      "leftOptions": ["-2x", "2x", "-x"],
+      "rightOptions": ["+10", "-10", "-7"],
+      "correctLeft": "-2x",
+      "correctRight": "+10",
+      "resultExprKey": "-2x+10",
+      "leftProofNote": "(-2)(x) = -2x",
+      "rightProofNote": "(-2)(-5) = +10",
+      "katexKeys": [
+        "-2(x-5)",
+        "-2",
+        "x",
+        "-5",
+        "-2x",
+        "2x",
+        "-x",
+        "+10",
+        "-10",
+        "-7",
+        "-2x+10"
+      ],
+      "exampleSpec": {
+        "format": "area-distribute",
+        "title": "Distributing across an area model",
+        "bullets": [
+          "Tap either box and multiply the outer factor by its width.",
+          "Track every sign closely: a negative times a negative turns positive."
+        ]
+      },
+      "hit": {
+        "title": "Sign flip caught.",
+        "body": "Multiplying -2 by x gives -2x, and multiplying -2 by -5 reverses the sign to + 10."
+      },
+      "miss1SignDrop": {
+        "title": "Check the second sign closely.",
+        "body": "Read x - 5 as x + (-5). What sign do you get when multiplying -2 by -5?"
+      },
+      "miss1General": {
+        "title": "Track both negative signs.",
+        "body": "Multiply -2 by x for the first region, then multiply -2 by -5 for the second region."
+      },
+      "missReveal": {
+        "title": "Both signs flip to -2x + 10.",
+        "body": "Multiplying -2 by x gives -2x, and multiplying -2 by -5 reverses the negative sign to produce + 10."
+      }
+    },
+    {
+      "id": "L2-P5",
+      "kind": "tile-canvas-build",
+      "diagnosticTag": "conjoining-unlike-terms",
+      "prompt": "Build the simplified form of 4x - x + 2 + 5.",
+      "sourceExprKey": "4x-x+2+5",
+      "targetExprKey": "3x+7",
+      "targetX": 3,
+      "targetOnes": 7,
+      "maxX": 5,
+      "maxOnes": 9,
+      "referenceTray": {
+        "xPos": 4,
+        "xNeg": 1,
+        "onePos": 7,
+        "oneGroups": [2, 5]
+      },
+      "katexKeys": ["4x-x+2+5", "3x+7", "x", "-x"],
+      "exampleSpec": {
+        "format": "tile-builder",
+        "title": "Cancelling zero-pairs and building tiles",
+        "showZeroPairNote": true,
+        "bullets": [
+          "Cancel matching +x and -x pairs to zero before building.",
+          "Build the remaining x-bars and 1-tiles in their matching lanes."
+        ]
+      },
+      "hit": {
+        "title": "Clean cancellation.",
+        "body": "One +x bar and one -x bar cancel to zero, leaving 3x alongside 2 + 5 = 7 ones."
+      },
+      "miss1AddedNegX": {
+        "title": "Watch the minus sign on -x.",
+        "body": "Subtracting x pairs one -x bar with one +x bar to cancel out, rather than adding a fifth x-bar."
+      },
+      "miss1Count": {
+        "title": "Recount each tile group.",
+        "body": "Cancel one +x with the -x first, then combine the 2 and 5 unit tiles."
+      },
+      "missReveal": {
+        "title": "Zero-pairs simplify it to 3x + 7.",
+        "body": "One +x bar cancels the -x bar to leave 3x, and the 2 and 5 unit tiles combine to 7."
+      }
+    },
+    {
+      "id": "L2-P6",
+      "kind": "multi-select-equiv",
+      "diagnosticTag": "negative-distribution-sign-drop",
+      "prompt": "Pick every expression equivalent to 2(x + 3) + x.",
+      "targetExprKey": "2(x+3)+x",
+      "proofTestX": 2,
+      "options": [
+        {
+          "id": "3x+6",
+          "exprKey": "3x+6",
+          "isMatch": true,
+          "valAtTestX": 12,
+          "xCount": 3,
+          "oneCount": 6
+        },
+        {
+          "id": "3(x+2)",
+          "exprKey": "3(x+2)",
+          "isMatch": true,
+          "valAtTestX": 12,
+          "xCount": 3,
+          "oneCount": 6
+        },
+        {
+          "id": "2x+3+x",
+          "exprKey": "2x+3+x",
+          "isMatch": false,
+          "valAtTestX": 9,
+          "xCount": 3,
+          "oneCount": 3
+        },
+        {
+          "id": "2x+6+x",
+          "exprKey": "2x+6+x",
+          "isMatch": true,
+          "valAtTestX": 12,
+          "xCount": 3,
+          "oneCount": 6
+        }
+      ],
+      "katexKeys": ["2(x+3)+x", "3x+6", "3(x+2)", "2x+3+x", "2x+6+x", "x=2"],
+      "exampleSpec": {
+        "format": "multi-select-equiv",
+        "title": "Picking every equivalent expression",
+        "bullets": [
+          "Select every card that matches the target for any x value.",
+          "Test a quick value like x = 3 to spot mismatches."
+        ]
+      },
+      "hit": {
+        "title": "Every equivalent form spotted.",
+        "body": "Distributing gives 2x + 6 + x, which simplifies to 3x + 6 and also factors as 3(x + 2). Only 2x + 3 + x drops half of the constant."
+      },
+      "miss1Missing": {
+        "title": "Keep looking for another match.",
+        "body": "Simplify 2(x + 3) + x first, then check whether any unexpanded or factored card builds the exact same value."
+      },
+      "miss1Wrong": {
+        "title": "Check how 2 distributes.",
+        "body": "One selected card missed multiplying 2 by 3. Expand every card and compare both the x-term and the constant."
+      },
+      "miss2": {
+        "title": "Three expressions match 3x + 6.",
+        "body": "Distributing 2(x + 3) + x yields 2x + 6 + x, which equals 3x + 6 and 3(x + 2). By contrast, 2x + 3 + x equals 3x + 3."
+      }
+    }
+  ]
+}

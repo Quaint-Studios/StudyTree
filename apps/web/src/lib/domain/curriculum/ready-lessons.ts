@@ -101,6 +101,14 @@ export const READY_MATH_LESSONS: readonly ReadyMathLessonEntry[] = Object.freeze
     overviewHref: '/learn/math/pre-algebra-expressions/variables-and-structure',
     practiceHref: '/learn/math/pre-algebra-expressions/variables-and-structure/practice',
   }),
+  Object.freeze({
+    id: 'math-s3-16-u4-like-terms-and-distributing',
+    courseSlug: 'pre-algebra-expressions',
+    lessonSlug: 'like-terms-and-distributing',
+    title: 'Combining Like Terms & Distributing',
+    overviewHref: '/learn/math/pre-algebra-expressions/like-terms-and-distributing',
+    practiceHref: '/learn/math/pre-algebra-expressions/like-terms-and-distributing/practice',
+  }),
 ]);
 
 const EMPTY_READY_LESSONS: readonly ReadyMathLessonEntry[] = Object.freeze([]);

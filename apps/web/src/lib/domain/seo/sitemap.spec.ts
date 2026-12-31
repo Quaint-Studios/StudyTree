@@ -22,13 +22,13 @@ import {
 } from '#lib/domain/seo/sitemap.ts';
 
 describe('SEO sitemap domain helpers', () => {
-  it('advertises all 77 math courses, live lessons, and 8 core pages (94 unique URLs) while omitting private, auth, practice, and unauthored routes', () => {
+  it('advertises all 77 math courses, live lessons, and 8 core pages (95 unique URLs) while omitting private, auth, practice, and unauthored routes', () => {
     const xml = buildSitemapXml('https://studytree.org/');
     const paths = parseSitemapPaths(xml, 'https://studytree.org');
     expect(xml).toContain('<?xml version="1.0" encoding="UTF-8"?>');
-    expect(paths).toHaveLength(94);
-    expect(PUBLIC_SITEMAP_ROUTES).toHaveLength(94);
-    expect(new Set(paths).size).toBe(94);
+    expect(paths).toHaveLength(95);
+    expect(PUBLIC_SITEMAP_ROUTES).toHaveLength(95);
+    expect(new Set(paths).size).toBe(95);
 
     expect(xml).toContain('<loc>https://studytree.org/</loc>');
     expect(xml).toContain('<loc>https://studytree.org/learn</loc>');
@@ -65,6 +65,9 @@ describe('SEO sitemap domain helpers', () => {
     expect(xml).toContain(
       '<loc>https://studytree.org/learn/math/pre-algebra-expressions/variables-and-structure</loc>',
     );
+    expect(xml).toContain(
+      '<loc>https://studytree.org/learn/math/pre-algebra-expressions/like-terms-and-distributing</loc>',
+    );
     expect(xml).toContain('<loc>https://studytree.org/press</loc>');
     expect(xml).toContain('<loc>https://studytree.org/press/media</loc>');
     expect(xml).toContain('<loc>https://studytree.org/press/social</loc>');
@@ -100,6 +103,9 @@ describe('SEO sitemap domain helpers', () => {
     expect(xml).not.toContain('/learn/math/pre-algebra-expressions/practice');
     expect(xml).not.toContain(
       '/learn/math/pre-algebra-expressions/variables-and-structure/practice',
+    );
+    expect(xml).not.toContain(
+      '/learn/math/pre-algebra-expressions/like-terms-and-distributing/practice',
     );
     expect(xml).not.toContain('/try');
     expect(xml).not.toContain('?tab=');
@@ -142,7 +148,7 @@ describe('SEO sitemap domain helpers', () => {
 
   it('derives live curriculum and Open Syllabus routes with expected priority and changefreq and enforces fail-closed filtering', () => {
     const curriculumRoutes = buildCurriculumSitemapRoutes();
-    expect(curriculumRoutes).toHaveLength(86);
+    expect(curriculumRoutes).toHaveLength(87);
 
     const subitizingCourse = curriculumRoutes.find((r) => r.path === '/learn/math/subitizing');
     const subitizingLesson = curriculumRoutes.find(
@@ -177,6 +183,9 @@ describe('SEO sitemap domain helpers', () => {
     );
     const preAlgebraLesson = curriculumRoutes.find(
       (r) => r.path === '/learn/math/pre-algebra-expressions/variables-and-structure',
+    );
+    const preAlgebraU4L1Lesson = curriculumRoutes.find(
+      (r) => r.path === '/learn/math/pre-algebra-expressions/like-terms-and-distributing',
     );
     const algebraSyllabus = curriculumRoutes.find((r) => r.path === '/learn/math/algebra-i');
     const measureSyllabus = curriculumRoutes.find((r) => r.path === '/learn/math/measure-theory');
@@ -259,6 +268,12 @@ describe('SEO sitemap domain helpers', () => {
     });
     expect(preAlgebraLesson).toEqual({
       path: '/learn/math/pre-algebra-expressions/variables-and-structure',
+      lastmod: '2026-12-30',
+      changefreq: 'weekly',
+      priority: '0.8',
+    });
+    expect(preAlgebraU4L1Lesson).toEqual({
+      path: '/learn/math/pre-algebra-expressions/like-terms-and-distributing',
       lastmod: '2026-12-30',
       changefreq: 'weekly',
       priority: '0.8',
@@ -361,7 +376,7 @@ describe('SEO sitemap domain helpers', () => {
     expect(parseSitemapPaths(mixedXml, 'https://studytree.org')).toEqual(['/', '/learn']);
   });
 
-  it('emits Google image and video sitemap namespaces across /press, /press/media, and /press/social while keeping 94 page URLs', () => {
+  it('emits Google image and video sitemap namespaces across /press, /press/media, and /press/social while keeping 95 page URLs', () => {
     const xml = buildSitemapXml('https://studytree.org');
 
     expect(xml).toContain(
@@ -373,7 +388,7 @@ describe('SEO sitemap domain helpers', () => {
     expect(xml).not.toContain('?tab=');
 
     const urlBlocks = xml.match(/<url>[\s\S]*?<\/url>/g) ?? [];
-    expect(urlBlocks).toHaveLength(94);
+    expect(urlBlocks).toHaveLength(95);
 
     const homeBlock = urlBlocks.find((block) =>
       block.includes('<loc>https://studytree.org/</loc>'),
@@ -474,8 +489,8 @@ describe('SEO sitemap domain helpers', () => {
       pressMediaBlock?.match(/<video:family_friendly>yes<\/video:family_friendly>/g),
     ).toHaveLength(PRESS_VIDEO_LOOPS.length);
 
-    expect(parseSitemapPaths(xml, 'https://studytree.org')).toHaveLength(94);
-    expect(parseSitemapPaths(xml)).toHaveLength(94);
+    expect(parseSitemapPaths(xml, 'https://studytree.org')).toHaveLength(95);
+    expect(parseSitemapPaths(xml)).toHaveLength(95);
   });
 
   it('omits media XML namespaces when no valid media entries are emitted and rejects hostile media URLs', () => {

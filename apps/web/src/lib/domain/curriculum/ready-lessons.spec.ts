@@ -170,11 +170,24 @@ describe('static ready Mathematics lesson registry', () => {
       overviewHref: '/learn/math/pre-algebra-expressions/variables-and-structure',
       practiceHref: '/learn/math/pre-algebra-expressions/variables-and-structure/practice',
     });
-    expect(getReadyMathLessonsForCourse('pre-algebra-expressions')).toEqual([variablesLesson]);
+    const likeTermsLesson = getReadyMathLessonById('math-s3-16-u4-like-terms-and-distributing');
+    expect(likeTermsLesson).toEqual({
+      id: 'math-s3-16-u4-like-terms-and-distributing',
+      courseSlug: 'pre-algebra-expressions',
+      lessonSlug: 'like-terms-and-distributing',
+      title: 'Combining Like Terms & Distributing',
+      overviewHref: '/learn/math/pre-algebra-expressions/like-terms-and-distributing',
+      practiceHref: '/learn/math/pre-algebra-expressions/like-terms-and-distributing/practice',
+    });
+    expect(getReadyMathLessonsForCourse('pre-algebra-expressions')).toEqual([
+      variablesLesson,
+      likeTermsLesson,
+    ]);
     expect(getReadyMathLessonIdsForCourse('pre-algebra-expressions')).toEqual([
       'math-s3-16-u1-variables-and-structure',
+      'math-s3-16-u4-like-terms-and-distributing',
     ]);
-    expect(READY_MATH_LESSONS).toHaveLength(9);
+    expect(READY_MATH_LESSONS).toHaveLength(10);
 
     for (const missingKey of [
       '',

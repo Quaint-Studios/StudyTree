@@ -179,7 +179,10 @@ describe('77-course Mathematics subject index', () => {
     expect(preAlgebra).not.toBeNull();
     expect(preAlgebra?.status).toBe('ready');
     expect(preAlgebra?.featuredLessonSlug).toBe('variables-and-structure');
-    expect(preAlgebra?.readyLessonIds).toEqual(['math-s3-16-u1-variables-and-structure']);
+    expect(preAlgebra?.readyLessonIds).toEqual([
+      'math-s3-16-u1-variables-and-structure',
+      'math-s3-16-u4-like-terms-and-distributing',
+    ]);
     expect(preAlgebra?.readyLessonIds).toEqual(
       getReadyMathLessonIdsForCourse('pre-algebra-expressions'),
     );

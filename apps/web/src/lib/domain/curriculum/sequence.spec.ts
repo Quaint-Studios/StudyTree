@@ -274,6 +274,22 @@ describe('getAdjacentMathLessons', () => {
         statusLabel: null,
         badge: 'Back to Unit 1',
       },
+      next: {
+        href: '/learn/math/pre-algebra-expressions/equations-as-balanced-scales',
+        title: 'Equations as Balanced Scales',
+        meta: '',
+        statusLabel: null,
+        badge: 'Enters Unit 5',
+      },
+    });
+    expect(getAdjacentMathLessons(preAlgebra, 'equations-as-balanced-scales')).toEqual({
+      prev: {
+        href: '/learn/math/pre-algebra-expressions/like-terms-and-distributing',
+        title: 'Combining Like Terms & Distributing',
+        meta: '',
+        statusLabel: null,
+        badge: 'Back to Unit 4',
+      },
       next: null,
     });
   });

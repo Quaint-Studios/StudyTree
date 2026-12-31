@@ -1,0 +1,554 @@
+{
+  "schemaVersion": 2,
+  "id": "math-s3-16-u5-equations-as-balanced-scales",
+  "slug": "equations-as-balanced-scales",
+  "subject": "mathematics",
+  "stage": 3,
+  "unitNumber": 5,
+  "lessonNumber": 1,
+  "title": "Equations as Balanced Scales",
+  "mobileTitle": "Balanced Scales",
+  "meta": "Stage 3 | Unit 5 | Lesson 1",
+  "license": "CC-BY-SA-4.0",
+  "reviewStatus": "in-review",
+  "prerequisites": ["math-s3-16-u4-like-terms-and-distributing"],
+  "isCourseFinale": false,
+  "dualCue": {
+    "xPos": "leaf-solid",
+    "onePos": "sky-hatch",
+    "neg": "coral-crosshatch"
+  },
+  "intro": {
+    "variant": "balance-scale",
+    "pillLabel": "See it first",
+    "heading": "How the Balance Scale works",
+    "caption": "Make the exact same move on both pans to keep the beam level and isolate x.",
+    "startCtaLabel": "Start Practice",
+    "dummyEquationKey": "x+2=6",
+    "dummyResolvedKey": "x=4",
+    "startLeft": { "x": 1, "ones": 2 },
+    "startRight": { "x": 0, "ones": 6 },
+    "afterLeft": { "x": 1, "ones": 0 },
+    "afterRight": { "x": 0, "ones": 4 },
+    "previewLabel": "Preview: -2 both pans",
+    "resetLabel": "Reset",
+    "katexKeys": ["x+2=6", "x=4"]
+  },
+  "completion": {
+    "strongTitle": "Nice work!",
+    "strongBody": "You read the equal sign as a balance statement and isolated x by applying matching operations to both pans.",
+    "growingTitle": "Good practice!",
+    "growingBody": "You practiced matching moves, equal-group splits, and balance checks across one-step and two-pan scales.",
+    "trickyTitle": "That set was tricky.",
+    "trickyBody": "Balancing both sides takes practice. Give this set another run now that you have seen each scale proof."
+  },
+  "puzzles": [
+    {
+      "id": "L3-P1",
+      "kind": "balance-predict",
+      "veiled": true,
+      "diagnosticTag": "operational-equals-unbalanced-move",
+      "prompt": "What number keeps 7 + 5 = [?] + 3 balanced?",
+      "equationKey": "7+5=?+3",
+      "resolvedEquationKey": "7+5=9+3",
+      "leftBlocks": [7, 5],
+      "leftTotal": 12,
+      "rightKnown": 3,
+      "choices": [
+        { "value": "12", "label": "12" },
+        { "value": "9", "label": "9" },
+        { "value": "15", "label": "15" }
+      ],
+      "correctValue": "9",
+      "katexKeys": ["7+5=?+3", "7+5=9+3", "7+5", "?+3", "9+3", "12"],
+      "exampleSpec": {
+        "format": "balance-predict",
+        "title": "Keeping both sides balanced",
+        "bullets": [
+          "The equal sign means both pans hold the exact same total.",
+          "Find the value that makes the left and right totals match."
+        ]
+      },
+      "hit": {
+        "title": "Dead level.",
+        "body": "The equal sign balances both sides at 12. Since 7 + 5 = 12, the right side needs 9 + 3 = 12."
+      },
+      "miss1Operational": {
+        "title": "Do not stop at the equal sign.",
+        "body": "12 is the total of 7 + 5, yet the right side also adds 3. What number plus 3 equals 12?"
+      },
+      "miss1High": {
+        "title": "Check both totals.",
+        "body": "Both sides must hold the exact same total as 7 + 5. What number added to 3 matches 12?"
+      },
+      "miss2": {
+        "title": "9 balances both pans at 12.",
+        "body": "The left pan totals 7 + 5 = 12, so the right pan needs 9 + 3 = 12 to stay level. Placing 12 on the right gives 15 and tips the scale."
+      }
+    },
+    {
+      "id": "L3-P2",
+      "kind": "broken-claim",
+      "claimVariant": "scale-tip",
+      "diagnosticTag": "operational-equals-unbalanced-move",
+      "context": "The scale starts balanced at x + 3 = 10. Sam crosses out 3 on the left pan only.",
+      "prompt": "Does the scale stay balanced?",
+      "equationKey": "x+3=10",
+      "leftStart": { "x": 1, "ones": 3 },
+      "leftAfter": { "x": 1, "ones": 0 },
+      "rightPan": { "x": 0, "ones": 10 },
+      "panTiltDelta": 3,
+      "choices": [
+        { "value": "yes", "label": "Yes, it stays balanced" },
+        { "value": "no", "label": "No, the right pan drops" }
+      ],
+      "correctValue": "no",
+      "katexKeys": ["x+3=10", "x+3", "x", "10"],
+      "exampleSpec": {
+        "format": "broken-claim",
+        "title": "Testing a claim with a counterexample",
+        "bullets": [
+          "Test more than one value instead of trusting a single example.",
+          "One counterexample is enough to prove an always claim false."
+        ]
+      },
+      "hit": {
+        "title": "Balance broken.",
+        "body": "Taking 3 off only the left pan makes the right pan heavier by 3. Every removal must match on both pans."
+      },
+      "miss": {
+        "title": "One-sided removal tips the beam.",
+        "body": "Removing 3 from the left pan leaves x alone against 10, so the right pan drops by 3 units."
+      }
+    },
+    {
+      "id": "L3-P3",
+      "kind": "equation-stepper",
+      "visualMode": "pan-balance",
+      "diagnosticTag": "operational-equals-unbalanced-move",
+      "prompt": "Use matching moves on both pans to isolate x in x + 4 = 11.",
+      "startNodeId": "n0",
+      "targetNodeId": "done",
+      "substitutionKey": "chk_l3_p3",
+      "canonicalPath": ["n0", "done"],
+      "nodes": {
+        "n0": {
+          "equationKey": "x+4=11",
+          "left": { "x": 1, "ones": 4 },
+          "right": { "x": 0, "ones": 11 },
+          "actions": [
+            {
+              "id": "sub1",
+              "label": "Remove 1 from both pans",
+              "opTag": "- 1 both pans",
+              "previewTag": "- 1 both pans",
+              "ghost": { "type": "remove-ones", "count": 1 },
+              "nextNodeId": "n1"
+            },
+            {
+              "id": "sub4",
+              "label": "Remove 4 from both pans",
+              "opTag": "- 4 both pans",
+              "previewTag": "- 4 both pans",
+              "ghost": { "type": "remove-ones", "count": 4 },
+              "nextNodeId": "done"
+            },
+            {
+              "id": "add4",
+              "label": "Add 4 to both pans",
+              "previewTag": "+ 4 both pans",
+              "miss": {
+                "title": "Moves away from isolating x.",
+                "body": "Adding 4 to both pans keeps balance, yet leaves 8 ones beside x instead of clearing them."
+              }
+            }
+          ]
+        },
+        "n1": {
+          "equationKey": "x+3=10",
+          "left": { "x": 1, "ones": 3 },
+          "right": { "x": 0, "ones": 10 },
+          "actions": [
+            {
+              "id": "sub1",
+              "label": "Remove 1 from both pans",
+              "opTag": "- 1 both pans",
+              "previewTag": "- 1 both pans",
+              "ghost": { "type": "remove-ones", "count": 1 },
+              "nextNodeId": "n2"
+            },
+            {
+              "id": "sub3",
+              "label": "Remove 3 from both pans",
+              "opTag": "- 3 both pans",
+              "previewTag": "- 3 both pans",
+              "ghost": { "type": "remove-ones", "count": 3 },
+              "nextNodeId": "done"
+            },
+            {
+              "id": "add3",
+              "label": "Add 3 to both pans",
+              "previewTag": "+ 3 both pans",
+              "miss": {
+                "title": "Moves away from isolating x.",
+                "body": "Adding 3 piles more unit weights onto the left pan instead of clearing the 3 beside x."
+              }
+            }
+          ]
+        },
+        "n2": {
+          "equationKey": "x+2=9",
+          "left": { "x": 1, "ones": 2 },
+          "right": { "x": 0, "ones": 9 },
+          "actions": [
+            {
+              "id": "sub1",
+              "label": "Remove 1 from both pans",
+              "opTag": "- 1 both pans",
+              "previewTag": "- 1 both pans",
+              "ghost": { "type": "remove-ones", "count": 1 },
+              "nextNodeId": "n3"
+            },
+            {
+              "id": "sub2",
+              "label": "Remove 2 from both pans",
+              "opTag": "- 2 both pans",
+              "previewTag": "- 2 both pans",
+              "ghost": { "type": "remove-ones", "count": 2 },
+              "nextNodeId": "done"
+            },
+            {
+              "id": "add2",
+              "label": "Add 2 to both pans",
+              "previewTag": "+ 2 both pans",
+              "miss": {
+                "title": "Clear the remaining ones.",
+                "body": "You want fewer ones beside x, not more. What balanced move reduces the ones on the left pan?"
+              }
+            }
+          ]
+        },
+        "n3": {
+          "equationKey": "x+1=8",
+          "left": { "x": 1, "ones": 1 },
+          "right": { "x": 0, "ones": 8 },
+          "actions": [
+            {
+              "id": "sub1",
+              "label": "Remove 1 from both pans",
+              "opTag": "- 1 both pans",
+              "previewTag": "- 1 both pans",
+              "ghost": { "type": "remove-ones", "count": 1 },
+              "nextNodeId": "done"
+            },
+            {
+              "id": "add1",
+              "label": "Add 1 to both pans",
+              "previewTag": "+ 1 both pans",
+              "miss": {
+                "title": "Moves away from isolating x.",
+                "body": "Adding 1 leaves 2 ones beside x instead of clearing the remaining unit weight."
+              }
+            }
+          ]
+        },
+        "done": {
+          "equationKey": "x=7",
+          "left": { "x": 1, "ones": 0 },
+          "right": { "x": 0, "ones": 7 },
+          "actions": []
+        }
+      },
+      "katexKeys": [
+        "x+4=11",
+        "x+3=10",
+        "x+2=9",
+        "x+1=8",
+        "x=7",
+        "x+4",
+        "11",
+        "x+3",
+        "10",
+        "x+2",
+        "9",
+        "x+1",
+        "8",
+        "x",
+        "7",
+        "chk_l3_p3"
+      ],
+      "exampleSpec": {
+        "format": "stepper-pan",
+        "title": "Isolating x with balanced pan moves",
+        "bullets": [
+          "Apply the exact same move to both pans to stay level.",
+          "Select a move, then press Apply Step to isolate x."
+        ]
+      },
+      "hit": {
+        "title": "Balanced cleanly.",
+        "body": "Removing 4 total weights from both pans isolates x = 7. Checking 7 + 4 confirms 11."
+      },
+      "missReveal": {
+        "title": "Removing 4 from both pans gives x = 7.",
+        "body": "Subtracting 4 from both sides keeps the beam level and leaves x = 7. Checking 7 + 4 confirms 11."
+      }
+    },
+    {
+      "id": "L3-P4",
+      "kind": "equation-stepper",
+      "visualMode": "pan-balance",
+      "splitGroups": 3,
+      "diagnosticTag": "operational-equals-unbalanced-move",
+      "prompt": "Split both pans into equal groups to isolate x in 3x = 12.",
+      "startNodeId": "n0",
+      "targetNodeId": "done",
+      "substitutionKey": "chk_l3_p4",
+      "canonicalPath": ["n0", "done"],
+      "nodes": {
+        "n0": {
+          "equationKey": "3x=12",
+          "left": { "x": 3, "ones": 0 },
+          "right": { "x": 0, "ones": 12 },
+          "actions": [
+            {
+              "id": "div3",
+              "label": "Divide both pans into 3 equal groups",
+              "opTag": "/ 3 both pans",
+              "previewTag": "/ 3 both pans",
+              "ghost": { "type": "split-groups", "groups": 3 },
+              "nextNodeId": "done"
+            },
+            {
+              "id": "sub3",
+              "label": "Remove 3 ones from both pans",
+              "previewTag": "- 3 both pans",
+              "miss": {
+                "title": "3 is multiplied, not added.",
+                "body": "There are no loose 1-weights on the left pan, only 3 equal x-bars. How can both pans be shared evenly?"
+              }
+            },
+            {
+              "id": "div2",
+              "label": "Divide both pans into 2 equal groups",
+              "previewTag": "/ 2 both pans",
+              "miss": {
+                "title": "Match the number of x-bars.",
+                "body": "3 x-bars cannot split into 2 whole bars per group. How many equal groups match 3x?"
+              }
+            }
+          ]
+        },
+        "done": {
+          "equationKey": "x=4",
+          "left": { "x": 1, "ones": 0 },
+          "right": { "x": 0, "ones": 4 },
+          "splitHighlight": true,
+          "actions": []
+        }
+      },
+      "katexKeys": ["3x=12", "x=4", "3x", "12", "x", "4", "chk_l3_p4"],
+      "exampleSpec": {
+        "format": "stepper-pan",
+        "title": "Isolating x with balanced pan moves",
+        "bullets": [
+          "Apply the exact same move to both pans to stay level.",
+          "Select a move, then press Apply Step to isolate x."
+        ]
+      },
+      "hit": {
+        "title": "Clean equal split.",
+        "body": "Dividing both pans into 3 equal groups matches each x-bar to 4 ones, giving x = 4."
+      },
+      "missReveal": {
+        "title": "Splitting both pans by 3 gives x = 4.",
+        "body": "Three equal groups match one x-bar to four unit weights, giving x = 4. Checking 3(4) confirms 12."
+      }
+    },
+    {
+      "id": "L3-P5",
+      "kind": "equation-stepper",
+      "visualMode": "pan-balance",
+      "diagnosticTag": "operational-equals-unbalanced-move",
+      "prompt": "Keep the scale balanced to isolate x in 2x + 3 = x + 8.",
+      "startNodeId": "n0",
+      "targetNodeId": "done",
+      "substitutionKey": "chk_l3_p5",
+      "canonicalPath": ["n0", "afterX", "done"],
+      "nodes": {
+        "n0": {
+          "equationKey": "2x+3=x+8",
+          "left": { "x": 2, "ones": 3 },
+          "right": { "x": 1, "ones": 8 },
+          "actions": [
+            {
+              "id": "subX",
+              "label": "Remove x from both pans",
+              "opTag": "- x both pans",
+              "previewTag": "- x both pans",
+              "ghost": { "type": "remove-x", "count": 1 },
+              "nextNodeId": "afterX"
+            },
+            {
+              "id": "sub3",
+              "label": "Remove 3 from both pans",
+              "opTag": "- 3 both pans",
+              "previewTag": "- 3 both pans",
+              "ghost": { "type": "remove-ones", "count": 3 },
+              "nextNodeId": "after3"
+            },
+            {
+              "id": "addX",
+              "label": "Add x to both pans",
+              "previewTag": "+ x both pans",
+              "miss": {
+                "title": "More x-bars on both pans.",
+                "body": "Adding x puts extra x-bars on both pans instead of simplifying. Which move reduces matching terms on both sides?"
+              }
+            }
+          ]
+        },
+        "afterX": {
+          "equationKey": "x+3=8",
+          "left": { "x": 1, "ones": 3 },
+          "right": { "x": 0, "ones": 8 },
+          "actions": [
+            {
+              "id": "sub3",
+              "label": "Remove 3 from both pans",
+              "opTag": "- 3 both pans",
+              "previewTag": "- 3 both pans",
+              "ghost": { "type": "remove-ones", "count": 3 },
+              "nextNodeId": "done"
+            },
+            {
+              "id": "add3",
+              "label": "Add 3 to both pans",
+              "previewTag": "+ 3 both pans",
+              "miss": {
+                "title": "Clear the 3 ones beside x.",
+                "body": "Adding 3 leaves 6 ones beside x. What matching move clears + 3 from the left pan?"
+              }
+            }
+          ]
+        },
+        "after3": {
+          "equationKey": "2x=x+5",
+          "left": { "x": 2, "ones": 0 },
+          "right": { "x": 1, "ones": 5 },
+          "actions": [
+            {
+              "id": "subX",
+              "label": "Remove x from both pans",
+              "opTag": "- x both pans",
+              "previewTag": "- x both pans",
+              "ghost": { "type": "remove-x", "count": 1 },
+              "nextNodeId": "done"
+            },
+            {
+              "id": "div2",
+              "label": "Divide both pans by 2",
+              "previewTag": "/ 2 both pans",
+              "miss": {
+                "title": "Collect x on one pan first.",
+                "body": "There is still an x-bar on the right pan, so splitting by 2 leaves half an x-bar. Clear matching x-bars first."
+              }
+            }
+          ]
+        },
+        "done": {
+          "equationKey": "x=5",
+          "left": { "x": 1, "ones": 0 },
+          "right": { "x": 0, "ones": 5 },
+          "actions": []
+        }
+      },
+      "katexKeys": [
+        "2x+3=x+8",
+        "x+3=8",
+        "2x=x+5",
+        "x=5",
+        "2x+3",
+        "x+8",
+        "x+3",
+        "8",
+        "2x",
+        "x+5",
+        "x",
+        "5",
+        "chk_l3_p5"
+      ],
+      "exampleSpec": {
+        "format": "stepper-pan",
+        "title": "Isolating x with balanced pan moves",
+        "bullets": [
+          "Apply the exact same move to both pans to stay level.",
+          "Select a move, then press Apply Step to isolate x."
+        ]
+      },
+      "hit": {
+        "title": "Both sides matched.",
+        "body": "Removing x and 3 from both pans in either order isolates x = 5. Both pans total 13."
+      },
+      "missReveal": {
+        "title": "Matching moves isolate x = 5.",
+        "body": "Removing one x-bar and 3 unit weights from both pans leaves x = 5. Both sides equal 13 when x = 5."
+      }
+    },
+    {
+      "id": "L3-P6",
+      "kind": "balance-predict",
+      "veiled": false,
+      "diagnosticTag": "operational-equals-unbalanced-move",
+      "prompt": "Both pans balance for 3x + 2 = x + 10. What value of x keeps the scale level?",
+      "equationKey": "3x+2=x+10",
+      "intermediateKey": "2x=8",
+      "resolvedEquationKey": "x=4",
+      "substitutionKey": "chk_l3_p6",
+      "left": { "x": 3, "ones": 2 },
+      "right": { "x": 1, "ones": 10 },
+      "choices": [
+        { "value": "2", "exprKey": "x=2" },
+        { "value": "4", "exprKey": "x=4" },
+        { "value": "6", "exprKey": "x=6" },
+        { "value": "8", "exprKey": "x=8" }
+      ],
+      "correctValue": "4",
+      "katexKeys": [
+        "3x+2=x+10",
+        "2x=8",
+        "x=2",
+        "x=4",
+        "x=6",
+        "x=8",
+        "3x+2",
+        "x+10",
+        "2x",
+        "8",
+        "x",
+        "4",
+        "chk_l3_p6"
+      ],
+      "exampleSpec": {
+        "format": "balance-predict",
+        "title": "Keeping both sides balanced",
+        "bullets": [
+          "The equal sign means both pans hold the exact same total.",
+          "Find the value that makes the left and right totals match."
+        ]
+      },
+      "hit": {
+        "title": "Checked by substitution.",
+        "body": "Removing x and 2 from both pans leaves 2x = 8, so x = 4. Both pans total 14."
+      },
+      "miss1": {
+        "title": "Test your pick on both pans.",
+        "body": "Picture removing one x-bar and 2 ones from both pans. How many ones match the 2 remaining x-bars?"
+      },
+      "miss2": {
+        "title": "x = 4 balances both pans.",
+        "body": "Removing one x-bar and 2 ones from both pans leaves 2x = 8, so x = 4. Both pans total 14 at x = 4."
+      }
+    }
+  ]
+}

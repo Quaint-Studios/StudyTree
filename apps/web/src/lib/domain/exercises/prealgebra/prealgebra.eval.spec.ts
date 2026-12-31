@@ -2018,6 +2018,76 @@ describe('Pre-Algebra adversarial schema and real server KaTeX compilation Eval'
     expect(state.completionTier).toBe('strong');
   });
 
+  it('loads the live equations-as-balanced-scales JSON spec by slug and canonical ID, passes full MVU playability and Roberval geometry verification, and compiles every SSR KaTeX key', async () => {
+    const bySlug = await loadPreAlgebraLessonSpec('equations-as-balanced-scales');
+    const byCanonicalId = await loadPreAlgebraLessonSpec(
+      'math-s3-16-u5-equations-as-balanced-scales',
+    );
+    expect(bySlug).not.toBeNull();
+    expect(byCanonicalId).toEqual(bySlug);
+    if (!bySlug) return;
+
+    expect(bySlug.unitNumber).toBe(5);
+    expect(bySlug.lessonNumber).toBe(1);
+    expect(bySlug.isCourseFinale).toBe(false);
+    expect(bySlug.prerequisites).toEqual(['math-s3-16-u4-like-terms-and-distributing']);
+    expect(bySlug.puzzles).toHaveLength(6);
+    expect(bySlug.intro?.variant).toBe('balance-scale');
+
+    const latexMap = collectPreAlgebraSpecLatexKeys(bySlug);
+    const entries = Object.entries(latexMap);
+    expect(entries.length).toBeGreaterThan(25);
+    for (const [exprKey, latex] of entries) {
+      expect(exprKey.length).toBeGreaterThan(0);
+      const html = renderLatexToHtml(latex);
+      expect(html).toContain('katex');
+      expect(html).not.toContain('katex-error');
+    }
+
+    const rng = createSeededRng(20261233);
+    for (let run = 0; run < 20; run += 1) {
+      let state = initPreAlgebra(bySlug, { sessionNumber: run === 0 ? 1 : 2 });
+      if (run === 0) {
+        expect(state.phase).toBe('intro');
+        const introVis = getPreAlgebraVisualState(state);
+        expect(introVis.kind).toBe('intro');
+        if (introVis.kind === 'intro' && introVis.kinematics) {
+          const check = verifyPreAlgebraGeometry({
+            kinematics: introVis.kinematics,
+            leftPanLayout: introVis.leftPanLayout ?? undefined,
+            rightPanLayout: introVis.rightPanLayout ?? undefined,
+          });
+          expect(check.errors).toEqual([]);
+        }
+        [state] = updatePreAlgebra(state, { type: 'ToggleIntroDemo' });
+        [state] = updatePreAlgebra(state, { type: 'StartPractice' });
+      }
+      expect(state.phase).toBe('active');
+      for (let idx = 0; idx < bySlug.puzzles.length; idx += 1) {
+        assertAntiSpoilerOnActiveOrRetry(state);
+        state = solveCurrentPuzzleRandomValidPath(state, rng);
+        expect(state.feedback?.outcome).toBe('correct');
+        const solvedVis = getPreAlgebraVisualState(state);
+        if (
+          (solvedVis.kind === 'balance-predict' ||
+            solvedVis.kind === 'broken-claim' ||
+            solvedVis.kind === 'equation-stepper') &&
+          solvedVis.kinematics
+        ) {
+          const check = verifyPreAlgebraGeometry({
+            kinematics: solvedVis.kinematics,
+            leftPanLayout: solvedVis.leftPanLayout ?? undefined,
+            rightPanLayout: solvedVis.rightPanLayout ?? undefined,
+          });
+          expect(check.errors).toEqual([]);
+        }
+        [state] = updatePreAlgebra(state, { type: 'AdvancePuzzle' });
+      }
+      expect(state.phase).toBe('complete');
+      expect(state.completionTier).toBe('strong');
+    }
+  });
+
   it('rejects hostile LaTeX payloads and malformed specs fail-closed', () => {
     const hostileKeys = [
       '\\href{javascript:alert(1)}{x}',

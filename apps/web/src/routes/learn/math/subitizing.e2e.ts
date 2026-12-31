@@ -475,7 +475,7 @@ test.describe('Mathematics Subitizing 4-lesson E2E, responsive layout, and priva
     await expect(learnReviewLinks.first()).toHaveAttribute('target', '_blank');
     await expect(learnReviewLinks.first()).toHaveAttribute('rel', 'noopener');
     await expect(page.getByText('Ready', { exact: true })).toHaveCount(0);
-    await expect(page.getByText(/3 live courses \(10 lessons\), 74 course guides/)).toBeVisible();
+    await expect(page.getByText(/3 live courses \(11 lessons\), 74 course guides/)).toBeVisible();
     await expect(page.getByText(/1 live course \(4 lessons\), 5 course guides/)).toBeVisible();
 
     await page.getByRole('link', { name: 'Start Lesson' }).first().click();

@@ -14,6 +14,7 @@ import {
   SAME_SIZE_OVERVIEW_CONTENT,
 } from '#lib/domain/curriculum/manifests/fractions-decimals-percentages.ts';
 import {
+  EQUATIONS_AS_BALANCED_SCALES_OVERVIEW_CONTENT,
   LIKE_TERMS_AND_DISTRIBUTING_OVERVIEW_CONTENT,
   VARIABLES_AND_STRUCTURE_OVERVIEW_CONTENT,
 } from '#lib/domain/curriculum/manifests/pre-algebra-expressions.ts';
@@ -323,7 +324,7 @@ describe('lazy per-course Mathematics manifests', () => {
     });
   });
 
-  it('lazy-loads the bespoke Pre-Algebra manifest with Units 1 and 4 ready and Units 2, 3, 5, and 6 upcoming', async () => {
+  it('lazy-loads the bespoke Pre-Algebra manifest with Units 1, 4, and 5 ready and Units 2, 3, and 6 upcoming', async () => {
     expect(hasBespokeMathCourseManifest('pre-algebra-expressions')).toBe(true);
 
     const manifest = await loadMathCourseManifest('pre-algebra-expressions');
@@ -333,16 +334,17 @@ describe('lazy per-course Mathematics manifests', () => {
     expect(manifest?.course.slug).toBe('pre-algebra-expressions');
     expect(manifest?.courseHref).toBe('/learn/math/pre-algebra-expressions');
     expect(manifest?.featuredLessonSlug).toBe('variables-and-structure');
-    expect(manifest?.courseWorkload).toBe('PT12M');
+    expect(manifest?.courseWorkload).toBe('PT18M');
     expect(manifest?.typicalAgeRange).toBe('11-14');
     expect(manifest?.ogImageKey).toBe('general');
     expect(manifest?.updatedAt).toBe('2026-12-30');
     expect(manifest?.units).toHaveLength(6);
-    expect(manifest?.readyLessonCount).toBe(2);
-    expect(manifest?.totalLessonCount).toBe(2);
+    expect(manifest?.readyLessonCount).toBe(3);
+    expect(manifest?.totalLessonCount).toBe(3);
     expect(manifest?.units[0]?.status).toBe('ready');
     expect(manifest?.units[3]?.status).toBe('ready');
-    for (const idx of [1, 2, 4, 5]) {
+    expect(manifest?.units[4]?.status).toBe('ready');
+    for (const idx of [1, 2, 5]) {
       expect(manifest?.units[idx]?.status, `Unit ${idx + 1}`).toBe('upcoming');
       expect(manifest?.units[idx]?.lessons, `Unit ${idx + 1} lessons`).toEqual([]);
     }
@@ -388,6 +390,30 @@ describe('lazy per-course Mathematics manifests', () => {
     );
     expect(l2?.lesson.overviewContent).toEqual(LIKE_TERMS_AND_DISTRIBUTING_OVERVIEW_CONTENT);
 
+    const l3 = await loadMathLessonDetail(
+      'pre-algebra-expressions',
+      'equations-as-balanced-scales',
+    );
+    expect(l3).not.toBeNull();
+    expect(l3?.unit.unitNumber).toBe(5);
+    expect(l3?.lesson.lessonNumber).toBe(1);
+    expect(l3?.lesson.id).toBe('math-s3-16-u5-equations-as-balanced-scales');
+    expect(l3?.lesson.progressLessonId).toBe('math-s3-16-u5-equations-as-balanced-scales');
+    expect(l3?.lesson.title).toBe('Equations as Balanced Scales');
+    expect(l3?.lesson.subtitle).toBe('6 untimed puzzles');
+    expect(l3?.lesson.engine).toBe('prealgebra');
+    expect(l3?.lesson.specId).toBe('equations-as-balanced-scales');
+    expect(l3?.lesson.status).toBe('ready');
+    expect(l3?.lesson.timeRequired).toBe('PT6M');
+    expect(l3?.lesson.educationalLevel).toBe('Grades 6 to 8 (UK KS3)');
+    expect(l3?.lesson.overviewHref).toBe(
+      '/learn/math/pre-algebra-expressions/equations-as-balanced-scales',
+    );
+    expect(l3?.lesson.practiceHref).toBe(
+      '/learn/math/pre-algebra-expressions/equations-as-balanced-scales/practice',
+    );
+    expect(l3?.lesson.overviewContent).toEqual(EQUATIONS_AS_BALANCED_SCALES_OVERVIEW_CONTENT);
+
     expect(manifest ? getAdjacentMathLessons(manifest, 'variables-and-structure') : null).toEqual({
       prev: null,
       next: {
@@ -408,6 +434,25 @@ describe('lazy per-course Mathematics manifests', () => {
         meta: '',
         statusLabel: null,
         badge: 'Back to Unit 1',
+      },
+      next: {
+        href: '/learn/math/pre-algebra-expressions/equations-as-balanced-scales',
+        title: 'Equations as Balanced Scales',
+        meta: '',
+        statusLabel: null,
+        badge: 'Enters Unit 5',
+      },
+    });
+
+    expect(
+      manifest ? getAdjacentMathLessons(manifest, 'equations-as-balanced-scales') : null,
+    ).toEqual({
+      prev: {
+        href: '/learn/math/pre-algebra-expressions/like-terms-and-distributing',
+        title: 'Combining Like Terms & Distributing',
+        meta: '',
+        statusLabel: null,
+        badge: 'Back to Unit 4',
       },
       next: null,
     });

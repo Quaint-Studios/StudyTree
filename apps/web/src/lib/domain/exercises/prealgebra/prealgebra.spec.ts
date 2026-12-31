@@ -1875,7 +1875,7 @@ describe('Pre-Algebra lesson spec validation and security boundaries', () => {
     expect(await loadPreAlgebraLessonSpec('unknown-slug')).toBeNull();
     expect(await loadPreAlgebraLessonSpec('../etc/passwd')).toBeNull();
     expect(await loadPreAlgebraLessonSpec('__proto__')).toBeNull();
-    expect(await loadPreAlgebraLessonSpec('equations-as-balanced-scales')).toBeNull();
+    expect(await loadPreAlgebraLessonSpec('two-step-equations-undoing')).toBeNull();
 
     const bySlug = await loadPreAlgebraLessonSpec('variables-and-structure');
     expect(bySlug).not.toBeNull();
@@ -1907,6 +1907,24 @@ describe('Pre-Algebra lesson spec validation and security boundaries', () => {
       'math-s3-16-u4-like-terms-and-distributing',
     );
     expect(l2ByCanonicalId).toEqual(l2BySlug);
+
+    const l3BySlug = await loadPreAlgebraLessonSpec('equations-as-balanced-scales');
+    expect(l3BySlug).not.toBeNull();
+    expect(l3BySlug?.id).toBe('math-s3-16-u5-equations-as-balanced-scales');
+    expect(l3BySlug?.slug).toBe('equations-as-balanced-scales');
+    expect(l3BySlug?.unitNumber).toBe(5);
+    expect(l3BySlug?.lessonNumber).toBe(1);
+    expect(l3BySlug?.reviewStatus).toBe('in-review');
+    expect(l3BySlug?.isCourseFinale).toBe(false);
+    expect(l3BySlug?.prerequisites).toEqual(['math-s3-16-u4-like-terms-and-distributing']);
+    expect(l3BySlug?.intro?.variant).toBe('balance-scale');
+    expect(l3BySlug?.puzzles).toHaveLength(6);
+    expect(l3BySlug?.puzzles.every((puzzle) => puzzle.exampleSpec !== undefined)).toBe(true);
+
+    const l3ByCanonicalId = await loadPreAlgebraLessonSpec(
+      'math-s3-16-u5-equations-as-balanced-scales',
+    );
+    expect(l3ByCanonicalId).toEqual(l3BySlug);
 
     const loaded = await loadPreAlgebraLessonSpec('math-s3-16-u1-variables-and-structure', {
       'variables-and-structure': async () => ({ default: createLesson1Raw() }),

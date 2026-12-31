@@ -2587,9 +2587,12 @@ describe('4-level Mathematics SSR contracts and bundle boundaries', () => {
     expect(overviewRender.body).not.toMatch(/\son[a-z]+\s*=/i);
 
     const sitemapXml = buildSitemapXml('https://studytree.org');
-    expect(sitemapXml.match(/<url>/g)).toHaveLength(95);
+    expect(sitemapXml.match(/<url>/g)).toHaveLength(96);
     expect(sitemapXml).toContain(
       '<loc>https://studytree.org/learn/math/subitizing/parts-that-make-the-same-whole</loc>',
+    );
+    expect(sitemapXml).toContain(
+      '<loc>https://studytree.org/learn/math/pre-algebra-expressions/equations-as-balanced-scales</loc>',
     );
     expect(sitemapXml).toContain('<loc>https://studytree.org/press/social</loc>');
     expect(sitemapXml).not.toContain('/practice');
@@ -4140,12 +4143,12 @@ describe('4-level Mathematics SSR contracts and bundle boundaries', () => {
     expect(mathExprSsr.body).not.toMatch(/<[a-z][^>]*\son[a-z]+\s*=/i);
   });
 
-  it('loads and SSR-renders Pre-Algebra course, Unit 1 Lesson 1 and Unit 4 Lesson 1 overviews, and practice server data with pre-rendered KaTeX, next-lesson handoffs, and finale gating', async () => {
+  it('loads and SSR-renders Pre-Algebra course, Unit 1 Lesson 1, Unit 4 Lesson 1, and Unit 5 Lesson 1 overviews, and practice server data with pre-rendered KaTeX, next-lesson handoffs, and finale gating', async () => {
     const courseLoad = _createMathCourseLoad();
     const lessonLoad = _createMathLessonLoad();
     const practiceLoad = _createMathPracticeLoad();
 
-    // Course hub loads bespoke manifest with Units 1 and 4 ready and Units 2, 3, 5, and 6 upcoming.
+    // Course hub loads bespoke manifest with Units 1, 4, and 5 ready and Units 2, 3, and 6 upcoming.
     const courseData = await courseLoad({
       params: { course: 'pre-algebra-expressions' },
       locals: { user: undefined },
@@ -4154,7 +4157,7 @@ describe('4-level Mathematics SSR contracts and bundle boundaries', () => {
     expect(courseData.manifest.course.slug).toBe('pre-algebra-expressions');
     expect(courseData.manifest.isSynthesized).toBe(false);
     expect(courseData.manifest.hasRichSyllabus).toBe(false);
-    expect(courseData.manifest.readyLessonCount).toBe(2);
+    expect(courseData.manifest.readyLessonCount).toBe(3);
     expect(courseData.manifest.units).toHaveLength(6);
 
     const courseRender = render(MathCoursePage, {
@@ -4186,6 +4189,7 @@ describe('4-level Mathematics SSR contracts and bundle boundaries', () => {
     expect(courseRender.body).toContain('Pre-Algebra: Expressions &amp; Early Equations');
     expect(courseRender.body).toContain('What a Variable Really Means');
     expect(courseRender.body).toContain('Combining Like Terms &amp; Distributing');
+    expect(courseRender.body).toContain('Equations as Balanced Scales');
     expect(courseRender.body).toContain(
       'href="/learn/math/pre-algebra-expressions/variables-and-structure"',
     );
@@ -4197,6 +4201,12 @@ describe('4-level Mathematics SSR contracts and bundle boundaries', () => {
     );
     expect(courseRender.body).toContain(
       'href="/learn/math/pre-algebra-expressions/like-terms-and-distributing/practice"',
+    );
+    expect(courseRender.body).toContain(
+      'href="/learn/math/pre-algebra-expressions/equations-as-balanced-scales"',
+    );
+    expect(courseRender.body).toContain(
+      'href="/learn/math/pre-algebra-expressions/equations-as-balanced-scales/practice"',
     );
     expect(courseRender.body).not.toContain('plausible.quaintstudios.com');
     expect(courseRender.body).not.toMatch(/<[a-z][^>]*\son[a-z]+\s*=/i);
@@ -4379,10 +4389,14 @@ describe('4-level Mathematics SSR contracts and bundle boundaries', () => {
       'href="/learn/math/pre-algebra-expressions/variables-and-structure"',
     );
     expect(u4LessonRender.body).toContain('Back to Unit 1');
+    expect(u4LessonRender.body).toContain(
+      'href="/learn/math/pre-algebra-expressions/equations-as-balanced-scales"',
+    );
+    expect(u4LessonRender.body).toContain('Enters Unit 5');
     expect(u4LessonRender.body).not.toContain('plausible.quaintstudios.com');
     expect(u4LessonRender.body).not.toMatch(/<[a-z][^>]*\son[a-z]+\s*=/i);
 
-    // Unit 4 Lesson 1 practice loads validated preAlgebraSpec + SSR KaTeX map cleanly.
+    // Unit 4 Lesson 1 practice loads validated preAlgebraSpec + SSR KaTeX map and hands off to Unit 5 Lesson 1.
     const u4PracticeData = await practiceLoad({
       params: {
         course: 'pre-algebra-expressions',
@@ -4402,8 +4416,25 @@ describe('4-level Mathematics SSR contracts and bundle boundaries', () => {
     expect(u4PracticeData.preAlgebraSpec?.puzzles).toHaveLength(6);
     expect(u4PracticeData.preAlgebraSpec?.isCourseFinale).toBe(false);
     expect(u4PracticeData.priorCourseLessonsCompleted).toBe(false);
-    expect(u4PracticeData.nextLesson).toBeNull();
+    expect(u4PracticeData.nextLesson).toEqual({
+      title: 'Equations as Balanced Scales',
+      href: '/learn/math/pre-algebra-expressions/equations-as-balanced-scales/practice',
+    });
     expect(u4PracticeData.exitHref).toBe('/learn/math/pre-algebra-expressions');
+
+    const u4PracticeFromLearn = await practiceLoad({
+      params: {
+        course: 'pre-algebra-expressions',
+        lesson: 'like-terms-and-distributing',
+      },
+      url: new URL(
+        'https://studytree.org/learn/math/pre-algebra-expressions/like-terms-and-distributing/practice?from=learn',
+      ),
+    });
+    expect(u4PracticeFromLearn.nextLesson).toEqual({
+      title: 'Equations as Balanced Scales',
+      href: '/learn/math/pre-algebra-expressions/equations-as-balanced-scales/practice?from=learn',
+    });
 
     for (const key of [
       '2(x+1)=2x+2',
@@ -4433,6 +4464,144 @@ describe('4-level Mathematics SSR contracts and bundle boundaries', () => {
       expect(u4PracticeData.renderedMathMap[key], key).toContain('<span class="katex">');
       expect(u4PracticeData.renderedMathMap[key], key).toContain('<math');
       expect(u4PracticeData.renderedMathMap[key], key).not.toMatch(/\son[a-z]+\s*=/i);
+    }
+
+    // Unit 5 Lesson 1 overview renders SSR KaTeX prose, Back to Unit 4 link, and plain-text JSON-LD.
+    const u5LessonData = await lessonLoad({
+      params: {
+        course: 'pre-algebra-expressions',
+        lesson: 'equations-as-balanced-scales',
+      },
+      locals: { user: undefined },
+      cookies: makeEmptyCookies(),
+    });
+    expect(u5LessonData.lesson.progressLessonId).toBe('math-s3-16-u5-equations-as-balanced-scales');
+    expect(u5LessonData.renderedMath.excerptHtml).toContain('<span class="katex">');
+    expect(u5LessonData.renderedMath.excerptHtml).toContain('<math');
+    expect(u5LessonData.renderedMath.roundGroupDescriptionsHtml[0]).toContain(
+      '<span class="katex">',
+    );
+    expect(u5LessonData.renderedMath.parentGuideParagraphsHtml[0]).toContain(
+      '<span class="katex">',
+    );
+    expect(u5LessonData.renderedMath.faqAnswersHtml[0]).toContain('<span class="katex">');
+
+    const u5LessonRender = render(MathLessonPage, {
+      props: {
+        data: {
+          ...guestPageData,
+          ...u5LessonData,
+        },
+      },
+    });
+    expect(u5LessonRender.head).toMatch(
+      /<link\s+rel="canonical"\s+href="https:\/\/studytree\.org\/learn\/math\/pre-algebra-expressions\/equations-as-balanced-scales"\s*\/?>/,
+    );
+    expect(u5LessonRender.head).toMatch(/<meta\s+name="robots"\s+content="index, follow"\s*\/?>/);
+    const u5JsonLdMatches = [
+      ...u5LessonRender.head.matchAll(
+        /<script\b[^>]*\btype="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/g,
+      ),
+    ];
+    expect(u5JsonLdMatches).toHaveLength(1);
+    const parsedU5JsonLd = JSON.parse(u5JsonLdMatches[0][1]) as {
+      '@graph': Record<string, unknown>[];
+    };
+    const serializedU5JsonLd = JSON.stringify(parsedU5JsonLd);
+    expect(serializedU5JsonLd).not.toContain('$');
+    expect(serializedU5JsonLd).not.toContain('\\');
+    expect(
+      parsedU5JsonLd['@graph'].find((node) => node['@type'] === 'LearningResource')?.['image'],
+    ).toBe(OG_IMAGES.general.url);
+    expect(u5LessonRender.body).toContain('Equations as Balanced Scales');
+    expect(u5LessonRender.body).toContain('<span class="katex">');
+    expect(u5LessonRender.body).toContain(
+      'href="/learn/math/pre-algebra-expressions/equations-as-balanced-scales/practice"',
+    );
+    expect(u5LessonRender.body).toContain(
+      'href="/learn/math/pre-algebra-expressions/like-terms-and-distributing"',
+    );
+    expect(u5LessonRender.body).toContain('Back to Unit 4');
+    expect(u5LessonRender.body).not.toContain('plausible.quaintstudios.com');
+    expect(u5LessonRender.body).not.toMatch(/<[a-z][^>]*\son[a-z]+\s*=/i);
+
+    // Unit 5 Lesson 1 practice loads validated preAlgebraSpec + SSR KaTeX map cleanly.
+    const u5PracticeData = await practiceLoad({
+      params: {
+        course: 'pre-algebra-expressions',
+        lesson: 'equations-as-balanced-scales',
+      },
+      url: new URL(
+        'https://studytree.org/learn/math/pre-algebra-expressions/equations-as-balanced-scales/practice?from=course',
+      ),
+    });
+    expect(u5PracticeData.courseSlug).toBe('pre-algebra-expressions');
+    expect(u5PracticeData.courseTitle).toBe('Pre-Algebra: Expressions & Early Equations');
+    expect(u5PracticeData.lesson.engine).toBe('prealgebra');
+    expect(u5PracticeData.lessonSpec).toBeNull();
+    expect(u5PracticeData.fractionsSpec).toBeNull();
+    expect(u5PracticeData.preAlgebraSpec).not.toBeNull();
+    expect(u5PracticeData.preAlgebraSpec?.id).toBe('math-s3-16-u5-equations-as-balanced-scales');
+    expect(u5PracticeData.preAlgebraSpec?.puzzles).toHaveLength(6);
+    expect(u5PracticeData.preAlgebraSpec?.isCourseFinale).toBe(false);
+    expect(u5PracticeData.priorCourseLessonsCompleted).toBe(false);
+    expect(u5PracticeData.nextLesson).toBeNull();
+    expect(u5PracticeData.exitHref).toBe('/learn/math/pre-algebra-expressions');
+
+    for (const key of [
+      'x+2=6',
+      '7+5=?+3',
+      '7+5=9+3',
+      '7+5',
+      '?+3',
+      '9+3',
+      '12',
+      'x+3=10',
+      'x+4=11',
+      'x+4',
+      '11',
+      'x+3',
+      '10',
+      'x+2=9',
+      'x+2',
+      '9',
+      'x+1=8',
+      'x+1',
+      '8',
+      'x=7',
+      'x',
+      '7',
+      'chk_l3_p3',
+      '3x=12',
+      '3x',
+      'x=4',
+      '4',
+      'chk_l3_p4',
+      '2x+3=x+8',
+      '2x+3',
+      'x+8',
+      'x+3=8',
+      '2x=x+5',
+      '2x',
+      'x+5',
+      'x=5',
+      '5',
+      'chk_l3_p5',
+      '3x+2=x+10',
+      '3x+2',
+      'x+10',
+      '2x=8',
+      'x=2',
+      'x=6',
+      'x=8',
+      'chk_l3_p6',
+    ]) {
+      expect(Object.hasOwn(u5PracticeData.renderedMathMap, key), `missing U5 key ${key}`).toBe(
+        true,
+      );
+      expect(u5PracticeData.renderedMathMap[key], key).toContain('<span class="katex">');
+      expect(u5PracticeData.renderedMathMap[key], key).toContain('<math');
+      expect(u5PracticeData.renderedMathMap[key], key).not.toMatch(/\son[a-z]+\s*=/i);
     }
 
     // Missing prealgebra spec fails closed with 404.

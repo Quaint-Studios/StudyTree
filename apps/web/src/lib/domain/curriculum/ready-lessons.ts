@@ -109,6 +109,14 @@ export const READY_MATH_LESSONS: readonly ReadyMathLessonEntry[] = Object.freeze
     overviewHref: '/learn/math/pre-algebra-expressions/like-terms-and-distributing',
     practiceHref: '/learn/math/pre-algebra-expressions/like-terms-and-distributing/practice',
   }),
+  Object.freeze({
+    id: 'math-s3-16-u5-equations-as-balanced-scales',
+    courseSlug: 'pre-algebra-expressions',
+    lessonSlug: 'equations-as-balanced-scales',
+    title: 'Equations as Balanced Scales',
+    overviewHref: '/learn/math/pre-algebra-expressions/equations-as-balanced-scales',
+    practiceHref: '/learn/math/pre-algebra-expressions/equations-as-balanced-scales/practice',
+  }),
 ]);
 
 const EMPTY_READY_LESSONS: readonly ReadyMathLessonEntry[] = Object.freeze([]);

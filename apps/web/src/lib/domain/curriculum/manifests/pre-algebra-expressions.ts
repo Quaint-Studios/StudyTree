@@ -25,6 +25,7 @@ if (!preAlgebraCourse) {
 const COURSE_SLUG = preAlgebraCourse.slug;
 const VARIABLES_AND_STRUCTURE_LESSON_SLUG = 'variables-and-structure';
 const LIKE_TERMS_AND_DISTRIBUTING_LESSON_SLUG = 'like-terms-and-distributing';
+const EQUATIONS_AS_BALANCED_SCALES_LESSON_SLUG = 'equations-as-balanced-scales';
 const PRE_ALGEBRA_REVIEW_URL =
   'https://github.com/Quaint-Studios/StudyTree/blob/main/curriculum/mathematics/stage-3/16-pre-algebra-expressions/README.md';
 
@@ -164,6 +165,73 @@ export const LIKE_TERMS_AND_DISTRIBUTING_OVERVIEW_CONTENT: LessonOverviewContent
   ctaSubtitle: '6 untimed visual puzzles, clear proof reveals, jump right in.',
 };
 
+export const EQUATIONS_AS_BALANCED_SCALES_OVERVIEW_CONTENT: LessonOverviewContent = {
+  seoTitle: 'Equations as Balanced Scales: Pre-Algebra Lesson | StudyTree',
+  seoDescription:
+    'Treat the equal sign as a balance statement and isolate x with matching pan moves, equal-group splits, and checks across 6 visual puzzles.',
+  excerpt:
+    'In arithmetic, learners often read the equal sign as a command to compute an answer right away, turning $7 + 5 = ? + 3$ into 12 instead of 9. Treating an equation like $2x + 3 = x + 8$ as a balanced scale shows why both sides hold the exact same value and why every move must match on both pans.',
+  facts: [
+    { label: 'Length', value: '6 interactive puzzles (~6 min)' },
+    { label: 'Focus', value: 'Relational equality and balanced pan moves' },
+    { label: 'Pacing', value: 'Untimed answers' },
+  ],
+  roundGroupsHeading: 'What happens in the 6 puzzles',
+  roundGroups: [
+    {
+      tag: 'Puzzles 1 to 2',
+      title: 'Reading equality as balance and spotting one-sided moves',
+      description:
+        'Predict the missing number in $7 + 5 = ? + 3$ before the balance clamp releases to show $7 + 5 = 9 + 3$, then test whether crossing out 3 on only the left pan of $x + 3 = 10$ keeps the scale level.',
+    },
+    {
+      tag: 'Puzzles 3 to 4',
+      title: 'Isolating x with matching removals and equal-group splits',
+      description:
+        'Remove matching weights from both pans to solve $x + 4 = 11$ in one or several balanced steps, then split both pans into three equal horizontal groups to solve $3x = 12$.',
+    },
+    {
+      tag: 'Puzzles 5 to 6',
+      title: 'Solving equations with x on both pans and checking by substitution',
+      description:
+        'Isolate $x$ in $2x + 3 = x + 8$ by removing $x$ and 3 from both pans in either order, then find the value of $x$ that balances $3x + 2 = x + 10$ and verify both sides total 14.',
+    },
+  ],
+  parentGuideHeading: 'For parents and instructors',
+  parentGuideParagraphs: [
+    'Many middle-school learners still treat the equal sign as an action button ("compute the left side and write the total next"), answering $7 + 5 = ? + 3$ with 12 or removing weights from only one side of an equation. Keeping the balance scale clamped before commit and animating paired lift-offs on both pans makes relational equality concrete.',
+    'Every puzzle stays untimed with a worked example available anytime. On a first miss, StudyTree offers a conceptual nudge and Try Again without spoiling the answer, then reveals the level or tilted beam, full step sequence, and substitution check once solved or after a second try.',
+  ],
+  curriculumFitHeading: 'Where this fits in Mathematics',
+  curriculumFitNoPrereqsLead: 'Opens Unit 5 in Stage 3 Pre-Algebra.',
+  curriculumFitNoPrereqsBody:
+    'Builds directly on variable structure and combining like terms to establish relational equality and symmetric both-sides solving before moving to two-step and signed symbolic equations.',
+  curriculumFitFooter: 'Part of Stage 3: Middle School in Mathematics',
+  faqHeading: 'Common questions about balanced equations',
+  faqs: [
+    {
+      id: 'balanced-scales-faq-equals',
+      question: 'Why does 7 + 5 = [?] + 3 equal 9 instead of 12?',
+      answer:
+        'The equal sign means both sides hold the exact same value rather than acting as a command to write the sum next. Since the left side totals $7 + 5 = 12$, the right side must also total 12, which requires $9 + 3 = 12$.',
+    },
+    {
+      id: 'balanced-scales-faq-both-pans',
+      question: 'Why must every operation be applied to both pans of a balanced equation?',
+      answer:
+        'An equation stays true only when both sides keep equal value. Taking 3 away from the left side of $x + 3 = 10$ without taking 3 from the right makes the right pan heavier, whereas removing 3 from both pans keeps the beam level and gives $x = 7$.',
+    },
+    {
+      id: 'balanced-scales-faq-both-sides-x',
+      question: 'How do you solve an equation with x on both sides like 2x + 3 = x + 8?',
+      answer:
+        'Remove matching terms from both pans in either order. Taking one $x$-bar from both pans leaves $x + 3 = 8$, and removing 3 unit weights from both pans leaves $x = 5$, which checks cleanly because $2(5) + 3 = 13$ and $5 + 8 = 13$.',
+    },
+  ],
+  ctaTitle: 'Ready to try Equations as Balanced Scales?',
+  ctaSubtitle: '6 untimed visual puzzles, clear proof reveals, jump right in.',
+};
+
 const PRE_ALGEBRA_UNITS: readonly CurriculumUnit[] = [
   {
     id: 'math-c16-u1',
@@ -275,8 +343,41 @@ const PRE_ALGEBRA_UNITS: readonly CurriculumUnit[] = [
     title: 'One-step and two-step equations as balanced systems',
     description:
       'Treat the equal sign as a balance statement and isolate unknowns in one- and two-step linear equations by applying inverse operations equally to both sides.',
-    status: 'upcoming',
-    lessons: [],
+    status: 'ready',
+    lessons: [
+      {
+        id: 'math-s3-16-u5-equations-as-balanced-scales',
+        progressLessonId: 'math-s3-16-u5-equations-as-balanced-scales',
+        slug: EQUATIONS_AS_BALANCED_SCALES_LESSON_SLUG,
+        courseSlug: COURSE_SLUG,
+        unitNumber: 5,
+        lessonNumber: 1,
+        title: 'Equations as Balanced Scales',
+        subtitle: '6 untimed puzzles',
+        description:
+          'Treat the equal sign as a balance statement and isolate x using matching pan moves, equal-group splits, and substitution checks.',
+        status: 'ready',
+        engine: 'prealgebra',
+        specId: EQUATIONS_AS_BALANCED_SCALES_LESSON_SLUG,
+        overviewHref: getMathLessonHref(COURSE_SLUG, EQUATIONS_AS_BALANCED_SCALES_LESSON_SLUG),
+        practiceHref: getMathLessonPracticeHref(
+          COURSE_SLUG,
+          EQUATIONS_AS_BALANCED_SCALES_LESSON_SLUG,
+        ),
+        updatedAt: '2026-12-30',
+        ogImageKey: 'general',
+        timeRequired: 'PT6M',
+        reviewStatus: 'in-review',
+        reviewUrl: PRE_ALGEBRA_REVIEW_URL,
+        educationalLevel: 'Grades 6 to 8 (UK KS3)',
+        teaches: [
+          'Reading the equal sign as a relational balance statement rather than a compute-next signal',
+          'Isolating unknowns using symmetric removals and equal-group divisions on both pans',
+          'Solving equations with unknowns on both sides and verifying roots by substitution',
+        ],
+        overviewContent: EQUATIONS_AS_BALANCED_SCALES_OVERVIEW_CONTENT,
+      },
+    ],
   },
   {
     id: 'math-c16-u6',
@@ -308,7 +409,7 @@ export const PRE_ALGEBRA_EXPRESSIONS_MANIFEST: CurriculumCourseManifest = {
   updatedAt: '2026-12-30',
   ogImageKey: 'general',
   typicalAgeRange: '11-14',
-  courseWorkload: 'PT12M',
+  courseWorkload: 'PT18M',
   seoTitle: 'Pre-Algebra Expressions & Equations: Free Course | StudyTree',
   seoDescription:
     'Build intuition for variables, algebraic terms, like terms, and balanced equations for ages 11 to 14 with free interactive lessons.',

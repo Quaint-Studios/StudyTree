@@ -192,6 +192,11 @@ export const LIVE_MATH_SEO_ENTRIES: readonly LiveMathCourseSeoEntry[] = [
         path: '/learn/math/pre-algebra-expressions/like-terms-and-distributing',
         updatedAt: '2026-12-30',
       },
+      {
+        lessonSlug: 'equations-as-balanced-scales',
+        path: '/learn/math/pre-algebra-expressions/equations-as-balanced-scales',
+        updatedAt: '2026-12-30',
+      },
     ],
   },
 ];

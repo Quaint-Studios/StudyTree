@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import rawL1Spec from '@curriculum/mathematics/stage-3/16-pre-algebra-expressions/u1-l1-variables-and-structure.json';
 import rawL2Spec from '@curriculum/mathematics/stage-3/16-pre-algebra-expressions/u4-l1-like-terms-and-distributing.json';
+import rawL3Spec from '@curriculum/mathematics/stage-3/16-pre-algebra-expressions/u5-l1-equations-as-balanced-scales.json';
 import type { CurriculumLessonDetail } from '#lib/domain/curriculum/math-manifests.ts';
 import {
   collectPreAlgebraSpecLatexKeys,
@@ -19,6 +20,7 @@ import PreAlgebraLesson from '#lib/components/organisms/PreAlgebraLesson.svelte'
 
 const L1_SPEC: PreAlgebraLessonSpec = parsePreAlgebraLessonSpec(rawL1Spec);
 const L2_SPEC: PreAlgebraLessonSpec = parsePreAlgebraLessonSpec(rawL2Spec);
+const L3_SPEC: PreAlgebraLessonSpec = parsePreAlgebraLessonSpec(rawL3Spec);
 
 function escapeTestHtml(value: string): string {
   return value
@@ -41,6 +43,7 @@ function buildTestRenderedMathMap(spec: PreAlgebraLessonSpec): Readonly<Record<s
 
 const TEST_MATH_MAP = buildTestRenderedMathMap(L1_SPEC);
 const TEST_L2_MATH_MAP = buildTestRenderedMathMap(L2_SPEC);
+const TEST_L3_MATH_MAP = buildTestRenderedMathMap(L3_SPEC);
 
 const MOCK_LESSON_DETAIL: CurriculumLessonDetail = {
   id: 'math-s3-16-u1-variables-and-structure',
@@ -163,6 +166,46 @@ function createL2StateAtPuzzle(targetPuzzleIndex: number): PreAlgebraState {
   return state;
 }
 
+function createL3StateAtPuzzle(targetPuzzleIndex: number): PreAlgebraState {
+  let state = initPreAlgebra(L3_SPEC);
+  [state] = updatePreAlgebra(state, { type: 'StartPractice' });
+
+  const solvers: ReadonlyArray<() => void> = [
+    () => {
+      [state] = updatePreAlgebra(state, { type: 'SelectChoice', value: '9' });
+      [state] = updatePreAlgebra(state, { type: 'SubmitAnswer' });
+      [state] = updatePreAlgebra(state, { type: 'AdvancePuzzle' });
+    },
+    () => {
+      [state] = updatePreAlgebra(state, { type: 'SelectChoice', value: 'no' });
+      [state] = updatePreAlgebra(state, { type: 'SubmitAnswer' });
+      [state] = updatePreAlgebra(state, { type: 'AdvancePuzzle' });
+    },
+    () => {
+      [state] = updatePreAlgebra(state, { type: 'SelectEquationStep', actionId: 'sub4' });
+      [state] = updatePreAlgebra(state, { type: 'ApplyEquationStep' });
+      [state] = updatePreAlgebra(state, { type: 'AdvancePuzzle' });
+    },
+    () => {
+      [state] = updatePreAlgebra(state, { type: 'SelectEquationStep', actionId: 'div3' });
+      [state] = updatePreAlgebra(state, { type: 'ApplyEquationStep' });
+      [state] = updatePreAlgebra(state, { type: 'AdvancePuzzle' });
+    },
+    () => {
+      [state] = updatePreAlgebra(state, { type: 'SelectEquationStep', actionId: 'subX' });
+      [state] = updatePreAlgebra(state, { type: 'ApplyEquationStep' });
+      [state] = updatePreAlgebra(state, { type: 'SelectEquationStep', actionId: 'sub3' });
+      [state] = updatePreAlgebra(state, { type: 'ApplyEquationStep' });
+      [state] = updatePreAlgebra(state, { type: 'AdvancePuzzle' });
+    },
+  ];
+
+  for (let i = 0; i < targetPuzzleIndex; i += 1) {
+    solvers[i]?.();
+  }
+  return state;
+}
+
 function createL1CompletedState(firstTryWins: number): PreAlgebraState {
   let state = initPreAlgebra(L1_SPEC);
   [state] = updatePreAlgebra(state, { type: 'StartPractice' });
@@ -273,6 +316,43 @@ function assertZeroRawLatexDelimiters(): void {
   const visibleText = root?.innerText ?? '';
   expect(visibleText).not.toContain('$');
   expect(visibleText).not.toContain('\\');
+}
+
+function assertBalanceSvgFontFloor(): void {
+  const svgs = Array.from(document.querySelectorAll('.roberval-svg'));
+  expect(svgs.length).toBeGreaterThan(0);
+  for (const svg of svgs) {
+    const svgRect = svg.getBoundingClientRect();
+    expect(svgRect.width).toBeGreaterThan(0);
+    const scale = svgRect.width / 440;
+    for (const textNode of Array.from(svg.querySelectorAll('text'))) {
+      const svgFontUnits = parseFloat(textNode.getAttribute('font-size') ?? '0');
+      expect(svgFontUnits).toBeGreaterThanOrEqual(19.5 - 0.01);
+      expect(
+        svgFontUnits * scale,
+        `Rendered SVG text "${textNode.textContent?.trim()}" must be >= 14px`,
+      ).toBeGreaterThanOrEqual(14 - 0.15);
+    }
+  }
+}
+
+function assertZeroRobervalPinDrift(): void {
+  for (const side of ['left', 'right'] as const) {
+    const beamPin = document.querySelector(`[data-pin="beam-${side}"]`);
+    const panPin = document.querySelector(`[data-pin="pan-${side}"]`);
+    expect(beamPin).not.toBeNull();
+    expect(panPin).not.toBeNull();
+    const beamRect = beamPin!.getBoundingClientRect();
+    const panRect = panPin!.getBoundingClientRect();
+    const bx = beamRect.left + beamRect.width / 2;
+    const by = beamRect.top + beamRect.height / 2;
+    const px = panRect.left + panRect.width / 2;
+    const py = panRect.top + panRect.height / 2;
+    expect(
+      Math.hypot(bx - px, by - py),
+      `${side} Roberval linkage pin drift must stay < 1px`,
+    ).toBeLessThan(1.0);
+  }
 }
 
 function assertTypographyAndTouchTargets(minPillHeightPx = 44): void {
@@ -1509,6 +1589,726 @@ describe('PreAlgebraLesson organism', () => {
       await page.viewport(844, 390);
       await tick();
       assertNoHorizontalOverflow();
+      assertTypographyAndTouchTargets(40);
+      assertZeroDuplicateSvgIds();
+      assertZeroRawLatexDelimiters();
+
+      await view.unmount();
+    }
+
+    expect(consoleErrors).toEqual([]);
+    expect(pageErrors).toEqual([]);
+  });
+
+  it('runs Balance Scale intro through all 6 Equations as Balanced Scales puzzles to Strong completion and auto-skips intro on Practice Again', async () => {
+    await page.viewport(1440, 900);
+    render(PreAlgebraLesson, {
+      spec: L3_SPEC,
+      renderedMathMap: TEST_L3_MATH_MAP,
+      isGuest: true,
+      nextLesson: {
+        title: 'Two-Step Equations & Undoing Order',
+        href: '/learn/math/pre-algebra-expressions/two-step-equations-undoing/practice',
+      },
+      exitHref: '/learn/math/pre-algebra-expressions/equations-as-balanced-scales',
+      courseHref: '/learn/math/pre-algebra-expressions',
+      courseTitle: 'Pre-Algebra: Expressions & Early Equations',
+    });
+
+    // Intro card: 0 of 6, See it first, live Roberval scale showing x + 2 = 6, zero See Example pill
+    await expect.element(page.getByText('0 of 6')).toBeVisible();
+    await expect.element(page.getByText('See it first')).toBeVisible();
+    await expect
+      .element(page.getByRole('heading', { name: 'How the Balance Scale works' }))
+      .toBeVisible();
+    await expect
+      .element(page.getByRole('button', { name: /See Example/i }))
+      .not.toBeInTheDocument();
+
+    const introScale = document.querySelector('[data-pan-balance="true"]') as HTMLElement | null;
+    expect(introScale).not.toBeNull();
+    expect(introScale?.getAttribute('data-scale-clamped')).toBe('false');
+    expect(introScale?.getAttribute('data-scale-level')).toBe('true');
+    expect(introScale?.getAttribute('data-fulcrum-glyph')).toBe('=');
+    expect(introScale?.querySelector('svg')?.getAttribute('viewBox')).toBe('0 0 440 206');
+    expect(
+      document.querySelectorAll('[data-pan-side="left"] [data-pan-token="x-bar"]'),
+    ).toHaveLength(1);
+    expect(
+      document.querySelectorAll('[data-pan-side="left"] [data-pan-token="one-tile"]'),
+    ).toHaveLength(2);
+    expect(
+      document.querySelectorAll('[data-pan-side="right"] [data-pan-token="five-bar"]'),
+    ).toHaveLength(1);
+    expect(
+      document.querySelectorAll('[data-pan-side="right"] [data-pan-token="one-tile"]'),
+    ).toHaveLength(1);
+    const introAria = introScale?.querySelector('svg')?.getAttribute('aria-label') ?? '';
+    expect(introAria).toContain('x-bar');
+    expect(introAria.toLowerCase()).not.toContain('x-bag');
+
+    // 1-tap Preview: -2 both pans -> x = 4 with paired lift-off ghosts -> Reset returns to x + 2 = 6
+    await page.getByRole('button', { name: 'Preview: -2 both pans' }).click();
+    expect(
+      document.querySelectorAll('[data-pan-side="left"] [data-pan-token="one-tile"]'),
+    ).toHaveLength(0);
+    expect(
+      document.querySelectorAll('[data-pan-side="right"] [data-pan-token="one-tile"]'),
+    ).toHaveLength(4);
+    expect(document.querySelector('[data-scale-ghost-side="left"]')).not.toBeNull();
+    expect(document.querySelector('[data-scale-ghost-side="right"]')).not.toBeNull();
+    await expect.element(page.getByRole('button', { name: 'Reset' })).toBeVisible();
+
+    await page.getByRole('button', { name: 'Reset' }).click();
+    expect(
+      document.querySelectorAll('[data-pan-side="left"] [data-pan-token="one-tile"]'),
+    ).toHaveLength(2);
+    expect(
+      document.querySelectorAll('[data-pan-side="right"] [data-pan-token="five-bar"]'),
+    ).toHaveLength(1);
+    await expect.element(page.getByRole('button', { name: 'Preview: -2 both pans' })).toBeVisible();
+
+    const startBtn = document.querySelector('[id$="-dock-start"]') as HTMLButtonElement | null;
+    expect(startBtn).not.toBeNull();
+    expect(startBtn!.getBoundingClientRect().height).toBeGreaterThanOrEqual(52 - 0.5);
+    assertZeroDuplicateSvgIds();
+    assertBalanceSvgFontFloor();
+    assertTypographyAndTouchTargets();
+    assertNoHorizontalOverflow();
+    assertZeroRawLatexDelimiters();
+
+    // Start Practice transitions to Puzzle 1
+    await page.getByRole('button', { name: 'Start Practice' }).click();
+    await expect.element(page.getByText('1 of 6')).toBeVisible();
+    expect(document.activeElement?.classList.contains('prompt-heading')).toBe(true);
+
+    // Puzzle 1: 7 + 5 = [?] + 3 -> 9
+    await page.getByRole('radio', { name: '9' }).click();
+    await page.getByRole('button', { name: 'Check' }).click();
+    await expect.element(page.getByRole('status').getByText('Dead level.')).toBeVisible();
+    await page.getByRole('button', { name: 'Continue' }).click();
+
+    // Puzzle 2: Sam crosses out 3 on left pan only -> No, the right pan drops
+    await expect.element(page.getByText('2 of 6')).toBeVisible();
+    await page.getByRole('radio', { name: 'No, the right pan drops' }).click();
+    await page.getByRole('button', { name: 'Check' }).click();
+    await expect.element(page.getByRole('status').getByText('Balance broken.')).toBeVisible();
+    await page.getByRole('button', { name: 'Continue' }).click();
+
+    // Puzzle 3: x + 4 = 11 -> Remove 4 from both pans -> Apply Step
+    await expect.element(page.getByText('3 of 6')).toBeVisible();
+    await page.getByRole('button', { name: 'Remove 4 from both pans' }).click();
+    await page.getByRole('button', { name: 'Apply Step' }).click();
+    await expect.element(page.getByRole('status').getByText('Balanced cleanly.')).toBeVisible();
+    await page.getByRole('button', { name: 'Continue' }).click();
+
+    // Puzzle 4: 3x = 12 -> Divide both pans into 3 equal groups -> Apply Step
+    await expect.element(page.getByText('4 of 6')).toBeVisible();
+    await page.getByRole('button', { name: 'Divide both pans into 3 equal groups' }).click();
+    await page.getByRole('button', { name: 'Apply Step' }).click();
+    await expect.element(page.getByRole('status').getByText('Clean equal split.')).toBeVisible();
+    await page.getByRole('button', { name: 'Continue' }).click();
+
+    // Puzzle 5: 2x + 3 = x + 8 -> Remove x -> Remove 3
+    await expect.element(page.getByText('5 of 6')).toBeVisible();
+    await page.getByRole('button', { name: 'Remove x from both pans' }).click();
+    await page.getByRole('button', { name: 'Apply Step' }).click();
+    await page.getByRole('button', { name: 'Remove 3 from both pans' }).click();
+    await page.getByRole('button', { name: 'Apply Step' }).click();
+    await expect.element(page.getByRole('status').getByText('Both sides matched.')).toBeVisible();
+    await page.getByRole('button', { name: 'Continue' }).click();
+
+    // Puzzle 6: 3x + 2 = x + 10 -> x = 4
+    await expect.element(page.getByText('6 of 6')).toBeVisible();
+    await page.getByRole('radio', { name: 'x equals 4' }).click();
+    await page.getByRole('button', { name: 'Check' }).click();
+    await expect
+      .element(page.getByRole('status').getByText('Checked by substitution.'))
+      .toBeVisible();
+    await page.getByRole('button', { name: 'Continue' }).click();
+
+    // Strong completion with zero percentages, raw scores, letter grades, or raw LaTeX
+    await expect.element(page.getByRole('heading', { name: 'Nice work!' })).toBeVisible();
+    await expect
+      .element(page.getByRole('link', { name: /Next Lesson/i }))
+      .toHaveAttribute(
+        'href',
+        '/learn/math/pre-algebra-expressions/two-step-equations-undoing/practice',
+      );
+    const completeText =
+      (document.querySelector('.complete-screen') as HTMLElement | null)?.innerText ?? '';
+    expect(completeText).not.toMatch(/%|\b[A-F][+-]?\b|6\s*\/\s*6/);
+    assertZeroRawLatexDelimiters();
+    assertTypographyAndTouchTargets();
+
+    // Practice Again auto-skips balance intro straight to Puzzle 1
+    await page.getByRole('button', { name: 'Practice Again' }).click();
+    await expect.element(page.getByText('1 of 6')).toBeVisible();
+    await expect.element(page.getByText('See it first')).not.toBeInTheDocument();
+    expect(
+      document.querySelector('[data-session-number]')?.getAttribute('data-session-number'),
+    ).toBe('2');
+
+    expect(consoleErrors).toEqual([]);
+    expect(pageErrors).toEqual([]);
+  });
+
+  it('keeps veiled balance clamped pre-commit and on Attempt-1 miss, holds +6.6deg and +13.2deg tilt on Attempt-2 misses with zero pin drift, and locks level on 9', async () => {
+    await page.viewport(1440, 900);
+    await setReducedMotionEmulation(true);
+    const view = await render(PreAlgebraLesson, {
+      spec: L3_SPEC,
+      initialState: createL3StateAtPuzzle(0),
+      renderedMathMap: TEST_L3_MATH_MAP,
+      isGuest: true,
+    });
+
+    const getScale = () => document.querySelector('[data-pan-balance="true"]') as HTMLElement;
+
+    // Pre-commit: mechanically clamped collar present, 0 deg angle, ? fulcrum glyph
+    expect(getScale().getAttribute('data-scale-clamped')).toBe('true');
+    expect(getScale().getAttribute('data-scale-angle')).toBe('0');
+    expect(getScale().getAttribute('data-fulcrum-glyph')).toBe('?');
+    expect(document.querySelector('[data-scale-clamp="true"]')).not.toBeNull();
+    assertZeroRobervalPinDrift();
+
+    // Attempt-1 operational miss (12): non-spoiling Try Again only, scale stays clamped
+    await page.getByRole('radio', { name: '12' }).click();
+    await page.getByRole('button', { name: 'Check' }).click();
+    await expect
+      .element(page.getByRole('status').getByText('Do not stop at the equal sign.'))
+      .toBeVisible();
+    await expect.element(page.getByRole('button', { name: 'Try Again' })).toBeVisible();
+    await expect.element(page.getByRole('button', { name: 'Continue' })).not.toBeInTheDocument();
+    expect(getScale().getAttribute('data-scale-clamped')).toBe('true');
+    expect(getScale().getAttribute('data-scale-angle')).toBe('0');
+    expect(document.querySelector('[data-scale-clamp="true"]')).not.toBeNull();
+    expect(document.querySelector('[data-balance-miss-proof]')).toBeNull();
+
+    // Attempt-2 miss (12): clamp opens and holds +6.6deg right drop with zero pin drift
+    await page.getByRole('button', { name: 'Try Again' }).click();
+    await page.getByRole('radio', { name: '12' }).click();
+    await page.getByRole('button', { name: 'Check' }).click();
+    await expect
+      .element(page.getByRole('status').getByText('9 balances both pans at 12.'))
+      .toBeVisible();
+    expect(getScale().getAttribute('data-scale-clamped')).toBe('false');
+    expect(getScale().getAttribute('data-scale-angle')).toBe('6.6');
+    expect(getScale().getAttribute('data-fulcrum-glyph')).toBe('<');
+    expect(document.querySelector('[data-scale-clamp="true"]')).toBeNull();
+    expect(document.querySelector('[data-balance-miss-proof="true"]')?.textContent).toContain(
+      '12 + 3 = 15 tips right',
+    );
+    assertZeroRobervalPinDrift();
+
+    // Retry and test extreme miss (15): holds +13.2deg right drop with zero pin drift
+    await page.getByRole('button', { name: 'Try Again' }).click();
+    await page.getByRole('radio', { name: '15' }).click();
+    await page.getByRole('button', { name: 'Check' }).click();
+    expect(getScale().getAttribute('data-scale-clamped')).toBe('false');
+    expect(getScale().getAttribute('data-scale-angle')).toBe('13.2');
+    expect(getScale().getAttribute('data-fulcrum-glyph')).toBe('<');
+    expect(document.querySelector('[data-balance-miss-proof="true"]')?.textContent).toContain(
+      '15 + 3 = 18 tips right',
+    );
+    assertZeroRobervalPinDrift();
+
+    // Retry and solve with 9: locks dead level at 0deg with = fulcrum glyph
+    await page.getByRole('button', { name: 'Try Again' }).click();
+    await page.getByRole('radio', { name: '9' }).click();
+    await page.getByRole('button', { name: 'Check' }).click();
+    await expect.element(page.getByRole('status').getByText('Dead level.')).toBeVisible();
+    expect(getScale().getAttribute('data-scale-clamped')).toBe('false');
+    expect(getScale().getAttribute('data-scale-level')).toBe('true');
+    expect(getScale().getAttribute('data-scale-angle')).toBe('0');
+    expect(getScale().getAttribute('data-fulcrum-glyph')).toBe('=');
+    expect(document.querySelector('[data-balance-readout="right"]')?.textContent).toContain(
+      '9 + 3 = 12',
+    );
+    assertZeroRobervalPinDrift();
+    await view.unmount();
+
+    expect(consoleErrors).toEqual([]);
+    expect(pageErrors).toEqual([]);
+  });
+
+  it('reveals immediate one-sided scale tip counterexample with left-only ghost and side-by-side landscape dock', async () => {
+    await page.viewport(1440, 900);
+    render(PreAlgebraLesson, {
+      spec: L3_SPEC,
+      initialState: createL3StateAtPuzzle(1),
+      renderedMathMap: TEST_L3_MATH_MAP,
+      isGuest: true,
+    });
+
+    const getScale = () => document.querySelector('[data-pan-balance="true"]') as HTMLElement;
+
+    // Pre-commit: clamped level, x + 3 on left, 10 bundled into two 5-bars on right
+    expect(getScale().getAttribute('data-scale-clamped')).toBe('true');
+    expect(getScale().getAttribute('data-scale-angle')).toBe('0');
+    expect(
+      document.querySelectorAll('[data-pan-side="left"] [data-pan-token="x-bar"]'),
+    ).toHaveLength(1);
+    expect(
+      document.querySelectorAll('[data-pan-side="left"] [data-pan-token="one-tile"]'),
+    ).toHaveLength(3);
+    expect(
+      document.querySelectorAll('[data-pan-side="right"] [data-pan-token="five-bar"]'),
+    ).toHaveLength(2);
+
+    // Wrong pick immediately reveals right pan dropping +6.6deg with left-only -3 ghost
+    await page.getByRole('radio', { name: 'Yes, it stays balanced' }).click();
+    await page.getByRole('button', { name: 'Check' }).click();
+    await expect
+      .element(page.getByRole('status').getByText('One-sided removal tips the beam.'))
+      .toBeVisible();
+    expect(getScale().getAttribute('data-scale-clamped')).toBe('false');
+    expect(getScale().getAttribute('data-scale-angle')).toBe('6.6');
+    expect(getScale().getAttribute('data-fulcrum-glyph')).toBe('<');
+    expect(
+      document.querySelectorAll('[data-pan-side="left"] [data-pan-token="one-tile"]'),
+    ).toHaveLength(0);
+    expect(document.querySelector('[data-scale-ghost-side="left"]')).not.toBeNull();
+    expect(document.querySelector('[data-scale-ghost-side="right"]')).toBeNull();
+    await expect.element(page.getByRole('button', { name: 'Try Again' })).toBeVisible();
+    await expect.element(page.getByRole('button', { name: 'Continue' })).toBeVisible();
+
+    // Mobile Landscape (844x390): [Try Again | Continue] stay side-by-side with 0px overflow
+    await page.viewport(844, 390);
+    await tick();
+    const retryBtn = document.querySelector('[id$="-dock-retry"]') as HTMLButtonElement | null;
+    const continueBtn = document.querySelector(
+      '[id$="-dock-continue"]',
+    ) as HTMLButtonElement | null;
+    expect(retryBtn).not.toBeNull();
+    expect(continueBtn).not.toBeNull();
+    const retryRect = retryBtn!.getBoundingClientRect();
+    const continueRect = continueBtn!.getBoundingClientRect();
+    expect(retryRect.height).toBeGreaterThanOrEqual(44 - 0.5);
+    expect(continueRect.height).toBeGreaterThanOrEqual(44 - 0.5);
+    expect(retryRect.right).toBeLessThanOrEqual(continueRect.left + 0.5);
+    assertNoHorizontalOverflow();
+    assertBalanceSvgFontFloor();
+
+    expect(consoleErrors).toEqual([]);
+    expect(pageErrors).toEqual([]);
+  });
+
+  it('bundles 5-bars, renders zero-CLS armed-step preview chips, handles Attempt-1 wrong step, and supports both direct and stepwise paths on pan-balance stepper', async () => {
+    await page.viewport(1440, 900);
+    const directView = await render(PreAlgebraLesson, {
+      spec: L3_SPEC,
+      initialState: createL3StateAtPuzzle(2),
+      renderedMathMap: TEST_L3_MATH_MAP,
+      isGuest: true,
+    });
+
+    // x + 4 = 11: 11 bundles into two 5-bars + one 1-tile on right pan
+    expect(
+      document.querySelectorAll('[data-pan-side="left"] [data-pan-token="x-bar"]'),
+    ).toHaveLength(1);
+    expect(
+      document.querySelectorAll('[data-pan-side="left"] [data-pan-token="one-tile"]'),
+    ).toHaveLength(4);
+    expect(
+      document.querySelectorAll('[data-pan-side="right"] [data-pan-token="five-bar"]'),
+    ).toHaveLength(2);
+    expect(
+      document.querySelectorAll('[data-pan-side="right"] [data-pan-token="one-tile"]'),
+    ).toHaveLength(1);
+
+    // Armed-step preview slot is reserved before selection (visibility: hidden, 0.0px CLS)
+    const desktopChip = document.querySelector(
+      '[data-armed-preview-chip="desktop"]',
+    ) as HTMLElement | null;
+    const eqTape = document.querySelector('[data-eq-tape="true"]') as HTMLElement | null;
+    const actionsGrid = document.querySelector('.step-actions-grid') as HTMLElement | null;
+    expect(desktopChip).not.toBeNull();
+    expect(eqTape).not.toBeNull();
+    expect(actionsGrid).not.toBeNull();
+    expect(getComputedStyle(desktopChip!).visibility).toBe('hidden');
+    await expect.element(page.getByRole('button', { name: 'Apply Step' })).toBeDisabled();
+
+    const tapeHeightBefore = eqTape!.getBoundingClientRect().height;
+    const actionsTopBefore = actionsGrid!.getBoundingClientRect().top;
+
+    // Arm wrong step (+4): pill highlights, Selected chip appears cleanly with 0.0px CLS
+    await page.getByRole('button', { name: 'Add 4 to both pans' }).click();
+    expect(
+      document.querySelector('[data-step-action="add4"]')?.getAttribute('data-step-armed'),
+    ).toBe('true');
+    expect(getComputedStyle(desktopChip!).visibility).toBe('visible');
+    expect(desktopChip?.textContent?.trim()).toBe('Selected: + 4 both pans');
+    expect(Math.abs(eqTape!.getBoundingClientRect().height - tapeHeightBefore)).toBeLessThanOrEqual(
+      0.5,
+    );
+    expect(
+      Math.abs(actionsGrid!.getBoundingClientRect().top - actionsTopBefore),
+    ).toBeLessThanOrEqual(0.5);
+    const applyBtn = document.querySelector('[id$="-dock-check"]') as HTMLButtonElement | null;
+    expect(applyBtn?.classList.contains('kc-btn--armed')).toBe(true);
+
+    // Attempt-1 wrong step yields non-spoiling Try Again only and stays at x + 4 = 11
+    await page.getByRole('button', { name: 'Apply Step' }).click();
+    await expect
+      .element(page.getByRole('status').getByText('Moves away from isolating x.'))
+      .toBeVisible();
+    await expect.element(page.getByRole('button', { name: 'Try Again' })).toBeVisible();
+    await expect.element(page.getByRole('button', { name: 'Continue' })).not.toBeInTheDocument();
+    expect(document.querySelector('[data-stepper-node]')?.getAttribute('data-stepper-node')).toBe(
+      'n0',
+    );
+
+    // Retry and solve directly via -4 both pans -> x = 7 (1 five-bar + 2 one-tiles) + substitution proof
+    await page.getByRole('button', { name: 'Try Again' }).click();
+    await page.getByRole('button', { name: 'Remove 4 from both pans' }).click();
+    expect(desktopChip?.textContent?.trim()).toBe('Selected: - 4 both pans');
+    await page.getByRole('button', { name: 'Apply Step' }).click();
+    await expect.element(page.getByRole('status').getByText('Balanced cleanly.')).toBeVisible();
+    expect(
+      document.querySelectorAll('[data-pan-side="right"] [data-pan-token="five-bar"]'),
+    ).toHaveLength(1);
+    expect(
+      document.querySelectorAll('[data-pan-side="right"] [data-pan-token="one-tile"]'),
+    ).toHaveLength(2);
+    expect(document.querySelector('[data-scale-ghost-side="left"]')).not.toBeNull();
+    expect(document.querySelector('[data-scale-ghost-side="right"]')).not.toBeNull();
+    expect(document.querySelector('[data-substitution-check="true"]')?.textContent).toContain(
+      '7 + 4 = 11',
+    );
+    await directView.unmount();
+
+    // Verify alternate stepwise path (-1 -> -1 -> -2) and stationary-center = alignment across rows
+    const altView = await render(PreAlgebraLesson, {
+      spec: L3_SPEC,
+      initialState: createL3StateAtPuzzle(2),
+      renderedMathMap: TEST_L3_MATH_MAP,
+      isGuest: true,
+    });
+    await page.getByRole('button', { name: 'Remove 1 from both pans' }).click();
+    await page.getByRole('button', { name: 'Apply Step' }).click();
+    expect(document.querySelector('[data-stepper-node]')?.getAttribute('data-stepper-node')).toBe(
+      'n1',
+    );
+
+    // Check stationary-center = alignment across past (x + 4 = 11) and active (x + 3 = 10) rows
+    const eqSigns = Array.from(document.querySelectorAll('.eq-sign'));
+    expect(eqSigns.length).toBeGreaterThanOrEqual(2);
+    const firstSignCenter =
+      eqSigns[0].getBoundingClientRect().left + eqSigns[0].getBoundingClientRect().width / 2;
+    const secondSignCenter =
+      eqSigns[1].getBoundingClientRect().left + eqSigns[1].getBoundingClientRect().width / 2;
+    expect(Math.abs(firstSignCenter - secondSignCenter)).toBeLessThanOrEqual(1.0);
+
+    await page.getByRole('button', { name: 'Remove 1 from both pans' }).click();
+    await page.getByRole('button', { name: 'Apply Step' }).click();
+    expect(document.querySelector('[data-stepper-node]')?.getAttribute('data-stepper-node')).toBe(
+      'n2',
+    );
+
+    await page.getByRole('button', { name: 'Remove 2 from both pans' }).click();
+    await page.getByRole('button', { name: 'Apply Step' }).click();
+    await expect.element(page.getByRole('status').getByText('Balanced cleanly.')).toBeVisible();
+    expect(document.querySelector('[data-substitution-check="true"]')?.textContent).toContain(
+      '7 + 4 = 11',
+    );
+    await altView.unmount();
+
+    expect(consoleErrors).toEqual([]);
+    expect(pageErrors).toEqual([]);
+  });
+
+  it('supports equal-group division, dual-order variable isolation, and unassisted mystery-weight balance with substitution proof', async () => {
+    await page.viewport(1440, 900);
+
+    // 3x = 12 equal-group split
+    const p4View = await render(PreAlgebraLesson, {
+      spec: L3_SPEC,
+      initialState: createL3StateAtPuzzle(3),
+      renderedMathMap: TEST_L3_MATH_MAP,
+      isGuest: true,
+    });
+    expect(document.querySelectorAll('[data-pan-side="left"] [data-pan-frame-row]')).toHaveLength(
+      3,
+    );
+    expect(document.querySelectorAll('[data-pan-side="right"] [data-pan-frame-row]')).toHaveLength(
+      3,
+    );
+
+    await page.getByRole('button', { name: 'Remove 3 ones from both pans' }).click();
+    await page.getByRole('button', { name: 'Apply Step' }).click();
+    await expect
+      .element(page.getByRole('status').getByText('3 is multiplied, not added.'))
+      .toBeVisible();
+    await page.getByRole('button', { name: 'Try Again' }).click();
+
+    await page.getByRole('button', { name: 'Divide both pans into 3 equal groups' }).click();
+    await page.getByRole('button', { name: 'Apply Step' }).click();
+    await expect.element(page.getByRole('status').getByText('Clean equal split.')).toBeVisible();
+    expect(document.querySelectorAll('[data-frame-highlighted="true"]')).toHaveLength(2);
+    expect(document.querySelectorAll('[data-frame-dimmed="true"]')).toHaveLength(4);
+    expect(document.querySelector('[data-substitution-check="true"]')?.textContent).toContain(
+      '3(4) = 12',
+    );
+    await p4View.unmount();
+
+    // 2x + 3 = x + 8 dual-order path A: -3 first (2x = x + 5), then -x (x = 5)
+    const p5PathA = await render(PreAlgebraLesson, {
+      spec: L3_SPEC,
+      initialState: createL3StateAtPuzzle(4),
+      renderedMathMap: TEST_L3_MATH_MAP,
+      isGuest: true,
+    });
+    await page.getByRole('button', { name: 'Remove 3 from both pans' }).click();
+    expect(document.querySelector('[data-armed-preview-chip="desktop"]')?.textContent?.trim()).toBe(
+      'Selected: - 3 both pans',
+    );
+    await page.getByRole('button', { name: 'Apply Step' }).click();
+    expect(document.querySelector('[data-stepper-node]')?.getAttribute('data-stepper-node')).toBe(
+      'after3',
+    );
+
+    await page.getByRole('button', { name: 'Remove x from both pans' }).click();
+    await page.getByRole('button', { name: 'Apply Step' }).click();
+    await expect.element(page.getByRole('status').getByText('Both sides matched.')).toBeVisible();
+    expect(document.querySelector('[data-substitution-check="true"]')?.textContent).toContain(
+      '2(5) + 3 = 13 = 5 + 8',
+    );
+    await p5PathA.unmount();
+
+    // 2x + 3 = x + 8 dual-order path B: -x first (x + 3 = 8), then -3 (x = 5)
+    const p5PathB = await render(PreAlgebraLesson, {
+      spec: L3_SPEC,
+      initialState: createL3StateAtPuzzle(4),
+      renderedMathMap: TEST_L3_MATH_MAP,
+      isGuest: true,
+    });
+    await page.getByRole('button', { name: 'Remove x from both pans' }).click();
+    await page.getByRole('button', { name: 'Apply Step' }).click();
+    expect(document.querySelector('[data-stepper-node]')?.getAttribute('data-stepper-node')).toBe(
+      'afterX',
+    );
+
+    await page.getByRole('button', { name: 'Remove 3 from both pans' }).click();
+    await page.getByRole('button', { name: 'Apply Step' }).click();
+    await expect.element(page.getByRole('status').getByText('Both sides matched.')).toBeVisible();
+    expect(document.querySelector('[data-substitution-check="true"]')?.textContent).toContain(
+      '2(5) + 3 = 13 = 5 + 8',
+    );
+    await p5PathB.unmount();
+
+    // 2x + 3 = x + 8 Attempt-2 wrong step auto-reveals canonical proof with [Try Again | Continue]
+    const p5Reveal = await render(PreAlgebraLesson, {
+      spec: L3_SPEC,
+      initialState: createL3StateAtPuzzle(4),
+      renderedMathMap: TEST_L3_MATH_MAP,
+      isGuest: true,
+    });
+    await page.getByRole('button', { name: 'Add x to both pans' }).click();
+    await page.getByRole('button', { name: 'Apply Step' }).click();
+    await expect
+      .element(page.getByRole('status').getByText('More x-bars on both pans.'))
+      .toBeVisible();
+    await expect.element(page.getByRole('button', { name: 'Continue' })).not.toBeInTheDocument();
+
+    await page.getByRole('button', { name: 'Try Again' }).click();
+    await page.getByRole('button', { name: 'Add x to both pans' }).click();
+    await page.getByRole('button', { name: 'Apply Step' }).click();
+    await expect
+      .element(page.getByRole('status').getByText('Matching moves isolate x = 5.'))
+      .toBeVisible();
+    await expect.element(page.getByRole('button', { name: 'Try Again' })).toBeVisible();
+    await expect.element(page.getByRole('button', { name: 'Continue' })).toBeVisible();
+    expect(document.querySelector('[data-substitution-check="true"]')?.textContent).toContain(
+      '2(5) + 3 = 13 = 5 + 8',
+    );
+    await p5Reveal.unmount();
+
+    // 3x + 2 = x + 10 unassisted mystery-weight balance with grounded split-floor lanes & LHS = RHS proof
+    const p6View = await render(PreAlgebraLesson, {
+      spec: L3_SPEC,
+      initialState: createL3StateAtPuzzle(5),
+      renderedMathMap: TEST_L3_MATH_MAP,
+      isGuest: true,
+    });
+    expect(
+      document.querySelectorAll('[data-pan-side="left"] [data-pan-token="x-bar"]'),
+    ).toHaveLength(3);
+    expect(
+      document.querySelectorAll('[data-pan-side="left"] [data-pan-token="one-tile"]'),
+    ).toHaveLength(2);
+    expect(
+      document.querySelectorAll('[data-pan-side="right"] [data-pan-token="x-bar"]'),
+    ).toHaveLength(1);
+    expect(
+      document.querySelectorAll('[data-pan-side="right"] [data-pan-token="five-bar"]'),
+    ).toHaveLength(2);
+    expect(document.querySelector('[data-substitution-check="true"]')).toBeNull();
+
+    // Attempt-1 miss keeps scale un-stripped with non-spoiling Try Again
+    await page.getByRole('radio', { name: 'x equals 2' }).click();
+    await page.getByRole('button', { name: 'Check' }).click();
+    await expect
+      .element(page.getByRole('status').getByText('Test your pick on both pans.'))
+      .toBeVisible();
+    expect(document.querySelector('[data-substitution-check="true"]')).toBeNull();
+
+    // Solve with x = 4 reveals 2x = 8, x = 4, and 3(4) + 2 = 14 = 4 + 10
+    await page.getByRole('button', { name: 'Try Again' }).click();
+    await page.getByRole('radio', { name: 'x equals 4' }).click();
+    await page.getByRole('button', { name: 'Check' }).click();
+    await expect
+      .element(page.getByRole('status').getByText('Checked by substitution.'))
+      .toBeVisible();
+    const proofText = document.querySelector('[data-substitution-check="true"]')?.textContent ?? '';
+    expect(proofText).toContain('2x = 8');
+    expect(proofText).toContain('x = 4');
+    expect(proofText).toContain('3(4) + 2 = 14 = 4 + 10');
+    await p6View.unmount();
+
+    expect(consoleErrors).toEqual([]);
+    expect(pageErrors).toEqual([]);
+  });
+
+  it('mounts compact balance scales in See Example modals with zero duplicate SVG IDs, WCAG fulcrum ink across Light/Dark themes, reduced motion parity, and zero mobile overflow', async () => {
+    await page.viewport(1440, 900);
+
+    // See Example (balance-predict) mounts two simultaneous PanBalanceSvg instances with 0 duplicate IDs
+    const p1View = await render(PreAlgebraLesson, {
+      spec: L3_SPEC,
+      initialState: createL3StateAtPuzzle(0),
+      renderedMathMap: TEST_L3_MATH_MAP,
+      isGuest: true,
+    });
+    const p1Trigger = document.querySelector('.see-example-pill') as HTMLButtonElement | null;
+    expect(p1Trigger).not.toBeNull();
+    await page.getByRole('button', { name: 'See example for this puzzle' }).click();
+    const p1Dialog = document.querySelector('[role="dialog"]') as HTMLElement | null;
+    expect(p1Dialog?.getAttribute('data-example-format')).toBe('balance-predict');
+    expect(p1Dialog?.querySelector('[data-pan-balance="true"]')).not.toBeNull();
+    expect(document.querySelectorAll('[data-pan-balance="true"]')).toHaveLength(2);
+    assertZeroDuplicateSvgIds();
+    assertBalanceSvgFontFloor();
+
+    await userEvent.keyboard('{Escape}');
+    await expect.element(page.getByRole('dialog')).not.toBeInTheDocument();
+    expect(document.activeElement).toBe(p1Trigger);
+    await p1View.unmount();
+
+    // See Example (stepper-pan) + Light/Dark WCAG SC 1.4.3 fulcrum "=" ink + reduced motion parity
+    const p3View = await render(PreAlgebraLesson, {
+      spec: L3_SPEC,
+      initialState: createL3StateAtPuzzle(2),
+      renderedMathMap: TEST_L3_MATH_MAP,
+      isGuest: true,
+    });
+
+    // Light mode fulcrum "=" ink (#1d500e -> rgb(29, 80, 14))
+    document.documentElement.dataset.theme = 'light';
+    await tick();
+    const fulcrumText = document.querySelector(
+      '[data-fulcrum-glyph-text="="]',
+    ) as SVGTextElement | null;
+    expect(fulcrumText).not.toBeNull();
+    expect(getComputedStyle(fulcrumText!).fill).toBe('rgb(29, 80, 14)');
+
+    // Dark mode fulcrum "=" ink (#9ce67a -> rgb(156, 230, 122))
+    document.documentElement.dataset.theme = 'dark';
+    await tick();
+    expect(getComputedStyle(fulcrumText!).fill).toBe('rgb(156, 230, 122)');
+
+    // Reduced motion parity disables scale transition
+    await setReducedMotionEmulation(true);
+    await tick();
+    const robervalSvg = document.querySelector('.roberval-svg') as SVGSVGElement | null;
+    expect(robervalSvg).not.toBeNull();
+    expect(getComputedStyle(robervalSvg!).transitionDuration).toBe('0s');
+
+    // Open stepper-pan See Example modal -> 2 simultaneous PanBalanceSvg instances, 0 duplicate SVG IDs
+    const p3Trigger = document.querySelector('.see-example-pill') as HTMLButtonElement | null;
+    await page.getByRole('button', { name: 'See example for this puzzle' }).click();
+    const p3Dialog = document.querySelector('[role="dialog"]') as HTMLElement | null;
+    expect(p3Dialog?.getAttribute('data-example-format')).toBe('stepper-pan');
+    expect(p3Dialog?.querySelector('[data-pan-balance="true"]')).not.toBeNull();
+    expect(document.querySelectorAll('[data-pan-balance="true"]')).toHaveLength(2);
+    assertZeroDuplicateSvgIds();
+
+    await page.getByRole('button', { name: 'Back to Practice' }).click();
+    await expect.element(page.getByRole('dialog')).not.toBeInTheDocument();
+    expect(document.activeElement).toBe(p3Trigger);
+
+    // Re-open stepper-pan modal and dismiss via scrim click restoring focus cleanly
+    await page.getByRole('button', { name: 'See example for this puzzle' }).click();
+    const scrim = document.querySelector('.example-scrim') as HTMLElement | null;
+    expect(scrim).not.toBeNull();
+    scrim?.click();
+    await tick();
+    await expect.element(page.getByRole('dialog')).not.toBeInTheDocument();
+    expect(document.activeElement).toBe(p3Trigger);
+
+    // Mobile Portrait (390x844): dedicated mobile armed preview chip row with 0.0px CLS, 0px overflow, >=14px SVG font
+    await page.viewport(390, 844);
+    await tick();
+    const mobileTape = document.querySelector('[data-eq-tape="true"]') as HTMLElement;
+    const mobileActions = document.querySelector('.step-actions-grid') as HTMLElement;
+    const mobileTapeHeightBefore = mobileTape.getBoundingClientRect().height;
+    const mobileActionsTopBefore = mobileActions.getBoundingClientRect().top;
+    const mobileChip = document.querySelector(
+      '[data-armed-preview-chip="mobile"]',
+    ) as HTMLElement | null;
+    expect(mobileChip).not.toBeNull();
+    expect(getComputedStyle(mobileChip!).visibility).toBe('hidden');
+
+    await page.getByRole('button', { name: 'Remove 4 from both pans' }).click();
+    expect(getComputedStyle(mobileChip!).visibility).toBe('visible');
+    expect(mobileChip?.textContent?.trim()).toBe('Selected: - 4 both pans');
+    expect(
+      Math.abs(mobileTape.getBoundingClientRect().height - mobileTapeHeightBefore),
+    ).toBeLessThanOrEqual(0.5);
+    expect(
+      Math.abs(mobileActions.getBoundingClientRect().top - mobileActionsTopBefore),
+    ).toBeLessThanOrEqual(0.5);
+    assertNoHorizontalOverflow();
+    assertBalanceSvgFontFloor();
+    assertTypographyAndTouchTargets(44);
+    assertZeroDuplicateSvgIds();
+    assertZeroRawLatexDelimiters();
+
+    // Mobile Landscape (844x390): zero overflow, >=14px SVG font, canonical x-bar/x-bars copy
+    await page.viewport(844, 390);
+    await tick();
+    assertNoHorizontalOverflow();
+    assertBalanceSvgFontFloor();
+    assertTypographyAndTouchTargets(40);
+    assertZeroDuplicateSvgIds();
+    assertZeroRawLatexDelimiters();
+    const rootText =
+      (document.querySelector('.practice-session-chrome') as HTMLElement | null)?.innerText ?? '';
+    expect(rootText.toLowerCase()).not.toContain('x-bag');
+    expect(rootText).not.toContain('%');
+    await p3View.unmount();
+
+    // Verify Mobile Portrait & Landscape zero overflow across L3 Intro and unassisted balance finale
+    for (const targetState of [initPreAlgebra(L3_SPEC), createL3StateAtPuzzle(5)]) {
+      const view = await render(PreAlgebraLesson, {
+        spec: L3_SPEC,
+        initialState: targetState,
+        renderedMathMap: TEST_L3_MATH_MAP,
+        isGuest: true,
+      });
+
+      await page.viewport(390, 844);
+      await tick();
+      assertNoHorizontalOverflow();
+      assertBalanceSvgFontFloor();
+      assertTypographyAndTouchTargets(44);
+      assertZeroDuplicateSvgIds();
+      assertZeroRawLatexDelimiters();
+
+      await page.viewport(844, 390);
+      await tick();
+      assertNoHorizontalOverflow();
+      assertBalanceSvgFontFloor();
       assertTypographyAndTouchTargets(40);
       assertZeroDuplicateSvgIds();
       assertZeroRawLatexDelimiters();

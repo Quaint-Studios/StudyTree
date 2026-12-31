@@ -89,6 +89,7 @@ describe('progress domain helpers and trackable lesson allowlist', () => {
       'math-s2-09-u2-benchmark-comparing',
       'math-s3-16-u1-variables-and-structure',
       'math-s3-16-u4-like-terms-and-distributing',
+      'math-s3-16-u5-equations-as-balanced-scales',
     ]);
     expect(isTrackableLessonId('math-s1-01-subitizing')).toBe(true);
     expect(isTrackableLessonId('math-s1-01-u2-seeing-five-as-parts')).toBe(true);
@@ -100,6 +101,7 @@ describe('progress domain helpers and trackable lesson allowlist', () => {
     expect(isTrackableLessonId('math-s2-09-u2-benchmark-comparing')).toBe(true);
     expect(isTrackableLessonId('math-s3-16-u1-variables-and-structure')).toBe(true);
     expect(isTrackableLessonId('math-s3-16-u4-like-terms-and-distributing')).toBe(true);
+    expect(isTrackableLessonId('math-s3-16-u5-equations-as-balanced-scales')).toBe(true);
     expect(isTrackableLessonId(SUBITIZING_DEFAULT_SPEC.id)).toBe(true);
 
     for (const badId of [
@@ -309,6 +311,21 @@ describe('parseRecordLessonCompletionPayload strict validation and prototype-pol
       ok: true,
       data: {
         lessonId: 'math-s3-16-u4-like-terms-and-distributing',
+        completionTier: 'strong',
+        practiceMode: 'standard',
+      },
+    });
+
+    expect(
+      parseRecordLessonCompletionPayload({
+        lessonId: 'math-s3-16-u5-equations-as-balanced-scales',
+        completionTier: 'strong',
+        practiceMode: 'standard',
+      }),
+    ).toEqual({
+      ok: true,
+      data: {
+        lessonId: 'math-s3-16-u5-equations-as-balanced-scales',
         completionTier: 'strong',
         practiceMode: 'standard',
       },

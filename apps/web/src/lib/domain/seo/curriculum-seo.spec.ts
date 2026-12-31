@@ -312,7 +312,7 @@ describe('automated curriculum SEO evaluation suite', () => {
 
     const sitemapRoutes = getPublicSitemapRoutes();
     expect(PUBLIC_SITEMAP_ROUTES).toEqual(sitemapRoutes);
-    expect(sitemapRoutes).toHaveLength(95);
+    expect(sitemapRoutes).toHaveLength(96);
     const sitemapByPath = new Map(sitemapRoutes.map((route) => [route.path, route]));
 
     for (const route of sitemapRoutes) {
@@ -407,7 +407,7 @@ describe('automated curriculum SEO evaluation suite', () => {
       expect(sitemapByPath.has(path), `missing course in sitemap: ${path}`).toBe(true);
     }
     expect(unauthoredCount).toBe(0);
-    expect(expectedLivePaths.size).toBe(13);
+    expect(expectedLivePaths.size).toBe(14);
     expect(expectedSyllabusPaths.size).toBe(74);
   });
 

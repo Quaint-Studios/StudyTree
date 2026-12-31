@@ -179,15 +179,28 @@ describe('static ready Mathematics lesson registry', () => {
       overviewHref: '/learn/math/pre-algebra-expressions/like-terms-and-distributing',
       practiceHref: '/learn/math/pre-algebra-expressions/like-terms-and-distributing/practice',
     });
+    const balancedScalesLesson = getReadyMathLessonById(
+      'math-s3-16-u5-equations-as-balanced-scales',
+    );
+    expect(balancedScalesLesson).toEqual({
+      id: 'math-s3-16-u5-equations-as-balanced-scales',
+      courseSlug: 'pre-algebra-expressions',
+      lessonSlug: 'equations-as-balanced-scales',
+      title: 'Equations as Balanced Scales',
+      overviewHref: '/learn/math/pre-algebra-expressions/equations-as-balanced-scales',
+      practiceHref: '/learn/math/pre-algebra-expressions/equations-as-balanced-scales/practice',
+    });
     expect(getReadyMathLessonsForCourse('pre-algebra-expressions')).toEqual([
       variablesLesson,
       likeTermsLesson,
+      balancedScalesLesson,
     ]);
     expect(getReadyMathLessonIdsForCourse('pre-algebra-expressions')).toEqual([
       'math-s3-16-u1-variables-and-structure',
       'math-s3-16-u4-like-terms-and-distributing',
+      'math-s3-16-u5-equations-as-balanced-scales',
     ]);
-    expect(READY_MATH_LESSONS).toHaveLength(10);
+    expect(READY_MATH_LESSONS).toHaveLength(11);
 
     for (const missingKey of [
       '',

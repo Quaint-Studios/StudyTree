@@ -4,6 +4,7 @@
   import { formatAlgebraSpokenLabel } from '#lib/domain/math/spoken-expression.ts';
   import {
     canSubmitPreAlgebraAnswer,
+    formatLinearExprDisplay,
     formatLinearExprKey,
     getCurrentPreAlgebraPuzzle,
     getPreAlgebraVisualState,
@@ -11,16 +12,19 @@
     summarizePreAlgebraCompletion,
     updatePreAlgebra,
     type AreaRegionKey,
+    type EquationStepActionSpec,
     type PreAlgebraChoiceOption,
     type PreAlgebraLessonSpec,
     type PreAlgebraMsg,
     type PreAlgebraState,
+    type ScaleGhostSpec,
   } from '#lib/domain/exercises/prealgebra/index.ts';
   import MathExpression from '#lib/components/atoms/MathExpression.svelte';
   import AlgebraTileCanvas, {
     type AlgebraTileDisplayItem,
   } from '#lib/components/molecules/AlgebraTileCanvas.svelte';
   import AreaDistributeStage from '#lib/components/molecules/AreaDistributeStage.svelte';
+  import PanBalanceSvg from '#lib/components/molecules/PanBalanceSvg.svelte';
   import RuleMachineStage from '#lib/components/molecules/RuleMachineStage.svelte';
   import PracticeSessionChrome, {
     type PracticeCompletionState,
@@ -103,6 +107,39 @@
     return `${coeff}(${inputVal})${tail}`;
   }
 
+  const FORBIDDEN_MATH_KEYS: ReadonlySet<string> = new Set([
+    '__proto__',
+    'constructor',
+    'prototype',
+  ]);
+
+  function splitEquationSides(equationKey: string): { lhs: string; rhs: string } | null {
+    const eqIdx = equationKey.indexOf('=');
+    if (eqIdx <= 0 || eqIdx !== equationKey.lastIndexOf('=')) {
+      return null;
+    }
+    const lhs = equationKey.slice(0, eqIdx).trim();
+    const rhs = equationKey.slice(eqIdx + 1).trim();
+    if (!lhs || !rhs) {
+      return null;
+    }
+    return { lhs, rhs };
+  }
+
+  function hasRenderedMathKey(mathMap: Readonly<Record<string, string>>, key: string): boolean {
+    if (
+      !mathMap ||
+      typeof mathMap !== 'object' ||
+      key.length === 0 ||
+      FORBIDDEN_MATH_KEYS.has(key)
+    ) {
+      return false;
+    }
+    return (
+      Object.hasOwn(mathMap, key) && typeof mathMap[key] === 'string' && mathMap[key].length > 0
+    );
+  }
+
   let {
     lessonId,
     spec,
@@ -127,6 +164,8 @@
   let commitAnimKey = $state(0);
   let probePulseKey = $state(0);
   let introPulseKey = $state(0);
+  let activeScaleGhost = $state<ScaleGhostSpec | null>(null);
+  let scaleGhostKey = $state(0);
 
   function focusElementById(id: string) {
     if (typeof document === 'undefined') {
@@ -204,8 +243,26 @@
 
     lessonState = nextState;
 
+    if (
+      msg.type === 'StartPractice' ||
+      msg.type === 'RetryPuzzle' ||
+      msg.type === 'AdvancePuzzle' ||
+      msg.type === 'ResetPuzzle' ||
+      msg.type === 'RestartLesson'
+    ) {
+      activeScaleGhost = null;
+      scaleGhostKey = 0;
+    }
+
     if (msg.type === 'SubmitAnswer' || msg.type === 'ApplyEquationStep') {
       commitAnimKey += 1;
+      if (
+        msg.type === 'ApplyEquationStep' &&
+        nextState.phase === 'feedback' &&
+        nextState.feedback?.outcome !== 'correct'
+      ) {
+        activeScaleGhost = null;
+      }
     } else if (msg.type === 'ProbeInput') {
       probePulseKey += 1;
     } else if (msg.type === 'ToggleIntroDemo') {
@@ -220,7 +277,31 @@
         case 'TriggerCompletionStars':
           completionStarPoolIndex = effect.poolIndex;
           break;
-        case 'TriggerScaleAction':
+        case 'TriggerScaleAction': {
+          const act = effect.action;
+          if (act.kind === 'lift-off') {
+            activeScaleGhost = act.ghost;
+            scaleGhostKey += 1;
+          } else if (act.kind === 'split-groups') {
+            activeScaleGhost = { type: 'split-groups', groups: act.groups };
+            scaleGhostKey += 1;
+          } else if (act.kind === 'tilt') {
+            const puzzleAfter = getCurrentPreAlgebraPuzzle(nextState);
+            if (puzzleAfter.kind === 'broken-claim' && puzzleAfter.claimVariant === 'scale-tip') {
+              const removedOnes = Math.max(
+                1,
+                puzzleAfter.leftStart.ones - puzzleAfter.leftAfter.ones,
+              );
+              activeScaleGhost = { type: 'remove-ones', count: removedOnes, side: 'left-only' };
+              scaleGhostKey += 1;
+            } else {
+              activeScaleGhost = null;
+            }
+          } else if (act.kind === 'level-lock') {
+            activeScaleGhost = null;
+          }
+          break;
+        }
         case 'PlayAudioCue':
           break;
       }
@@ -297,15 +378,17 @@
     dispatch({ type: 'ToggleMultiSelect', id });
   }
 
+  function handleSelectEquationStep(actionId: string) {
+    dispatch({ type: 'SelectEquationStep', actionId });
+  }
+
   function handleResetPuzzle() {
     dispatch({ type: 'ResetPuzzle' });
   }
 
   async function handleSubmit() {
-    const msg: PreAlgebraMsg =
-      currentPuzzle.kind === 'equation-stepper'
-        ? { type: 'ApplyEquationStep' }
-        : { type: 'SubmitAnswer' };
+    const isStepper = currentPuzzle.kind === 'equation-stepper';
+    const msg: PreAlgebraMsg = isStepper ? { type: 'ApplyEquationStep' } : { type: 'SubmitAnswer' };
     if (!dispatch(msg)) {
       return;
     }
@@ -315,6 +398,8 @@
         ? `${safePrefix}-dock-retry`
         : `${safePrefix}-dock-continue`;
       focusElementById(targetId);
+    } else if (isStepper && lessonState.phase === 'active') {
+      focusElementById(`${safePrefix}-step-act-0`);
     }
   }
 
@@ -423,6 +508,40 @@
       event.preventDefault();
       event.stopPropagation();
       focusElementById(`${safePrefix}-ms-card-${nextIndex}`);
+    }
+  }
+
+  function handleStepActionKeydown(
+    event: KeyboardEvent,
+    index: number,
+    actions: readonly EquationStepActionSpec[],
+  ) {
+    if (lessonState.phase !== 'active' || actions.length === 0) {
+      return;
+    }
+    if (event.key === 'Enter') {
+      const current = actions[index];
+      if (current && lessonState.selectedStepActionId === current.id && canSubmit) {
+        event.preventDefault();
+        event.stopPropagation();
+        void handleSubmit();
+      }
+      return;
+    }
+    let nextIndex: number | null = null;
+    if (event.key === 'ArrowRight' || event.key === 'ArrowDown') {
+      nextIndex = (index + 1) % actions.length;
+    } else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') {
+      nextIndex = (index - 1 + actions.length) % actions.length;
+    } else if (event.key === 'Home') {
+      nextIndex = 0;
+    } else if (event.key === 'End') {
+      nextIndex = actions.length - 1;
+    }
+    if (nextIndex !== null) {
+      event.preventDefault();
+      event.stopPropagation();
+      focusElementById(`${safePrefix}-step-act-${nextIndex}`);
     }
   }
 
@@ -552,6 +671,16 @@
         }
         return;
       }
+      if (currentPuzzle.kind === 'equation-stepper' && lessonState.currentStepNodeId) {
+        const node = currentPuzzle.nodes[lessonState.currentStepNodeId];
+        const act = node?.actions[idx];
+        if (act) {
+          event.preventDefault();
+          dispatch({ type: 'SelectEquationStep', actionId: act.id });
+          focusElementById(`${safePrefix}-step-act-${idx}`);
+        }
+        return;
+      }
     }
 
     if (event.key === 'Enter') {
@@ -623,6 +752,85 @@
       <BookOpen size={16} strokeWidth={2.1} aria-hidden="true" />
       <span>See Example</span>
     </button>
+  </div>
+{/snippet}
+
+{#snippet eqTapeRow(
+  equationKey: string,
+  opTag: string | null,
+  rowVariant: 'past' | 'active' | 'solved',
+  sizeVariant: 'sm' | 'md' | 'lg',
+  armedPreviewText: string | null,
+)}
+  {@const sides = splitEquationSides(equationKey)}
+  {@const hasSplitMath =
+    sides !== null &&
+    hasRenderedMathKey(renderedMathMap, sides.lhs) &&
+    hasRenderedMathKey(renderedMathMap, sides.rhs)}
+  {@const isActive = rowVariant === 'active'}
+  <div
+    class="eq-row eq-row--{rowVariant}"
+    class:eq-row--whole={!hasSplitMath}
+    data-eq-row-variant={rowVariant}
+    data-eq-key={equationKey}
+  >
+    {#if hasSplitMath && sides}
+      <div class="eq-lhs">
+        <MathExpression exprKey={sides.lhs} {renderedMathMap} size={sizeVariant} />
+      </div>
+      <div class="eq-sign" aria-hidden="true">=</div>
+      <div class="eq-rhs">
+        <MathExpression exprKey={sides.rhs} {renderedMathMap} size={sizeVariant} />
+        {#if opTag}
+          <span class="eq-op-tag">{opTag}</span>
+        {:else if isActive}
+          <span class="eq-armed-slot eq-armed-slot--desktop">
+            <span
+              class="eq-armed-chip"
+              class:is-empty={!armedPreviewText}
+              aria-hidden={!armedPreviewText}
+              data-armed-preview-chip="desktop"
+            >
+              {armedPreviewText ? `Selected: ${armedPreviewText}` : 'Selected: placeholder'}
+            </span>
+          </span>
+        {/if}
+      </div>
+    {:else}
+      <div class="eq-whole-spacer" aria-hidden="true"></div>
+      <div class="eq-whole-center">
+        <MathExpression exprKey={equationKey} {renderedMathMap} size={sizeVariant} />
+      </div>
+      <div class="eq-whole-aside">
+        {#if opTag}
+          <span class="eq-op-tag">{opTag}</span>
+        {:else if isActive}
+          <span class="eq-armed-slot eq-armed-slot--desktop">
+            <span
+              class="eq-armed-chip"
+              class:is-empty={!armedPreviewText}
+              aria-hidden={!armedPreviewText}
+              data-armed-preview-chip="desktop"
+            >
+              {armedPreviewText ? `Selected: ${armedPreviewText}` : 'Selected: placeholder'}
+            </span>
+          </span>
+        {/if}
+      </div>
+    {/if}
+
+    {#if isActive}
+      <div class="eq-armed-row-mobile">
+        <span
+          class="eq-armed-chip"
+          class:is-empty={!armedPreviewText}
+          aria-hidden={!armedPreviewText}
+          data-armed-preview-chip="mobile"
+        >
+          {armedPreviewText ? `Selected: ${armedPreviewText}` : 'Selected: placeholder'}
+        </span>
+      </div>
+    {/if}
   </div>
 {/snippet}
 
@@ -834,37 +1042,41 @@
                   </div>
                 </div>
               {:else if intro.variant === 'balance-scale'}
-                {@const leftLoad = visualState.demoActive ? intro.afterLeft : intro.startLeft}
-                {@const rightLoad = visualState.demoActive ? intro.afterRight : intro.startRight}
-                <div class="intro-balance-preview" data-intro-variant="balance-scale">
-                  <div class="claim-dual-cards">
-                    <div class="claim-panel" class:claim-panel--leaf={visualState.demoActive}>
-                      <span class="claim-panel-title">Left pan</span>
-                      <AlgebraTileCanvas
-                        mode="rack"
-                        items={buildTileItems(leftLoad.x, leftLoad.ones)}
-                        compact={true}
-                        centered={true}
-                      />
-                    </div>
-                    <div class="claim-panel" class:claim-panel--leaf={visualState.demoActive}>
-                      <span class="claim-panel-title">Right pan</span>
-                      <AlgebraTileCanvas
-                        mode="rack"
-                        items={buildTileItems(rightLoad.x, rightLoad.ones)}
-                        compact={true}
-                        centered={true}
-                      />
-                    </div>
-                  </div>
-                  <div class="proof-pill proof-pill--leaf">
-                    <MathExpression
-                      exprKey={visualState.demoActive
-                        ? intro.dummyResolvedKey
-                        : intro.dummyEquationKey}
-                      {renderedMathMap}
-                      size="sm"
+                {@const applied = visualState.demoActive}
+                {@const leftLoad = applied ? intro.afterLeft : intro.startLeft}
+                {@const rightLoad = applied ? intro.afterRight : intro.startRight}
+                <div class="balance-stage" data-intro-variant="balance-scale">
+                  <div class="balance-svg-wrap">
+                    <PanBalanceSvg
+                      kinematics={visualState.kinematics ?? undefined}
+                      leftPanLayout={visualState.leftPanLayout ?? undefined}
+                      rightPanLayout={visualState.rightPanLayout ?? undefined}
+                      ghost={applied ? activeScaleGhost : null}
+                      animKey={applied ? scaleGhostKey : 0}
                     />
+                  </div>
+                  <div class="balance-pan-labels">
+                    <div class="pan-readout" class:pan-readout--leaf={applied}>
+                      <MathExpression
+                        exprKey={formatLinearExprKey(leftLoad.x, leftLoad.ones)}
+                        {renderedMathMap}
+                        size="md"
+                      />
+                    </div>
+                    <div class="proof-pill proof-pill--leaf" data-intro-balance-eq="true">
+                      <MathExpression
+                        exprKey={applied ? intro.dummyResolvedKey : intro.dummyEquationKey}
+                        {renderedMathMap}
+                        size="sm"
+                      />
+                    </div>
+                    <div class="pan-readout" class:pan-readout--leaf={applied}>
+                      <MathExpression
+                        exprKey={formatLinearExprKey(rightLoad.x, rightLoad.ones)}
+                        {renderedMathMap}
+                        size="md"
+                      />
+                    </div>
                   </div>
                 </div>
               {:else if intro.variant === 'two-step-undoing'}
@@ -1137,27 +1349,50 @@
                   {@const leftPan = visualState.revealProof
                     ? currentPuzzle.leftAfter
                     : currentPuzzle.leftStart}
-                  <div class="claim-dual-cards">
-                    <div class="claim-panel">
-                      <span class="claim-panel-title">Left pan</span>
-                      <AlgebraTileCanvas
-                        mode="rack"
-                        items={buildTileItems(leftPan.x, leftPan.ones)}
-                        compact={true}
-                        centered={true}
+                  <div class="balance-stage" data-scale-tip-stage="true">
+                    <div class="balance-svg-wrap">
+                      <PanBalanceSvg
+                        kinematics={visualState.kinematics ?? undefined}
+                        leftPanLayout={visualState.leftPanLayout ?? undefined}
+                        rightPanLayout={visualState.rightPanLayout ?? undefined}
+                        previewLeftRemoveOnes={!visualState.revealProof}
+                        ghost={visualState.revealProof ? activeScaleGhost : null}
+                        animKey={visualState.revealProof ? scaleGhostKey : 0}
                       />
                     </div>
-                    <div class="claim-panel" class:claim-panel--amber={visualState.revealProof}>
-                      <span class="claim-panel-title">Right pan</span>
-                      <AlgebraTileCanvas
-                        mode="rack"
-                        items={buildTileItems(
-                          currentPuzzle.rightPan.x,
-                          currentPuzzle.rightPan.ones,
-                        )}
-                        compact={true}
-                        centered={true}
-                      />
+                    <div class="balance-pan-labels">
+                      <div class="pan-readout" data-balance-readout="left">
+                        <MathExpression
+                          exprKey={formatLinearExprKey(leftPan.x, leftPan.ones)}
+                          {renderedMathMap}
+                          size="md"
+                        />
+                      </div>
+                      <div
+                        class="proof-pill"
+                        class:proof-pill--amber={visualState.revealProof}
+                        data-scale-tip-status="true"
+                      >
+                        <span>
+                          {visualState.revealProof
+                            ? `Right pan heavier by ${Math.abs(currentPuzzle.panTiltDelta)}`
+                            : 'Starts level'}
+                        </span>
+                      </div>
+                      <div
+                        class="pan-readout"
+                        class:pan-readout--amber={visualState.revealProof}
+                        data-balance-readout="right"
+                      >
+                        <MathExpression
+                          exprKey={formatLinearExprKey(
+                            currentPuzzle.rightPan.x,
+                            currentPuzzle.rightPan.ones,
+                          )}
+                          {renderedMathMap}
+                          size="md"
+                        />
+                      </div>
                     </div>
                   </div>
                 {/if}
@@ -1302,6 +1537,166 @@
                   onAdjustTile={handleAdjustTile}
                   onCancelZeroPair={handleCancelZeroPair}
                 />
+              </div>
+            {:else if currentPuzzle.kind === 'balance-predict' && visualState.kind === 'balance-predict'}
+              <div
+                class="balance-stage"
+                data-balance-predict={currentPuzzle.veiled ? 'veiled' : 'open'}
+              >
+                <div class="balance-svg-wrap">
+                  <PanBalanceSvg
+                    kinematics={visualState.kinematics}
+                    leftPanLayout={visualState.leftPanLayout}
+                    rightPanLayout={visualState.rightPanLayout}
+                  />
+                </div>
+
+                {#if currentPuzzle.veiled}
+                  {@const isRevealMiss = visualState.revealProof && !isCorrectFeedback}
+                  {@const parsedChosen = Number(lessonState.selectedChoice)}
+                  {@const safeChosen = Number.isFinite(parsedChosen)
+                    ? parsedChosen
+                    : currentPuzzle.leftTotal}
+                  {@const rightWrongTotal = safeChosen + currentPuzzle.rightKnown}
+                  <div class="balance-pan-labels">
+                    <div class="pan-readout" data-balance-readout="left">
+                      {currentPuzzle.leftBlocks[0]} + {currentPuzzle
+                        .leftBlocks[1]}{visualState.revealProof
+                        ? ` = ${currentPuzzle.leftTotal}`
+                        : ''}
+                    </div>
+                    <div
+                      class="proof-pill"
+                      class:proof-pill--leaf={visualState.revealProof}
+                      data-balance-eq="true"
+                    >
+                      <MathExpression
+                        exprKey={visualState.revealProof
+                          ? currentPuzzle.resolvedEquationKey
+                          : currentPuzzle.equationKey}
+                        {renderedMathMap}
+                        size="sm"
+                      />
+                    </div>
+                    <div
+                      class="pan-readout"
+                      class:pan-readout--amber={isRevealMiss}
+                      class:pan-readout--leaf={visualState.revealProof && !isRevealMiss}
+                      data-balance-readout="right"
+                    >
+                      {#if !visualState.revealProof}
+                        ? + {currentPuzzle.rightKnown}
+                      {:else if isRevealMiss}
+                        {safeChosen} + {currentPuzzle.rightKnown} = {rightWrongTotal}
+                      {:else}
+                        {currentPuzzle.correctValue} + {currentPuzzle.rightKnown} = {currentPuzzle.leftTotal}
+                      {/if}
+                    </div>
+                  </div>
+                  {#if isRevealMiss}
+                    <div class="proof-pill proof-pill--amber" data-balance-miss-proof="true">
+                      {safeChosen} + {currentPuzzle.rightKnown} = {rightWrongTotal} tips right | {currentPuzzle.correctValue}
+                      + {currentPuzzle.rightKnown} = {currentPuzzle.leftTotal} stays level
+                    </div>
+                  {/if}
+                {:else if visualState.revealProof}
+                  <div class="sub-check-bar" data-substitution-check="true">
+                    <MathExpression
+                      exprKey={currentPuzzle.equationKey}
+                      {renderedMathMap}
+                      size="sm"
+                    />
+                    <span aria-hidden="true">|</span>
+                    <MathExpression
+                      exprKey={currentPuzzle.intermediateKey}
+                      {renderedMathMap}
+                      size="sm"
+                    />
+                    <span aria-hidden="true">|</span>
+                    <MathExpression
+                      exprKey={currentPuzzle.resolvedEquationKey}
+                      {renderedMathMap}
+                      size="sm"
+                    />
+                    <span aria-hidden="true">|</span>
+                    <MathExpression
+                      exprKey={currentPuzzle.substitutionKey}
+                      {renderedMathMap}
+                      size="sm"
+                    />
+                  </div>
+                {:else}
+                  {@const leftExprKey = formatLinearExprKey(
+                    currentPuzzle.left.x,
+                    currentPuzzle.left.ones,
+                  )}
+                  {@const rightExprKey = formatLinearExprKey(
+                    currentPuzzle.right.x,
+                    currentPuzzle.right.ones,
+                  )}
+                  <div class="balance-pan-labels">
+                    <div class="pan-readout" data-balance-readout="left">
+                      {#if hasRenderedMathKey(renderedMathMap, leftExprKey)}
+                        <MathExpression exprKey={leftExprKey} {renderedMathMap} size="md" />
+                      {:else}
+                        {formatLinearExprDisplay(currentPuzzle.left.x, currentPuzzle.left.ones)}
+                      {/if}
+                    </div>
+                    <div class="proof-pill proof-pill--leaf" data-balance-eq="true">=</div>
+                    <div class="pan-readout" data-balance-readout="right">
+                      {#if hasRenderedMathKey(renderedMathMap, rightExprKey)}
+                        <MathExpression exprKey={rightExprKey} {renderedMathMap} size="md" />
+                      {:else}
+                        {formatLinearExprDisplay(currentPuzzle.right.x, currentPuzzle.right.ones)}
+                      {/if}
+                    </div>
+                  </div>
+                {/if}
+              </div>
+            {:else if currentPuzzle.kind === 'equation-stepper' && visualState.kind === 'equation-stepper'}
+              {@const visibleHistory = visualState.stepHistory.slice(-3)}
+              <div
+                class="stepper-stage"
+                data-stepper-mode={visualState.visualMode}
+                data-stepper-node={visualState.currentNodeId}
+              >
+                {#if (visualState.visualMode === 'pan-balance' || visualState.visualMode === 'linked-pan') && visualState.kinematics && visualState.leftPanLayout && visualState.rightPanLayout}
+                  <div class="stepper-upper">
+                    <div class="balance-svg-wrap">
+                      <PanBalanceSvg
+                        kinematics={visualState.kinematics}
+                        leftPanLayout={visualState.leftPanLayout}
+                        rightPanLayout={visualState.rightPanLayout}
+                        ghost={activeScaleGhost}
+                        animKey={scaleGhostKey}
+                      />
+                    </div>
+                  </div>
+                {/if}
+
+                <div class="eq-tape" aria-label="Equation steps" data-eq-tape="true">
+                  {#each visibleHistory as entry, hIdx (`${entry.nodeId}-${hIdx}`)}
+                    {@render eqTapeRow(entry.equationKey, entry.opTag, 'past', 'sm', null)}
+                  {/each}
+                  {@render eqTapeRow(
+                    visualState.currentEquationKey,
+                    null,
+                    visualState.isSolvedNode ? 'solved' : 'active',
+                    'lg',
+                    visualState.isSolvedNode ? null : visualState.armedPreviewText,
+                  )}
+                </div>
+
+                {#if visualState.showSubstitutionProof && visualState.substitutionKey}
+                  <div class="sub-check-bar" data-substitution-check="true">
+                    <span>Substitution check:</span>
+                    <MathExpression
+                      exprKey={visualState.substitutionKey}
+                      {renderedMathMap}
+                      size="sm"
+                    />
+                  </div>
+                {/if}
               </div>
             {:else}
               <div class="stage-fallback">
@@ -1459,6 +1854,96 @@
                 Start Over
               </button>
             </div>
+          {:else if currentPuzzle.kind === 'balance-predict' && visualState.kind === 'balance-predict'}
+            {@const gridClass =
+              currentPuzzle.choices.length === 4
+                ? 'choices-grid--4'
+                : currentPuzzle.choices.length === 3
+                  ? 'choices-grid--3'
+                  : 'choices-grid--2'}
+            <div class="choices-grid {gridClass}" role="radiogroup" aria-label="Answer choices">
+              {#each currentPuzzle.choices as choice, idx (choice.value)}
+                {@const isSelected = lessonState.selectedChoice === choice.value}
+                <button
+                  type="button"
+                  id="{safePrefix}-choice-{idx}"
+                  class="kc-btn choice-btn {getChoiceVariantClass(
+                    choice,
+                    currentPuzzle.correctValue,
+                    visualState.revealProof,
+                  )}"
+                  role="radio"
+                  aria-checked={isSelected}
+                  disabled={lessonState.phase !== 'active'}
+                  data-choice-value={choice.value}
+                  onclick={() => handleSelectChoice(choice.value)}
+                  onkeydown={(event) => handleChoiceKeydown(event, idx, currentPuzzle.choices)}
+                >
+                  {#if choice.exprKey}
+                    <MathExpression exprKey={choice.exprKey} {renderedMathMap} size="md" />
+                  {:else}
+                    {choice.label ?? choice.value}
+                  {/if}
+                </button>
+              {/each}
+            </div>
+          {:else if currentPuzzle.kind === 'equation-stepper' && visualState.kind === 'equation-stepper'}
+            {@const activeNode = currentPuzzle.nodes[visualState.currentNodeId]}
+            {@const showStepReset =
+              visualState.stepHistory.length > 0 &&
+              !visualState.isSolvedNode &&
+              lessonState.phase === 'active'}
+            <div class="stepper-controls-head">
+              <p
+                class="helper-caption"
+                class:is-hidden-locked={visualState.hideActiveHelperCaption}
+                aria-hidden={visualState.hideActiveHelperCaption}
+              >
+                Pick the next balanced step
+              </p>
+              {#if showStepReset}
+                <button
+                  type="button"
+                  id="{safePrefix}-stepper-reset"
+                  class="kc-btn kc-btn--outline kc-btn--quiet stepper-reset-btn"
+                  onclick={handleResetPuzzle}
+                >
+                  Start Over
+                </button>
+              {/if}
+            </div>
+
+            {#if activeNode && !visualState.isSolvedNode}
+              <div
+                class="step-actions-grid"
+                class:step-actions-grid--4={activeNode.actions.length >= 4}
+                role="group"
+                aria-label="Equation step choices"
+              >
+                {#each activeNode.actions as act, idx (act.id)}
+                  {@const isSelected = visualState.selectedActionId === act.id}
+                  {@const stepVariant =
+                    lessonState.phase !== 'active' && isRetryFeedback && isSelected
+                      ? 'kc-btn--miss'
+                      : isSelected
+                        ? 'kc-btn--selected'
+                        : 'kc-btn--outline'}
+                  <button
+                    type="button"
+                    id="{safePrefix}-step-act-{idx}"
+                    class="kc-btn step-btn {stepVariant}"
+                    disabled={lessonState.phase !== 'active'}
+                    aria-pressed={isSelected}
+                    data-step-action={act.id}
+                    data-step-armed={isSelected ? 'true' : 'false'}
+                    onclick={() => handleSelectEquationStep(act.id)}
+                    onkeydown={(event) => handleStepActionKeydown(event, idx, activeNode.actions)}
+                  >
+                    {act.label}
+                  </button>
+                {/each}
+              </div>
+            {/if}
           {:else if currentPuzzle.kind === 'multi-select-equiv' && visualState.kind === 'multi-select-equiv'}
             <p class="helper-caption is-hidden-locked" aria-hidden="true">Pick all that match</p>
           {/if}
@@ -1488,6 +1973,7 @@
               type="button"
               id="{safePrefix}-dock-check"
               class="kc-btn kc-btn--primary dock-check-btn"
+              class:kc-btn--armed={currentPuzzle.kind === 'equation-stepper' && canSubmit}
               disabled={!canSubmit}
               onclick={handleSubmit}
             >
@@ -1774,10 +2260,21 @@
                 <MathExpression exprKey="2(x+1)=2x+2" {renderedMathMap} size="sm" />
               </div>
             {:else if activeExample.format === 'balance-predict'}
-              <div class="example-demo-chip">
-                <MathExpression exprKey="4+3=?+1" {renderedMathMap} size="md" />
+              <div class="example-modal__scale">
+                <PanBalanceSvg
+                  leftSpec={{ kind: 'blocks', items: [4, 3] }}
+                  rightSpec={{ kind: 'blocks', items: [6, 1] }}
+                  clamped={false}
+                  angleDeg={0}
+                  compact={true}
+                  instant={true}
+                  ariaLabel="Example balance scale balanced level: left pan holds 4 and 3, right pan holds 6 and 1"
+                />
               </div>
               <div class="example-demo-row">
+                <span class="example-demo-chip">
+                  <MathExpression exprKey="4+3=?+1" {renderedMathMap} size="sm" />
+                </span>
                 <span class="example-demo-chip">
                   <MathExpression exprKey="4+3=7" {renderedMathMap} size="sm" />
                 </span>
@@ -1788,6 +2285,17 @@
               </div>
               <div class="proof-pill proof-pill--leaf">6 balances both sides at 7 = 7</div>
             {:else if activeExample.format === 'stepper-pan'}
+              <div class="example-modal__scale">
+                <PanBalanceSvg
+                  leftSpec={{ kind: 'terms', x: 1, ones: 2 }}
+                  rightSpec={{ kind: 'terms', x: 0, ones: 6 }}
+                  clamped={false}
+                  angleDeg={0}
+                  compact={true}
+                  instant={true}
+                  ariaLabel="Example balance scale balanced level: left pan holds 1 x-bar and 2 ones, right pan holds 6 ones"
+                />
+              </div>
               <div class="example-demo-steps">
                 <div class="example-demo-step-row">
                   <MathExpression exprKey="x+2=6" {renderedMathMap} size="md" />
@@ -2372,7 +2880,6 @@
     font-weight: 700;
   }
 
-  .intro-balance-preview,
   .intro-l4-wrap {
     width: 100%;
     max-width: 580px;
@@ -2380,6 +2887,257 @@
     flex-direction: column;
     align-items: center;
     gap: 10px;
+  }
+
+  /* Precision Pan Balance & Linked Equation Stepper */
+  .balance-stage {
+    width: 100%;
+    max-width: 620px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .balance-svg-wrap {
+    width: 100%;
+    max-width: 492px;
+    position: relative;
+    z-index: var(--z-manip);
+    display: flex;
+    justify-content: center;
+  }
+
+  .balance-pan-labels {
+    width: 100%;
+    max-width: 520px;
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: center;
+    gap: 10px;
+    z-index: var(--z-badge);
+  }
+
+  .pan-readout {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-height: 34px;
+    padding: 4px 12px;
+    border-radius: 10px;
+    background-color: var(--color-surface);
+    border: 1.5px solid var(--color-border);
+    font-family: var(--font-sans);
+    font-size: 15px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    color: var(--color-text);
+    white-space: nowrap;
+  }
+
+  .pan-readout--amber {
+    background-color: var(--color-miss-bg);
+    border-color: var(--color-miss-border);
+    color: var(--color-miss-fg);
+  }
+
+  .pan-readout--leaf {
+    background-color: var(--color-success-subtle);
+    border-color: var(--color-success-border);
+    color: var(--color-success-fg);
+  }
+
+  .stepper-stage {
+    width: 100%;
+    max-width: 620px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .stepper-upper {
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .eq-tape {
+    width: 100%;
+    max-width: 560px;
+    padding: 9px 14px;
+    border-radius: 14px;
+    background-color: var(--color-surface);
+    border: 1.5px solid var(--color-border);
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    position: relative;
+    z-index: var(--z-guide);
+  }
+
+  .eq-row {
+    display: grid;
+    grid-template-columns: 1fr 24px 1fr;
+    align-items: center;
+    position: relative;
+    min-height: 28px;
+  }
+
+  .eq-row--whole {
+    grid-template-columns: 1fr auto 1fr;
+    column-gap: 8px;
+  }
+
+  .eq-row--past {
+    opacity: 0.72;
+    font-size: 15px;
+  }
+
+  .eq-row--active {
+    padding: 3px 6px;
+    border-radius: 8px;
+    background-color: var(--color-surface-subtle);
+  }
+
+  .eq-row--solved {
+    padding: 4px 8px;
+    border-radius: 10px;
+    background-color: var(--color-success-subtle);
+    border: 1px solid var(--color-success-border);
+    color: var(--color-success-fg);
+  }
+
+  .eq-lhs {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    padding-right: 8px;
+    min-width: 0;
+  }
+
+  .eq-sign {
+    text-align: center;
+    font-family: var(--font-display);
+    font-size: 18px;
+    font-weight: 700;
+    color: inherit;
+  }
+
+  .eq-rhs {
+    padding-left: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    min-width: 0;
+  }
+
+  .eq-whole-center {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 0;
+  }
+
+  .eq-whole-aside {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    min-width: 0;
+  }
+
+  /* Reserved inline slot prevents vertical or horizontal layout shift when arming a step. */
+  .eq-armed-slot {
+    display: inline-flex;
+    align-items: center;
+    justify-content: flex-end;
+    min-height: 24px;
+    flex-shrink: 0;
+  }
+
+  .eq-armed-row-mobile {
+    display: none;
+    grid-column: 1 / -1;
+    justify-content: center;
+    min-height: 24px;
+  }
+
+  .eq-armed-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 1px 9px;
+    border-radius: 999px;
+    font-family: var(--font-sans);
+    font-size: 14px;
+    font-weight: 700;
+    background-color: var(--color-brand-subtle);
+    border: 1px solid var(--color-brand-border);
+    color: var(--color-brand-subtle-fg);
+    white-space: nowrap;
+  }
+
+  .eq-armed-chip.is-empty {
+    visibility: hidden;
+  }
+
+  .sub-check-bar {
+    width: 100%;
+    max-width: 560px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    padding: 7px 14px;
+    border-radius: 12px;
+    background-color: var(--color-success-subtle);
+    border: 1.5px solid var(--color-success-border);
+    color: var(--color-success-fg);
+    font-size: 15px;
+    font-weight: 700;
+    z-index: var(--z-badge);
+  }
+
+  .stepper-controls-head {
+    width: 100%;
+    max-width: 580px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+
+  .step-actions-grid {
+    display: grid;
+    gap: 8px;
+    width: 100%;
+    max-width: 620px;
+    grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  }
+
+  .step-actions-grid--4 {
+    grid-template-columns: repeat(2, 1fr);
+    max-width: 580px;
+  }
+
+  .step-btn {
+    min-height: 48px;
+    padding: 6px 14px 8px;
+    font-size: 15px;
+    white-space: normal;
+    text-align: center;
+  }
+
+  .example-modal__scale {
+    width: 100%;
+    display: flex;
+    justify-content: center;
   }
 
   .intro-step-list {
@@ -2833,6 +3591,33 @@
     background-color: var(--color-brand-hover);
   }
 
+  .kc-btn--armed {
+    box-shadow:
+      inset 0 1px 0 var(--color-btn-primary-sheen),
+      inset 0 -2.5px 0 var(--color-btn-primary-lip),
+      0 0 0 3px var(--color-brand-subtle-border),
+      var(--color-btn-primary-shadow);
+    animation: dock-armed-ring 1.6s ease-in-out infinite;
+  }
+
+  @keyframes dock-armed-ring {
+    0%,
+    100% {
+      box-shadow:
+        inset 0 1px 0 var(--color-btn-primary-sheen),
+        inset 0 -2.5px 0 var(--color-btn-primary-lip),
+        0 0 0 2.5px var(--color-brand-subtle-border),
+        var(--color-btn-primary-shadow);
+    }
+    50% {
+      box-shadow:
+        inset 0 1px 0 var(--color-btn-primary-sheen),
+        inset 0 -2.5px 0 var(--color-btn-primary-lip),
+        0 0 0 4.5px var(--color-brand),
+        var(--color-btn-primary-shadow);
+    }
+  }
+
   .kc-btn--outline {
     background-color: var(--color-btn-outline-bg);
     color: var(--color-text);
@@ -2937,6 +3722,11 @@
   .choices-grid--3 {
     grid-template-columns: repeat(3, 1fr);
     max-width: 580px;
+  }
+
+  .choices-grid--4 {
+    grid-template-columns: repeat(4, 1fr);
+    max-width: 560px;
   }
 
   .choice-btn {
@@ -3550,6 +4340,46 @@
       gap: 7px;
     }
 
+    .choices-grid--4 {
+      grid-template-columns: repeat(2, 1fr);
+      max-width: 100%;
+      gap: 7px;
+    }
+
+    .balance-pan-labels {
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+    }
+
+    .balance-pan-labels > .proof-pill {
+      grid-column: 1 / -1;
+      order: -1;
+      justify-self: center;
+    }
+
+    .eq-row--active {
+      row-gap: 4px;
+    }
+
+    .eq-armed-slot--desktop {
+      display: none;
+    }
+
+    .eq-armed-row-mobile {
+      display: flex;
+    }
+
+    .step-actions-grid,
+    .step-actions-grid--4 {
+      grid-template-columns: 1fr;
+      gap: 6px;
+    }
+
+    .step-btn {
+      min-height: 44px;
+      padding: 4px 12px 5px;
+    }
+
     .ms-proof-list {
       gap: 5px;
     }
@@ -3778,6 +4608,67 @@
       gap: 6px;
     }
 
+    .choices-grid--4 {
+      grid-template-columns: repeat(2, 1fr);
+      max-width: 100%;
+      gap: 6px;
+    }
+
+    .balance-stage {
+      gap: 4px;
+    }
+
+    /* Keep scale wide enough in landscape so 440x206 SVG labels stay >= 14px with zero overflow. */
+    .balance-svg-wrap {
+      max-width: 336px;
+    }
+
+    .stepper-stage {
+      gap: 4px;
+    }
+
+    .stepper-stage .balance-svg-wrap {
+      max-width: 326px;
+    }
+
+    .balance-pan-labels {
+      gap: 6px;
+    }
+
+    .pan-readout {
+      min-height: 28px;
+      padding: 2px 8px;
+      font-size: 14px;
+    }
+
+    .eq-tape {
+      padding: 4px 10px;
+      gap: 2px;
+    }
+
+    .eq-row {
+      min-height: 23px;
+    }
+
+    .sub-check-bar {
+      padding: 3px 10px;
+      gap: 6px;
+      font-size: 14px;
+    }
+
+    .step-actions-grid,
+    .step-actions-grid--4 {
+      grid-template-columns: 1fr;
+      gap: 5px;
+    }
+
+    .step-btn {
+      min-height: 44px;
+      padding: 4px 10px 5px;
+      font-size: 14px;
+      line-height: 1.15;
+    }
+
     .choice-btn {
       min-height: 44px;
       padding: 4px 10px 5px;
@@ -3902,6 +4793,10 @@
     .dock-vfx-ring,
     .dock-vfx-pip {
       display: none;
+      animation: none;
+    }
+
+    .kc-btn--armed {
       animation: none;
     }
   }

@@ -68,8 +68,7 @@ const MOCK_LESSON_DETAIL: CurriculumLessonDetail = {
 };
 
 function createL1StateAtPuzzle(targetPuzzleIndex: number): PreAlgebraState {
-  let state = initPreAlgebra(L1_SPEC);
-  [state] = updatePreAlgebra(state, { type: 'StartPractice' });
+  let state = initPreAlgebra(L1_SPEC, { sessionNumber: 2 });
 
   const solvers: ReadonlyArray<() => void> = [
     () => {
@@ -112,8 +111,7 @@ function createL1StateAtPuzzle(targetPuzzleIndex: number): PreAlgebraState {
 }
 
 function createL2StateAtPuzzle(targetPuzzleIndex: number): PreAlgebraState {
-  let state = initPreAlgebra(L2_SPEC);
-  [state] = updatePreAlgebra(state, { type: 'StartPractice' });
+  let state = initPreAlgebra(L2_SPEC, { sessionNumber: 2 });
 
   const solvers: ReadonlyArray<() => void> = [
     () => {
@@ -170,8 +168,7 @@ function createL2StateAtPuzzle(targetPuzzleIndex: number): PreAlgebraState {
 }
 
 function createL3StateAtPuzzle(targetPuzzleIndex: number): PreAlgebraState {
-  let state = initPreAlgebra(L3_SPEC);
-  [state] = updatePreAlgebra(state, { type: 'StartPractice' });
+  let state = initPreAlgebra(L3_SPEC, { sessionNumber: 2 });
 
   const solvers: ReadonlyArray<() => void> = [
     () => {
@@ -210,8 +207,7 @@ function createL3StateAtPuzzle(targetPuzzleIndex: number): PreAlgebraState {
 }
 
 function createL4StateAtPuzzle(targetPuzzleIndex: number): PreAlgebraState {
-  let state = initPreAlgebra(L4_SPEC);
-  [state] = updatePreAlgebra(state, { type: 'StartPractice' });
+  let state = initPreAlgebra(L4_SPEC, { sessionNumber: 2 });
 
   const solvers: ReadonlyArray<() => void> = [
     () => {
@@ -256,8 +252,7 @@ function createL4StateAtPuzzle(targetPuzzleIndex: number): PreAlgebraState {
 }
 
 function createL4CompletedState(firstTryWins: number): PreAlgebraState {
-  let state = initPreAlgebra(L4_SPEC);
-  [state] = updatePreAlgebra(state, { type: 'StartPractice' });
+  let state = initPreAlgebra(L4_SPEC, { sessionNumber: 2 });
 
   const solveRight = [
     () => {
@@ -353,8 +348,7 @@ function createL4CompletedState(firstTryWins: number): PreAlgebraState {
 }
 
 function createL1CompletedState(firstTryWins: number): PreAlgebraState {
-  let state = initPreAlgebra(L1_SPEC);
-  [state] = updatePreAlgebra(state, { type: 'StartPractice' });
+  let state = initPreAlgebra(L1_SPEC, { sessionNumber: 2 });
 
   const solveRight = [
     () => {
@@ -516,7 +510,21 @@ function assertZeroRobervalPinDrift(): void {
   }
 }
 
-function assertTypographyAndTouchTargets(minPillHeightPx = 44): void {
+function assertFlatStageSurface(): void {
+  expect(document.querySelectorAll('[role="dialog"]')).toHaveLength(0);
+  expect(document.querySelectorAll('.stage-top-bar')).toHaveLength(0);
+  expect(document.querySelectorAll('.see-example-pill')).toHaveLength(0);
+  const stageShell = document.querySelector('.stage-shell') as HTMLElement | null;
+  if (stageShell) {
+    expect(getComputedStyle(stageShell).backgroundImage).toBe('none');
+  }
+  const stageVisual = document.querySelector('.stage-visual') as HTMLElement | null;
+  if (stageVisual) {
+    expect(getComputedStyle(stageVisual).backgroundImage).toBe('none');
+  }
+}
+
+function assertTypographyAndTouchTargets(): void {
   const root = document.querySelector('.practice-session-chrome');
   expect(root).not.toBeNull();
   if (!root) return;
@@ -547,11 +555,10 @@ function assertTypographyAndTouchTargets(minPillHeightPx = 44): void {
       el.tagName === 'BUTTON' ||
       (el.tagName === 'A' && el.hasAttribute('href') && !isInlineProseLink);
     if (isInteractive && !(el instanceof HTMLButtonElement && el.disabled)) {
-      const minH = el.classList.contains('see-example-pill') ? minPillHeightPx : 44;
       expect(
         rect.height,
-        `Interactive control "${(el.getAttribute('aria-label') ?? el.textContent ?? '').trim()}" height must be >= ${minH}px`,
-      ).toBeGreaterThanOrEqual(minH - 0.5);
+        `Interactive control "${(el.getAttribute('aria-label') ?? el.textContent ?? '').trim()}" height must be >= 44px`,
+      ).toBeGreaterThanOrEqual(44 - 0.5);
       expect(
         rect.width,
         `Interactive control "${(el.getAttribute('aria-label') ?? el.textContent ?? '').trim()}" width must be >= 44px`,
@@ -600,7 +607,7 @@ describe('PreAlgebraLesson organism', () => {
     vi.restoreAllMocks();
   });
 
-  it('runs See it first intro through all 6 puzzles to Strong completion and auto-skips intro on Practice Again', async () => {
+  it('runs first-visit in-stage worked examples starting at 1 of 6 through all 6 puzzles to Strong completion, auto-skips repeat formats, and skips examples on Practice Again', async () => {
     await page.viewport(1440, 900);
     render(PreAlgebraLesson, {
       spec: L1_SPEC,
@@ -615,26 +622,45 @@ describe('PreAlgebraLesson organism', () => {
       courseTitle: 'Pre-Algebra: Expressions & Early Equations',
     });
 
-    // Untimed header (no Flash/Steady controls) and intro phase at 0 of 6
+    // Untimed header (no Flash/Steady controls) and Puzzle 1 starts at 1 of 6 in full-size example phase
     await expect.element(page.getByRole('radio', { name: 'Flash' })).not.toBeInTheDocument();
     await expect.element(page.getByRole('radio', { name: 'Steady' })).not.toBeInTheDocument();
-    await expect.element(page.getByText('0 of 6')).toBeVisible();
-    await expect.element(page.getByText('See it first')).toBeVisible();
+    await expect.element(page.getByText('1 of 6')).toBeVisible();
+    await expect.element(page.getByText('0 of 6')).not.toBeInTheDocument();
+    await expect.element(page.getByText('Example', { exact: true })).toBeVisible();
     await expect
-      .element(page.getByRole('heading', { name: 'How the Rule Machine works' }))
+      .element(page.getByText('Substitute x = 5 into 2x + 3 and multiply before adding.'))
       .toBeVisible();
-    await expect
-      .element(page.getByRole('button', { name: /See Example/i }))
-      .not.toBeInTheDocument();
+    await expect.element(page.getByText('Step 1 of 2')).toBeVisible();
+    await expect.element(page.getByRole('button', { name: 'Skip Example' })).toBeVisible();
+    expect(document.querySelector('[data-example-output]')?.textContent?.trim()).toBe('?');
+    assertFlatStageSurface();
 
-    // Interactive dummy 2x + 3 toggle switches from x = 5 (13) to x = 3 (9) and back
-    expect(document.querySelector('[data-intro-output]')?.textContent?.trim()).toBe('13');
-    await page.getByRole('button', { name: 'Try x = 3' }).click();
-    expect(document.querySelector('[data-intro-output]')?.textContent?.trim()).toBe('9');
-    await page.getByRole('button', { name: 'Try x = 5' }).click();
-    expect(document.querySelector('[data-intro-output]')?.textContent?.trim()).toBe('13');
+    // Advance Step 1 -> Step 2, verify highlighted demo choice has opacity 1, then Step Back -> Step 2 -> Start Practice
+    const dockEl = document.querySelector('.action-dock') as HTMLElement | null;
+    expect(dockEl).not.toBeNull();
+    const dockHeightStep1 = dockEl!.getBoundingClientRect().height;
 
-    const startBtn = document.querySelector('[id$="-dock-start"]') as HTMLButtonElement | null;
+    await page.getByRole('button', { name: 'Run Input x = 5' }).click();
+    await expect.element(page.getByText('2(5) + 3 equals 13.')).toBeVisible();
+    await expect.element(page.getByText('Step 2 of 2')).toBeVisible();
+    expect(document.querySelector('[data-example-output]')?.textContent?.trim()).toBe('13');
+    const highlightEl = document.querySelector(
+      '[data-example-choice-highlight="true"]',
+    ) as HTMLElement | null;
+    expect(highlightEl).not.toBeNull();
+    expect(getComputedStyle(highlightEl!).opacity).toBe('1');
+    expect(Math.abs(dockEl!.getBoundingClientRect().height - dockHeightStep1)).toBeLessThanOrEqual(
+      0.5,
+    );
+
+    await page.getByRole('button', { name: 'Step Back' }).click();
+    await expect.element(page.getByText('Step 1 of 2')).toBeVisible();
+    await page.getByRole('button', { name: 'Run Input x = 5' }).click();
+
+    const startBtn = document.querySelector(
+      '[id$="-dock-example-next"]',
+    ) as HTMLButtonElement | null;
     expect(startBtn).not.toBeNull();
     expect(startBtn!.getBoundingClientRect().height).toBeGreaterThanOrEqual(52 - 0.5);
     assertZeroDuplicateSvgIds();
@@ -642,11 +668,15 @@ describe('PreAlgebraLesson organism', () => {
     assertNoHorizontalOverflow();
     assertZeroRawLatexDelimiters();
 
-    // Start Practice transitions to Puzzle 1 and moves focus to prompt heading
+    // Start Practice transitions to Puzzle 1 active and moves focus to prompt heading with 0.0px dock CLS
     await page.getByRole('button', { name: 'Start Practice' }).click();
     await expect.element(page.getByText('1 of 6')).toBeVisible();
     await expect.element(page.getByText('If x = 4, what is the value of 3x?')).toBeVisible();
-    expect(document.activeElement?.classList.contains('prompt-heading')).toBe(true);
+    expect(document.activeElement?.classList.contains('unified-prompt-heading')).toBe(true);
+    expect(Math.abs(dockEl!.getBoundingClientRect().height - dockHeightStep1)).toBeLessThanOrEqual(
+      0.5,
+    );
+    assertFlatStageSurface();
 
     // P1: Solve 3x at x = 4 as 12
     await page.getByRole('radio', { name: '12' }).click();
@@ -654,15 +684,21 @@ describe('PreAlgebraLesson organism', () => {
     await expect.element(page.getByRole('status').getByText('Exact reading.')).toBeVisible();
     await page.getByRole('button', { name: 'Continue' }).click();
 
-    // P2: Solve broken claim with No
+    // P2: Opens broken-claim example -> 1-click Skip Example -> solve with No
     await expect.element(page.getByText('2 of 6')).toBeVisible();
+    await expect
+      .element(page.getByText('Test more than one value of x to check an always claim.'))
+      .toBeVisible();
+    await page.getByRole('button', { name: 'Skip Example' }).click();
     await page.getByRole('radio', { name: 'No, 2x can be equal or bigger' }).click();
     await page.getByRole('button', { name: 'Check' }).click();
     await expect.element(page.getByRole('status').getByText('Solid counterexample.')).toBeVisible();
     await page.getByRole('button', { name: 'Continue' }).click();
 
-    // P3: Probe x = 5 and x = 10, select 2x + 1
+    // P3: Same 'rule-machine' format as P1 -> AUTO-SKIPS straight to active!
     await expect.element(page.getByText('3 of 6')).toBeVisible();
+    expect(document.querySelector('[data-phase]')?.getAttribute('data-phase')).toBe('active');
+    await expect.element(page.getByText('Example', { exact: true })).not.toBeInTheDocument();
     await page.getByRole('button', { name: 'Test x = 5' }).click();
     await page.getByRole('button', { name: 'Test x = 10' }).click();
     await page.getByRole('radio', { name: '2 x plus 1' }).click();
@@ -670,8 +706,12 @@ describe('PreAlgebraLesson organism', () => {
     await expect.element(page.getByRole('status').getByText('Rule deduced.')).toBeVisible();
     await page.getByRole('button', { name: 'Continue' }).click();
 
-    // P4: Build 3x + 2 with x-bars and 1-tiles
+    // P4: Opens tile-builder example -> Skip Example -> Build 3x + 2
     await expect.element(page.getByText('4 of 6')).toBeVisible();
+    await expect
+      .element(page.getByText('Place x-bars in the green lane and 1-tiles in the blue lane.'))
+      .toBeVisible();
+    await page.getByRole('button', { name: 'Skip Example' }).click();
     for (let i = 0; i < 3; i += 1) {
       await page.getByRole('button', { name: 'Add one x-bar' }).click();
     }
@@ -682,16 +722,24 @@ describe('PreAlgebraLesson organism', () => {
     await expect.element(page.getByRole('status').getByText('Clean structure.')).toBeVisible();
     await page.getByRole('button', { name: 'Continue' }).click();
 
-    // P5: Constrain rule hitting 14 at x = 4 using 3x + 2
+    // P5: Opens constraint-builder example -> Skip Example -> Build 3x + 2
     await expect.element(page.getByText('5 of 6')).toBeVisible();
+    await expect
+      .element(page.getByText('Pick x groups and extra ones that hit the target output at x = 3.'))
+      .toBeVisible();
+    await page.getByRole('button', { name: 'Skip Example' }).click();
     await page.getByRole('button', { name: '3 x groups' }).click();
     await page.getByRole('button', { name: 'Extra ones +2' }).click();
     await page.getByRole('button', { name: 'Check' }).click();
     await expect.element(page.getByRole('status').getByText('Valid rule.')).toBeVisible();
     await page.getByRole('button', { name: 'Continue' }).click();
 
-    // P6: Multi-select x + x + x and x + 2x
+    // P6: Opens multi-select-equiv example -> Skip Example -> Pick x + x + x and x + 2x
     await expect.element(page.getByText('6 of 6')).toBeVisible();
+    await expect
+      .element(page.getByText('Select every card that matches 2x for any value of x.'))
+      .toBeVisible();
+    await page.getByRole('button', { name: 'Skip Example' }).click();
     await page.getByRole('button', { name: 'x plus x plus x' }).click();
     await page.getByRole('button', { name: 'x plus 2 x' }).click();
     await page.getByRole('button', { name: 'Check' }).click();
@@ -712,11 +760,11 @@ describe('PreAlgebraLesson organism', () => {
     assertZeroRawLatexDelimiters();
     assertTypographyAndTouchTargets();
 
-    // Practice Again auto-skips See it first intro straight to Puzzle 1
+    // Practice Again auto-skips all examples straight to Puzzle 1 active
     await page.getByRole('button', { name: 'Practice Again' }).click();
     await expect.element(page.getByText('1 of 6')).toBeVisible();
     await expect.element(page.getByText('If x = 4, what is the value of 3x?')).toBeVisible();
-    await expect.element(page.getByText('See it first')).not.toBeInTheDocument();
+    await expect.element(page.getByText('Example', { exact: true })).not.toBeInTheDocument();
     expect(document.querySelector('[data-phase]')?.getAttribute('data-phase')).toBe('active');
     expect(
       document.querySelector('[data-session-number]')?.getAttribute('data-session-number'),
@@ -726,7 +774,7 @@ describe('PreAlgebraLesson organism', () => {
     expect(pageErrors).toEqual([]);
   });
 
-  it('opens labeled See Example modal with dummy visual, closes via Back to Practice, Escape, and scrim, and restores focus cleanly', async () => {
+  it('opens in-stage See Example with zero modals, preserves active puzzle inputs across Back to Practice and Escape, and restores focus cleanly', async () => {
     await page.viewport(1440, 900);
     render(PreAlgebraLesson, {
       spec: L1_SPEC,
@@ -735,8 +783,10 @@ describe('PreAlgebraLesson organism', () => {
       isGuest: true,
     });
 
-    // Verify labeled See Example pill (>=44px, text label, zero bare ? button)
-    const triggerBtn = document.querySelector('.see-example-pill') as HTMLButtonElement | null;
+    // Verify labeled See Example button in unifiedPrompt (>=44px, text label, zero bare ? button, zero modals)
+    const triggerBtn = document.querySelector(
+      '[id$="-prompt-action-btn"]',
+    ) as HTMLButtonElement | null;
     expect(triggerBtn).not.toBeNull();
     expect(triggerBtn?.textContent?.trim()).toBe('See Example');
     expect(triggerBtn!.getBoundingClientRect().height).toBeGreaterThanOrEqual(44 - 0.5);
@@ -744,40 +794,58 @@ describe('PreAlgebraLesson organism', () => {
       (btn) => btn.textContent?.trim() === '?',
     );
     expect(bareQuestionButtons).toHaveLength(0);
+    assertFlatStageSurface();
 
-    // Open modal and verify accessible dialog + unrelated dummy visual (2x + 3)
-    await page.getByRole('button', { name: 'See example for this puzzle' }).click();
-    const dialog = document.querySelector('[role="dialog"]') as HTMLElement | null;
-    expect(dialog).not.toBeNull();
-    expect(dialog?.getAttribute('aria-modal')).toBe('true');
-    expect(dialog?.getAttribute('data-example-format')).toBe('rule-machine');
+    // Select an active puzzle choice (34) before opening mid-puzzle example
+    await page.getByRole('radio', { name: '34' }).click();
     await expect
-      .element(page.getByRole('heading', { name: 'Evaluating a Rule Machine' }))
+      .element(page.getByRole('radio', { name: '34' }))
+      .toHaveAttribute('aria-checked', 'true');
+
+    // Open in-stage example: ZERO [role="dialog"], mid-puzzle origin, Back to Practice button
+    await page.getByRole('button', { name: 'See Example' }).click();
+    expect(document.querySelectorAll('[role="dialog"]')).toHaveLength(0);
+    const stageShell = document.querySelector('.stage-shell') as HTMLElement | null;
+    expect(stageShell?.getAttribute('data-phase')).toBe('example');
+    expect(stageShell?.getAttribute('data-example-origin')).toBe('mid-puzzle');
+    expect(stageShell?.getAttribute('data-example-format')).toBe('rule-machine');
+    await expect
+      .element(page.getByText('Substitute x = 5 into 2x + 3 and multiply before adding.'))
       .toBeVisible();
-    expect(dialog?.textContent).toContain('2(5) + 3 = 13');
-    expect(document.activeElement?.textContent?.trim()).toBe('Back to Practice');
+    await expect.element(page.getByRole('button', { name: 'Back to Practice' })).toBeVisible();
     assertZeroDuplicateSvgIds();
 
-    // Dismiss via Back to Practice and verify focus returns to See Example trigger
-    await page.getByRole('button', { name: 'Back to Practice' }).click();
-    await expect.element(page.getByRole('dialog')).not.toBeInTheDocument();
-    expect(document.activeElement).toBe(triggerBtn);
-
-    // Re-open, dismiss via Escape, and verify focus returns to See Example trigger
-    await page.getByRole('button', { name: 'See example for this puzzle' }).click();
-    await expect.element(page.getByRole('dialog')).toBeVisible();
-    await userEvent.keyboard('{Escape}');
-    await expect.element(page.getByRole('dialog')).not.toBeInTheDocument();
-    expect(document.activeElement).toBe(triggerBtn);
-
-    // Re-open, dismiss via scrim click, and verify focus returns to See Example trigger
-    await page.getByRole('button', { name: 'See example for this puzzle' }).click();
-    const scrim = document.querySelector('.example-scrim') as HTMLElement | null;
-    expect(scrim).not.toBeNull();
-    scrim?.click();
+    // Advance to Step 2 and return via dock Back to Practice
+    await page.getByRole('button', { name: 'Run Input x = 5' }).click();
+    await expect.element(page.getByText('2(5) + 3 equals 13.')).toBeVisible();
+    const dockBackBtn = document.querySelector(
+      '[id$="-dock-example-next"]',
+    ) as HTMLButtonElement | null;
+    expect(dockBackBtn).not.toBeNull();
+    expect(dockBackBtn?.textContent?.trim()).toBe('Back to Practice');
+    dockBackBtn?.click();
     await tick();
-    await expect.element(page.getByRole('dialog')).not.toBeInTheDocument();
-    expect(document.activeElement).toBe(triggerBtn);
+    expect(stageShell?.getAttribute('data-phase')).toBe('active');
+    expect(document.activeElement?.id).toMatch(/-prompt-action-btn$/);
+    await expect
+      .element(page.getByRole('radio', { name: '34' }))
+      .toHaveAttribute('aria-checked', 'true');
+
+    // Re-open and dismiss via Escape restoring focus to See Example and preserving choice 34
+    await page.getByRole('button', { name: 'See Example' }).click();
+    expect(stageShell?.getAttribute('data-phase')).toBe('example');
+    await userEvent.keyboard('{Escape}');
+    expect(stageShell?.getAttribute('data-phase')).toBe('active');
+    expect(document.activeElement?.id).toMatch(/-prompt-action-btn$/);
+    await expect
+      .element(page.getByRole('radio', { name: '34' }))
+      .toHaveAttribute('aria-checked', 'true');
+
+    // Re-open and dismiss via top-bar Back to Practice
+    await page.getByRole('button', { name: 'See Example' }).click();
+    await page.getByRole('button', { name: 'Back to Practice' }).click();
+    expect(stageShell?.getAttribute('data-phase')).toBe('active');
+    expect(document.activeElement?.id).toMatch(/-prompt-action-btn$/);
 
     expect(consoleErrors).toEqual([]);
     expect(pageErrors).toEqual([]);
@@ -989,11 +1057,17 @@ describe('PreAlgebraLesson organism', () => {
     expect(xAspect).toBeLessThanOrEqual(2.6);
     expect(Math.abs(xAspect - Math.round(xAspect))).toBeGreaterThan(0.15);
 
-    // Open See Example modal (which mounts a second AlgebraTileCanvas) and assert 0 duplicate SVG IDs
-    await page.getByRole('button', { name: 'See example for this puzzle' }).click();
-    await expect.element(page.getByRole('dialog')).toBeVisible();
+    // Open mid-puzzle in-stage See Example, verify 0 duplicate SVG IDs, and verify tiles are preserved on Back to Practice
+    await page.getByRole('button', { name: 'See Example' }).click();
+    expect(document.querySelectorAll('[role="dialog"]')).toHaveLength(0);
+    expect(document.querySelector('.stage-shell')?.getAttribute('data-example-format')).toBe(
+      'tile-builder',
+    );
+    await page.getByRole('button', { name: 'Build 2x + 1' }).click();
     assertZeroDuplicateSvgIds();
-    await page.getByRole('button', { name: 'Back to Practice' }).click();
+    await page.getByRole('button', { name: 'Back to Practice' }).first().click();
+    expect(document.querySelectorAll('[data-tile-kind="x-pos"]')).toHaveLength(3);
+    expect(document.querySelectorAll('[data-tile-kind="one-pos"]')).toHaveLength(2);
 
     // Check solves 3x + 2
     expect(
@@ -1200,20 +1274,23 @@ describe('PreAlgebraLesson organism', () => {
       isGuest: true,
     });
 
-    await expect.element(page.getByText('See it first')).toBeVisible();
-    await page.getByRole('button', { name: 'Start Practice' }).click();
+    await expect.element(page.getByText('Example', { exact: true })).toBeVisible();
+    await expect.element(page.getByText('1 of 6')).toBeVisible();
+    await page.getByRole('button', { name: 'Skip Example' }).click();
     await expect.element(page.getByText('If x = 4, what is the value of 3x?')).toBeVisible();
 
     await page.viewport(390, 844);
     await tick();
     assertNoHorizontalOverflow();
-    assertTypographyAndTouchTargets(44);
+    assertTypographyAndTouchTargets();
+    assertFlatStageSurface();
     assertZeroDuplicateSvgIds();
 
     await page.viewport(844, 390);
     await tick();
     assertNoHorizontalOverflow();
-    assertTypographyAndTouchTargets(40);
+    assertTypographyAndTouchTargets();
+    assertFlatStageSurface();
     assertZeroDuplicateSvgIds();
     await liveShellView.unmount();
 
@@ -1221,7 +1298,7 @@ describe('PreAlgebraLesson organism', () => {
     expect(pageErrors).toEqual([]);
   });
 
-  it('runs Like Terms and Distributing intro through all 6 puzzles to Strong completion and auto-skips intro on Practice Again', async () => {
+  it('runs Like Terms and Distributing in-stage examples through all 6 puzzles, auto-skips repeat area format, shows zero-pair example on L2-P5, and skips on Practice Again', async () => {
     await page.viewport(1440, 900);
     render(PreAlgebraLesson, {
       spec: L2_SPEC,
@@ -1236,21 +1313,24 @@ describe('PreAlgebraLesson organism', () => {
       courseTitle: 'Pre-Algebra: Expressions & Early Equations',
     });
 
-    await expect.element(page.getByText('0 of 6')).toBeVisible();
-    await expect.element(page.getByText('See it first')).toBeVisible();
+    await expect.element(page.getByText('1 of 6')).toBeVisible();
+    await expect.element(page.getByText('Example', { exact: true })).toBeVisible();
     await expect
-      .element(page.getByRole('heading', { name: 'How Tiles and Area Models work' }))
+      .element(page.getByText('Group matching x-bars together and keep plain 1-tiles separate.'))
       .toBeVisible();
-    expect(document.querySelector('[data-intro-variant="tiles-and-area"]')).not.toBeNull();
-    expect(document.querySelector('[data-intro-variant="tiles-and-area"]')?.textContent).toContain(
-      '2(x + 1) = 2x + 2',
-    );
-    await expect.element(page.getByText('Opposite tiles cancel to 0')).toBeVisible();
-    await expect
-      .element(page.getByRole('button', { name: /See Example/i }))
-      .not.toBeInTheDocument();
+    assertFlatStageSurface();
 
-    const startBtn = document.querySelector('[id$="-dock-start"]') as HTMLButtonElement | null;
+    await page.getByRole('button', { name: 'Group Matching Tiles' }).click();
+    await expect
+      .element(page.getByText('Two x-bars and two 1-tiles simplify to 2x + 2.'))
+      .toBeVisible();
+    expect(
+      document.querySelector('[data-example-stage="tile-simplify-choice"]')?.textContent,
+    ).toContain('x + 2 + x = 2x + 2');
+
+    const startBtn = document.querySelector(
+      '[id$="-dock-example-next"]',
+    ) as HTMLButtonElement | null;
     expect(startBtn).not.toBeNull();
     expect(startBtn!.getBoundingClientRect().height).toBeGreaterThanOrEqual(52 - 0.5);
     assertZeroDuplicateSvgIds();
@@ -1261,7 +1341,7 @@ describe('PreAlgebraLesson organism', () => {
     await page.getByRole('button', { name: 'Start Practice' }).click();
     await expect.element(page.getByText('1 of 6')).toBeVisible();
     await expect.element(page.getByText('Simplify 2x + 3 + x.')).toBeVisible();
-    expect(document.activeElement?.classList.contains('prompt-heading')).toBe(true);
+    expect(document.activeElement?.classList.contains('unified-prompt-heading')).toBe(true);
 
     // Puzzle 1: group like terms 2x + 3 + x -> 3x + 3
     await page.getByRole('radio', { name: '3 x plus 3' }).click();
@@ -1269,15 +1349,24 @@ describe('PreAlgebraLesson organism', () => {
     await expect.element(page.getByRole('status').getByText('Grouped cleanly.')).toBeVisible();
     await page.getByRole('button', { name: 'Continue' }).click();
 
-    // Puzzle 2: broken claim 3x + 5 = 8x -> No
+    // Puzzle 2: broken claim example -> Skip Example -> solve No
     await expect.element(page.getByText('2 of 6')).toBeVisible();
+    await page.getByRole('button', { name: 'Skip Example' }).click();
     await page.getByRole('radio', { name: 'No, they are not equivalent' }).click();
     await page.getByRole('button', { name: 'Check' }).click();
     await expect.element(page.getByRole('status').getByText('Good catch.')).toBeVisible();
     await page.getByRole('button', { name: 'Continue' }).click();
 
-    // Puzzle 3: area distribution 3(x + 2) -> 3x and +6
+    // Puzzle 3: area distribution example -> Step 2 -> Start Practice -> solve 3x and +6
     await expect.element(page.getByText('3 of 6')).toBeVisible();
+    await expect
+      .element(page.getByText('Tap each area box and multiply the outer factor by its top label.'))
+      .toBeVisible();
+    await page.getByRole('button', { name: 'Multiply Both Boxes' }).click();
+    await expect
+      .element(page.getByText('2 times x is 2x and 2 times 1 is +2, giving 2x + 2.'))
+      .toBeVisible();
+    await page.getByRole('button', { name: 'Start Practice' }).click();
     (document.querySelector('[data-area-option="3x"]') as HTMLButtonElement).click();
     await tick();
     (document.querySelector('[data-area-option="+6"]') as HTMLButtonElement).click();
@@ -1286,8 +1375,9 @@ describe('PreAlgebraLesson organism', () => {
     await expect.element(page.getByRole('status').getByText('Full distribution.')).toBeVisible();
     await page.getByRole('button', { name: 'Continue' }).click();
 
-    // Puzzle 4: negative area distribution -2(x - 5) -> -2x and +10
+    // Puzzle 4: same area-distribute format as P3 -> AUTO-SKIPS straight to active!
     await expect.element(page.getByText('4 of 6')).toBeVisible();
+    expect(document.querySelector('[data-phase]')?.getAttribute('data-phase')).toBe('active');
     (document.querySelector('[data-area-option="-2x"]') as HTMLButtonElement).click();
     await tick();
     (document.querySelector('[data-area-option="+10"]') as HTMLButtonElement).click();
@@ -1296,8 +1386,16 @@ describe('PreAlgebraLesson organism', () => {
     await expect.element(page.getByRole('status').getByText('Sign flip caught.')).toBeVisible();
     await page.getByRole('button', { name: 'Continue' }).click();
 
-    // Puzzle 5: single-board zero-pair cancel + build 3x + 7
+    // Puzzle 5: zero-pair tile-builder example opens cleanly -> Step 2 -> Start Practice -> solve 3x + 7
     await expect.element(page.getByText('5 of 6')).toBeVisible();
+    await expect
+      .element(page.getByText('First cancel matching +x and -x tiles to 0, then build what stays.'))
+      .toBeVisible();
+    await page.getByRole('button', { name: 'Cancel Pair and Build' }).click();
+    await expect
+      .element(page.getByText('After cancelling +x and -x, 2x + 1 remains.'))
+      .toBeVisible();
+    await page.getByRole('button', { name: 'Start Practice' }).click();
     await page.getByRole('button', { name: 'Cancel +x / -x pair' }).click();
     for (let i = 0; i < 3; i += 1) {
       await page.getByRole('button', { name: 'Add one x-bar' }).click();
@@ -1309,8 +1407,9 @@ describe('PreAlgebraLesson organism', () => {
     await expect.element(page.getByRole('status').getByText('Clean cancellation.')).toBeVisible();
     await page.getByRole('button', { name: 'Continue' }).click();
 
-    // Puzzle 6: multi-select equivalent to 2(x + 3) + x
+    // Puzzle 6: multi-select example -> Skip Example -> solve 3 matching cards
     await expect.element(page.getByText('6 of 6')).toBeVisible();
+    await page.getByRole('button', { name: 'Skip Example' }).click();
     (document.querySelector('[data-ms-option="3x+6"]') as HTMLButtonElement).click();
     (document.querySelector('[data-ms-option="3(x+2)"]') as HTMLButtonElement).click();
     (document.querySelector('[data-ms-option="2x+6+x"]') as HTMLButtonElement).click();
@@ -1335,11 +1434,11 @@ describe('PreAlgebraLesson organism', () => {
     assertZeroRawLatexDelimiters();
     assertTypographyAndTouchTargets();
 
-    // Practice Again skips intro straight to puzzle 1
+    // Practice Again skips examples straight to puzzle 1 active
     await page.getByRole('button', { name: 'Practice Again' }).click();
     await expect.element(page.getByText('1 of 6')).toBeVisible();
     await expect.element(page.getByText('Simplify 2x + 3 + x.')).toBeVisible();
-    await expect.element(page.getByText('See it first')).not.toBeInTheDocument();
+    await expect.element(page.getByText('Example', { exact: true })).not.toBeInTheDocument();
     expect(
       document.querySelector('[data-session-number]')?.getAttribute('data-session-number'),
     ).toBe('2');
@@ -1362,19 +1461,21 @@ describe('PreAlgebraLesson organism', () => {
     expect(document.querySelectorAll('[data-tile-cluster]')).toHaveLength(3);
     expect(document.querySelector('[data-sorted-lanes]')).toBeNull();
 
-    // Open See Example modal (tile-simplify-choice), verify dummy visual and Escape focus return
-    const triggerBtn = document.querySelector('.see-example-pill') as HTMLButtonElement | null;
-    expect(triggerBtn).not.toBeNull();
-    await page.getByRole('button', { name: 'See example for this puzzle' }).click();
-    const dialog = document.querySelector('[role="dialog"]') as HTMLElement | null;
-    expect(dialog).not.toBeNull();
-    expect(dialog?.getAttribute('data-example-format')).toBe('tile-simplify-choice');
-    expect(dialog?.textContent).toContain('x + 2 + x = 2x + 2');
+    // Open in-stage See Example (tile-simplify-choice), advance Step 2, and Escape restores focus
+    await page.getByRole('button', { name: 'See Example' }).click();
+    expect(document.querySelectorAll('[role="dialog"]')).toHaveLength(0);
+    expect(document.querySelector('.stage-shell')?.getAttribute('data-example-format')).toBe(
+      'tile-simplify-choice',
+    );
+    await page.getByRole('button', { name: 'Group Matching Tiles' }).click();
+    expect(
+      document.querySelector('[data-example-stage="tile-simplify-choice"]')?.textContent,
+    ).toContain('x + 2 + x = 2x + 2');
     assertZeroDuplicateSvgIds();
 
     await userEvent.keyboard('{Escape}');
-    await expect.element(page.getByRole('dialog')).not.toBeInTheDocument();
-    expect(document.activeElement).toBe(triggerBtn);
+    expect(document.querySelector('.stage-shell')?.getAttribute('data-phase')).toBe('active');
+    expect(document.activeElement?.id).toMatch(/-prompt-action-btn$/);
 
     // Attempt-1 conjoining miss (6x): non-spoiling Try Again only, tiles stay scattered
     await page.getByRole('radio', { name: '6 x' }).click();
@@ -1486,34 +1587,44 @@ describe('PreAlgebraLesson organism', () => {
       expect(btn.getBoundingClientRect().height).toBeGreaterThanOrEqual(44 - 0.5);
     }
 
-    // Open See Example modal (area-distribute) and verify dummy visual + focus return
-    const triggerBtn = document.querySelector('.see-example-pill') as HTMLButtonElement | null;
-    await page.getByRole('button', { name: 'See example for this puzzle' }).click();
-    const dialog = document.querySelector('[role="dialog"]') as HTMLElement | null;
-    expect(dialog?.getAttribute('data-example-format')).toBe('area-distribute');
-    expect(dialog?.textContent).toContain('2(x + 1) = 2x + 2');
+    // Open in-stage See Example (area-distribute) and verify dummy visual + focus return
+    await page.getByRole('button', { name: 'See Example' }).click();
+    expect(document.querySelectorAll('[role="dialog"]')).toHaveLength(0);
+    expect(document.querySelector('.stage-shell')?.getAttribute('data-example-format')).toBe(
+      'area-distribute',
+    );
+    await page.getByRole('button', { name: 'Multiply Both Boxes' }).click();
+    expect(document.querySelector('[data-example-stage="area-distribute"]')?.textContent).toContain(
+      '2(x + 1) = 2x + 2',
+    );
     assertZeroDuplicateSvgIds();
-    await page.getByRole('button', { name: 'Back to Practice' }).click();
-    expect(document.activeElement).toBe(triggerBtn);
+    await page.getByRole('button', { name: 'Back to Practice' }).first().click();
+    expect(document.activeElement?.id).toMatch(/-prompt-action-btn$/);
+
+    // Re-query live area cells after returning from in-stage example
+    const activeLeftCell = document.querySelector('[data-area-cell="left"]') as HTMLButtonElement;
+    const activeRightCell = document.querySelector('[data-area-cell="right"]') as HTMLButtonElement;
+    const activePickerHead = document.querySelector('[data-area-picker-head]') as HTMLElement;
+    const activePickerKeys = document.querySelector('.picker-keys') as HTMLElement;
 
     // Keyboard ArrowRight / ArrowLeft switches active cell cleanly
-    leftCell!.focus();
+    activeLeftCell.focus();
     await userEvent.keyboard('{ArrowRight}');
-    expect(document.activeElement).toBe(rightCell);
-    expect(rightCell?.getAttribute('data-area-tone')).toBe('active');
+    expect(document.activeElement).toBe(activeRightCell);
+    expect(activeRightCell.getAttribute('data-area-tone')).toBe('active');
     await userEvent.keyboard('{ArrowLeft}');
-    expect(document.activeElement).toBe(leftCell);
-    expect(leftCell?.getAttribute('data-area-tone')).toBe('active');
+    expect(document.activeElement).toBe(activeLeftCell);
+    expect(activeLeftCell.getAttribute('data-area-tone')).toBe('active');
 
     // Picking left term 3x auto-advances selection to unfilled right cell
     (document.querySelector('[data-area-option="3x"]') as HTMLButtonElement).click();
     await tick();
-    expect(rightCell?.getAttribute('data-area-tone')).toBe('active');
+    expect(activeRightCell.getAttribute('data-area-tone')).toBe('active');
     expect(document.querySelector('[data-area-option="+6"]')).not.toBeNull();
-    expect(pickerHead?.textContent).toContain('Right region');
+    expect(activePickerHead.textContent).toContain('Right region');
 
     // Record vertical position before commit to assert 0.0px CLS on lock/reveal
-    const pickerKeysTopBefore = pickerKeys!.getBoundingClientRect().top;
+    const pickerKeysTopBefore = activePickerKeys.getBoundingClientRect().top;
 
     // Attempt-1 miss with correct left (3x) and wrong right (+2): BOTH cells neutral amber
     (document.querySelector('[data-area-option="+2"]') as HTMLButtonElement).click();
@@ -1522,34 +1633,34 @@ describe('PreAlgebraLesson organism', () => {
     await expect
       .element(page.getByRole('status').getByText('Multiply both terms inside.'))
       .toBeVisible();
-    expect(leftCell?.getAttribute('data-area-tone')).toBe('miss');
-    expect(rightCell?.getAttribute('data-area-tone')).toBe('miss');
-    expect(leftCell?.classList.contains('area-cell--miss')).toBe(true);
-    expect(rightCell?.classList.contains('area-cell--miss')).toBe(true);
-    expect(leftCell?.classList.contains('area-cell--leaf')).toBe(false);
-    expect(getComputedStyle(pickerHead!).visibility).toBe('hidden');
+    expect(activeLeftCell.getAttribute('data-area-tone')).toBe('miss');
+    expect(activeRightCell.getAttribute('data-area-tone')).toBe('miss');
+    expect(activeLeftCell.classList.contains('area-cell--miss')).toBe(true);
+    expect(activeRightCell.classList.contains('area-cell--miss')).toBe(true);
+    expect(activeLeftCell.classList.contains('area-cell--leaf')).toBe(false);
+    expect(getComputedStyle(activePickerHead).visibility).toBe('hidden');
     expect(
-      Math.abs(pickerKeys!.getBoundingClientRect().top - pickerKeysTopBefore),
+      Math.abs(activePickerKeys.getBoundingClientRect().top - pickerKeysTopBefore),
     ).toBeLessThanOrEqual(0.5);
     await expect.element(page.getByRole('button', { name: 'Try Again' })).toBeVisible();
     await expect.element(page.getByRole('button', { name: 'Continue' })).not.toBeInTheDocument();
 
     // Retry, click directly on right cell, pick +6, and solve
     await page.getByRole('button', { name: 'Try Again' }).click();
-    rightCell!.click();
+    activeRightCell.click();
     await tick();
     (document.querySelector('[data-area-option="+6"]') as HTMLButtonElement).click();
     await tick();
     await page.getByRole('button', { name: 'Check' }).click();
     await expect.element(page.getByRole('status').getByText('Full distribution.')).toBeVisible();
-    expect(leftCell?.getAttribute('data-area-tone')).toBe('leaf');
-    expect(rightCell?.getAttribute('data-area-tone')).toBe('sky');
+    expect(activeLeftCell.getAttribute('data-area-tone')).toBe('leaf');
+    expect(activeRightCell.getAttribute('data-area-tone')).toBe('sky');
     expect(document.querySelector('[data-area-result-proof="true"]')?.textContent).toContain(
       '3x + 6',
     );
-    expect(getComputedStyle(pickerHead!).visibility).toBe('hidden');
+    expect(getComputedStyle(activePickerHead).visibility).toBe('hidden');
     expect(
-      Math.abs(pickerKeys!.getBoundingClientRect().top - pickerKeysTopBefore),
+      Math.abs(activePickerKeys.getBoundingClientRect().top - pickerKeysTopBefore),
     ).toBeLessThanOrEqual(0.5);
     assertZeroDuplicateSvgIds();
     await posView.unmount();
@@ -1647,24 +1758,32 @@ describe('PreAlgebraLesson organism', () => {
     expect(getComputedStyle(posZpTile!).opacity).toBe('1');
     expect(getComputedStyle(negZpTile!).opacity).toBe('1');
 
-    // Open See Example modal (tile-builder with zero-pair note), check 0 duplicate SVG IDs, Escape restores focus
-    const triggerBtn = document.querySelector('.see-example-pill') as HTMLButtonElement | null;
-    await page.getByRole('button', { name: 'See example for this puzzle' }).click();
-    const dialog = document.querySelector('[role="dialog"]') as HTMLElement | null;
-    expect(dialog?.getAttribute('data-example-format')).toBe('tile-builder');
-    expect(dialog?.textContent).toContain('+x and -x cancel to 0');
+    // Open in-stage See Example (tile-builder zero-pair), check 0 duplicate SVG IDs, Escape restores focus
+    await page.getByRole('button', { name: 'See Example' }).click();
+    expect(document.querySelectorAll('[role="dialog"]')).toHaveLength(0);
+    expect(document.querySelector('.stage-shell')?.getAttribute('data-example-key')).toBe(
+      'tile-builder:zero-pair',
+    );
+    expect(
+      document.querySelector('[data-example-stage="tile-builder-zero-pair"]')?.textContent,
+    ).toContain('+x and -x cancel to 0');
     assertZeroDuplicateSvgIds();
     await userEvent.keyboard('{Escape}');
-    expect(document.activeElement).toBe(triggerBtn);
+    expect(document.activeElement?.id).toMatch(/-prompt-action-btn$/);
 
     // Click Cancel +x / -x pair: cancelled pair stays opacity: 0 under prefers-reduced-motion
     await page.getByRole('button', { name: 'Cancel +x / -x pair' }).click();
     await tick();
-    expect(cancelBtn?.textContent?.trim()).toBe('Zero-pair cancelled');
-    expect(cancelBtn?.disabled).toBe(true);
+    const activeCancelBtn = document.querySelector(
+      '[data-zero-pair-action="cancel"]',
+    ) as HTMLButtonElement | null;
+    const activePosZpTile = document.querySelector('[data-zp-tile="pos"]') as HTMLElement | null;
+    const activeNegZpTile = document.querySelector('[data-zp-tile="neg"]') as HTMLElement | null;
+    expect(activeCancelBtn?.textContent?.trim()).toBe('Zero-pair cancelled');
+    expect(activeCancelBtn?.disabled).toBe(true);
     expect(document.activeElement?.getAttribute('data-tile-action')).toBe('add-x');
-    expect(getComputedStyle(posZpTile!).opacity).toBe('0');
-    expect(getComputedStyle(negZpTile!).opacity).toBe('0');
+    expect(getComputedStyle(activePosZpTile!).opacity).toBe('0');
+    expect(getComputedStyle(activeNegZpTile!).opacity).toBe('0');
     expect(document.querySelector('[data-zp-pair="true"]')?.textContent).toContain(
       '+x and -x cancelled to 0',
     );
@@ -1726,7 +1845,7 @@ describe('PreAlgebraLesson organism', () => {
     assertZeroDuplicateSvgIds();
     await msView.unmount();
 
-    // Dark theme + Mobile Portrait (390x844) + Mobile Landscape (844x390) across L2 Intro, Area Canvas, and Zero-Pair Builder
+    // Dark theme + Mobile Portrait (390x844) + Mobile Landscape (844x390) across L2 Example, Area Canvas, and Zero-Pair Builder
     document.documentElement.dataset.theme = 'dark';
     for (const targetState of [
       initPreAlgebra(L2_SPEC),
@@ -1743,14 +1862,16 @@ describe('PreAlgebraLesson organism', () => {
       await page.viewport(390, 844);
       await tick();
       assertNoHorizontalOverflow();
-      assertTypographyAndTouchTargets(44);
+      assertTypographyAndTouchTargets();
+      assertFlatStageSurface();
       assertZeroDuplicateSvgIds();
       assertZeroRawLatexDelimiters();
 
       await page.viewport(844, 390);
       await tick();
       assertNoHorizontalOverflow();
-      assertTypographyAndTouchTargets(40);
+      assertTypographyAndTouchTargets();
+      assertFlatStageSurface();
       assertZeroDuplicateSvgIds();
       assertZeroRawLatexDelimiters();
 
@@ -1761,7 +1882,7 @@ describe('PreAlgebraLesson organism', () => {
     expect(pageErrors).toEqual([]);
   });
 
-  it('runs Balance Scale intro through all 6 Equations as Balanced Scales puzzles to Strong completion and auto-skips intro on Practice Again', async () => {
+  it('runs Balance Scale in-stage examples through all 6 Equations as Balanced Scales puzzles to Strong completion, auto-skips repeats, and skips on Practice Again', async () => {
     await page.viewport(1440, 900);
     render(PreAlgebraLesson, {
       spec: L3_SPEC,
@@ -1776,22 +1897,63 @@ describe('PreAlgebraLesson organism', () => {
       courseTitle: 'Pre-Algebra: Expressions & Early Equations',
     });
 
-    // Intro card: 0 of 6, See it first, live Roberval scale showing x + 2 = 6, zero See Example pill
-    await expect.element(page.getByText('0 of 6')).toBeVisible();
-    await expect.element(page.getByText('See it first')).toBeVisible();
+    // Puzzle 1 starts at 1 of 6 in balance-predict example (clamped ? -> Step 2 level =)
+    await expect.element(page.getByText('1 of 6')).toBeVisible();
+    await expect.element(page.getByText('Example', { exact: true })).toBeVisible();
     await expect
-      .element(page.getByRole('heading', { name: 'How the Balance Scale works' }))
+      .element(page.getByText('Both pans must hold the exact same total to stay level.'))
       .toBeVisible();
-    await expect
-      .element(page.getByRole('button', { name: /See Example/i }))
-      .not.toBeInTheDocument();
+    assertFlatStageSurface();
 
-    const introScale = document.querySelector('[data-pan-balance="true"]') as HTMLElement | null;
-    expect(introScale).not.toBeNull();
-    expect(introScale?.getAttribute('data-scale-clamped')).toBe('false');
-    expect(introScale?.getAttribute('data-scale-level')).toBe('true');
-    expect(introScale?.getAttribute('data-fulcrum-glyph')).toBe('=');
-    expect(introScale?.querySelector('svg')?.getAttribute('viewBox')).toBe('0 0 440 206');
+    const exScale = document.querySelector('[data-pan-balance="true"]') as HTMLElement | null;
+    expect(exScale).not.toBeNull();
+    expect(exScale?.getAttribute('data-scale-clamped')).toBe('true');
+    expect(exScale?.getAttribute('data-fulcrum-glyph')).toBe('?');
+    expect(exScale?.querySelector('svg')?.getAttribute('viewBox')).toBe('0 0 440 206');
+
+    await page.getByRole('button', { name: 'Balance Both Pans' }).click();
+    await expect
+      .element(page.getByText('Left pan totals 7, so 6 + 1 = 7 keeps the scale level.'))
+      .toBeVisible();
+    expect(exScale?.getAttribute('data-scale-clamped')).toBe('false');
+    expect(exScale?.getAttribute('data-scale-level')).toBe('true');
+    expect(exScale?.getAttribute('data-fulcrum-glyph')).toBe('=');
+
+    const startBtn = document.querySelector(
+      '[id$="-dock-example-next"]',
+    ) as HTMLButtonElement | null;
+    expect(startBtn).not.toBeNull();
+    expect(startBtn!.getBoundingClientRect().height).toBeGreaterThanOrEqual(52 - 0.5);
+    assertZeroDuplicateSvgIds();
+    assertBalanceSvgFontFloor();
+    assertTypographyAndTouchTargets();
+    assertNoHorizontalOverflow();
+    assertZeroRawLatexDelimiters();
+
+    // Start Practice transitions to Puzzle 1 active
+    await page.getByRole('button', { name: 'Start Practice' }).click();
+    await expect.element(page.getByText('1 of 6')).toBeVisible();
+    expect(document.activeElement?.classList.contains('unified-prompt-heading')).toBe(true);
+
+    // Puzzle 1: 7 + 5 = [?] + 3 -> 9
+    await page.getByRole('radio', { name: '9' }).click();
+    await page.getByRole('button', { name: 'Check' }).click();
+    await expect.element(page.getByRole('status').getByText('Dead level.')).toBeVisible();
+    await page.getByRole('button', { name: 'Continue' }).click();
+
+    // Puzzle 2: broken-claim example -> Skip Example -> No, the right pan drops
+    await expect.element(page.getByText('2 of 6')).toBeVisible();
+    await page.getByRole('button', { name: 'Skip Example' }).click();
+    await page.getByRole('radio', { name: 'No, the right pan drops' }).click();
+    await page.getByRole('button', { name: 'Check' }).click();
+    await expect.element(page.getByRole('status').getByText('Balance broken.')).toBeVisible();
+    await page.getByRole('button', { name: 'Continue' }).click();
+
+    // Puzzle 3: stepper-pan example (x + 2 = 6 -> Remove 2 From Both Pans -> x = 4) -> Start Practice -> solve x + 4 = 11
+    await expect.element(page.getByText('3 of 6')).toBeVisible();
+    await expect
+      .element(page.getByText('x + 2 = 6: apply the same move to both pans to stay level.'))
+      .toBeVisible();
     expect(
       document.querySelectorAll('[data-pan-side="left"] [data-pan-token="x-bar"]'),
     ).toHaveLength(1);
@@ -1801,15 +1963,10 @@ describe('PreAlgebraLesson organism', () => {
     expect(
       document.querySelectorAll('[data-pan-side="right"] [data-pan-token="five-bar"]'),
     ).toHaveLength(1);
-    expect(
-      document.querySelectorAll('[data-pan-side="right"] [data-pan-token="one-tile"]'),
-    ).toHaveLength(1);
-    const introAria = introScale?.querySelector('svg')?.getAttribute('aria-label') ?? '';
-    expect(introAria).toContain('x-bar');
-    expect(introAria.toLowerCase()).not.toContain('x-bag');
-
-    // 1-tap Preview: -2 both pans -> x = 4 with paired lift-off ghosts -> Reset returns to x + 2 = 6
-    await page.getByRole('button', { name: 'Preview: -2 both pans' }).click();
+    await page.getByRole('button', { name: 'Remove 2 From Both Pans' }).click();
+    await expect
+      .element(page.getByText('Both pans stay level, leaving x balanced with 4.'))
+      .toBeVisible();
     expect(
       document.querySelectorAll('[data-pan-side="left"] [data-pan-token="one-tile"]'),
     ).toHaveLength(0);
@@ -1818,60 +1975,25 @@ describe('PreAlgebraLesson organism', () => {
     ).toHaveLength(4);
     expect(document.querySelector('[data-scale-ghost-side="left"]')).not.toBeNull();
     expect(document.querySelector('[data-scale-ghost-side="right"]')).not.toBeNull();
-    await expect.element(page.getByRole('button', { name: 'Reset' })).toBeVisible();
-
-    await page.getByRole('button', { name: 'Reset' }).click();
-    expect(
-      document.querySelectorAll('[data-pan-side="left"] [data-pan-token="one-tile"]'),
-    ).toHaveLength(2);
-    expect(
-      document.querySelectorAll('[data-pan-side="right"] [data-pan-token="five-bar"]'),
-    ).toHaveLength(1);
-    await expect.element(page.getByRole('button', { name: 'Preview: -2 both pans' })).toBeVisible();
-
-    const startBtn = document.querySelector('[id$="-dock-start"]') as HTMLButtonElement | null;
-    expect(startBtn).not.toBeNull();
-    expect(startBtn!.getBoundingClientRect().height).toBeGreaterThanOrEqual(52 - 0.5);
-    assertZeroDuplicateSvgIds();
-    assertBalanceSvgFontFloor();
-    assertTypographyAndTouchTargets();
-    assertNoHorizontalOverflow();
-    assertZeroRawLatexDelimiters();
-
-    // Start Practice transitions to Puzzle 1
+    assertStationaryCenterEquals('[data-example-eq-tape="true"] .eq-sign');
     await page.getByRole('button', { name: 'Start Practice' }).click();
-    await expect.element(page.getByText('1 of 6')).toBeVisible();
-    expect(document.activeElement?.classList.contains('prompt-heading')).toBe(true);
 
-    // Puzzle 1: 7 + 5 = [?] + 3 -> 9
-    await page.getByRole('radio', { name: '9' }).click();
-    await page.getByRole('button', { name: 'Check' }).click();
-    await expect.element(page.getByRole('status').getByText('Dead level.')).toBeVisible();
-    await page.getByRole('button', { name: 'Continue' }).click();
-
-    // Puzzle 2: Sam crosses out 3 on left pan only -> No, the right pan drops
-    await expect.element(page.getByText('2 of 6')).toBeVisible();
-    await page.getByRole('radio', { name: 'No, the right pan drops' }).click();
-    await page.getByRole('button', { name: 'Check' }).click();
-    await expect.element(page.getByRole('status').getByText('Balance broken.')).toBeVisible();
-    await page.getByRole('button', { name: 'Continue' }).click();
-
-    // Puzzle 3: x + 4 = 11 -> Remove 4 from both pans -> Apply Step
-    await expect.element(page.getByText('3 of 6')).toBeVisible();
     await page.getByRole('button', { name: 'Remove 4 from both pans' }).click();
     await page.getByRole('button', { name: 'Apply Step' }).click();
     await expect.element(page.getByRole('status').getByText('Balanced cleanly.')).toBeVisible();
     await page.getByRole('button', { name: 'Continue' }).click();
 
-    // Puzzle 4: 3x = 12 -> Divide both pans into 3 equal groups -> Apply Step
+    // Puzzle 4: same stepper-pan format -> AUTO-SKIPS straight to active!
     await expect.element(page.getByText('4 of 6')).toBeVisible();
+    expect(document.querySelector('[data-phase]')?.getAttribute('data-phase')).toBe('active');
     await page.getByRole('button', { name: 'Divide both pans into 3 equal groups' }).click();
     await page.getByRole('button', { name: 'Apply Step' }).click();
     await expect.element(page.getByRole('status').getByText('Clean equal split.')).toBeVisible();
     await page.getByRole('button', { name: 'Continue' }).click();
 
-    // Puzzle 5: 2x + 3 = x + 8 -> Remove x -> Remove 3
+    // Puzzle 5: same stepper-pan format -> AUTO-SKIPS straight to active!
     await expect.element(page.getByText('5 of 6')).toBeVisible();
+    expect(document.querySelector('[data-phase]')?.getAttribute('data-phase')).toBe('active');
     await page.getByRole('button', { name: 'Remove x from both pans' }).click();
     await page.getByRole('button', { name: 'Apply Step' }).click();
     await page.getByRole('button', { name: 'Remove 3 from both pans' }).click();
@@ -1879,8 +2001,9 @@ describe('PreAlgebraLesson organism', () => {
     await expect.element(page.getByRole('status').getByText('Both sides matched.')).toBeVisible();
     await page.getByRole('button', { name: 'Continue' }).click();
 
-    // Puzzle 6: 3x + 2 = x + 10 -> x = 4
+    // Puzzle 6: same balance-predict format as P1 -> AUTO-SKIPS straight to active!
     await expect.element(page.getByText('6 of 6')).toBeVisible();
+    expect(document.querySelector('[data-phase]')?.getAttribute('data-phase')).toBe('active');
     await page.getByRole('radio', { name: 'x equals 4' }).click();
     await page.getByRole('button', { name: 'Check' }).click();
     await expect
@@ -1902,10 +2025,10 @@ describe('PreAlgebraLesson organism', () => {
     assertZeroRawLatexDelimiters();
     assertTypographyAndTouchTargets();
 
-    // Practice Again auto-skips balance intro straight to Puzzle 1
+    // Practice Again auto-skips examples straight to Puzzle 1 active
     await page.getByRole('button', { name: 'Practice Again' }).click();
     await expect.element(page.getByText('1 of 6')).toBeVisible();
-    await expect.element(page.getByText('See it first')).not.toBeInTheDocument();
+    await expect.element(page.getByText('Example', { exact: true })).not.toBeInTheDocument();
     expect(
       document.querySelector('[data-session-number]')?.getAttribute('data-session-number'),
     ).toBe('2');
@@ -2107,7 +2230,7 @@ describe('PreAlgebraLesson organism', () => {
       Math.abs(actionsGrid!.getBoundingClientRect().top - actionsTopBefore),
     ).toBeLessThanOrEqual(0.5);
     const applyBtn = document.querySelector('[id$="-dock-check"]') as HTMLButtonElement | null;
-    expect(applyBtn?.classList.contains('kc-btn--armed')).toBe(true);
+    expect(applyBtn?.classList.contains('dock-check-btn--armed')).toBe(true);
 
     // Attempt-1 wrong step yields non-spoiling Try Again only and stays at x + 4 = 11
     await page.getByRole('button', { name: 'Apply Step' }).click();
@@ -2331,29 +2454,29 @@ describe('PreAlgebraLesson organism', () => {
     expect(pageErrors).toEqual([]);
   });
 
-  it('mounts compact balance scales in See Example modals with zero duplicate SVG IDs, WCAG fulcrum ink across Light/Dark themes, reduced motion parity, and zero mobile overflow', async () => {
+  it('renders full-size balance scales in in-stage See Example with zero modals, WCAG fulcrum ink across Light/Dark themes, reduced motion parity, and >=44px mobile touch targets', async () => {
     await page.viewport(1440, 900);
 
-    // See Example (balance-predict) mounts two simultaneous PanBalanceSvg instances with 0 duplicate IDs
+    // See Example (balance-predict) renders full-size PanBalanceSvg in-stage with zero modals
     const p1View = await render(PreAlgebraLesson, {
       spec: L3_SPEC,
       initialState: createL3StateAtPuzzle(0),
       renderedMathMap: TEST_L3_MATH_MAP,
       isGuest: true,
     });
-    const p1Trigger = document.querySelector('.see-example-pill') as HTMLButtonElement | null;
-    expect(p1Trigger).not.toBeNull();
-    await page.getByRole('button', { name: 'See example for this puzzle' }).click();
-    const p1Dialog = document.querySelector('[role="dialog"]') as HTMLElement | null;
-    expect(p1Dialog?.getAttribute('data-example-format')).toBe('balance-predict');
-    expect(p1Dialog?.querySelector('[data-pan-balance="true"]')).not.toBeNull();
-    expect(document.querySelectorAll('[data-pan-balance="true"]')).toHaveLength(2);
+    await page.getByRole('button', { name: 'See Example' }).click();
+    expect(document.querySelectorAll('[role="dialog"]')).toHaveLength(0);
+    expect(document.querySelector('.stage-shell')?.getAttribute('data-example-format')).toBe(
+      'balance-predict',
+    );
+    expect(document.querySelectorAll('[data-pan-balance="true"]')).toHaveLength(1);
     assertZeroDuplicateSvgIds();
     assertBalanceSvgFontFloor();
+    assertFlatStageSurface();
 
     await userEvent.keyboard('{Escape}');
-    await expect.element(page.getByRole('dialog')).not.toBeInTheDocument();
-    expect(document.activeElement).toBe(p1Trigger);
+    expect(document.querySelector('.stage-shell')?.getAttribute('data-phase')).toBe('active');
+    expect(document.activeElement?.id).toMatch(/-prompt-action-btn$/);
     await p1View.unmount();
 
     // See Example (stepper-pan) + Light/Dark WCAG SC 1.4.3 fulcrum "=" ink + reduced motion parity
@@ -2385,27 +2508,18 @@ describe('PreAlgebraLesson organism', () => {
     expect(robervalSvg).not.toBeNull();
     expect(getComputedStyle(robervalSvg!).transitionDuration).toBe('0s');
 
-    // Open stepper-pan See Example modal -> 2 simultaneous PanBalanceSvg instances, 0 duplicate SVG IDs
-    const p3Trigger = document.querySelector('.see-example-pill') as HTMLButtonElement | null;
-    await page.getByRole('button', { name: 'See example for this puzzle' }).click();
-    const p3Dialog = document.querySelector('[role="dialog"]') as HTMLElement | null;
-    expect(p3Dialog?.getAttribute('data-example-format')).toBe('stepper-pan');
-    expect(p3Dialog?.querySelector('[data-pan-balance="true"]')).not.toBeNull();
-    expect(document.querySelectorAll('[data-pan-balance="true"]')).toHaveLength(2);
+    // Open stepper-pan in-stage See Example -> Back to Practice restores focus cleanly
+    await page.getByRole('button', { name: 'See Example' }).click();
+    expect(document.querySelectorAll('[role="dialog"]')).toHaveLength(0);
+    expect(document.querySelector('.stage-shell')?.getAttribute('data-example-format')).toBe(
+      'stepper-pan',
+    );
+    expect(document.querySelectorAll('[data-pan-balance="true"]')).toHaveLength(1);
     assertZeroDuplicateSvgIds();
 
     await page.getByRole('button', { name: 'Back to Practice' }).click();
-    await expect.element(page.getByRole('dialog')).not.toBeInTheDocument();
-    expect(document.activeElement).toBe(p3Trigger);
-
-    // Re-open stepper-pan modal and dismiss via scrim click restoring focus cleanly
-    await page.getByRole('button', { name: 'See example for this puzzle' }).click();
-    const scrim = document.querySelector('.example-scrim') as HTMLElement | null;
-    expect(scrim).not.toBeNull();
-    scrim?.click();
-    await tick();
-    await expect.element(page.getByRole('dialog')).not.toBeInTheDocument();
-    expect(document.activeElement).toBe(p3Trigger);
+    expect(document.querySelector('.stage-shell')?.getAttribute('data-phase')).toBe('active');
+    expect(document.activeElement?.id).toMatch(/-prompt-action-btn$/);
 
     // Mobile Portrait (390x844): dedicated mobile armed preview chip row with 0.0px CLS, 0px overflow, >=14px SVG font
     await page.viewport(390, 844);
@@ -2431,16 +2545,18 @@ describe('PreAlgebraLesson organism', () => {
     ).toBeLessThanOrEqual(0.5);
     assertNoHorizontalOverflow();
     assertBalanceSvgFontFloor();
-    assertTypographyAndTouchTargets(44);
+    assertTypographyAndTouchTargets();
+    assertFlatStageSurface();
     assertZeroDuplicateSvgIds();
     assertZeroRawLatexDelimiters();
 
-    // Mobile Landscape (844x390): zero overflow, >=14px SVG font, canonical x-bar/x-bars copy
+    // Mobile Landscape (844x390): zero overflow, >=14px SVG font, >=44px touch targets, canonical x-bar/x-bars copy
     await page.viewport(844, 390);
     await tick();
     assertNoHorizontalOverflow();
     assertBalanceSvgFontFloor();
-    assertTypographyAndTouchTargets(40);
+    assertTypographyAndTouchTargets();
+    assertFlatStageSurface();
     assertZeroDuplicateSvgIds();
     assertZeroRawLatexDelimiters();
     const rootText =
@@ -2449,7 +2565,7 @@ describe('PreAlgebraLesson organism', () => {
     expect(rootText).not.toContain('%');
     await p3View.unmount();
 
-    // Verify Mobile Portrait & Landscape zero overflow across L3 Intro and unassisted balance finale
+    // Verify Mobile Portrait & Landscape zero overflow across L3 Example and unassisted balance finale
     for (const targetState of [initPreAlgebra(L3_SPEC), createL3StateAtPuzzle(5)]) {
       const view = await render(PreAlgebraLesson, {
         spec: L3_SPEC,
@@ -2462,7 +2578,8 @@ describe('PreAlgebraLesson organism', () => {
       await tick();
       assertNoHorizontalOverflow();
       assertBalanceSvgFontFloor();
-      assertTypographyAndTouchTargets(44);
+      assertTypographyAndTouchTargets();
+      assertFlatStageSurface();
       assertZeroDuplicateSvgIds();
       assertZeroRawLatexDelimiters();
 
@@ -2470,7 +2587,8 @@ describe('PreAlgebraLesson organism', () => {
       await tick();
       assertNoHorizontalOverflow();
       assertBalanceSvgFontFloor();
-      assertTypographyAndTouchTargets(40);
+      assertTypographyAndTouchTargets();
+      assertFlatStageSurface();
       assertZeroDuplicateSvgIds();
       assertZeroRawLatexDelimiters();
 
@@ -2481,7 +2599,7 @@ describe('PreAlgebraLesson organism', () => {
     expect(pageErrors).toEqual([]);
   });
 
-  it('runs Two-Step Equations intro through all 6 puzzles to honest guest completion and auto-skips intro on Practice Again', async () => {
+  it('runs Two-Step Equations in-stage examples through all 6 puzzles to honest guest completion, auto-skips repeats, and skips examples on Practice Again', async () => {
     await page.viewport(1440, 900);
     render(PreAlgebraLesson, {
       spec: L4_SPEC,
@@ -2493,26 +2611,23 @@ describe('PreAlgebraLesson organism', () => {
       courseTitle: 'Pre-Algebra: Expressions & Early Equations',
     });
 
-    // Intro card: 0 of 6, See it first, stationary-center = step ladder 2x + 1 = 9 -> 2x = 8 -> x = 4 + check
-    await expect.element(page.getByText('0 of 6')).toBeVisible();
-    await expect.element(page.getByText('See it first')).toBeVisible();
+    // Puzzle 1 starts at 1 of 6 in stepper-pan example
+    await expect.element(page.getByText('1 of 6')).toBeVisible();
+    await expect.element(page.getByText('Example', { exact: true })).toBeVisible();
     await expect
-      .element(page.getByRole('heading', { name: 'Undoing two steps and checking your root' }))
+      .element(page.getByText('x + 2 = 6: apply the same move to both pans to stay level.'))
       .toBeVisible();
-    await expect.element(page.getByText('Signed tiles replace pans for negatives')).toBeVisible();
-    await expect
-      .element(page.getByRole('button', { name: /See Example/i }))
-      .not.toBeInTheDocument();
+    assertFlatStageSurface();
 
-    const introTape = document.querySelector('[data-intro-eq-tape="true"]') as HTMLElement | null;
-    expect(introTape).not.toBeNull();
-    expect(introTape?.querySelectorAll('[data-eq-row-variant]')).toHaveLength(3);
-    assertStationaryCenterEquals('[data-intro-eq-tape="true"] .eq-sign');
-    expect(document.querySelector('[data-intro-check="true"]')?.textContent).toContain(
-      '2(4) + 1 = 9',
+    await page.getByRole('button', { name: 'Remove 2 From Both Pans' }).click();
+    assertStationaryCenterEquals('[data-example-eq-tape="true"] .eq-sign');
+    expect(document.querySelector('[data-example-check="true"]')?.textContent).toContain(
+      '4 + 2 = 6',
     );
 
-    const startBtn = document.querySelector('[id$="-dock-start"]') as HTMLButtonElement | null;
+    const startBtn = document.querySelector(
+      '[id$="-dock-example-next"]',
+    ) as HTMLButtonElement | null;
     expect(startBtn).not.toBeNull();
     expect(startBtn!.getBoundingClientRect().height).toBeGreaterThanOrEqual(52 - 0.5);
     assertZeroDuplicateSvgIds();
@@ -2520,10 +2635,10 @@ describe('PreAlgebraLesson organism', () => {
     assertNoHorizontalOverflow();
     assertZeroRawLatexDelimiters();
 
-    // Start Practice transitions to Puzzle 1
+    // Start Practice transitions to Puzzle 1 active
     await page.getByRole('button', { name: 'Start Practice' }).click();
     await expect.element(page.getByText('1 of 6')).toBeVisible();
-    expect(document.activeElement?.classList.contains('prompt-heading')).toBe(true);
+    expect(document.activeElement?.classList.contains('unified-prompt-heading')).toBe(true);
 
     // Puzzle 1: 2x + 3 = 11 -> -3 -> /2 -> x = 4
     await page.getByRole('button', { name: 'Subtract 3 from both sides' }).click();
@@ -2533,15 +2648,17 @@ describe('PreAlgebraLesson organism', () => {
     await expect.element(page.getByRole('status').getByText('Clean two-step solve.')).toBeVisible();
     await page.getByRole('button', { name: 'Continue' }).click();
 
-    // Puzzle 2: Priya's partial-division broken claim -> No
+    // Puzzle 2: broken-claim example -> Skip Example -> solve No
     await expect.element(page.getByText('2 of 6')).toBeVisible();
+    await page.getByRole('button', { name: 'Skip Example' }).click();
     await page.getByRole('radio', { name: 'No, 6 must also be divided by 2' }).click();
     await page.getByRole('button', { name: 'Check' }).click();
     await expect.element(page.getByRole('status').getByText('Sharp catch.')).toBeVisible();
     await page.getByRole('button', { name: 'Continue' }).click();
 
-    // Puzzle 3: 3(x + 2) = 15 -> /3 -> -2 -> x = 3
+    // Puzzle 3: same stepper-pan format as P1 -> AUTO-SKIPS straight to active!
     await expect.element(page.getByText('3 of 6')).toBeVisible();
+    expect(document.querySelector('[data-phase]')?.getAttribute('data-phase')).toBe('active');
     await page.getByRole('button', { name: 'Divide both sides by 3' }).click();
     await page.getByRole('button', { name: 'Apply Step' }).click();
     await page.getByRole('button', { name: 'Subtract 2 from both sides' }).click();
@@ -2549,8 +2666,18 @@ describe('PreAlgebraLesson organism', () => {
     await expect.element(page.getByRole('status').getByText('Flexible strategy.')).toBeVisible();
     await page.getByRole('button', { name: 'Continue' }).click();
 
-    // Puzzle 4: 2x - 5 = 9 -> +5 -> /2 -> x = 7
+    // Puzzle 4: opens stepper-signed example -> Step 2 -> Start Practice -> solve 2x - 5 = 9
     await expect.element(page.getByText('4 of 6')).toBeVisible();
+    await expect
+      .element(page.getByText('x - 2 = 4: add 2 to both sides to cancel -2 with a zero pair.'))
+      .toBeVisible();
+    await page.getByRole('button', { name: 'Add 2 to Both Sides' }).click();
+    await expect
+      .element(page.getByText('Adding 2 leaves x = 6, and 6 - 2 = 4 checks out.'))
+      .toBeVisible();
+    assertStationaryCenterEquals('[data-example-eq-tape="true"] .eq-sign');
+    await page.getByRole('button', { name: 'Start Practice' }).click();
+    await expect.element(page.getByText('Signed tiles replace pans for negatives')).toBeVisible();
     await page.getByRole('button', { name: 'Add 5 to both sides' }).click();
     await page.getByRole('button', { name: 'Apply Step' }).click();
     await page.getByRole('button', { name: 'Divide both sides by 2' }).click();
@@ -2560,8 +2687,9 @@ describe('PreAlgebraLesson organism', () => {
       .toBeVisible();
     await page.getByRole('button', { name: 'Continue' }).click();
 
-    // Puzzle 5: -3x + 4 = 13 -> -4 -> /(-3) -> x = -3
+    // Puzzle 5: same stepper-signed format as P4 -> AUTO-SKIPS straight to active!
     await expect.element(page.getByText('5 of 6')).toBeVisible();
+    expect(document.querySelector('[data-phase]')?.getAttribute('data-phase')).toBe('active');
     await page.getByRole('button', { name: 'Subtract 4 from both sides' }).click();
     await page.getByRole('button', { name: 'Apply Step' }).click();
     await page.getByRole('button', { name: 'Divide both sides by -3' }).click();
@@ -2571,8 +2699,9 @@ describe('PreAlgebraLesson organism', () => {
       .toBeVisible();
     await page.getByRole('button', { name: 'Continue' }).click();
 
-    // Puzzle 6: 5x - 7 = 2x + 8 -> -2x -> +7 -> /3 -> x = 5
+    // Puzzle 6: same stepper-signed format as P4 -> AUTO-SKIPS straight to active!
     await expect.element(page.getByText('6 of 6')).toBeVisible();
+    expect(document.querySelector('[data-phase]')?.getAttribute('data-phase')).toBe('active');
     await page.getByRole('button', { name: 'Subtract 2x from both sides' }).click();
     await page.getByRole('button', { name: 'Apply Step' }).click();
     await page.getByRole('button', { name: 'Add 7 to both sides' }).click();
@@ -2600,10 +2729,10 @@ describe('PreAlgebraLesson organism', () => {
     assertZeroRawLatexDelimiters();
     assertTypographyAndTouchTargets();
 
-    // Practice Again auto-skips intro straight to Puzzle 1
+    // Practice Again auto-skips examples straight to Puzzle 1 active
     await page.getByRole('button', { name: 'Practice Again' }).click();
     await expect.element(page.getByText('1 of 6')).toBeVisible();
-    await expect.element(page.getByText('See it first')).not.toBeInTheDocument();
+    await expect.element(page.getByText('Example', { exact: true })).not.toBeInTheDocument();
     expect(
       document.querySelector('[data-session-number]')?.getAttribute('data-session-number'),
     ).toBe('2');
@@ -2659,7 +2788,7 @@ describe('PreAlgebraLesson organism', () => {
       Math.abs(actionsGrid.getBoundingClientRect().top - actionsTopBefore),
     ).toBeLessThanOrEqual(0.5);
     const applyBtn = document.querySelector('[id$="-dock-check"]') as HTMLButtonElement;
-    expect(applyBtn.classList.contains('kc-btn--armed')).toBe(true);
+    expect(applyBtn.classList.contains('dock-check-btn--armed')).toBe(true);
 
     // Attempt-1 wrong-order step: non-spoiling Try Again only, stays at n0
     await page.getByRole('button', { name: 'Apply Step' }).click();
@@ -2852,7 +2981,7 @@ describe('PreAlgebraLesson organism', () => {
     expect(pageErrors).toEqual([]);
   });
 
-  it('fades pans to signed zero-pair tiles on 2x - 5 = 9, preserves reduced-motion opacity 0 cancellation, and opens stepper-signed See Example modal with 0 duplicate SVG IDs', async () => {
+  it('fades pans to signed zero-pair tiles on 2x - 5 = 9, preserves reduced-motion opacity 0 cancellation, and opens stepper-signed in-stage See Example with 0 modals and 0 duplicate SVG IDs', async () => {
     await page.viewport(1440, 900);
     await setReducedMotionEmulation(true);
     render(PreAlgebraLesson, {
@@ -2893,31 +3022,27 @@ describe('PreAlgebraLesson organism', () => {
     expect(xAspect).toBeGreaterThanOrEqual(2.2);
     expect(xAspect).toBeLessThanOrEqual(2.6);
 
-    // Open See Example (stepper-signed) modal: compact signed preview + stationary = tape + 0 duplicate SVG IDs
-    const triggerBtn = document.querySelector('.see-example-pill') as HTMLButtonElement;
-    await page.getByRole('button', { name: 'See example for this puzzle' }).click();
-    const dialog = document.querySelector('[role="dialog"]') as HTMLElement;
-    expect(dialog.getAttribute('data-example-format')).toBe('stepper-signed');
-    expect(dialog.querySelector('[data-example-signed-preview="true"]')).not.toBeNull();
-    expect(dialog.querySelector('[data-example-eq-tape="true"]')).not.toBeNull();
+    // Open in-stage See Example (stepper-signed): signed tile preview + stationary = tape + 0 modals + 0 duplicate SVG IDs
+    await page.getByRole('button', { name: 'See Example' }).click();
+    expect(document.querySelectorAll('[role="dialog"]')).toHaveLength(0);
+    expect(document.querySelector('.stage-shell')?.getAttribute('data-example-format')).toBe(
+      'stepper-signed',
+    );
+    expect(document.querySelector('[data-example-signed-preview="true"]')).not.toBeNull();
+    await page.getByRole('button', { name: 'Add 2 to Both Sides' }).click();
+    expect(document.querySelector('[data-example-eq-tape="true"]')).not.toBeNull();
     assertStationaryCenterEquals('[data-example-eq-tape="true"] .eq-sign');
     assertZeroDuplicateSvgIds();
 
-    // Focus return via Back to Practice, Escape, and scrim
-    await page.getByRole('button', { name: 'Back to Practice' }).click();
-    await expect.element(page.getByRole('dialog')).not.toBeInTheDocument();
-    expect(document.activeElement).toBe(triggerBtn);
+    // Focus return via Back to Practice and Escape
+    await page.getByRole('button', { name: 'Back to Practice' }).first().click();
+    expect(document.querySelector('.stage-shell')?.getAttribute('data-phase')).toBe('active');
+    expect(document.activeElement?.id).toMatch(/-prompt-action-btn$/);
 
-    await page.getByRole('button', { name: 'See example for this puzzle' }).click();
+    await page.getByRole('button', { name: 'See Example' }).click();
     await userEvent.keyboard('{Escape}');
-    await expect.element(page.getByRole('dialog')).not.toBeInTheDocument();
-    expect(document.activeElement).toBe(triggerBtn);
-
-    await page.getByRole('button', { name: 'See example for this puzzle' }).click();
-    (document.querySelector('.example-scrim') as HTMLElement).click();
-    await tick();
-    await expect.element(page.getByRole('dialog')).not.toBeInTheDocument();
-    expect(document.activeElement).toBe(triggerBtn);
+    expect(document.querySelector('.stage-shell')?.getAttribute('data-phase')).toBe('active');
+    expect(document.activeElement?.id).toMatch(/-prompt-action-btn$/);
 
     // Apply +5 both sides under prefers-reduced-motion: 5 zero-pairs cancel cleanly at opacity 0 with 0 void box
     await page.getByRole('button', { name: 'Add 5 to both sides' }).click();
@@ -3252,7 +3377,8 @@ describe('PreAlgebraLesson organism', () => {
         await page.viewport(390, 844);
         await tick();
         assertNoHorizontalOverflow();
-        assertTypographyAndTouchTargets(44);
+        assertTypographyAndTouchTargets();
+        assertFlatStageSurface();
         assertZeroDuplicateSvgIds();
         assertZeroRawLatexDelimiters();
         if (document.querySelector('.roberval-svg')) {
@@ -3266,7 +3392,8 @@ describe('PreAlgebraLesson organism', () => {
         await page.viewport(844, 390);
         await tick();
         assertNoHorizontalOverflow();
-        assertTypographyAndTouchTargets(40);
+        assertTypographyAndTouchTargets();
+        assertFlatStageSurface();
         assertZeroDuplicateSvgIds();
         assertZeroRawLatexDelimiters();
         if (document.querySelector('.roberval-svg')) {
@@ -3317,7 +3444,7 @@ describe('PreAlgebraLesson organism', () => {
     await tick();
     await page.getByRole('button', { name: 'Subtract 2x from both sides' }).click();
     assertNoHorizontalOverflow();
-    assertTypographyAndTouchTargets(40);
+    assertTypographyAndTouchTargets();
     const p6StageVisual = document.querySelector('.stage-visual') as HTMLElement;
     expect(p6StageVisual.scrollHeight).toBeLessThanOrEqual(p6StageVisual.clientHeight + 2);
     await p6LandscapeView.unmount();

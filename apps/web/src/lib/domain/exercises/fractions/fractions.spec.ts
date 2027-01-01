@@ -23,6 +23,7 @@ import {
   FRACTIONS_PRACTICE_MODE,
   getCanonicalEquivProof,
   getCurrentFractionsPuzzle,
+  getFractionsExampleCopy,
   getFractionsVisualState,
   initFractions,
   isFractionsSpecId,
@@ -40,6 +41,7 @@ import {
   verifyTickMistakeGeometry,
   type FractionsAttemptRecord,
   type FractionsLessonSpec,
+  type FractionsPuzzleKind,
   type FractionsSpecId,
   type FractionsState,
 } from '#lib/domain/exercises/fractions/index.ts';
@@ -896,7 +898,13 @@ function getAllCanonicalSpecs(): readonly FractionsLessonSpec[] {
 
 function advanceToPuzzle(spec: FractionsLessonSpec, targetIndex: number): FractionsState {
   let state = initFractions(spec);
+  if (state.phase === 'example') {
+    [state] = updateFractions(state, { type: 'SkipExample' });
+  }
   while (state.puzzleIndex < targetIndex) {
+    if (state.phase === 'example') {
+      [state] = updateFractions(state, { type: 'SkipExample' });
+    }
     const puzzle = getCurrentFractionsPuzzle(state);
     switch (puzzle.kind) {
       case 'veiled-compare':
@@ -949,6 +957,9 @@ function advanceToPuzzle(spec: FractionsLessonSpec, targetIndex: number): Fracti
     }
     [state] = updateFractions(state, { type: 'SubmitAnswer' });
     [state] = updateFractions(state, { type: 'AdvancePuzzle' });
+    if (state.phase === 'example') {
+      [state] = updateFractions(state, { type: 'SkipExample' });
+    }
   }
   return state;
 }
@@ -1256,11 +1267,40 @@ describe('Fractions lesson schema validation and security boundaries', () => {
     expect(l3Map['12/12']).toBe('\\frac{12}{12}');
     expect(l3Map['6/8']).toBe('\\frac{6}{8}');
 
-    // Lesson 4 includes residual-to-one gap keys and ordering keys.
+    // Lesson 4 includes residual-to-one gap keys, ordering keys, and duel/order worked-example keys.
     expect(l4Map['1/6']).toBe('\\frac{1}{6}');
     expect(l4Map['1/8']).toBe('\\frac{1}{8}');
     expect(l4Map['4/9']).toBe('\\frac{4}{9}');
     expect(l4Map['7/8']).toBe('\\frac{7}{8}');
+    expect(l4Map['1/3']).toBe('\\frac{1}{3}');
+    expect(l4Map['3/4']).toBe('\\frac{3}{4}');
+    expect(l4Map['1/4']).toBe('\\frac{1}{4}');
+
+    // All 10 worked-example dummy fraction keys are collected across the 4 lessons.
+    const combinedExampleMap = { ...l1Map, ...l2Map, ...l3Map, ...l4Map };
+    for (const key of [
+      '0',
+      '1',
+      '0/4',
+      '1/2',
+      '1/3',
+      '1/4',
+      '1/5',
+      '1/6',
+      '2/4',
+      '2/5',
+      '2/6',
+      '3/4',
+      '3/9',
+    ]) {
+      expect(combinedExampleMap[key], `Missing example KaTeX key ${key}`).toBe(
+        formatCanonicalFractionLatex(key),
+      );
+    }
+    expect(l2Map['1/3']).toBe('\\frac{1}{3}');
+    expect(l3Map['2/5']).toBe('\\frac{2}{5}');
+    expect(l3Map['2/6']).toBe('\\frac{2}{6}');
+    expect(l3Map['3/9']).toBe('\\frac{3}{9}');
 
     // Rejects arbitrary raw LaTeX injection attempts.
     for (const hostile of [
@@ -1288,6 +1328,9 @@ describe('Fractions MVU engine interactions, anti-spoiler invariants, and attemp
   it('enforces veiled-compare anti-spoiler shutter invariant across pre-commit, Attempt-1 retry, and Attempt-2 reveal', () => {
     const [l1] = getAllCanonicalSpecs();
     let state = initFractions(l1);
+    expect(state.phase).toBe('example');
+    [state] = updateFractions(state, { type: 'SkipExample' });
+    expect(state.phase).toBe('active');
 
     // Pre-commit: shutters closed, zero segments/cuts exposed.
     const activeVis = getFractionsVisualState(state);
@@ -1508,6 +1551,8 @@ describe('Fractions MVU engine interactions, anti-spoiler invariants, and attemp
   it('enforces bare number-line zero ghost pin, keyboard steps, Attempt-1 spatial cues, and 0..2 crossing', () => {
     const [, l2] = getAllCanonicalSpecs();
     let s = initFractions(l2);
+    expect(s.phase).toBe('example');
+    [s] = updateFractions(s, { type: 'SkipExample' });
 
     // Initial state: zero ghost pin, zero proof arcs, zero target ticks.
     const pre = getFractionsVisualState(s);
@@ -1657,6 +1702,7 @@ describe('Fractions MVU engine interactions, anti-spoiler invariants, and attemp
       ],
     });
     let sUnreduced = initFractions(unreducedSpec);
+    [sUnreduced] = updateFractions(sUnreduced, { type: 'SkipExample' });
     [sUnreduced] = updateFractions(sUnreduced, { type: 'SelectCut', cuts: 6 });
     [sUnreduced] = updateFractions(sUnreduced, { type: 'SetShadedCount', shaded: 3 });
     [sUnreduced] = updateFractions(sUnreduced, { type: 'SubmitAnswer' });
@@ -1773,6 +1819,7 @@ describe('Fractions MVU engine interactions, anti-spoiler invariants, and attemp
   it('preserves referential no-ops, prevents ResetPuzzle score cheating, and computes honest 3-tier completion', () => {
     const [l1, , , l4] = getAllCanonicalSpecs();
     let s = initFractions(l1);
+    [s] = updateFractions(s, { type: 'SkipExample' });
 
     // Invalid/redundant messages return identical state reference.
     expect(updateFractions(s, { type: 'SelectChoice', value: 'nonexistent' })[0]).toBe(s);
@@ -1985,5 +2032,216 @@ describe('Fractions MVU engine interactions, anti-spoiler invariants, and attemp
     for (const id of expectedIds) {
       expect(isFractionsSpecId(id)).toBe(true);
     }
+  });
+
+  it('manages 2-step in-stage examples, auto-skip on repeat formats and repeat sessions, mid-puzzle input preservation, and verbatim copy across all 10 formats', () => {
+    const [l1, l2, l3, l4] = getAllCanonicalSpecs();
+
+    // Verify all 10 formats expose exact founder-approved example copy.
+    const expectedCopyByKind: Readonly<
+      Record<
+        FractionsPuzzleKind,
+        {
+          readonly step1Caption: string;
+          readonly step1CtaLabel: string;
+          readonly step2Caption: string;
+        }
+      >
+    > = {
+      'veiled-compare': {
+        step1Caption: '1/2 vs 1/6: more cuts make each piece smaller.',
+        step1CtaLabel: 'Reveal Both Bars',
+        step2Caption: '1/2 is wider than 1/6 because 2 cuts are larger than 6 cuts.',
+      },
+      'broken-claim': {
+        step1Caption: 'Check whether all 3 pieces are the exact same size.',
+        step1CtaLabel: 'Compare to Equal Thirds',
+        step2Caption: 'Unequal pieces do not make thirds, even with 3 pieces.',
+      },
+      'mystery-bar': {
+        step1Caption: 'Pick a cut size below, then tap pieces to match the top bar.',
+        step1CtaLabel: 'Shade 2 Fourths',
+        step2Caption: '2/4 matches the hidden 1/2 bar edge to edge.',
+      },
+      'open-constraint': {
+        step1Caption: 'Pick a cut size and shade 1 piece between 1/5 and 1/2.',
+        step1CtaLabel: 'Try 1 Third',
+        step2Caption: '1/3 sits neatly between 1/5 and 1/2.',
+      },
+      'tick-mistake': {
+        step1Caption: 'Count the equal spaces between 0 and 1, not the tick marks.',
+        step1CtaLabel: 'Count the Equal Spaces',
+        step2Caption: '2 marks create 3 equal spaces, so the first mark is 1/3.',
+      },
+      'number-line': {
+        step1Caption: 'Tap or drag along the line to mark 1 of 3 equal jumps.',
+        step1CtaLabel: 'Place 1/3 on the Line',
+        step2Caption: 'Three equal jumps from 0 to 1 land 1/3 on the first jump.',
+      },
+      'equiv-bar': {
+        step1Caption: 'Pick a cut size below to split the bar into 4ths.',
+        step1CtaLabel: 'Shade 2 Fourths',
+        step2Caption: '2 fourths reach the exact same edge as 1/2.',
+      },
+      'multi-select-equiv': {
+        step1Caption: 'Tap every fraction card that covers the same length as 1/3.',
+        step1CtaLabel: 'Compare All Bars',
+        step2Caption: '2/6 and 3/9 line up with 1/3, while 2/5 is longer.',
+      },
+      'duel-compare': {
+        step1Caption: 'Compare each fraction to the 1/2 landmark first.',
+        step1CtaLabel: 'Reveal Both Bars',
+        step2Caption: '1/3 is less than 1/2 and 3/4 is greater than 1/2, so 3/4 is larger.',
+      },
+      'order-three': {
+        step1Caption: 'Place the three fraction tiles from smallest to largest.',
+        step1CtaLabel: 'Check Bar Lengths',
+        step2Caption: 'From smallest to largest: 1/6, then 1/4, then 1/2.',
+      },
+    };
+    for (const [kind, expected] of Object.entries(expectedCopyByKind)) {
+      expect(getFractionsExampleCopy(kind as FractionsPuzzleKind)).toEqual(expected);
+    }
+
+    // Session 1 starts in first-visit example Step 1 with empty seenExampleKinds.
+    let s = initFractions(l1);
+    expect(s.phase).toBe('example');
+    expect(s.exampleOrigin).toBe('first-visit');
+    expect(s.exampleStep).toBe(1);
+    expect(s.seenExampleKinds).toEqual([]);
+    expect(canSubmitFractionsAnswer(s)).toBe(false);
+
+    // Interactive puzzle actions and StepBackExample on step 1 are referential no-ops in example phase.
+    expect(updateFractions(s, { type: 'SelectChoice', value: '1/4' })[0]).toBe(s);
+    expect(updateFractions(s, { type: 'SubmitAnswer' })[0]).toBe(s);
+    expect(updateFractions(s, { type: 'StepBackExample' })[0]).toBe(s);
+    expect(updateFractions(s, { type: 'OpenExample' })[0]).toBe(s);
+
+    // Step 1 -> Step 2 -> Step Back -> Step 2 -> Start Practice.
+    [s] = updateFractions(s, { type: 'AdvanceExampleStep' });
+    expect(s.phase).toBe('example');
+    expect(s.exampleStep).toBe(2);
+    expect(s.seenExampleKinds).toEqual([]);
+
+    [s] = updateFractions(s, { type: 'StepBackExample' });
+    expect(s.phase).toBe('example');
+    expect(s.exampleStep).toBe(1);
+
+    [s] = updateFractions(s, { type: 'AdvanceExampleStep' });
+    [s] = updateFractions(s, { type: 'AdvanceExampleStep' });
+    expect(s.phase).toBe('active');
+    expect(s.seenExampleKinds).toEqual(['veiled-compare']);
+
+    // Mid-puzzle OpenExample -> CloseExample preserves active puzzle selection and feedback.
+    [s] = updateFractions(s, { type: 'SelectChoice', value: '1/8' });
+    [s] = updateFractions(s, { type: 'OpenExample' });
+    expect(s.phase).toBe('example');
+    expect(s.exampleOrigin).toBe('mid-puzzle');
+    expect(s.exampleStep).toBe(1);
+    expect(s.selectedChoice).toBe('1/8');
+
+    [s] = updateFractions(s, { type: 'CloseExample' });
+    expect(s.phase).toBe('active');
+    expect(s.selectedChoice).toBe('1/8');
+
+    // Mid-feedback OpenExample -> AdvanceExampleStep(1->2->exit) returns directly to feedback untouched.
+    [s] = updateFractions(s, { type: 'SubmitAnswer' });
+    expect(s.phase).toBe('feedback');
+    expect(s.feedback?.outcome).toBe('retry');
+    const savedFeedback = s.feedback;
+    [s] = updateFractions(s, { type: 'OpenExample' });
+    expect(s.phase).toBe('example');
+    expect(s.exampleOrigin).toBe('mid-puzzle');
+    expect(s.feedback).toBe(savedFeedback);
+    [s] = updateFractions(s, { type: 'AdvanceExampleStep' });
+    [s] = updateFractions(s, { type: 'AdvanceExampleStep' });
+    expect(s.phase).toBe('feedback');
+    expect(s.feedback).toBe(savedFeedback);
+
+    // Solve P1..P4 (each new format opens example) and verify P5 (repeat veiled-compare) auto-skips!
+    [s] = updateFractions(s, { type: 'RetryPuzzle' });
+    [s] = updateFractions(s, { type: 'SelectChoice', value: '1/4' });
+    [s] = updateFractions(s, { type: 'SubmitAnswer' });
+    [s] = updateFractions(s, { type: 'AdvancePuzzle' });
+    expect(s.puzzleIndex).toBe(1);
+    expect(s.phase).toBe('example');
+    expect(s.exampleOrigin).toBe('first-visit');
+    [s] = updateFractions(s, { type: 'SkipExample' });
+    expect(s.seenExampleKinds).toEqual(['veiled-compare', 'broken-claim']);
+    [s] = updateFractions(s, { type: 'SelectChoice', value: 'no' });
+    [s] = updateFractions(s, { type: 'SubmitAnswer' });
+    [s] = updateFractions(s, { type: 'AdvancePuzzle' });
+    expect(s.puzzleIndex).toBe(2);
+    expect(s.phase).toBe('example');
+
+    // Preserve cuts and shaded across mid-puzzle OpenExample / CloseExample on mystery-bar.
+    [s] = updateFractions(s, { type: 'SkipExample' });
+    [s] = updateFractions(s, { type: 'SelectCut', cuts: 6 });
+    [s] = updateFractions(s, { type: 'SetShadedCount', shaded: 2 });
+    [s] = updateFractions(s, { type: 'OpenExample' });
+    expect(s.cuts).toBe(6);
+    expect(s.shaded).toBe(2);
+    [s] = updateFractions(s, { type: 'CloseExample' });
+    expect(s.phase).toBe('active');
+    expect(s.cuts).toBe(6);
+    expect(s.shaded).toBe(2);
+
+    [s] = updateFractions(s, { type: 'SubmitAnswer' });
+    [s] = updateFractions(s, { type: 'AdvancePuzzle' });
+    expect(s.puzzleIndex).toBe(3);
+    expect(s.phase).toBe('example');
+    [s] = updateFractions(s, { type: 'SkipExample' });
+    [s] = updateFractions(s, { type: 'SelectCut', cuts: 4 });
+    [s] = updateFractions(s, { type: 'SetShadedCount', shaded: 1 });
+    [s] = updateFractions(s, { type: 'SubmitAnswer' });
+    [s] = updateFractions(s, { type: 'AdvancePuzzle' });
+    expect(s.puzzleIndex).toBe(4);
+    expect(getCurrentFractionsPuzzle(s).kind).toBe('veiled-compare');
+    expect(s.phase).toBe('active');
+
+    // P6 (unseen order-three) opens example; preserve orderSlots across mid-puzzle OpenExample / CloseExample.
+    [s] = updateFractions(s, { type: 'SelectChoice', value: '1/5' });
+    [s] = updateFractions(s, { type: 'SubmitAnswer' });
+    [s] = updateFractions(s, { type: 'AdvancePuzzle' });
+    expect(s.puzzleIndex).toBe(5);
+    expect(s.phase).toBe('example');
+    [s] = updateFractions(s, { type: 'SkipExample' });
+    [s] = updateFractions(s, { type: 'PlaceOrderTile', tileId: '1/8', slotIndex: 0 });
+    [s] = updateFractions(s, { type: 'PlaceOrderTile', tileId: '1/5', slotIndex: 1 });
+    [s] = updateFractions(s, { type: 'OpenExample' });
+    [s] = updateFractions(s, { type: 'CloseExample' });
+    expect(s.orderSlots).toEqual(['1/8', '1/5', null]);
+
+    // Preserve pinPlaced/pinValue on number-line and selectedMultiIds on multi-select-equiv.
+    let s2 = initFractions(l2);
+    [s2] = updateFractions(s2, { type: 'SkipExample' });
+    [s2] = updateFractions(s2, { type: 'SetNumberLinePos', value: 0.45 });
+    [s2] = updateFractions(s2, { type: 'OpenExample' });
+    [s2] = updateFractions(s2, { type: 'CloseExample' });
+    expect(s2.pinPlaced).toBe(true);
+    expect(s2.pinValue).toBe(0.45);
+
+    let s3 = advanceToPuzzle(l3, 5);
+    [s3] = updateFractions(s3, { type: 'ToggleMultiSelect', id: '2/4' });
+    [s3] = updateFractions(s3, { type: 'ToggleMultiSelect', id: '4/8' });
+    [s3] = updateFractions(s3, { type: 'OpenExample' });
+    [s3] = updateFractions(s3, { type: 'CloseExample' });
+    expect(s3.selectedMultiIds).toEqual(['2/4', '4/8']);
+
+    // Repeat session (RestartLesson / sessionNumber > 1) starts active with all unique kinds pre-seen.
+    const [restartedL1] = updateFractions(s, { type: 'RestartLesson' });
+    expect(restartedL1.sessionNumber).toBe(2);
+    expect(restartedL1.phase).toBe('active');
+    expect(restartedL1.seenExampleKinds).toEqual([
+      'veiled-compare',
+      'broken-claim',
+      'mystery-bar',
+      'open-constraint',
+      'order-three',
+    ]);
+
+    const repeatL4 = initFractions(l4, { sessionNumber: 2 });
+    expect(repeatL4.phase).toBe('active');
+    expect(repeatL4.seenExampleKinds).toEqual(['duel-compare', 'veiled-compare', 'order-three']);
   });
 });

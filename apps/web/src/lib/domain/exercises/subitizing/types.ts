@@ -264,6 +264,8 @@ export interface SubitizingState {
 
 export type SubitizingMsg =
   | { readonly type: 'AdvanceTeach' }
+  | { readonly type: 'StepBackTeach' }
+  | { readonly type: 'SkipTeach' }
   | { readonly type: 'StartPractice' }
   | { readonly type: 'OpenTeach' }
   | { readonly type: 'StartFlash' }

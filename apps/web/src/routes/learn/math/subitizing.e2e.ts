@@ -364,7 +364,7 @@ async function assertPromptBarLayoutClean(page: Page): Promise<void> {
   const headerBox = await requireBox(page.locator('.lesson-header'));
   const promptBarBox = await requireBox(page.locator('.prompt-bar'));
   const frameBox = await requireBox(page.locator('.study-frame'));
-  const promptTextBox = await requireBox(page.locator('.prompt-text'));
+  const promptTextBox = await requireBox(page.locator('.unified-prompt-heading'));
   expect(boxesOverlap(promptBarBox, frameBox)).toBe(false);
   expect(
     boxesOverlap(promptTextBox, headerBox),
@@ -375,14 +375,16 @@ async function assertPromptBarLayoutClean(page: Page): Promise<void> {
     'Prompt text must not overflow into the study frame',
   ).toBe(false);
 
-  const teachPill = page.locator('.teach-pill');
-  if ((await teachPill.count()) > 0 && (await teachPill.isVisible())) {
-    const pillBox = await requireBox(teachPill);
+  const examplePill = page.locator('[data-example-pill="true"]');
+  if ((await examplePill.count()) > 0 && (await examplePill.isVisible())) {
+    const pillBox = await requireBox(examplePill);
     expect(boxesOverlap(pillBox, promptTextBox)).toBe(false);
     expect(boxesOverlap(pillBox, frameBox)).toBe(false);
   }
 
-  const actionButtons = page.locator('.prompt-bar__action button');
+  const actionButtons = page.locator(
+    '.unified-prompt-actions button:not(.unified-prompt-action-btn--hidden)',
+  );
   const btnCount = await actionButtons.count();
   for (let i = 0; i < btnCount; i += 1) {
     const btnBox = await requireBox(actionButtons.nth(i));
@@ -553,8 +555,11 @@ test.describe('Mathematics Subitizing 4-lesson E2E, responsive layout, and priva
     await waitForStableRender(page);
 
     // Lesson 1: Flash & Five-Frames (9 rounds)
-    await expect(page.getByText('See it first', { exact: true })).toBeVisible();
+    await expect(page.locator('[data-example-pill="true"]')).toHaveText('Example');
     await expect(page.getByText('First, 3 green counters.')).toBeVisible();
+    await expect(page.getByText('Step 1 of 2')).toBeVisible();
+    const l1SkipBtn = page.getByRole('button', { name: 'Skip Example' });
+    expect((await requireBox(l1SkipBtn)).height).toBeGreaterThanOrEqual(44 - 0.5);
     await expect(page.getByText('1 of 9')).toBeVisible();
     const l1ShowNextBtn = page.getByRole('button', { name: 'Show Next' });
     expect((await requireBox(l1ShowNextBtn)).height).toBeGreaterThanOrEqual(52 - 0.5);
@@ -563,6 +568,12 @@ test.describe('Mathematics Subitizing 4-lesson E2E, responsive layout, and priva
     await expect(
       page.getByText('Spot small groups at a glance. Look: 3 and 2 make 5.'),
     ).toBeVisible();
+    await expect(page.getByText('Step 2 of 2')).toBeVisible();
+    const l1StepBackBtn = page.getByRole('button', { name: 'Step Back' });
+    expect((await requireBox(l1StepBackBtn)).height).toBeGreaterThanOrEqual(44 - 0.5);
+    await l1StepBackBtn.click();
+    await expect(page.getByText('Step 1 of 2')).toBeVisible();
+    await l1ShowNextBtn.click();
     const l1StartBtn = page.getByRole('button', { name: 'Start Practice' });
     expect((await requireBox(l1StartBtn)).height).toBeGreaterThanOrEqual(52 - 0.5);
     await l1StartBtn.click();
@@ -575,13 +586,17 @@ test.describe('Mathematics Subitizing 4-lesson E2E, responsive layout, and priva
 
     // R6: Ten-frame 6 with context-aware non-colliding Ten-Frame See Example and 10 keypad buttons
     await waitForKeypadReady(page, 6);
-    await page.getByRole('button', { name: 'See Example' }).click();
+    const l1SeeExampleBtn = page.getByRole('button', { name: 'See Example' });
+    expect((await requireBox(l1SeeExampleBtn)).height).toBeGreaterThanOrEqual(44 - 0.5);
+    await expect(l1SeeExampleBtn.locator('svg')).toHaveCount(1);
+    await l1SeeExampleBtn.click();
+    await expect(page.locator('[data-example-pill="true"]')).toHaveText('Example');
     await expect(page.getByText('First, a full top row of 5.')).toBeVisible();
     await page.getByRole('button', { name: 'Show Next' }).click();
     await expect(
       page.getByText('A full top row is 5. Two more on the bottom make 7!'),
     ).toBeVisible();
-    await page.getByRole('button', { name: 'Back to Practice' }).click();
+    await page.locator('.teach-primary-btn', { hasText: 'Back to Practice' }).click();
 
     await answerKeypadAndNext(page, 6, {
       expectedSubtitle: '5 and 1 make 6.',
@@ -645,6 +660,19 @@ test.describe('Mathematics Subitizing 4-lesson E2E, responsive layout, and priva
     await expect(page.getByText('1 blue counter added')).toBeVisible();
     await expect(checkBtn).toBeEnabled();
     await expect(clearBtn).toBeEnabled();
+
+    // Mid-round See Example -> Back to Practice (and Escape) preserves placed blue counters.
+    await page.getByRole('button', { name: 'See Example' }).click();
+    await expect(page.locator('[data-example-pill="true"]')).toHaveText('Example');
+    await page.locator('.unified-prompt-action-btn', { hasText: 'Back to Practice' }).click();
+    await expect(well3).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByText('1 blue counter added')).toBeVisible();
+    await expect(checkBtn).toBeEnabled();
+
+    await page.getByRole('button', { name: 'See Example' }).click();
+    await page.keyboard.press('Escape');
+    await expect(well3).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByText('1 blue counter added')).toBeVisible();
 
     await clearBtn.click();
     await expect(well3).toHaveAttribute('aria-pressed', 'false');

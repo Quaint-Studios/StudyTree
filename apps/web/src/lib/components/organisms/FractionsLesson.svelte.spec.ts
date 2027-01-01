@@ -9,10 +9,12 @@ import rawL3Spec from '@curriculum/mathematics/stage-2/09-fractions-decimals-per
 import rawL4Spec from '@curriculum/mathematics/stage-2/09-fractions-decimals-percentages/u2-l2-benchmark-comparing.json';
 import {
   collectFractionsSpecLatexKeys,
+  getFractionsExampleCopy,
   initFractions,
   updateFractions,
   validateFractionsLessonSpec,
   type FractionsLessonSpec,
+  type FractionsPuzzleKind,
   type FractionsState,
 } from '#lib/domain/exercises/fractions/index.ts';
 import FractionCutPicker from '#lib/components/molecules/FractionCutPicker.svelte';
@@ -44,35 +46,48 @@ const L2_TEST_MATH_MAP = buildTestRenderedMathMap(L2_SPEC);
 const L3_TEST_MATH_MAP = buildTestRenderedMathMap(L3_SPEC);
 const L4_TEST_MATH_MAP = buildTestRenderedMathMap(L4_SPEC);
 
+function skipExampleIfNeeded(state: FractionsState): FractionsState {
+  if (state.phase === 'example') {
+    const [next] = updateFractions(state, { type: 'SkipExample' });
+    return next;
+  }
+  return state;
+}
+
 function createStateAtPuzzle(targetPuzzleIndex: number): FractionsState {
-  let state = initFractions(L1_SPEC);
+  let state = skipExampleIfNeeded(initFractions(L1_SPEC));
   const solvers: ReadonlyArray<() => void> = [
     () => {
       [state] = updateFractions(state, { type: 'SelectChoice', value: '1/4' });
       [state] = updateFractions(state, { type: 'SubmitAnswer' });
       [state] = updateFractions(state, { type: 'AdvancePuzzle' });
+      state = skipExampleIfNeeded(state);
     },
     () => {
       [state] = updateFractions(state, { type: 'SelectChoice', value: 'no' });
       [state] = updateFractions(state, { type: 'SubmitAnswer' });
       [state] = updateFractions(state, { type: 'AdvancePuzzle' });
+      state = skipExampleIfNeeded(state);
     },
     () => {
       [state] = updateFractions(state, { type: 'SelectCut', cuts: 3 });
       [state] = updateFractions(state, { type: 'SetShadedCount', shaded: 1 });
       [state] = updateFractions(state, { type: 'SubmitAnswer' });
       [state] = updateFractions(state, { type: 'AdvancePuzzle' });
+      state = skipExampleIfNeeded(state);
     },
     () => {
       [state] = updateFractions(state, { type: 'SelectCut', cuts: 4 });
       [state] = updateFractions(state, { type: 'SetShadedCount', shaded: 1 });
       [state] = updateFractions(state, { type: 'SubmitAnswer' });
       [state] = updateFractions(state, { type: 'AdvancePuzzle' });
+      state = skipExampleIfNeeded(state);
     },
     () => {
       [state] = updateFractions(state, { type: 'SelectChoice', value: '1/5' });
       [state] = updateFractions(state, { type: 'SubmitAnswer' });
       [state] = updateFractions(state, { type: 'AdvancePuzzle' });
+      state = skipExampleIfNeeded(state);
     },
   ];
 
@@ -114,7 +129,12 @@ function assertDockButtonsContained(): void {
   const dockRect = dockEl!.getBoundingClientRect();
   const buttons = (
     Array.from(document.querySelectorAll('.action-dock button:not(:disabled)')) as HTMLElement[]
-  ).filter((btn) => getComputedStyle(btn).display !== 'none');
+  ).filter(
+    (btn) =>
+      btn.getClientRects().length > 0 &&
+      getComputedStyle(btn).display !== 'none' &&
+      getComputedStyle(btn).visibility !== 'hidden',
+  );
   expect(buttons.length).toBeGreaterThan(0);
   for (const btn of buttons) {
     const rect = btn.getBoundingClientRect();
@@ -163,32 +183,37 @@ async function dispatchRailDrag(
 }
 
 function createL2StateAtPuzzle(targetPuzzleIndex: number): FractionsState {
-  let state = initFractions(L2_SPEC);
+  let state = skipExampleIfNeeded(initFractions(L2_SPEC));
   const solvers: ReadonlyArray<() => void> = [
     () => {
       [state] = updateFractions(state, { type: 'SetNumberLinePos', value: 0.5 });
       [state] = updateFractions(state, { type: 'SubmitAnswer' });
       [state] = updateFractions(state, { type: 'AdvancePuzzle' });
+      state = skipExampleIfNeeded(state);
     },
     () => {
       [state] = updateFractions(state, { type: 'SelectChoice', value: 'no' });
       [state] = updateFractions(state, { type: 'SubmitAnswer' });
       [state] = updateFractions(state, { type: 'AdvancePuzzle' });
+      state = skipExampleIfNeeded(state);
     },
     () => {
       [state] = updateFractions(state, { type: 'SetNumberLinePos', value: 0.75 });
       [state] = updateFractions(state, { type: 'SubmitAnswer' });
       [state] = updateFractions(state, { type: 'AdvancePuzzle' });
+      state = skipExampleIfNeeded(state);
     },
     () => {
       [state] = updateFractions(state, { type: 'SetNumberLinePos', value: 0.4 });
       [state] = updateFractions(state, { type: 'SubmitAnswer' });
       [state] = updateFractions(state, { type: 'AdvancePuzzle' });
+      state = skipExampleIfNeeded(state);
     },
     () => {
       [state] = updateFractions(state, { type: 'SetNumberLinePos', value: 1.25 });
       [state] = updateFractions(state, { type: 'SubmitAnswer' });
       [state] = updateFractions(state, { type: 'AdvancePuzzle' });
+      state = skipExampleIfNeeded(state);
     },
   ];
 
@@ -199,37 +224,42 @@ function createL2StateAtPuzzle(targetPuzzleIndex: number): FractionsState {
 }
 
 function createL3StateAtPuzzle(targetPuzzleIndex: number): FractionsState {
-  let state = initFractions(L3_SPEC);
+  let state = skipExampleIfNeeded(initFractions(L3_SPEC));
   const solvers: ReadonlyArray<() => void> = [
     () => {
       [state] = updateFractions(state, { type: 'SelectCut', cuts: 4 });
       [state] = updateFractions(state, { type: 'SetShadedCount', shaded: 2 });
       [state] = updateFractions(state, { type: 'SubmitAnswer' });
       [state] = updateFractions(state, { type: 'AdvancePuzzle' });
+      state = skipExampleIfNeeded(state);
     },
     () => {
       [state] = updateFractions(state, { type: 'SelectCut', cuts: 6 });
       [state] = updateFractions(state, { type: 'SetShadedCount', shaded: 4 });
       [state] = updateFractions(state, { type: 'SubmitAnswer' });
       [state] = updateFractions(state, { type: 'AdvancePuzzle' });
+      state = skipExampleIfNeeded(state);
     },
     () => {
       [state] = updateFractions(state, { type: 'SelectCut', cuts: 6 });
       [state] = updateFractions(state, { type: 'SetShadedCount', shaded: 2 });
       [state] = updateFractions(state, { type: 'SubmitAnswer' });
       [state] = updateFractions(state, { type: 'AdvancePuzzle' });
+      state = skipExampleIfNeeded(state);
     },
     () => {
       [state] = updateFractions(state, { type: 'SelectCut', cuts: 4 });
       [state] = updateFractions(state, { type: 'SetShadedCount', shaded: 3 });
       [state] = updateFractions(state, { type: 'SubmitAnswer' });
       [state] = updateFractions(state, { type: 'AdvancePuzzle' });
+      state = skipExampleIfNeeded(state);
     },
     () => {
       [state] = updateFractions(state, { type: 'SelectCut', cuts: 3 });
       [state] = updateFractions(state, { type: 'SetShadedCount', shaded: 2 });
       [state] = updateFractions(state, { type: 'SubmitAnswer' });
       [state] = updateFractions(state, { type: 'AdvancePuzzle' });
+      state = skipExampleIfNeeded(state);
     },
   ];
 
@@ -240,32 +270,37 @@ function createL3StateAtPuzzle(targetPuzzleIndex: number): FractionsState {
 }
 
 function createL4StateAtPuzzle(targetPuzzleIndex: number): FractionsState {
-  let state = initFractions(L4_SPEC);
+  let state = skipExampleIfNeeded(initFractions(L4_SPEC));
   const solvers: ReadonlyArray<() => void> = [
     () => {
       [state] = updateFractions(state, { type: 'SelectChoice', value: '4/6' });
       [state] = updateFractions(state, { type: 'SubmitAnswer' });
       [state] = updateFractions(state, { type: 'AdvancePuzzle' });
+      state = skipExampleIfNeeded(state);
     },
     () => {
       [state] = updateFractions(state, { type: 'SelectChoice', value: '5/8' });
       [state] = updateFractions(state, { type: 'SubmitAnswer' });
       [state] = updateFractions(state, { type: 'AdvancePuzzle' });
+      state = skipExampleIfNeeded(state);
     },
     () => {
       [state] = updateFractions(state, { type: 'SelectChoice', value: '3/5' });
       [state] = updateFractions(state, { type: 'SubmitAnswer' });
       [state] = updateFractions(state, { type: 'AdvancePuzzle' });
+      state = skipExampleIfNeeded(state);
     },
     () => {
       [state] = updateFractions(state, { type: 'SelectChoice', value: '7/8' });
       [state] = updateFractions(state, { type: 'SubmitAnswer' });
       [state] = updateFractions(state, { type: 'AdvancePuzzle' });
+      state = skipExampleIfNeeded(state);
     },
     () => {
       [state] = updateFractions(state, { type: 'SelectChoice', value: 'equal' });
       [state] = updateFractions(state, { type: 'SubmitAnswer' });
       [state] = updateFractions(state, { type: 'AdvancePuzzle' });
+      state = skipExampleIfNeeded(state);
     },
   ];
 
@@ -490,10 +525,12 @@ describe('FractionsLesson organism', () => {
       courseTitle: 'Fractions, Decimals & Percentages',
     });
 
-    // Clean untimed header (no Flash/Steady controls)
+    // Clean untimed header (no Flash/Steady controls) and first-visit example on L1-P1
     await expect.element(page.getByRole('radio', { name: 'Flash' })).not.toBeInTheDocument();
     await expect.element(page.getByRole('radio', { name: 'Steady' })).not.toBeInTheDocument();
     await expect.element(page.getByText('1 of 6')).toBeVisible();
+    await expect.element(page.getByText('Example', { exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Skip Example' }).click();
 
     // L1-P1: Veiled Compare pre-commit has ZERO segment/cut DOM nodes
     await expect.element(page.getByText('Which piece is bigger: 1/4 or 1/8?')).toBeVisible();
@@ -532,8 +569,9 @@ describe('FractionsLesson organism', () => {
 
     await page.getByRole('button', { name: 'Continue' }).click();
 
-    // L1-P2: Broken Claim symmetric labels and Equal fourths / Maya's 4 pieces reveal
+    // L1-P2: First-visit broken-claim example, then symmetric labels and Equal fourths reveal
     await expect.element(page.getByText('2 of 6')).toBeVisible();
+    await page.getByRole('button', { name: 'Skip Example' }).click();
     await expect.element(page.getByText('Is the shaded piece equal to 1/4?')).toBeVisible();
     await expect.element(page.getByRole('radio', { name: 'Yes, it is 1/4' })).toBeVisible();
     await expect.element(page.getByRole('radio', { name: 'No, it is not 1/4' })).toBeVisible();
@@ -556,8 +594,9 @@ describe('FractionsLesson organism', () => {
 
     await page.getByRole('button', { name: 'Continue' }).click();
 
-    // L1-P3: Mystery bar Cut-Picker + slider keyboard parity without focus loss + Attempt-1 guard
+    // L1-P3: First-visit mystery-bar example, then Cut-Picker + slider keyboard parity + Attempt-1 guard
     await expect.element(page.getByText('3 of 6')).toBeVisible();
+    await page.getByRole('button', { name: 'Skip Example' }).click();
     const targetBadge = document.querySelector('[data-target-badge="true"]');
     expect(targetBadge?.textContent?.trim()).toBe('?');
     expect(document.querySelectorAll('[data-bar-variant="mystery"] .cut-seam')).toHaveLength(0);
@@ -610,8 +649,9 @@ describe('FractionsLesson organism', () => {
 
     await page.getByRole('button', { name: 'Continue' }).click();
 
-    // L1-P4: Open Constraint (1/6 < ? < 1/3)
+    // L1-P4: First-visit open-constraint example, then Open Constraint (1/6 < ? < 1/3)
     await expect.element(page.getByText('4 of 6')).toBeVisible();
+    await page.getByRole('button', { name: 'Skip Example' }).click();
     expect(document.querySelector('[data-lower-bound-revealed="false"]')).not.toBeNull();
 
     // Attempt-1 miss with cuts=3 (<= 3), shaded=1: shows 1/3 guide while keeping 1/6 hidden
@@ -639,8 +679,9 @@ describe('FractionsLesson organism', () => {
 
     await page.getByRole('button', { name: 'Continue' }).click();
 
-    // L1-P5: Veiled Compare 1/9 vs 1/5
+    // L1-P5: Repeat veiled-compare auto-skips example directly into active stage
     await expect.element(page.getByText('5 of 6')).toBeVisible();
+    await expect.element(page.getByText('Example', { exact: true })).not.toBeInTheDocument();
     await expect.element(page.getByText('Which piece is bigger: 1/9 or 1/5?')).toBeVisible();
     expect(document.querySelectorAll('[data-veiled="true"]')).toHaveLength(2);
     expect(document.querySelectorAll('.bar-seg')).toHaveLength(0);
@@ -653,8 +694,9 @@ describe('FractionsLesson organism', () => {
 
     await page.getByRole('button', { name: 'Continue' }).click();
 
-    // L1-P6: Boss order-three (1/8, 1/5, 1/3) via keyboard without losing focus
+    // L1-P6: First-visit order-three example, then Boss order-three (1/8, 1/5, 1/3) via keyboard
     await expect.element(page.getByText('6 of 6')).toBeVisible();
+    await page.getByRole('button', { name: 'Skip Example' }).click();
     expect(document.querySelectorAll('[data-order-race="true"]')).toHaveLength(0);
     assertZeroDuplicateSvgIds();
     assertTypographyAndTouchTargets();
@@ -708,7 +750,8 @@ describe('FractionsLesson organism', () => {
       courseTitle: 'Fractions, Decimals & Percentages',
     });
 
-    // P1: 1/4 + verify Enter submission and Continue without double-triggering
+    // P1: Skip example, solve 1/4 + verify Enter submission and Continue without double-triggering
+    await page.getByRole('button', { name: 'Skip Example' }).click();
     await page.getByRole('radio', { name: '1/4 is bigger' }).click();
     (document.activeElement as HTMLElement | null)?.blur();
     await userEvent.keyboard('{Enter}');
@@ -718,11 +761,13 @@ describe('FractionsLesson organism', () => {
     await expect.element(page.getByText('2 of 6')).toBeVisible();
 
     // P2: No
+    await page.getByRole('button', { name: 'Skip Example' }).click();
     await page.getByRole('radio', { name: 'No, it is not 1/4' }).click();
     await page.getByRole('button', { name: 'Check' }).click();
     await page.getByRole('button', { name: 'Continue' }).click();
 
     // P3: Exact 1/3
+    await page.getByRole('button', { name: 'Skip Example' }).click();
     await page.getByRole('button', { name: '3 equal pieces' }).click();
     const p3Slider = document.querySelector('[role="slider"]') as HTMLElement | null;
     p3Slider?.focus();
@@ -732,6 +777,7 @@ describe('FractionsLesson organism', () => {
     await page.getByRole('button', { name: 'Continue' }).click();
 
     // P4: 1/5
+    await page.getByRole('button', { name: 'Skip Example' }).click();
     await page.getByRole('button', { name: '5 equal pieces' }).click();
     const p4Slider = document.querySelector('[role="slider"]') as HTMLElement | null;
     p4Slider?.focus();
@@ -740,12 +786,13 @@ describe('FractionsLesson organism', () => {
     await expect.element(page.getByText('1/6 < 1/5 < 1/3')).toBeVisible();
     await page.getByRole('button', { name: 'Continue' }).click();
 
-    // P5: 1/5
+    // P5: 1/5 (auto-skipped veiled-compare example)
     await page.getByRole('radio', { name: '1/5 is bigger' }).click();
     await page.getByRole('button', { name: 'Check' }).click();
     await page.getByRole('button', { name: 'Continue' }).click();
 
     // P6: 1/8, 1/5, 1/3
+    await page.getByRole('button', { name: 'Skip Example' }).click();
     await userEvent.keyboard('3');
     await userEvent.keyboard('1');
     await userEvent.keyboard('2');
@@ -815,7 +862,8 @@ describe('FractionsLesson organism', () => {
     expect(visualRect.top).toBeGreaterThanOrEqual(headerRect.bottom - 1);
     expect(controlsRect.top).toBeGreaterThanOrEqual(headerRect.bottom - 1);
 
-    // Click top choice button directly to confirm header never overlaps or intercepts clicks
+    // Click Skip Example then top choice button directly to confirm header never overlaps or intercepts clicks
+    await page.getByRole('button', { name: 'Skip Example' }).click();
     await page.getByRole('radio', { name: '1/4 is bigger' }).click();
     await expect
       .element(page.getByRole('radio', { name: '1/4 is bigger' }))
@@ -823,8 +871,9 @@ describe('FractionsLesson organism', () => {
     await page.getByRole('button', { name: 'Check' }).click();
     await expect.element(page.getByRole('status').getByText('You got it.')).toBeVisible();
 
-    // Advance to L1-P2 on Mobile Landscape (844x390) and verify Continue button stays inside 134px dock
+    // Advance to L1-P2 on Mobile Landscape (844x390), skip example, and verify Continue stays inside 134px dock
     await page.getByRole('button', { name: 'Continue' }).click();
+    await page.getByRole('button', { name: 'Skip Example' }).click();
     await page.getByRole('radio', { name: 'No, it is not 1/4' }).click();
     await page.getByRole('button', { name: 'Check' }).click();
     await expect.element(page.getByRole('status').getByText('Good catch.')).toBeVisible();
@@ -889,9 +938,10 @@ describe('FractionsLesson organism', () => {
       courseTitle: 'Fractions, Decimals & Percentages',
     });
 
-    // Clean untimed header
+    // Clean untimed header and first-visit number-line example
     await expect.element(page.getByRole('radio', { name: 'Flash' })).not.toBeInTheDocument();
     await expect.element(page.getByText('1 of 6')).toBeVisible();
+    await page.getByRole('button', { name: 'Skip Example' }).click();
 
     // L2-P1: Bare 0..1 pre-commit has 0 ghost pins, 0 interior/proof ticks, 0 hop arcs, 0 numeric readout
     await expect.element(page.getByText('Place 1/2 on the number line.')).toBeVisible();
@@ -977,7 +1027,8 @@ describe('FractionsLesson organism', () => {
     await userEvent.keyboard('{Enter}');
     await expect.element(page.getByText('2 of 6')).toBeVisible();
 
-    // L2-P2: Leo's tick-mistake counterexample
+    // L2-P2: Leo's tick-mistake counterexample (after skipping first-visit tick-mistake example)
+    await page.getByRole('button', { name: 'Skip Example' }).click();
     await expect
       .element(page.getByText('Leo drew 4 ticks between 0 and 1 and put his pin on the 4th tick.'))
       .toBeVisible();
@@ -1112,14 +1163,16 @@ describe('FractionsLesson organism', () => {
       courseTitle: 'Fractions, Decimals & Percentages',
     });
 
-    // L2-P1: 1/2
+    // L2-P1: Skip first-visit number-line example, place 1/2
+    await page.getByRole('button', { name: 'Skip Example' }).click();
     const p1 = document.querySelector('[role="slider"]') as HTMLElement;
     await dispatchRailDrag(p1, 0.2, 0.5);
     await page.getByRole('button', { name: 'Check' }).click();
     await expect.element(page.getByRole('status').getByText('Dead center.')).toBeVisible();
     await page.getByRole('button', { name: 'Continue' }).click();
 
-    // L2-P2: No
+    // L2-P2: Skip first-visit tick-mistake example, answer No
+    await page.getByRole('button', { name: 'Skip Example' }).click();
     await page.getByRole('radio', { name: 'No, count equal spaces not ticks' }).click();
     await page.getByRole('button', { name: 'Check' }).click();
     await expect.element(page.getByRole('status').getByText('Great catch.')).toBeVisible();
@@ -1218,6 +1271,7 @@ describe('FractionsLesson organism', () => {
       renderedMathMap: L2_TEST_MATH_MAP,
       isGuest: true,
     });
+    await page.getByRole('button', { name: 'Skip Example' }).click();
 
     const landscapeRail = document.querySelector('[role="slider"]') as HTMLElement | null;
     expect(landscapeRail).not.toBeNull();
@@ -1237,6 +1291,7 @@ describe('FractionsLesson organism', () => {
 
     // Advance to L2-P2 on Mobile Landscape and verify longest feedback copy keeps Continue inside dock
     await page.getByRole('button', { name: 'Continue' }).click();
+    await page.getByRole('button', { name: 'Skip Example' }).click();
     await page.getByRole('radio', { name: 'No, count equal spaces not ticks' }).click();
     await page.getByRole('button', { name: 'Check' }).click();
     await expect.element(page.getByRole('status').getByText('Great catch.')).toBeVisible();
@@ -1262,9 +1317,10 @@ describe('FractionsLesson organism', () => {
       courseTitle: 'Fractions, Decimals & Percentages',
     });
 
-    // Clean untimed header
+    // Clean untimed header and first-visit equiv-bar example
     await expect.element(page.getByRole('radio', { name: 'Flash' })).not.toBeInTheDocument();
     await expect.element(page.getByText('1 of 6')).toBeVisible();
+    await page.getByRole('button', { name: 'Skip Example' }).click();
 
     // L3-P1 (1/2 = 2/4): zero pre-commit alignment laser, zero overlay cuts, zero auto-shading on cut change
     await expect
@@ -1430,8 +1486,9 @@ describe('FractionsLesson organism', () => {
 
     await page.getByRole('button', { name: 'Continue' }).click();
 
-    // L3-P6 Boss (multi-select-equiv): zero proof bars pre-commit & on Attempt-1 retry; 2x2 >= 56px; keyboard parity
+    // L3-P6 Boss (multi-select-equiv): first-visit example, then zero proof bars pre-commit & on Attempt-1 retry
     await expect.element(page.getByText('6 of 6')).toBeVisible();
+    await page.getByRole('button', { name: 'Skip Example' }).click();
     await expect.element(page.getByText('Pick every fraction equal to 1/2.')).toBeVisible();
     expect(document.querySelectorAll('[data-ms-proof="true"]')).toHaveLength(0);
     expect(document.querySelectorAll('[data-ms-proof-row]')).toHaveLength(0);
@@ -1525,7 +1582,8 @@ describe('FractionsLesson organism', () => {
       courseTitle: 'Fractions, Decimals & Percentages',
     });
 
-    // L3-P1: 2/4
+    // L3-P1: Skip example, solve 2/4
+    await page.getByRole('button', { name: 'Skip Example' }).click();
     await page.getByRole('button', { name: '4 equal pieces' }).click();
     (document.querySelector('[role="slider"]') as HTMLElement).focus();
     await userEvent.keyboard('2');
@@ -1565,7 +1623,8 @@ describe('FractionsLesson organism', () => {
     await expect.element(page.getByText('4/6 = 2/3')).toBeVisible();
     await page.getByRole('button', { name: 'Continue' }).click();
 
-    // L3-P6: 2/4, 4/8, 3/6 via number keys 1, 3, 4
+    // L3-P6: Skip example, solve 2/4, 4/8, 3/6 via number keys 1, 3, 4
+    await page.getByRole('button', { name: 'Skip Example' }).click();
     await userEvent.keyboard('1');
     await userEvent.keyboard('3');
     await userEvent.keyboard('4');
@@ -1741,9 +1800,10 @@ describe('FractionsLesson organism', () => {
       nextLesson: null,
     });
 
-    // Clean untimed header
+    // Clean untimed header and first-visit duel-compare example
     await expect.element(page.getByRole('radio', { name: 'Flash' })).not.toBeInTheDocument();
     await expect.element(page.getByText('1 of 6')).toBeVisible();
+    await page.getByRole('button', { name: 'Skip Example' }).click();
 
     // L4-P1 (3/8 vs 4/6): 2 duel cards with "vs", SSR KaTeX, and ZERO bars pre-commit
     await expect.element(page.getByText('Which fraction is bigger: 3/8 or 4/6?')).toBeVisible();
@@ -1816,8 +1876,9 @@ describe('FractionsLesson organism', () => {
 
     await page.getByRole('button', { name: 'Continue' }).click();
 
-    // L4-P3 (veiled-compare 3/5 vs 3/8): 0 pre-commit shutter segments/cuts, reveals 3 fifths vs 3 eighths
+    // L4-P3 (veiled-compare 3/5 vs 3/8): first-visit example, then 0 pre-commit shutter segments/cuts
     await expect.element(page.getByText('3 of 6')).toBeVisible();
+    await page.getByRole('button', { name: 'Skip Example' }).click();
     await expect
       .element(page.getByText('Both have 3 pieces. Which is bigger: 3/5 or 3/8?'))
       .toBeVisible();
@@ -1904,8 +1965,9 @@ describe('FractionsLesson organism', () => {
 
     await page.getByRole('button', { name: 'Continue' }).click();
 
-    // L4-P6 Boss (order-three 4/9, 1/2, 7/8): 0 pre-commit race bars, keyboard 3-1-2 -> staircase proof + ruler clearance
+    // L4-P6 Boss (order-three 4/9, 1/2, 7/8): first-visit example, then 0 pre-commit race bars
     await expect.element(page.getByText('6 of 6')).toBeVisible();
+    await page.getByRole('button', { name: 'Skip Example' }).click();
     expect(document.querySelectorAll('[data-order-race="true"]')).toHaveLength(0);
 
     const firstTile = document.querySelector('[data-tile-id="7/8"]') as HTMLElement | null;
@@ -1985,7 +2047,8 @@ describe('FractionsLesson organism', () => {
       nextLesson: null,
     });
 
-    // L4-P1: 4/6
+    // L4-P1: Skip example, solve 4/6
+    await page.getByRole('button', { name: 'Skip Example' }).click();
     await userEvent.keyboard('2');
     await userEvent.keyboard('{Enter}');
     await expect.element(page.getByRole('status').getByText('Smart landmark check.')).toBeVisible();
@@ -1997,7 +2060,8 @@ describe('FractionsLesson organism', () => {
     await expect.element(page.getByRole('status').getByText('Clean split.')).toBeVisible();
     await page.getByRole('button', { name: 'Continue' }).click();
 
-    // L4-P3: 3/5
+    // L4-P3: Skip example, solve 3/5
+    await page.getByRole('button', { name: 'Skip Example' }).click();
     await userEvent.keyboard('1');
     await userEvent.keyboard('{Enter}');
     await expect
@@ -2017,7 +2081,8 @@ describe('FractionsLesson organism', () => {
     await expect.element(page.getByRole('status').getByText('Spotted the tie.')).toBeVisible();
     await page.getByRole('button', { name: 'Continue' }).click();
 
-    // L4-P6: 4/9, 1/2, 7/8
+    // L4-P6: Skip example, solve 4/9, 1/2, 7/8
+    await page.getByRole('button', { name: 'Skip Example' }).click();
     await userEvent.keyboard('3');
     await userEvent.keyboard('1');
     await userEvent.keyboard('2');
@@ -2073,6 +2138,7 @@ describe('FractionsLesson organism', () => {
         renderedMathMap: L4_TEST_MATH_MAP,
         isGuest: true,
       });
+      await page.getByRole('button', { name: 'Skip Example' }).click();
       await page.getByRole('radio', { name: '4/6 is bigger' }).click();
       await page.getByRole('button', { name: 'Check' }).click();
       const halfGuide = document.querySelector(
@@ -2130,6 +2196,7 @@ describe('FractionsLesson organism', () => {
       renderedMathMap: L4_TEST_MATH_MAP,
       isGuest: true,
     });
+    await page.getByRole('button', { name: 'Skip Example' }).click();
     assertTypographyAndTouchTargets();
     assertNoHorizontalOverflow();
     assertZeroDuplicateSvgIds();
@@ -2181,6 +2248,7 @@ describe('FractionsLesson organism', () => {
       renderedMathMap: L4_TEST_MATH_MAP,
       isGuest: true,
     });
+    await page.getByRole('button', { name: 'Skip Example' }).click();
     assertTypographyAndTouchTargets();
     assertNoHorizontalOverflow();
     await page.getByRole('radio', { name: '3/8 is bigger' }).click();
@@ -2242,30 +2310,31 @@ describe('FractionsLesson organism', () => {
   it('applies amber miss states on wrong MC and multi-select picks, auto-reveals equiv-bar proofs with top-bar split cuts, unifies Attempt-2 dock controls, hides locked captions, labels the 1/2 tick, and gates finale completion', async () => {
     await page.viewport(1280, 900);
 
-    // Wrong multiple-choice pick uses amber kc-btn--miss and clears cleanly on Try Again.
+    // Wrong multiple-choice pick uses amber btn--miss and clears cleanly on Try Again.
     const mcView = await render(FractionsLesson, {
       spec: L1_SPEC,
       renderedMathMap: TEST_MATH_MAP,
       isGuest: true,
     });
+    await page.getByRole('button', { name: 'Skip Example' }).click();
     const wrongChoice = page.getByRole('radio', { name: '1/8 is bigger' });
     await wrongChoice.click();
-    await expect.element(wrongChoice).toHaveClass(/kc-btn--selected/);
-    await expect.element(wrongChoice).not.toHaveClass(/kc-btn--miss/);
+    await expect.element(wrongChoice).toHaveClass(/btn--selected/);
+    await expect.element(wrongChoice).not.toHaveClass(/btn--miss/);
 
     await page.getByRole('button', { name: 'Check' }).click();
-    await expect.element(wrongChoice).toHaveClass(/kc-btn--miss/);
-    await expect.element(wrongChoice).not.toHaveClass(/kc-btn--selected/);
+    await expect.element(wrongChoice).toHaveClass(/btn--miss/);
+    await expect.element(wrongChoice).not.toHaveClass(/btn--selected/);
 
     await page.getByRole('button', { name: 'Try Again' }).click();
-    await expect.element(wrongChoice).not.toHaveClass(/kc-btn--miss/);
-    await expect.element(wrongChoice).not.toHaveClass(/kc-btn--selected/);
+    await expect.element(wrongChoice).not.toHaveClass(/btn--miss/);
+    await expect.element(wrongChoice).not.toHaveClass(/btn--selected/);
 
     const rightChoice = page.getByRole('radio', { name: '1/4 is bigger' });
     await rightChoice.click();
     await page.getByRole('button', { name: 'Check' }).click();
-    await expect.element(rightChoice).toHaveClass(/kc-btn--selected/);
-    await expect.element(rightChoice).not.toHaveClass(/kc-btn--miss/);
+    await expect.element(rightChoice).toHaveClass(/btn--selected/);
+    await expect.element(rightChoice).not.toHaveClass(/btn--miss/);
     await mcView.unmount();
 
     // L1-P3 mystery-bar Attempt-2 reveal shows learner fraction on bottom bar, revealed 1/3 on top bar,
@@ -2304,8 +2373,8 @@ describe('FractionsLesson organism', () => {
       'Try Again',
       'Continue',
     ]);
-    expect(mysteryDockButtons[0]?.classList.contains('kc-btn--outline')).toBe(true);
-    expect(mysteryDockButtons[1]?.classList.contains('kc-btn--primary')).toBe(true);
+    expect(mysteryDockButtons[0]?.classList.contains('btn--outline')).toBe(true);
+    expect(mysteryDockButtons[1]?.classList.contains('btn--primary')).toBe(true);
     await mysteryView.unmount();
 
     // L2-P4 number line: zero 2.5 decimal leak, 1/2 amber pill anchored right above tick, hidden live-action caption while locked, and post-reveal Attempt-2 copy.
@@ -2463,10 +2532,239 @@ describe('FractionsLesson organism', () => {
       .not.toBeInTheDocument();
     await expect.element(page.getByText('All 4 Lessons Finished')).not.toBeInTheDocument();
 
-    // RestartLesson remounts session chrome cleanly to 1 of 6.
+    // RestartLesson remounts session chrome cleanly to 1 of 6 and auto-skips examples on repeat session.
     await page.getByRole('button', { name: 'Practice Again' }).click();
     await expect.element(page.getByText('1 of 6')).toBeVisible();
+    await expect.element(page.getByText('Example', { exact: true })).not.toBeInTheDocument();
+    await expect.element(page.getByRole('button', { name: 'See Example' })).toBeVisible();
+    await expect.element(page.getByRole('button', { name: 'Check' })).toBeDisabled();
     await l4GuestView.unmount();
+
+    expect(consoleErrors).toEqual([]);
+    expect(pageErrors).toEqual([]);
+  });
+
+  it('supports full-size 2-step in-stage worked examples for all 10 formats, Step Back, Escape/Enter shortcuts, mid-puzzle input preservation, zero modals, and responsive touch targets', async () => {
+    await page.viewport(1280, 900);
+
+    // 1. First-visit 2-step progression, Step Back, Skip Example hiding on Step 2, zero modals, crisp demo controls, and Escape/Enter keyboard controls.
+    const l1View = await render(FractionsLesson, {
+      spec: L1_SPEC,
+      renderedMathMap: TEST_MATH_MAP,
+      isGuest: true,
+    });
+
+    expect(document.querySelectorAll('[role="dialog"]')).toHaveLength(0);
+    await expect.element(page.getByText('Example', { exact: true })).toBeVisible();
+    await expect
+      .element(page.getByText('1/2 vs 1/6: more cuts make each piece smaller.'))
+      .toBeVisible();
+    await expect.element(page.getByText('Step 1 of 2')).toBeVisible();
+    await expect.element(page.getByRole('button', { name: 'Skip Example' })).toBeVisible();
+    await expect.element(page.getByRole('button', { name: 'Step Back' })).not.toBeInTheDocument();
+    expect(document.querySelector('.stage-shell--example')).not.toBeNull();
+    expect(document.querySelectorAll('.fraction-expr__fallback')).toHaveLength(0);
+    assertZeroDuplicateSvgIds();
+    assertTypographyAndTouchTargets();
+    assertNoHorizontalOverflow();
+
+    const highlightedChoice = document.querySelector(
+      '[data-example-highlighted="true"]',
+    ) as HTMLElement | null;
+    expect(highlightedChoice).not.toBeNull();
+    expect(parseFloat(getComputedStyle(highlightedChoice!).opacity)).toBe(1);
+
+    // Advance Step 1 -> Step 2, verify Skip Example is hidden on first-visit Step 2 and Step Back returns to Step 1.
+    await page.getByRole('button', { name: 'Reveal Both Bars' }).click();
+    await expect
+      .element(page.getByText('1/2 is wider than 1/6 because 2 cuts are larger than 6 cuts.'))
+      .toBeVisible();
+    await expect.element(page.getByText('Step 2 of 2')).toBeVisible();
+    const promptActionOnStep2 = document.querySelector(
+      '.unified-prompt-action-btn',
+    ) as HTMLElement | null;
+    expect(promptActionOnStep2?.getAttribute('aria-hidden')).toBe('true');
+    expect(getComputedStyle(promptActionOnStep2!).visibility).toBe('hidden');
+    await expect.element(page.getByRole('button', { name: 'Start Practice' })).toBeVisible();
+
+    await page.getByRole('button', { name: 'Step Back' }).click();
+    await expect.element(page.getByText('Step 1 of 2')).toBeVisible();
+    await expect.element(page.getByRole('button', { name: 'Skip Example' })).toBeVisible();
+
+    // Enter with no focused button advances Step 1 -> Step 2 -> Start Practice.
+    (document.activeElement as HTMLElement | null)?.blur();
+    await userEvent.keyboard('{Enter}');
+    await expect.element(page.getByText('Step 2 of 2')).toBeVisible();
+    await userEvent.keyboard('{Enter}');
+    await expect.element(page.getByText('Example', { exact: true })).not.toBeInTheDocument();
+    await expect.element(page.getByRole('button', { name: 'See Example' })).toBeVisible();
+    await expect.element(page.getByText('Which piece is bigger: 1/4 or 1/8?')).toBeVisible();
+
+    // Mid-puzzle See Example -> Escape restores exact active choice without clearing it.
+    await page.getByRole('radio', { name: '1/8 is bigger' }).click();
+    await page.getByRole('button', { name: 'See Example' }).click();
+    await expect.element(page.getByText('Example', { exact: true })).toBeVisible();
+    await expect.element(page.getByRole('button', { name: 'Back to Practice' })).toBeVisible();
+    await userEvent.keyboard('{Escape}');
+    await expect.element(page.getByText('Example', { exact: true })).not.toBeInTheDocument();
+    await expect
+      .element(page.getByRole('radio', { name: '1/8 is bigger' }))
+      .toHaveAttribute('aria-checked', 'true');
+    await l1View.unmount();
+
+    // 2. Mid-puzzle See Example -> Back to Practice preserves cuts and shaded pieces on mystery-bar.
+    const preserveBarView = await render(FractionsLesson, {
+      spec: L1_SPEC,
+      initialState: createStateAtPuzzle(2),
+      renderedMathMap: TEST_MATH_MAP,
+      isGuest: true,
+    });
+    await page.getByRole('button', { name: '6 equal pieces' }).click();
+    (document.querySelector('[role="slider"]') as HTMLElement).focus();
+    await userEvent.keyboard('2');
+    expect(document.querySelector('[role="slider"]')?.getAttribute('aria-valuenow')).toBe('2');
+
+    await page.getByRole('button', { name: 'See Example' }).click();
+    await expect.element(page.getByText('Example', { exact: true })).toBeVisible();
+    await expect.element(page.getByRole('button', { name: 'Back to Practice' })).toBeVisible();
+    const highlightedCut = document.querySelector(
+      '.stage-shell--example .cut-key.kc-btn--selected',
+    ) as HTMLElement | null;
+    expect(highlightedCut).not.toBeNull();
+    expect(parseFloat(getComputedStyle(highlightedCut!).opacity)).toBe(1);
+
+    await page.getByRole('button', { name: 'Back to Practice' }).click();
+    await expect.element(page.getByText('Example', { exact: true })).not.toBeInTheDocument();
+    expect(document.querySelector('[data-cut-value="6"]')?.getAttribute('aria-pressed')).toBe(
+      'true',
+    );
+    expect(document.querySelector('[role="slider"]')?.getAttribute('aria-valuenow')).toBe('2');
+    await preserveBarView.unmount();
+
+    // 3. Render every one of the 10 puzzle formats in Step 1 and Step 2 and verify exact copy,
+    // zero SSR fallback text, zero modals, zero duplicate SVG IDs, and >=44px touch targets.
+    const formatFixtures: ReadonlyArray<{
+      readonly kind: FractionsPuzzleKind;
+      readonly spec: FractionsLessonSpec;
+      readonly mathMap: Readonly<Record<string, string>>;
+      readonly state: FractionsState;
+    }> = [
+      {
+        kind: 'veiled-compare',
+        spec: L1_SPEC,
+        mathMap: TEST_MATH_MAP,
+        state: createStateAtPuzzle(0),
+      },
+      {
+        kind: 'broken-claim',
+        spec: L1_SPEC,
+        mathMap: TEST_MATH_MAP,
+        state: createStateAtPuzzle(1),
+      },
+      { kind: 'mystery-bar', spec: L1_SPEC, mathMap: TEST_MATH_MAP, state: createStateAtPuzzle(2) },
+      {
+        kind: 'open-constraint',
+        spec: L1_SPEC,
+        mathMap: TEST_MATH_MAP,
+        state: createStateAtPuzzle(3),
+      },
+      { kind: 'order-three', spec: L1_SPEC, mathMap: TEST_MATH_MAP, state: createStateAtPuzzle(5) },
+      {
+        kind: 'number-line',
+        spec: L2_SPEC,
+        mathMap: L2_TEST_MATH_MAP,
+        state: createL2StateAtPuzzle(0),
+      },
+      {
+        kind: 'tick-mistake',
+        spec: L2_SPEC,
+        mathMap: L2_TEST_MATH_MAP,
+        state: createL2StateAtPuzzle(1),
+      },
+      {
+        kind: 'equiv-bar',
+        spec: L3_SPEC,
+        mathMap: L3_TEST_MATH_MAP,
+        state: createL3StateAtPuzzle(0),
+      },
+      {
+        kind: 'multi-select-equiv',
+        spec: L3_SPEC,
+        mathMap: L3_TEST_MATH_MAP,
+        state: createL3StateAtPuzzle(5),
+      },
+      {
+        kind: 'duel-compare',
+        spec: L4_SPEC,
+        mathMap: L4_TEST_MATH_MAP,
+        state: createL4StateAtPuzzle(0),
+      },
+    ];
+
+    for (const fixture of formatFixtures) {
+      const copy = getFractionsExampleCopy(fixture.kind);
+      const [exampleState] = updateFractions(fixture.state, { type: 'OpenExample' });
+      const view = await render(FractionsLesson, {
+        spec: fixture.spec,
+        initialState: exampleState,
+        renderedMathMap: fixture.mathMap,
+        isGuest: true,
+      });
+
+      expect(document.querySelectorAll('[role="dialog"]')).toHaveLength(0);
+      expect(
+        document.querySelector('.stage-shell--example')?.getAttribute('data-example-stage'),
+      ).toBe(fixture.kind);
+      await expect.element(page.getByText(copy.step1Caption)).toBeVisible();
+      expect(document.querySelectorAll('.fraction-expr__fallback')).toHaveLength(0);
+      assertZeroDuplicateSvgIds();
+      assertTypographyAndTouchTargets();
+      assertNoHorizontalOverflow();
+      assertDockButtonsContained();
+
+      await page.getByRole('button', { name: copy.step1CtaLabel }).click();
+      await expect.element(page.getByText(copy.step2Caption)).toBeVisible();
+      expect(document.querySelectorAll('.fraction-expr__fallback')).toHaveLength(0);
+      assertZeroDuplicateSvgIds();
+      assertTypographyAndTouchTargets();
+      assertNoHorizontalOverflow();
+      assertDockButtonsContained();
+
+      await view.unmount();
+    }
+
+    // 4. Verify Mobile Portrait (390x844) Dark and Mobile Landscape (844x390) Light example layouts.
+    document.documentElement.dataset.theme = 'dark';
+    await page.viewport(390, 844);
+    const portraitEx = await render(FractionsLesson, {
+      spec: L1_SPEC,
+      renderedMathMap: TEST_MATH_MAP,
+      isGuest: true,
+    });
+    assertTypographyAndTouchTargets();
+    assertNoHorizontalOverflow();
+    assertDockButtonsContained();
+    await page.getByRole('button', { name: 'Reveal Both Bars' }).click();
+    assertTypographyAndTouchTargets();
+    assertNoHorizontalOverflow();
+    assertDockButtonsContained();
+    await portraitEx.unmount();
+
+    document.documentElement.dataset.theme = 'light';
+    await page.viewport(844, 390);
+    const landscapeEx = await render(FractionsLesson, {
+      spec: L4_SPEC,
+      renderedMathMap: L4_TEST_MATH_MAP,
+      isGuest: true,
+    });
+    assertTypographyAndTouchTargets();
+    assertNoHorizontalOverflow();
+    assertDockButtonsContained();
+    await page.getByRole('button', { name: 'Reveal Both Bars' }).click();
+    assertTypographyAndTouchTargets();
+    assertNoHorizontalOverflow();
+    assertDockButtonsContained();
+    await landscapeEx.unmount();
 
     expect(consoleErrors).toEqual([]);
     expect(pageErrors).toEqual([]);

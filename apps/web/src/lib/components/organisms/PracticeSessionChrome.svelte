@@ -17,6 +17,19 @@
     readonly onNext?: () => void;
   }
 
+  export interface PracticeUnifiedPromptState {
+    readonly text: string;
+    readonly headingId?: string;
+    readonly isExample?: boolean;
+    readonly exampleBadgeLabel?: string;
+    readonly actionLabel?: string;
+    readonly actionId?: string;
+    readonly actionIcon?: 'book' | 'none';
+    readonly actionHidden?: boolean;
+    readonly actionAriaLabel?: string;
+    readonly onAction?: () => void;
+  }
+
   export interface PracticeCompletionState {
     readonly tier: LessonCompletionTier;
     readonly title: string;
@@ -36,7 +49,7 @@
 <script lang="ts">
   import { untrack, type Snippet } from 'svelte';
   import { resolve } from '$app/paths';
-  import { Check } from '@lucide/svelte';
+  import { BookOpen, Check } from '@lucide/svelte';
   import type { RecordLessonCompletionInput } from '#lib/domain/progress/index.ts';
   import Button from '#lib/components/atoms/Button.svelte';
   import CelebrationVfx from '#lib/components/atoms/CelebrationVfx.svelte';
@@ -68,6 +81,8 @@
     onToggleSteady?: (enabled: boolean) => void;
     feedback?: PracticeFeedbackState | null;
     completion?: PracticeCompletionState | null;
+    unifiedPrompt?: PracticeUnifiedPromptState | null;
+    promptExtraAction?: Snippet;
     promptBar?: Snippet;
     stage?: Snippet;
     answerZone?: Snippet;
@@ -175,6 +190,8 @@
     onToggleSteady,
     feedback = null,
     completion = null,
+    unifiedPrompt = null,
+    promptExtraAction,
     promptBar,
     stage,
     answerZone,
@@ -375,6 +392,49 @@
   });
 </script>
 
+{#snippet renderUnifiedPrompt(prompt: PracticeUnifiedPromptState)}
+  <div class="unified-prompt-left">
+    {#if prompt.isExample}
+      <span class="unified-example-pill" data-example-pill="true">
+        {prompt.exampleBadgeLabel ?? 'Example'}
+      </span>
+    {/if}
+    <h2
+      id={prompt.headingId}
+      class="unified-prompt-heading"
+      class:unified-prompt-heading--example={prompt.isExample}
+      tabindex="-1"
+      aria-live={prompt.isExample ? 'polite' : undefined}
+    >
+      {prompt.text}
+    </h2>
+  </div>
+  <div class="unified-prompt-actions">
+    {#if prompt.actionLabel && prompt.onAction}
+      <Button
+        variant="outline"
+        size="md"
+        id={prompt.actionId}
+        class="unified-prompt-action-btn {prompt.actionHidden
+          ? 'unified-prompt-action-btn--hidden'
+          : ''}"
+        aria-label={prompt.actionAriaLabel}
+        aria-hidden={prompt.actionHidden ? 'true' : undefined}
+        tabindex={prompt.actionHidden ? -1 : undefined}
+        onclick={prompt.actionHidden ? undefined : prompt.onAction}
+      >
+        {#if prompt.actionIcon === 'book'}
+          <BookOpen size={15} strokeWidth={2.1} aria-hidden="true" />
+        {/if}
+        <span>{prompt.actionLabel}</span>
+      </Button>
+    {/if}
+    {#if promptExtraAction}
+      {@render promptExtraAction()}
+    {/if}
+  </div>
+{/snippet}
+
 <div class="practice-session-chrome {className}" data-stage-variant={stageVariant}>
   <h1 class="sr-only">{title}</h1>
 
@@ -555,7 +615,11 @@
         aria-label={title}
       >
         <div class="docked-stage-column">
-          {#if promptBar}
+          {#if unifiedPrompt}
+            <div class="prompt-bar prompt-bar--docked" data-unified-prompt="true">
+              {@render renderUnifiedPrompt(unifiedPrompt)}
+            </div>
+          {:else if promptBar}
             <div class="prompt-bar prompt-bar--docked">
               {@render promptBar()}
             </div>
@@ -578,7 +642,11 @@
         class:lesson-main--spacious={stageVariant === 'spacious'}
         aria-label={title}
       >
-        {#if promptBar}
+        {#if unifiedPrompt}
+          <div class="prompt-bar" data-unified-prompt="true">
+            {@render renderUnifiedPrompt(unifiedPrompt)}
+          </div>
+        {:else if promptBar}
           <div class="prompt-bar">
             {@render promptBar()}
           </div>
@@ -702,9 +770,82 @@
 
   .prompt-bar--docked {
     height: auto;
-    min-height: 54px;
+    min-height: 44px;
     margin-bottom: 0;
-    justify-content: center;
+    justify-content: space-between;
+  }
+
+  .unified-prompt-left {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+    flex: 1 1 auto;
+  }
+
+  .unified-example-pill {
+    display: inline-flex;
+    align-items: center;
+    min-height: 28px;
+    padding: 3px 11px;
+    border-radius: var(--radius-full);
+    background-color: var(--av-sage-bg);
+    border: 1px solid var(--av-sage-bd);
+    color: var(--av-sage-fg);
+    font-size: 13px;
+    font-weight: 700;
+    line-height: 1.2;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
+  .unified-prompt-heading {
+    font-family: var(--font-display);
+    font-size: 22px;
+    font-weight: 700;
+    line-height: 1.24;
+    letter-spacing: -0.015em;
+    color: var(--color-text);
+    text-align: left;
+    min-width: 0;
+    margin: 0;
+  }
+
+  .unified-prompt-heading:focus {
+    outline: none;
+  }
+
+  .unified-prompt-heading:focus-visible {
+    outline: 2.5px solid var(--color-brand);
+    outline-offset: 4px;
+    border-radius: 6px;
+  }
+
+  .unified-prompt-heading--example {
+    font-size: 19px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+  }
+
+  .unified-prompt-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+  }
+
+  .unified-prompt-actions :global(.unified-prompt-action-btn) {
+    min-height: 44px;
+    min-width: 44px;
+    height: 44px;
+    padding: 0 14px 2px;
+    font-size: 14px;
+    font-weight: 600;
+  }
+
+  .unified-prompt-actions :global(.unified-prompt-action-btn--hidden) {
+    visibility: hidden;
+    pointer-events: none;
   }
 
   .stage-slot--docked {
@@ -947,7 +1088,27 @@
     }
 
     .prompt-bar--docked {
-      min-height: 52px;
+      min-height: 44px;
+    }
+
+    .unified-prompt-left {
+      gap: 7px;
+      flex-wrap: wrap;
+    }
+
+    .unified-prompt-heading {
+      font-size: 18px;
+      line-height: 1.2;
+    }
+
+    .unified-prompt-heading--example {
+      font-size: 15.5px;
+      line-height: 1.24;
+    }
+
+    .unified-prompt-actions :global(.unified-prompt-action-btn) {
+      padding: 0 11px 2px;
+      font-size: 13.5px;
     }
 
     .stage-slot--docked {
@@ -1061,7 +1222,7 @@
       padding: 6px 14px 8px;
       display: grid;
       grid-template-columns: minmax(420px, 1.32fr) minmax(240px, 0.68fr);
-      grid-template-rows: 42px minmax(0, 1fr) 134px;
+      grid-template-rows: 44px minmax(0, 1fr) 134px;
       grid-template-areas:
         'prompt controls'
         'visual controls'
@@ -1080,10 +1241,27 @@
 
     .lesson-main--docked .prompt-bar--docked {
       grid-area: prompt;
-      min-height: 0;
-      height: 42px;
-      justify-content: flex-start;
+      min-height: 44px;
+      height: 44px;
+      justify-content: space-between;
       padding: 0 4px;
+    }
+
+    .lesson-main--docked .unified-prompt-heading {
+      font-size: 16.5px;
+      line-height: 1.18;
+    }
+
+    .lesson-main--docked .unified-prompt-heading--example {
+      font-size: 15px;
+      line-height: 1.18;
+    }
+
+    .lesson-main--docked .unified-prompt-actions :global(.unified-prompt-action-btn) {
+      min-height: 44px;
+      height: 44px;
+      padding: 0 12px 2px;
+      font-size: 13.5px;
     }
 
     .lesson-main--docked .footer-dock-slot {

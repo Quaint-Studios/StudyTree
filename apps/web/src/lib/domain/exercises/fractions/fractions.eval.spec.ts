@@ -814,15 +814,72 @@ describe('Fractions Curriculum Eval: 100-seed deterministic MVU simulation', () 
         // Determinism check: identical inputs produce identical initial state.
         expect(initFractions(spec, { sessionNumber: seed })).toEqual(state);
 
+        if (seed === 1) {
+          expect(state.phase).toBe('example');
+          expect(state.exampleOrigin).toBe('first-visit');
+          expect(state.exampleStep).toBe(1);
+          expect(state.seenExampleKinds).toEqual([]);
+        } else {
+          expect(state.phase).toBe('active');
+          expect(state.seenExampleKinds.length).toBeGreaterThan(0);
+        }
+
+        const seenKindsInRun = new Set<string>(seed > 1 ? state.seenExampleKinds : []);
         let guardSteps = 0;
         while (state.phase !== 'complete') {
           guardSteps += 1;
-          if (guardSteps > 80) {
+          if (guardSteps > 120) {
             throw new Error(`Deadlock detected on ${spec.slug} seed ${seed} persona ${persona}`);
+          }
+
+          if (state.phase === 'example') {
+            const examplePuzzle = getCurrentFractionsPuzzle(state);
+            expect(seed).toBe(1);
+            expect(seenKindsInRun.has(examplePuzzle.kind)).toBe(false);
+            if (state.puzzleIndex % 2 === 0) {
+              [state] = updateFractions(state, { type: 'AdvanceExampleStep' });
+              expect(state.exampleStep).toBe(2);
+              [state] = updateFractions(state, { type: 'StepBackExample' });
+              expect(state.exampleStep).toBe(1);
+              [state] = updateFractions(state, { type: 'AdvanceExampleStep' });
+              [state] = updateFractions(state, { type: 'AdvanceExampleStep' });
+            } else {
+              [state] = updateFractions(state, { type: 'SkipExample' });
+            }
+            expect(state.phase).toBe('active');
+            seenKindsInRun.add(examplePuzzle.kind);
           }
 
           assertAntiSpoilerOnActiveOrRetry(state);
           const puzzle = getCurrentFractionsPuzzle(state);
+
+          // Exercise mid-puzzle OpenExample -> CloseExample input preservation deterministically.
+          if (persona === 5 && rng() < 0.35) {
+            const snapBefore = {
+              cuts: state.cuts,
+              shaded: state.shaded,
+              pinPlaced: state.pinPlaced,
+              pinValue: state.pinValue,
+              selectedChoice: state.selectedChoice,
+              selectedMultiIds: state.selectedMultiIds,
+              orderSlots: state.orderSlots,
+            };
+            [state] = updateFractions(state, { type: 'OpenExample' });
+            expect(state.phase).toBe('example');
+            expect(state.exampleOrigin).toBe('mid-puzzle');
+            [state] = updateFractions(state, { type: 'AdvanceExampleStep' });
+            [state] = updateFractions(state, { type: 'CloseExample' });
+            expect(state.phase).toBe('active');
+            expect({
+              cuts: state.cuts,
+              shaded: state.shaded,
+              pinPlaced: state.pinPlaced,
+              pinValue: state.pinValue,
+              selectedChoice: state.selectedChoice,
+              selectedMultiIds: state.selectedMultiIds,
+              orderSlots: state.orderSlots,
+            }).toEqual(snapBefore);
+          }
 
           // Persona 5 sends randomized valid and hostile fuzz messages before solving cleanly.
           if (persona === 5) {

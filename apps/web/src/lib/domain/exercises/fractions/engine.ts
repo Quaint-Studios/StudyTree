@@ -32,10 +32,12 @@ import type {
   EquivBarPuzzleSpec,
   FractionsAttemptRecord,
   FractionsEffect,
+  FractionsExampleCopy,
   FractionsFeedback,
   FractionsLessonSpec,
   FractionsMissDetail,
   FractionsMsg,
+  FractionsPuzzleKind,
   FractionsPuzzleSpec,
   FractionsState,
   FractionsTransition,
@@ -46,6 +48,83 @@ import type {
 
 const EMPTY_EFFECTS: readonly FractionsEffect[] = Object.freeze([]);
 const EMPTY_SLOTS: OrderSlotsTuple = Object.freeze([null, null, null] as const);
+
+const FRACTIONS_EXAMPLE_COPY: Readonly<Record<FractionsPuzzleKind, FractionsExampleCopy>> =
+  Object.freeze({
+    'veiled-compare': Object.freeze({
+      step1Caption: '1/2 vs 1/6: more cuts make each piece smaller.',
+      step1CtaLabel: 'Reveal Both Bars',
+      step2Caption: '1/2 is wider than 1/6 because 2 cuts are larger than 6 cuts.',
+    }),
+    'broken-claim': Object.freeze({
+      step1Caption: 'Check whether all 3 pieces are the exact same size.',
+      step1CtaLabel: 'Compare to Equal Thirds',
+      step2Caption: 'Unequal pieces do not make thirds, even with 3 pieces.',
+    }),
+    'mystery-bar': Object.freeze({
+      step1Caption: 'Pick a cut size below, then tap pieces to match the top bar.',
+      step1CtaLabel: 'Shade 2 Fourths',
+      step2Caption: '2/4 matches the hidden 1/2 bar edge to edge.',
+    }),
+    'open-constraint': Object.freeze({
+      step1Caption: 'Pick a cut size and shade 1 piece between 1/5 and 1/2.',
+      step1CtaLabel: 'Try 1 Third',
+      step2Caption: '1/3 sits neatly between 1/5 and 1/2.',
+    }),
+    'tick-mistake': Object.freeze({
+      step1Caption: 'Count the equal spaces between 0 and 1, not the tick marks.',
+      step1CtaLabel: 'Count the Equal Spaces',
+      step2Caption: '2 marks create 3 equal spaces, so the first mark is 1/3.',
+    }),
+    'number-line': Object.freeze({
+      step1Caption: 'Tap or drag along the line to mark 1 of 3 equal jumps.',
+      step1CtaLabel: 'Place 1/3 on the Line',
+      step2Caption: 'Three equal jumps from 0 to 1 land 1/3 on the first jump.',
+    }),
+    'equiv-bar': Object.freeze({
+      step1Caption: 'Pick a cut size below to split the bar into 4ths.',
+      step1CtaLabel: 'Shade 2 Fourths',
+      step2Caption: '2 fourths reach the exact same edge as 1/2.',
+    }),
+    'multi-select-equiv': Object.freeze({
+      step1Caption: 'Tap every fraction card that covers the same length as 1/3.',
+      step1CtaLabel: 'Compare All Bars',
+      step2Caption: '2/6 and 3/9 line up with 1/3, while 2/5 is longer.',
+    }),
+    'duel-compare': Object.freeze({
+      step1Caption: 'Compare each fraction to the 1/2 landmark first.',
+      step1CtaLabel: 'Reveal Both Bars',
+      step2Caption: '1/3 is less than 1/2 and 3/4 is greater than 1/2, so 3/4 is larger.',
+    }),
+    'order-three': Object.freeze({
+      step1Caption: 'Place the three fraction tiles from smallest to largest.',
+      step1CtaLabel: 'Check Bar Lengths',
+      step2Caption: 'From smallest to largest: 1/6, then 1/4, then 1/2.',
+    }),
+  });
+
+export function getFractionsExampleCopy(kind: FractionsPuzzleKind): FractionsExampleCopy {
+  return FRACTIONS_EXAMPLE_COPY[kind];
+}
+
+function getUniquePuzzleKinds(spec: FractionsLessonSpec): readonly FractionsPuzzleKind[] {
+  const seen = new Set<FractionsPuzzleKind>();
+  const kinds: FractionsPuzzleKind[] = [];
+  for (const puzzle of spec.puzzles) {
+    if (!seen.has(puzzle.kind)) {
+      seen.add(puzzle.kind);
+      kinds.push(puzzle.kind);
+    }
+  }
+  return kinds;
+}
+
+function addSeenExampleKind(
+  seen: readonly FractionsPuzzleKind[],
+  kind: FractionsPuzzleKind,
+): readonly FractionsPuzzleKind[] {
+  return seen.includes(kind) ? seen : [...seen, kind];
+}
 
 function assertNever(value: never): never {
   throw new Error(`Unhandled fractions message: ${JSON.stringify(value)}`);
@@ -167,13 +246,17 @@ export function initFractions(
       ? Math.max(1, options.sessionNumber)
       : 1;
   const firstPuzzle = spec.puzzles[0];
+  const isFirstSession = sessionNumber === 1;
 
   return {
     spec,
     sessionNumber,
     puzzleIndex: 0,
     puzzleAttempt: 1,
-    phase: 'active',
+    phase: isFirstSession ? 'example' : 'active',
+    seenExampleKinds: isFirstSession ? [] : getUniquePuzzleKinds(spec),
+    exampleOrigin: 'first-visit',
+    exampleStep: 1,
     selectedChoice: null,
     cuts: getDefaultCutsForPuzzle(firstPuzzle),
     shaded: 0,
@@ -1030,12 +1113,16 @@ export function updateFractions(state: FractionsState, msg: FractionsMsg): Fract
       }
 
       const nextPuzzle = state.spec.puzzles[nextIndex];
+      const shouldShowExample =
+        state.sessionNumber === 1 && !state.seenExampleKinds.includes(nextPuzzle.kind);
       return [
         {
           ...state,
           puzzleIndex: nextIndex,
           puzzleAttempt: 1,
-          phase: 'active',
+          phase: shouldShowExample ? 'example' : 'active',
+          exampleOrigin: 'first-visit',
+          exampleStep: 1,
           selectedChoice: null,
           cuts: getDefaultCutsForPuzzle(nextPuzzle),
           shaded: 0,
@@ -1055,6 +1142,66 @@ export function updateFractions(state: FractionsState, msg: FractionsMsg): Fract
     case 'RestartLesson': {
       const restarted = initFractions(state.spec, { sessionNumber: state.sessionNumber + 1 });
       return [restarted, EMPTY_EFFECTS];
+    }
+
+    case 'AdvanceExampleStep': {
+      if (state.phase !== 'example') {
+        return [state, EMPTY_EFFECTS];
+      }
+      if (state.exampleStep === 1) {
+        return [{ ...state, exampleStep: 2 }, EMPTY_EFFECTS];
+      }
+      const puzzle = getCurrentFractionsPuzzle(state);
+      const returnPhase = state.feedback !== null ? 'feedback' : 'active';
+      return [
+        {
+          ...state,
+          phase: returnPhase,
+          exampleStep: 1,
+          seenExampleKinds: addSeenExampleKind(state.seenExampleKinds, puzzle.kind),
+        },
+        EMPTY_EFFECTS,
+      ];
+    }
+
+    case 'StepBackExample': {
+      if (state.phase !== 'example' || state.exampleStep !== 2) {
+        return [state, EMPTY_EFFECTS];
+      }
+      return [{ ...state, exampleStep: 1 }, EMPTY_EFFECTS];
+    }
+
+    case 'SkipExample':
+    case 'CloseExample': {
+      if (state.phase !== 'example') {
+        return [state, EMPTY_EFFECTS];
+      }
+      const puzzle = getCurrentFractionsPuzzle(state);
+      const returnPhase = state.feedback !== null ? 'feedback' : 'active';
+      return [
+        {
+          ...state,
+          phase: returnPhase,
+          exampleStep: 1,
+          seenExampleKinds: addSeenExampleKind(state.seenExampleKinds, puzzle.kind),
+        },
+        EMPTY_EFFECTS,
+      ];
+    }
+
+    case 'OpenExample': {
+      if (state.phase !== 'active' && state.phase !== 'feedback') {
+        return [state, EMPTY_EFFECTS];
+      }
+      return [
+        {
+          ...state,
+          phase: 'example',
+          exampleOrigin: 'mid-puzzle',
+          exampleStep: 1,
+        },
+        EMPTY_EFFECTS,
+      ];
     }
 
     default:

@@ -652,16 +652,16 @@ const NAMED_LATEX_KEY_MAP: Readonly<Record<string, string>> = Object.freeze({
 export const EXAMPLE_FORMAT_LATEX_KEYS: Readonly<
   Record<PreAlgebraExampleFormat, readonly string[]>
 > = Object.freeze({
-  'rule-machine': ['x=5', '2x+3', '2(5)+3=13'],
-  'broken-claim': ['x=1', '1+2=3', 'x=2', '2+2=4'],
-  'tile-builder': ['2x+1', 'x', '-x'],
+  'rule-machine': ['x=5', '2x+3', '2(5)+3', '2(5)+3=13'],
+  'broken-claim': ['x+2', 'x=1', '1+2=3', 'x=2', '2+2=4'],
+  'tile-builder': ['0', '2x+1', '3x-x+1', 'x', '-x'],
   'constraint-builder': ['x=3', '2x+5', '2(3)+5=11'],
   'multi-select-equiv': ['2x', 'x+x', '2+x', 'x=3'],
-  'tile-simplify-choice': ['2x', '2', 'x+2+x=2x+2'],
-  'area-distribute': ['2', 'x', '+1', '2x', '+2', '2(x+1)=2x+2'],
-  'balance-predict': ['4+3=?+1', '4+3=7', '6+1=7'],
-  'stepper-pan': ['x+2=6', 'x=4', '4+2=6'],
-  'stepper-signed': ['x-2=4', 'x=6', '6-2=4'],
+  'tile-simplify-choice': ['x+2+x', '2x+2', '2x', '2', '4x', 'x+3', 'x+2+x=2x+2'],
+  'area-distribute': ['2(x+1)', '2', 'x', '+1', '2x', '+2', '2(x+1)=2x+2'],
+  'balance-predict': ['4+3=?+1', '4+3=6+1', '4+3=7', '6+1=7'],
+  'stepper-pan': ['x+2=6', 'x+2', '6', 'x=4', 'x', '4', '4+2=6'],
+  'stepper-signed': ['x-2=4', 'x-2', '4', 'x=6', 'x', '6', '6-2=4'],
 });
 
 export const REGISTERED_PREALGEBRA_SPEC_IDS: readonly PreAlgebraSpecId[] = Object.freeze([
@@ -2832,9 +2832,10 @@ export function resolveDefaultExampleFormat(puzzle: PreAlgebraPuzzleSpec): PreAl
 
 /**
  * Deterministically collects every static and dynamic allowlisted expression key
- * required for server-side KaTeX pre-rendering across the intro, worked-example modals,
- * puzzle prompts, choices, area regions, tile-builder combinations, constraint-builder
- * rule combinations (`a*x + b`), DAG equation nodes, and substitution checks.
+ * required for server-side KaTeX pre-rendering across in-stage worked examples,
+ * optional legacy intro specs, puzzle prompts, choices, area regions, tile-builder
+ * combinations, constraint-builder rule combinations (`a*x + b`), DAG equation nodes,
+ * and substitution checks.
  */
 export function collectPreAlgebraSpecLatexKeys(
   spec: PreAlgebraLessonSpec,

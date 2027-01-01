@@ -1631,10 +1631,25 @@ function compareFractionKeys(a: string, b: string): number {
   return aNum - bNum;
 }
 
+const EXAMPLE_KATEX_KEYS_BY_KIND: Readonly<Record<FractionsPuzzleKind, readonly string[]>> =
+  Object.freeze({
+    'veiled-compare': Object.freeze(['1/2', '1/6']),
+    'broken-claim': Object.freeze(['1/3']),
+    'mystery-bar': Object.freeze(['1/2', '0/4', '2/4']),
+    'open-constraint': Object.freeze(['0/3', '0/4', '1/2', '1/3', '1/5']),
+    'tick-mistake': Object.freeze(['0', '1', '1/3']),
+    'number-line': Object.freeze(['0', '1', '1/3']),
+    'equiv-bar': Object.freeze(['1/2', '0/4', '2/4']),
+    'multi-select-equiv': Object.freeze(['0', '1', '1/3', '2/5', '2/6', '3/9']),
+    'duel-compare': Object.freeze(['0', '1', '1/2', '1/3', '3/4']),
+    'order-three': Object.freeze(['0', '1', '1/2', '1/4', '1/6']),
+  });
+
 /**
  * Deterministically collects every unique fraction and whole-number expression key
  * required for server-side KaTeX pre-rendering, including all dynamic Cut-Picker
- * numerator/denominator badge keys (0/d .. d/d) for unlocked denominators.
+ * numerator/denominator badge keys (0/d .. d/d) for unlocked denominators and all
+ * in-stage worked-example expression keys for each puzzle format present in the spec.
  */
 export function collectFractionsSpecLatexKeys(
   spec: FractionsLessonSpec,
@@ -1655,6 +1670,9 @@ export function collectFractionsSpecLatexKeys(
   for (const puzzle of spec.puzzles) {
     for (const key of puzzle.katexKeys) {
       keys.add(key);
+    }
+    for (const exampleKey of EXAMPLE_KATEX_KEYS_BY_KIND[puzzle.kind]) {
+      keys.add(exampleKey);
     }
 
     switch (puzzle.kind) {

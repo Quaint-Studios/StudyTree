@@ -1481,12 +1481,31 @@ describe('Subitizing MVU engine transitions, safety guards, and completion tiers
     expect(state.phase).toBe('teach');
     expect(state.teachStep).toBe(1);
 
-    // AdvanceTeach reveals step 2 and is idempotent.
+    // AdvanceTeach reveals step 2 and is idempotent; StepBackTeach returns to step 1 and is a no-op on step 1.
+    expect(updateSubitizing(state, { type: 'StepBackTeach' }).state).toBe(state);
     const stepped = updateSubitizing(state, { type: 'AdvanceTeach' });
     expect(stepped.state.phase).toBe('teach');
     expect(stepped.state.teachStep).toBe(2);
     expect(stepped.effects).toEqual([]);
     expect(updateSubitizing(stepped.state, { type: 'AdvanceTeach' }).state).toBe(stepped.state);
+
+    const steppedBack = updateSubitizing(stepped.state, { type: 'StepBackTeach' });
+    expect(steppedBack.state.phase).toBe('teach');
+    expect(steppedBack.state.teachStep).toBe(1);
+    expect(steppedBack.effects).toEqual([]);
+    expect(updateSubitizing(steppedBack.state, { type: 'StepBackTeach' }).state).toBe(
+      steppedBack.state,
+    );
+
+    // SkipTeach on step 1 exits identically to StartPractice in Flash mode.
+    const skippedFlash = updateSubitizing(steppedBack.state, { type: 'SkipTeach' });
+    const startedFromStep1 = updateSubitizing(steppedBack.state, { type: 'StartPractice' });
+    expect(skippedFlash).toEqual(startedFromStep1);
+    expect(skippedFlash.state.phase).toBe('flashing');
+    expect(skippedFlash.state.hasStartedPractice).toBe(true);
+    expect(skippedFlash.effects).toEqual([
+      { type: 'ScheduleFlashTimer', durationMs: SUBITIZING_DEFAULT_SPEC.rounds[0].flashMs },
+    ]);
 
     // StartPractice auto-flashes Round 1 directly in Flash mode without an intermediate ready veil.
     const started = updateSubitizing(stepped.state, { type: 'StartPractice' });
@@ -1561,10 +1580,16 @@ describe('Subitizing MVU engine transitions, safety guards, and completion tiers
       coldNoTeach.state,
     );
 
-    // Reduced-motion initial load opens teach directly at static step 2, and StartPractice enters awaiting-answer.
+    // Reduced-motion initial load opens teach directly at static step 2; StepBackTeach and SkipTeach work cleanly.
     const reducedTeach = initSubitizing({ seed: 42, prefersReducedMotion: true });
     expect(reducedTeach.state.phase).toBe('teach');
     expect(reducedTeach.state.teachStep).toBe(2);
+    const reducedBack = updateSubitizing(reducedTeach.state, { type: 'StepBackTeach' });
+    expect(reducedBack.state.phase).toBe('teach');
+    expect(reducedBack.state.teachStep).toBe(1);
+    const reducedSkip = updateSubitizing(reducedBack.state, { type: 'SkipTeach' });
+    expect(reducedSkip.state.phase).toBe('awaiting-answer');
+    expect(reducedSkip.effects).toEqual([]);
     const reducedStart = updateSubitizing(reducedTeach.state, { type: 'StartPractice' });
     expect(reducedStart.state.phase).toBe('awaiting-answer');
     expect(reducedStart.effects).toEqual([]);
@@ -1660,6 +1685,7 @@ describe('Subitizing MVU engine transitions, safety guards, and completion tiers
     const teachInit = initSubitizing({ seed: 11 }).state;
     expect(teachInit.phase).toBe('teach');
     for (const invalidTeachMsg of [
+      { type: 'StepBackTeach' as const },
       { type: 'StartFlash' as const },
       { type: 'FlashElapsed' as const },
       { type: 'PeekAgain' as const },
@@ -1677,6 +1703,8 @@ describe('Subitizing MVU engine transitions, safety guards, and completion tiers
     expect(state.phase).toBe('ready');
     for (const invalidMsg of [
       { type: 'AdvanceTeach' as const },
+      { type: 'StepBackTeach' as const },
+      { type: 'SkipTeach' as const },
       { type: 'StartPractice' as const },
       { type: 'FlashElapsed' as const },
       { type: 'PeekAgain' as const },
@@ -2954,24 +2982,101 @@ describe('Subitizing MVU engine transitions, safety guards, and completion tiers
     expect(fillState.phase).toBe('complete');
     expect(fillState.completionTier).toBe('strong');
 
-    // Restart, TrySteadyAndRestart, GraduateToFlashAndRestart, AdvanceTeach, and StartPractice reset roundAttempt to 1.
+    // Mid-round OpenTeach -> AdvanceTeach / StepBackTeach -> StartPractice / SkipTeach preserves roundAttempt and firstAttemptDiagnostic.
     let resetState = initSubitizing({ spec: twoFlashSpec, seed: 3 }).state;
-    ({ state: resetState } = playCurrentRound(resetState, 1));
+    ({ state: resetState } = playCurrentRound(resetState, 2, { latencyMs: 5000 }));
     ({ state: resetState } = updateSubitizing(resetState, { type: 'RetryRound' }));
     ({ state: resetState } = updateSubitizing(resetState, { type: 'FlashElapsed' }));
     expect(resetState.roundAttempt).toBe(2);
+    expect(resetState.firstAttemptDiagnostic).toBe('serial-counting-regression');
 
     const reopenedTeach = updateSubitizing(resetState, { type: 'OpenTeach' }).state;
     const advancedTeach = updateSubitizing(reopenedTeach, { type: 'AdvanceTeach' }).state;
-    expect(advancedTeach.roundAttempt).toBe(1);
+    expect(advancedTeach.roundAttempt).toBe(2);
+    expect(advancedTeach.firstAttemptDiagnostic).toBe('serial-counting-regression');
+    const backedTeach = updateSubitizing(advancedTeach, { type: 'StepBackTeach' }).state;
+    expect(backedTeach.teachStep).toBe(1);
+    expect(backedTeach.roundAttempt).toBe(2);
+    const resumedViaSkip = updateSubitizing(backedTeach, { type: 'SkipTeach' }).state;
+    expect(resumedViaSkip.roundAttempt).toBe(2);
+    expect(resumedViaSkip.firstAttemptDiagnostic).toBe('serial-counting-regression');
     const startedPractice = updateSubitizing(advancedTeach, { type: 'StartPractice' }).state;
-    expect(startedPractice.roundAttempt).toBe(1);
+    expect(startedPractice.roundAttempt).toBe(2);
+    expect(startedPractice.firstAttemptDiagnostic).toBe('serial-counting-regression');
 
+    // Restart, TrySteadyAndRestart, and GraduateToFlashAndRestart reset roundAttempt to 1.
     expect(updateSubitizing(resetState, { type: 'Restart' }).state.roundAttempt).toBe(1);
     const steadyRestart = updateSubitizing(resetState, { type: 'TrySteadyAndRestart' }).state;
     expect(steadyRestart.roundAttempt).toBe(1);
     const gradFlash = updateSubitizing(steadyRestart, { type: 'GraduateToFlashAndRestart' }).state;
     expect(gradFlash.roundAttempt).toBe(1);
+
+    // Mid-round OpenTeach -> SkipTeach / StartPractice preserves placedWellIndices, roundAttempt, firstAttemptDiagnostic, and selectedChoiceId.
+    const fillWithTeachSpec: SubitizingLessonSpec = {
+      ...u2l1Spec,
+      rounds: [u2l1Spec.rounds[2]!],
+    };
+    let midConstructive = initSubitizing({ spec: fillWithTeachSpec, seed: 14 }).state;
+    ({ state: midConstructive } = updateSubitizing(midConstructive, { type: 'SkipTeach' }));
+    expect(midConstructive.phase).toBe('awaiting-answer');
+    expect(midConstructive.placedWellIndices).toEqual([]);
+    ({ state: midConstructive } = updateSubitizing(midConstructive, {
+      type: 'ToggleWell',
+      wellIndex: 3,
+    }));
+    ({ state: midConstructive } = updateSubitizing(midConstructive, {
+      type: 'CheckConstructive',
+      nowMs: 1100,
+    }));
+    ({ state: midConstructive } = updateSubitizing(midConstructive, { type: 'RetryRound' }));
+    expect(midConstructive.roundAttempt).toBe(2);
+    expect(midConstructive.placedWellIndices).toEqual([3]);
+
+    const midTeach = updateSubitizing(midConstructive, { type: 'OpenTeach' }).state;
+    expect(midTeach.phase).toBe('teach');
+    const midTeachStep2 = updateSubitizing(midTeach, { type: 'AdvanceTeach' }).state;
+    const midTeachBack = updateSubitizing(midTeachStep2, { type: 'StepBackTeach' }).state;
+
+    const resumedSkip = updateSubitizing(midTeachBack, { type: 'SkipTeach' }).state;
+    expect(resumedSkip.phase).toBe('awaiting-answer');
+    expect(resumedSkip.placedWellIndices).toEqual([3]);
+    expect(resumedSkip.roundAttempt).toBe(2);
+    expect(resumedSkip.firstAttemptDiagnostic).toBe(midConstructive.firstAttemptDiagnostic);
+
+    const resumedStart = updateSubitizing(midTeachStep2, { type: 'StartPractice' }).state;
+    expect(resumedStart.phase).toBe('awaiting-answer');
+    expect(resumedStart.placedWellIndices).toEqual([3]);
+    expect(resumedStart.roundAttempt).toBe(2);
+    expect(resumedStart.firstAttemptDiagnostic).toBe(midConstructive.firstAttemptDiagnostic);
+
+    // Mid-round selectedChoiceId is also preserved across OpenTeach -> SkipTeach / StartPractice,
+    // while initial first-visit entry resets all transient fields to defaults.
+    const midWithSelected: SubitizingState = {
+      ...midTeach,
+      selectedChoiceId: 'match',
+      firstAttemptDiagnostic: 'grouping-blindness',
+    };
+    const resumedSelected = updateSubitizing(midWithSelected, { type: 'SkipTeach' }).state;
+    expect(resumedSelected.selectedChoiceId).toBe('match');
+    expect(resumedSelected.firstAttemptDiagnostic).toBe('grouping-blindness');
+    expect(resumedSelected.placedWellIndices).toEqual([3]);
+    expect(resumedSelected.roundAttempt).toBe(2);
+
+    const initialDirtyTeach: SubitizingState = {
+      ...initSubitizing({ spec: fillWithTeachSpec, seed: 14 }).state,
+      hasStartedPractice: false,
+      roundAttempt: 2,
+      firstAttemptDiagnostic: 'grouping-blindness',
+      placedWellIndices: [3],
+      selectedChoiceId: 'match',
+    };
+    const cleanFirstEntry = updateSubitizing(initialDirtyTeach, { type: 'SkipTeach' }).state;
+    expect(cleanFirstEntry.phase).toBe('awaiting-answer');
+    expect(cleanFirstEntry.hasStartedPractice).toBe(true);
+    expect(cleanFirstEntry.roundAttempt).toBe(1);
+    expect(cleanFirstEntry.firstAttemptDiagnostic).toBeNull();
+    expect(cleanFirstEntry.placedWellIndices).toEqual([]);
+    expect(cleanFirstEntry.selectedChoiceId).toBeNull();
 
     // Redundant SetSteadyMode(true) during Steady retry is a strict referential no-op.
     const steadyNoopManual = updateSubitizing(steadyUniform, {

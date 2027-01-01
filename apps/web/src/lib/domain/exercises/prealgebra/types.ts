@@ -21,7 +21,11 @@ export type PreAlgebraDiagnosticCode = PreAlgebraMisconceptionId;
 
 export type PreAlgebraReviewStatus = 'in-review' | 'human-reviewed' | 'released';
 
-export type PreAlgebraPhase = 'intro' | 'active' | 'feedback' | 'complete';
+export type PreAlgebraPhase = 'example' | 'active' | 'feedback' | 'complete';
+
+export type PreAlgebraExampleOrigin = 'first-visit' | 'mid-puzzle';
+
+export type PreAlgebraExampleStep = 1 | 2;
 
 export type PreAlgebraCompletionTier = 'strong' | 'growing' | 'tricky';
 
@@ -62,6 +66,17 @@ export type PreAlgebraExampleFormat =
   | 'balance-predict'
   | 'stepper-pan'
   | 'stepper-signed';
+
+export type PreAlgebraExampleKey = PreAlgebraExampleFormat | 'tile-builder:zero-pair';
+
+export interface PreAlgebraExampleCopy {
+  readonly format: PreAlgebraExampleFormat;
+  readonly exampleKey: PreAlgebraExampleKey;
+  readonly showZeroPairNote: boolean;
+  readonly step1Caption: string;
+  readonly step1CtaLabel: string;
+  readonly step2Caption: string;
+}
 
 export interface PreAlgebraExampleSpec {
   readonly format: PreAlgebraExampleFormat;
@@ -609,8 +624,9 @@ export interface PreAlgebraState {
   readonly puzzleIndex: number;
   readonly puzzleAttempt: number;
   readonly phase: PreAlgebraPhase;
-  readonly introDemoActive: boolean;
-  readonly exampleOpen: boolean;
+  readonly seenExampleFormats: readonly PreAlgebraExampleKey[];
+  readonly exampleOrigin: PreAlgebraExampleOrigin;
+  readonly exampleStep: PreAlgebraExampleStep;
   readonly selectedChoice: string | null;
   readonly testedProbeInputs: readonly number[];
   readonly activeProbeInput: number | null;
@@ -637,8 +653,9 @@ export interface PreAlgebraState {
 }
 
 export type PreAlgebraMsg =
-  | { readonly type: 'StartPractice' }
-  | { readonly type: 'ToggleIntroDemo' }
+  | { readonly type: 'AdvanceExampleStep' }
+  | { readonly type: 'StepBackExample' }
+  | { readonly type: 'SkipExample' }
   | { readonly type: 'OpenExample' }
   | { readonly type: 'CloseExample' }
   | { readonly type: 'SelectChoice'; readonly value: string }
@@ -842,15 +859,17 @@ export interface PreAlgebraGeometryVerification {
 
 export type PreAlgebraVisualState =
   | {
-      readonly kind: 'intro';
-      readonly intro: PreAlgebraIntroSpec;
-      readonly demoActive: boolean;
-      readonly activeInputValue: number | null;
-      readonly activeOutputValue: number | null;
+      readonly kind: 'example';
+      readonly format: PreAlgebraExampleFormat;
+      readonly exampleKey: PreAlgebraExampleKey;
+      readonly origin: PreAlgebraExampleOrigin;
+      readonly step: PreAlgebraExampleStep;
+      readonly copy: PreAlgebraExampleCopy;
+      readonly showZeroPairNote: boolean;
       readonly kinematics: RobervalKinematics | null;
       readonly leftPanLayout: PanTokenLayout | null;
       readonly rightPanLayout: PanTokenLayout | null;
-      readonly activeExample: null;
+      readonly signedZeroPairGeometry: SignedZeroPairGeometry | null;
       readonly hideActiveHelperCaption: false;
     }
   | {
@@ -862,7 +881,6 @@ export type PreAlgebraVisualState =
       readonly proofBars: readonly { readonly index: number; readonly label: string }[];
       readonly proofPill: string | null;
       readonly proofKey: string | null;
-      readonly activeExample: PreAlgebraExampleSpec | null;
       readonly hideActiveHelperCaption: boolean;
     }
   | {
@@ -874,7 +892,6 @@ export type PreAlgebraVisualState =
       readonly kinematics: RobervalKinematics | null;
       readonly leftPanLayout: PanTokenLayout | null;
       readonly rightPanLayout: PanTokenLayout | null;
-      readonly activeExample: PreAlgebraExampleSpec | null;
       readonly hideActiveHelperCaption: boolean;
     }
   | {
@@ -887,7 +904,6 @@ export type PreAlgebraVisualState =
       readonly testedInputs: readonly number[];
       readonly nextUntestedInput: number | null;
       readonly visibleLogRows: readonly (RuleMachineProbeRow & { readonly logged: boolean })[];
-      readonly activeExample: PreAlgebraExampleSpec | null;
       readonly hideActiveHelperCaption: boolean;
     }
   | {
@@ -897,7 +913,6 @@ export type PreAlgebraVisualState =
       readonly oneCount: number;
       readonly builtExprKey: string;
       readonly rackGeometry: TileRackGeometry;
-      readonly activeExample: PreAlgebraExampleSpec | null;
       readonly hideActiveHelperCaption: boolean;
     }
   | {
@@ -911,7 +926,6 @@ export type PreAlgebraVisualState =
       readonly evaluatedTotal: number | null;
       readonly builtExprKey: string | null;
       readonly substitutionCheckKey: string | null;
-      readonly activeExample: PreAlgebraExampleSpec | null;
       readonly hideActiveHelperCaption: boolean;
     }
   | {
@@ -921,7 +935,6 @@ export type PreAlgebraVisualState =
       readonly selectedIds: readonly string[];
       readonly amberCardIds: readonly string[];
       readonly proofRows: readonly MultiSelectAlgebraOption[];
-      readonly activeExample: PreAlgebraExampleSpec | null;
       readonly hideActiveHelperCaption: boolean;
     }
   | {
@@ -930,7 +943,6 @@ export type PreAlgebraVisualState =
       readonly showGroupedLanes: boolean;
       readonly scatteredGroups: readonly ScatteredTileGroup[];
       readonly groupedRackGeometry: TileRackGeometry | null;
-      readonly activeExample: PreAlgebraExampleSpec | null;
       readonly hideActiveHelperCaption: boolean;
     }
   | {
@@ -940,7 +952,6 @@ export type PreAlgebraVisualState =
       readonly leftPick: string | null;
       readonly rightPick: string | null;
       readonly areaGeometry: AreaCanvasGeometry;
-      readonly activeExample: PreAlgebraExampleSpec | null;
       readonly hideActiveHelperCaption: boolean;
     }
   | {
@@ -952,7 +963,6 @@ export type PreAlgebraVisualState =
       readonly zeroPairCancelled: boolean;
       readonly zeroPairGeometry: SignedZeroPairGeometry;
       readonly rackGeometry: TileRackGeometry;
-      readonly activeExample: PreAlgebraExampleSpec | null;
       readonly hideActiveHelperCaption: boolean;
     }
   | {
@@ -965,7 +975,6 @@ export type PreAlgebraVisualState =
       readonly kinematics: RobervalKinematics;
       readonly leftPanLayout: PanTokenLayout;
       readonly rightPanLayout: PanTokenLayout;
-      readonly activeExample: PreAlgebraExampleSpec | null;
       readonly hideActiveHelperCaption: boolean;
     }
   | {
@@ -985,6 +994,5 @@ export type PreAlgebraVisualState =
       readonly leftPanLayout: PanTokenLayout | null;
       readonly rightPanLayout: PanTokenLayout | null;
       readonly signedZeroPairGeometry: SignedZeroPairGeometry | null;
-      readonly activeExample: PreAlgebraExampleSpec | null;
       readonly hideActiveHelperCaption: boolean;
     };

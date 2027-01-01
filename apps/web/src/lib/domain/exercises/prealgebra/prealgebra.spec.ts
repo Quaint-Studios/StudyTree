@@ -23,6 +23,7 @@ import {
   formatLinearExprDisplay,
   formatLinearExprKey,
   getCurrentPreAlgebraPuzzle,
+  getPreAlgebraExampleCopy,
   getPreAlgebraVisualState,
   initPreAlgebra,
   isPreAlgebraSpecId,
@@ -33,6 +34,7 @@ import {
   PIVOT_UPPER,
   PREALGEBRA_PRACTICE_MODE,
   REGISTERED_PREALGEBRA_SPEC_IDS,
+  resolvePreAlgebraExampleKey,
   ROBERVAL_VIEWBOX,
   summarizePreAlgebraCompletion,
   updatePreAlgebra,
@@ -1852,6 +1854,7 @@ describe('Pre-Algebra lesson spec validation and security boundaries', () => {
     const l1 = parsePreAlgebraLessonSpec(createLesson1Raw());
     const map1 = collectPreAlgebraSpecLatexKeys(l1);
     expect(Object.hasOwn(map1, '2x+3')).toBe(true);
+    expect(Object.hasOwn(map1, '2(5)+3')).toBe(true);
     expect(Object.hasOwn(map1, '2(5)+3=13')).toBe(true);
     expect(Object.hasOwn(map1, '2(3)+3=9')).toBe(true);
     expect(Object.hasOwn(map1, '1(4)+10=14')).toBe(true);
@@ -1867,6 +1870,8 @@ describe('Pre-Algebra lesson spec validation and security boundaries', () => {
     expect(Object.hasOwn(map4, '3(x+2)=15')).toBe(true);
     expect(Object.hasOwn(map4, '3x+6=15')).toBe(true);
     expect(Object.hasOwn(map4, 'x+2=5')).toBe(true);
+    expect(Object.hasOwn(map4, 'x+2=6')).toBe(true);
+    expect(Object.hasOwn(map4, 'x-2=4')).toBe(true);
     expect(Object.hasOwn(map4, 'chk_l4_p6')).toBe(true);
     expect(Object.hasOwn(map4, 'chk_intro_l4')).toBe(true);
   });
@@ -2202,45 +2207,95 @@ describe('Pre-Algebra Roberval kinematics and manipulative geometry', () => {
 });
 
 describe('Pre-Algebra MVU state machine', () => {
-  it('opens on intro for session 1, toggles intro demo, starts practice, and auto-skips intro on RestartLesson', () => {
+  it('starts on Puzzle 1 in-stage worked example for session 1, supports 2-step flow, StepBack, SkipExample, auto-skip on repeat formats, and session 2 auto-skip', () => {
     const l1 = parsePreAlgebraLessonSpec(createLesson1Raw());
     let state = initPreAlgebra(l1);
-    expect(state.phase).toBe('intro');
+    expect(state.phase).toBe('example');
+    expect(state.puzzleIndex).toBe(0);
     expect(state.sessionNumber).toBe(1);
+    expect(state.exampleOrigin).toBe('first-visit');
+    expect(state.exampleStep).toBe(1);
+    expect(state.seenExampleFormats).toEqual([]);
+
+    // Puzzle inputs are strict referential no-ops while in phase 'example'.
+    expect(updatePreAlgebra(state, { type: 'SelectChoice', value: '12' })[0]).toBe(state);
+    expect(updatePreAlgebra(state, { type: 'StepBackExample' })[0]).toBe(state);
 
     let vis = getPreAlgebraVisualState(state);
-    expect(vis.kind).toBe('intro');
-    if (vis.kind === 'intro') {
-      expect(vis.activeInputValue).toBe(5);
-      expect(vis.activeOutputValue).toBe(13);
+    expect(vis.kind).toBe('example');
+    if (vis.kind === 'example') {
+      expect(vis.format).toBe('rule-machine');
+      expect(vis.step).toBe(1);
+      expect(vis.copy.step1Caption).toBe(
+        'Substitute x = 5 into 2x + 3 and multiply before adding.',
+      );
+      expect(vis.copy.step1CtaLabel).toBe('Run Input x = 5');
     }
 
-    [state] = updatePreAlgebra(state, { type: 'ToggleIntroDemo' });
+    // Step 1 -> Step 2 -> Step Back -> Step 2 -> active
+    [state] = updatePreAlgebra(state, { type: 'AdvanceExampleStep' });
+    expect(state.phase).toBe('example');
+    expect(state.exampleStep).toBe(2);
     vis = getPreAlgebraVisualState(state);
-    if (vis.kind === 'intro') {
-      expect(vis.activeInputValue).toBe(3);
-      expect(vis.activeOutputValue).toBe(9);
-    }
+    expect(vis.kind === 'example' && vis.step === 2).toBe(true);
 
-    [state] = updatePreAlgebra(state, { type: 'StartPractice' });
+    [state] = updatePreAlgebra(state, { type: 'StepBackExample' });
+    expect(state.phase).toBe('example');
+    expect(state.exampleStep).toBe(1);
+
+    [state] = updatePreAlgebra(state, { type: 'AdvanceExampleStep' });
+    [state] = updatePreAlgebra(state, { type: 'AdvanceExampleStep' });
     expect(state.phase).toBe('active');
     expect(state.puzzleIndex).toBe(0);
+    expect(state.seenExampleFormats).toEqual(['rule-machine']);
 
-    // Repeating StartPractice while active is a referential no-op.
-    const [sameState] = updatePreAlgebra(state, { type: 'StartPractice' });
-    expect(sameState).toBe(state);
+    // Repeating AdvanceExampleStep / SkipExample while active is a referential no-op.
+    expect(updatePreAlgebra(state, { type: 'AdvanceExampleStep' })[0]).toBe(state);
+    expect(updatePreAlgebra(state, { type: 'SkipExample' })[0]).toBe(state);
 
-    // RestartLesson increments sessionNumber and auto-skips intro straight to active.
+    // Solve P1 -> advance to P2 (broken-claim): opens first-visit example
+    [state] = updatePreAlgebra(state, { type: 'SelectChoice', value: '12' });
+    [state] = updatePreAlgebra(state, { type: 'SubmitAnswer' });
+    [state] = updatePreAlgebra(state, { type: 'AdvancePuzzle' });
+    expect(state.puzzleIndex).toBe(1);
+    expect(state.phase).toBe('example');
+    expect(state.exampleOrigin).toBe('first-visit');
+    expect(state.exampleStep).toBe(1);
+
+    // 1-click SkipExample records broken-claim and enters active
+    [state] = updatePreAlgebra(state, { type: 'SkipExample' });
+    expect(state.phase).toBe('active');
+    expect(state.seenExampleFormats).toEqual(['rule-machine', 'broken-claim']);
+
+    // Solve P2 -> advance to P3 (rule-machine-probe, same 'rule-machine' format as P1): AUTO-SKIPS straight to active!
+    [state] = updatePreAlgebra(state, { type: 'SelectChoice', value: 'no' });
+    [state] = updatePreAlgebra(state, { type: 'SubmitAnswer' });
+    [state] = updatePreAlgebra(state, { type: 'AdvancePuzzle' });
+    expect(state.puzzleIndex).toBe(2);
+    expect(state.phase).toBe('active');
+
+    // RestartLesson increments sessionNumber and auto-skips all examples straight to active.
     [state] = updatePreAlgebra(state, { type: 'RestartLesson' });
     expect(state.sessionNumber).toBe(2);
     expect(state.phase).toBe('active');
+    expect(state.seenExampleFormats).toContain('rule-machine');
+    expect(state.seenExampleFormats).toContain('broken-claim');
+    expect(state.seenExampleFormats).toContain('tile-builder');
+    expect(state.seenExampleFormats).toContain('constraint-builder');
+    expect(state.seenExampleFormats).toContain('multi-select-equiv');
 
-    // L3 intro emits scale lift-off effect when toggled.
+    // Stepper-pan emits scale lift-off effect on Step 1 -> Step 2; balance-predict emits level-lock.
     const l3 = parsePreAlgebraLessonSpec(createLesson3Raw());
-    const l3Intro = initPreAlgebra(l3);
-    const [l3Toggled, l3Effects] = updatePreAlgebra(l3Intro, { type: 'ToggleIntroDemo' });
-    expect(l3Toggled.introDemoActive).toBe(true);
-    expect(l3Effects).toEqual([
+    const l3p1 = initPreAlgebra(l3);
+    const [l3p1Step2, l3p1Effects] = updatePreAlgebra(l3p1, { type: 'AdvanceExampleStep' });
+    expect(l3p1Step2.exampleStep).toBe(2);
+    expect(l3p1Effects).toEqual([{ type: 'TriggerScaleAction', action: { kind: 'level-lock' } }]);
+
+    let l3p3 = advanceToPuzzle(l3, 2);
+    [l3p3] = updatePreAlgebra(l3p3, { type: 'OpenExample' });
+    const [l3p3Step2, l3p3Effects] = updatePreAlgebra(l3p3, { type: 'AdvanceExampleStep' });
+    expect(l3p3Step2.exampleStep).toBe(2);
+    expect(l3p3Effects).toEqual([
       {
         type: 'TriggerScaleAction',
         action: {
@@ -2252,27 +2307,145 @@ describe('Pre-Algebra MVU state machine', () => {
     ]);
   });
 
-  it('opens and closes worked examples cleanly and auto-closes them on commit and phase transitions', () => {
+  it('distinguishes standard tile-builder from zero-pair tile-builder and returns exact verbatim copy for all 11 variants', () => {
     const l1 = parsePreAlgebraLessonSpec(createLesson1Raw());
-    let state = initPreAlgebra(l1, { sessionNumber: 2 });
-    expect(state.exampleOpen).toBe(false);
+    const l2 = parsePreAlgebraLessonSpec(createLesson2Raw());
+    const l3 = parsePreAlgebraLessonSpec(createLesson3Raw());
+    const l4 = parsePreAlgebraLessonSpec(createLesson4Raw());
 
-    [state] = updatePreAlgebra(state, { type: 'OpenExample' });
-    expect(state.exampleOpen).toBe(true);
-    expect(getPreAlgebraVisualState(state).activeExample?.title).toBe('Evaluating a Rule Machine');
+    expect(resolvePreAlgebraExampleKey(l1.puzzles[3])).toBe('tile-builder');
+    expect(resolvePreAlgebraExampleKey(l2.puzzles[4])).toBe('tile-builder:zero-pair');
 
-    [state] = updatePreAlgebra(state, { type: 'CloseExample' });
-    expect(state.exampleOpen).toBe(false);
+    const cases: ReadonlyArray<
+      readonly [ReturnType<typeof getPreAlgebraExampleCopy>, string, string, string]
+    > = [
+      [
+        getPreAlgebraExampleCopy(l1.puzzles[0]),
+        'Substitute x = 5 into 2x + 3 and multiply before adding.',
+        'Run Input x = 5',
+        '2(5) + 3 equals 13.',
+      ],
+      [
+        getPreAlgebraExampleCopy(l1.puzzles[1]),
+        'Test more than one value of x to check an always claim.',
+        'Test x = 1 and x = 2',
+        'At x = 2, 2 + 2 = 4 is even, so one counterexample disproves it.',
+      ],
+      [
+        getPreAlgebraExampleCopy(l1.puzzles[3]),
+        'Place x-bars in the green lane and 1-tiles in the blue lane.',
+        'Build 2x + 1',
+        '2 green x-bars and 1 blue 1-tile model 2x + 1.',
+      ],
+      [
+        getPreAlgebraExampleCopy(l2.puzzles[4]),
+        'First cancel matching +x and -x tiles to 0, then build what stays.',
+        'Cancel Pair and Build',
+        'After cancelling +x and -x, 2x + 1 remains.',
+      ],
+      [
+        getPreAlgebraExampleCopy(l1.puzzles[4]),
+        'Pick x groups and extra ones that hit the target output at x = 3.',
+        'Test 2x + 5',
+        'At x = 3, 2(3) + 5 equals 11.',
+      ],
+      [
+        getPreAlgebraExampleCopy(l1.puzzles[5]),
+        'Select every card that matches 2x for any value of x.',
+        'Check Both at x = 3',
+        'x + x equals 6 like 2x, while 2 + x equals 5.',
+      ],
+      [
+        getPreAlgebraExampleCopy(l2.puzzles[0]),
+        'Group matching x-bars together and keep plain 1-tiles separate.',
+        'Group Matching Tiles',
+        'Two x-bars and two 1-tiles simplify to 2x + 2.',
+      ],
+      [
+        getPreAlgebraExampleCopy(l2.puzzles[2]),
+        'Tap each area box and multiply the outer factor by its top label.',
+        'Multiply Both Boxes',
+        '2 times x is 2x and 2 times 1 is +2, giving 2x + 2.',
+      ],
+      [
+        getPreAlgebraExampleCopy(l3.puzzles[0]),
+        'Both pans must hold the exact same total to stay level.',
+        'Balance Both Pans',
+        'Left pan totals 7, so 6 + 1 = 7 keeps the scale level.',
+      ],
+      [
+        getPreAlgebraExampleCopy(l3.puzzles[2]),
+        'x + 2 = 6: apply the same move to both pans to stay level.',
+        'Remove 2 From Both Pans',
+        'Both pans stay level, leaving x balanced with 4.',
+      ],
+      [
+        getPreAlgebraExampleCopy(l4.puzzles[3]),
+        'x - 2 = 4: add 2 to both sides to cancel -2 with a zero pair.',
+        'Add 2 to Both Sides',
+        'Adding 2 leaves x = 6, and 6 - 2 = 4 checks out.',
+      ],
+    ];
 
-    [state] = updatePreAlgebra(state, { type: 'OpenExample' });
-    [state] = updatePreAlgebra(state, { type: 'SelectChoice', value: '12' });
-    [state] = updatePreAlgebra(state, { type: 'SubmitAnswer' });
-    expect(state.exampleOpen).toBe(false);
+    for (const [copy, step1, cta, step2] of cases) {
+      expect(copy.step1Caption).toBe(step1);
+      expect(copy.step1CtaLabel).toBe(cta);
+      expect(copy.step2Caption).toBe(step2);
+    }
+  });
 
-    [state] = updatePreAlgebra(state, { type: 'OpenExample' });
-    expect(state.exampleOpen).toBe(true);
-    [state] = updatePreAlgebra(state, { type: 'AdvancePuzzle' });
-    expect(state.exampleOpen).toBe(false);
+  it('opens and closes mid-puzzle worked examples while preserving 100% of active puzzle inputs and feedback state', () => {
+    const l1 = parsePreAlgebraLessonSpec(createLesson1Raw());
+    const l2 = parsePreAlgebraLessonSpec(createLesson2Raw());
+    const l4 = parsePreAlgebraLessonSpec(createLesson4Raw());
+
+    // Preserve tile-builder + zero-pair state across OpenExample -> CloseExample
+    let zpState = advanceToPuzzle(l2, 4);
+    [zpState] = updatePreAlgebra(zpState, { type: 'CancelZeroPair' });
+    [zpState] = updatePreAlgebra(zpState, { type: 'AdjustTile', tile: 'x', delta: 1 });
+    [zpState] = updatePreAlgebra(zpState, { type: 'AdjustTile', tile: 'x', delta: 1 });
+    [zpState] = updatePreAlgebra(zpState, { type: 'AdjustTile', tile: 'one', delta: 1 });
+    [zpState] = updatePreAlgebra(zpState, { type: 'OpenExample' });
+    expect(zpState.phase).toBe('example');
+    expect(zpState.exampleOrigin).toBe('mid-puzzle');
+    expect(zpState.exampleStep).toBe(1);
+    const [zpStep2, zpEffects] = updatePreAlgebra(zpState, { type: 'AdvanceExampleStep' });
+    expect(zpEffects).toEqual([
+      { type: 'TriggerScaleAction', action: { kind: 'zero-pair-cancel', count: 1 } },
+    ]);
+    [zpState] = updatePreAlgebra(zpStep2, { type: 'CloseExample' });
+    expect(zpState.phase).toBe('active');
+    expect(zpState.zeroPairCancelled).toBe(true);
+    expect(zpState.xTileCount).toBe(2);
+    expect(zpState.oneTileCount).toBe(1);
+
+    // Preserve equation-stepper history + armed action across OpenExample -> AdvanceExampleStep x2
+    let stepState = advanceToPuzzle(l4, 5);
+    [stepState] = updatePreAlgebra(stepState, { type: 'SelectEquationStep', actionId: 'sub2x' });
+    [stepState] = updatePreAlgebra(stepState, { type: 'ApplyEquationStep' });
+    [stepState] = updatePreAlgebra(stepState, { type: 'SelectEquationStep', actionId: 'add7' });
+    [stepState] = updatePreAlgebra(stepState, { type: 'OpenExample' });
+    expect(stepState.phase).toBe('example');
+    [stepState] = updatePreAlgebra(stepState, { type: 'AdvanceExampleStep' });
+    [stepState] = updatePreAlgebra(stepState, { type: 'AdvanceExampleStep' });
+    expect(stepState.phase).toBe('active');
+    expect(stepState.currentStepNodeId).toBe('afterSub2x');
+    expect(stepState.selectedStepActionId).toBe('add7');
+    expect(stepState.stepHistory).toHaveLength(1);
+
+    // Preserve feedback phase and feedback object when opening example from feedback
+    let fbState = initPreAlgebra(l1, { sessionNumber: 2 });
+    [fbState] = updatePreAlgebra(fbState, { type: 'SelectChoice', value: '12' });
+    [fbState] = updatePreAlgebra(fbState, { type: 'SubmitAnswer' });
+    expect(fbState.phase).toBe('feedback');
+    const savedFeedback = fbState.feedback;
+    [fbState] = updatePreAlgebra(fbState, { type: 'OpenExample' });
+    expect(fbState.phase).toBe('example');
+    expect(fbState.exampleOrigin).toBe('mid-puzzle');
+    [fbState] = updatePreAlgebra(fbState, { type: 'CloseExample' });
+    expect(fbState.phase).toBe('feedback');
+    expect(fbState.feedback).toBe(savedFeedback);
+    expect(fbState.selectedChoice).toBe('12');
   });
 
   it('enforces anti-spoiler invariants across L1-P1, L1-P3, L1-P5, L1-P6, L2-P3/P4/P5, and L3-P1', () => {
@@ -2517,9 +2690,9 @@ describe('Pre-Algebra MVU state machine', () => {
     const l3 = parsePreAlgebraLessonSpec(createLesson3Raw());
     const l4 = parsePreAlgebraLessonSpec(createLesson4Raw());
 
-    // Static intros (L2, L4) ignore ToggleIntroDemo preserving referential equality.
-    const l2Intro = initPreAlgebra(l2);
-    expect(updatePreAlgebra(l2Intro, { type: 'ToggleIntroDemo' })[0]).toBe(l2Intro);
+    // StepBackExample is a referential no-op on step 1 or outside example phase.
+    const l2Init = initPreAlgebra(l2);
+    expect(updatePreAlgebra(l2Init, { type: 'StepBackExample' })[0]).toBe(l2Init);
 
     // L1-P4: AdjustTile clamping, decrement, collapsed miss, count miss, and Attempt-2 reveal.
     let s4 = advanceToPuzzle(l1, 3);

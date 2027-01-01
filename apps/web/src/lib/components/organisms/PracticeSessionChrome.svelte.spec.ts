@@ -250,4 +250,38 @@ describe('PracticeSessionChrome organism', () => {
 
     await view.unmount();
   });
+
+  it('renders unifiedPrompt with Example badge and >=44px action button across Desktop and Mobile Landscape', async () => {
+    await page.viewport(844, 390);
+    const onAction = vi.fn();
+
+    const view = await render(PracticeSessionChrome, {
+      lessonId: 'math-s2-09-u1-more-cuts-make-smaller-pieces',
+      title: 'Why More Cuts Shrink Each Piece',
+      meta: 'Stage 2 | Unit 1 | Lesson 1',
+      progressCurrent: 1,
+      progressTotal: 6,
+      stageVariant: 'spacious',
+      unifiedPrompt: {
+        text: '1/2 vs 1/6: more cuts make each piece smaller.',
+        isExample: true,
+        actionLabel: 'Skip Example',
+        actionIcon: 'none',
+        onAction,
+      },
+      stage: makeStaticSnippet('div', 'Bars stage', 'test-stage'),
+      footerDock: makeStaticSnippet('div', 'Dock', 'test-dock'),
+    });
+
+    await expect.element(page.getByText('Example', { exact: true })).toBeVisible();
+    const skipBtn = page.getByRole('button', { name: 'Skip Example' });
+    await expect.element(skipBtn).toBeVisible();
+    expect(
+      Math.round((await skipBtn.element()).getBoundingClientRect().height),
+    ).toBeGreaterThanOrEqual(44);
+    await skipBtn.click();
+    expect(onAction).toHaveBeenCalledTimes(1);
+
+    await view.unmount();
+  });
 });

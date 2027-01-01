@@ -1,27 +1,36 @@
 <script lang="ts">
   import { tick, untrack } from 'svelte';
-  import { ArrowRight, Check, Info } from '@lucide/svelte';
+  import { Check } from '@lucide/svelte';
   import {
     canSubmitFractionsAnswer,
+    computeEqualBarGeometry,
+    computeRefSplitOverlayFractions,
     formatFractionSpokenLabel,
     getCurrentFractionsPuzzle,
     getDefaultCutsForPuzzle,
+    getFractionsExampleCopy,
     getFractionsVisualState,
     initFractions,
+    NUMBER_LINE_ARC_VIEWBOX,
     updateFractions,
     type FractionsLessonSpec,
     type FractionsMsg,
     type FractionsState,
+    type NumberLineGeometry,
     type NumberLineStepDirection,
     type OrderSlotIndex,
+    type TickMistakeGeometry,
   } from '#lib/domain/exercises/fractions/index.ts';
+  import Button from '#lib/components/atoms/Button.svelte';
   import FractionExpression from '#lib/components/atoms/FractionExpression.svelte';
   import FractionBarSvg from '#lib/components/molecules/FractionBarSvg.svelte';
   import FractionCutPicker from '#lib/components/molecules/FractionCutPicker.svelte';
   import FractionNumberLineSvg from '#lib/components/molecules/FractionNumberLineSvg.svelte';
+  import LessonFeedbackCard from '#lib/components/molecules/LessonFeedbackCard.svelte';
   import PracticeSessionChrome, {
     type PracticeCompletionState,
     type PracticeNextLessonLink,
+    type PracticeUnifiedPromptState,
   } from '#lib/components/organisms/PracticeSessionChrome.svelte';
 
   type Props = {
@@ -39,35 +48,212 @@
     courseTitle?: string | null;
   };
 
-  interface TightBurstPip {
-    readonly tx: number;
-    readonly ty: number;
-    readonly rot: number;
-    readonly color: string;
-  }
-
   const ORDER_SLOT_LABELS = ['Smallest', 'Middle', 'Largest'] as const;
-  const BURST_COLORS = [
-    '#7ecf58',
-    '#38c2ff',
-    '#ffc436',
-    '#7ecf58',
-    '#38c2ff',
-    '#ffc436',
-    '#7ecf58',
-    '#38c2ff',
+
+  const NOOP = () => {};
+  const NOOP_CUT: (cuts: number) => void = () => {};
+
+  const EX_VEILED_TOP_BAR = computeEqualBarGeometry({ cuts: 2, shaded: 1, tone: 'leaf' });
+  const EX_VEILED_BOT_BAR = computeEqualBarGeometry({ cuts: 6, shaded: 1, tone: 'sky' });
+  const EX_VEILED_CHOICES = [
+    { value: '1/2', label: '1/2 is bigger', selected: true },
+    { value: '1/6', label: '1/6 is bigger', selected: false },
+    { value: 'same', label: 'Same size', selected: false },
   ] as const;
 
-  const TIGHT_BURST_PIPS: readonly TightBurstPip[] = Array.from({ length: 8 }, (_, index) => {
-    const angle = (index * Math.PI * 2) / 8;
-    const dist = index % 2 === 0 ? 18 : 14;
-    return {
-      tx: Math.round(Math.cos(angle) * dist),
-      ty: Math.round(Math.sin(angle) * dist),
-      rot: index * 45,
-      color: BURST_COLORS[index],
-    };
+  const EX_BROKEN_THIRDS = [0, 1, 2] as const;
+  const EX_BROKEN_PIECES = [
+    { index: 0, widthPct: 18, initialLeftPct: 0, stackedRowIndex: 0, isShaded: true },
+    { index: 1, widthPct: 48, initialLeftPct: 18, stackedRowIndex: 1, isShaded: false },
+    { index: 2, widthPct: 34, initialLeftPct: 66, stackedRowIndex: 2, isShaded: false },
+  ] as const;
+  const EX_BROKEN_CHOICES = [
+    { value: 'yes', label: 'Yes, it is 1/3', selected: false },
+    { value: 'no', label: 'No, it is not 1/3', selected: true },
+  ] as const;
+
+  const EX_MYSTERY_USER_STEP1 = computeEqualBarGeometry({ cuts: 4, shaded: 0, tone: 'sky' });
+  const EX_MYSTERY_USER_STEP2 = computeEqualBarGeometry({ cuts: 4, shaded: 2, tone: 'sky' });
+
+  const EX_OPEN_UPPER_BAR = computeEqualBarGeometry({ cuts: 2, shaded: 1, tone: 'leaf' });
+  const EX_OPEN_USER_STEP1 = computeEqualBarGeometry({ cuts: 3, shaded: 0, tone: 'sky' });
+  const EX_OPEN_USER_STEP2 = computeEqualBarGeometry({ cuts: 3, shaded: 1, tone: 'sky' });
+  const EX_OPEN_LOWER_BAR = computeEqualBarGeometry({ cuts: 5, shaded: 1, tone: 'leaf' });
+
+  const EX_TICK_MISTAKE_ENDPOINTS = [
+    { value: 0, pct: 0, label: '0', kind: 'major' as const },
+    { value: 1, pct: 100, label: '1', kind: 'major' as const },
+  ] as const;
+  const EX_TICK_MISTAKE_INTERIOR = [
+    { value: 1 / 3, pct: 33.3333, label: null, kind: 'interior' as const },
+    { value: 2 / 3, pct: 66.6667, label: null, kind: 'interior' as const },
+  ] as const;
+  const EX_TICK_MISTAKE_STEP1: TickMistakeGeometry = {
+    endpoints: EX_TICK_MISTAKE_ENDPOINTS,
+    interiorTicks: EX_TICK_MISTAKE_INTERIOR,
+    pinPct: 33.3333,
+    trueMarkerPct: null,
+    hopArcs: [],
+  };
+  const EX_TICK_MISTAKE_STEP2: TickMistakeGeometry = {
+    endpoints: EX_TICK_MISTAKE_ENDPOINTS,
+    interiorTicks: EX_TICK_MISTAKE_INTERIOR,
+    pinPct: 33.3333,
+    trueMarkerPct: 33.3333,
+    hopArcs: [
+      {
+        index: 0,
+        startPct: 0,
+        endPct: 33.3333,
+        x1: 0,
+        xm: 166.67,
+        x2: 333.33,
+        yBase: NUMBER_LINE_ARC_VIEWBOX.baseY,
+        yPeak: NUMBER_LINE_ARC_VIEWBOX.peakY,
+        tone: 'amber',
+        dashed: false,
+      },
+      {
+        index: 1,
+        startPct: 33.3333,
+        endPct: 66.6667,
+        x1: 333.33,
+        xm: 500,
+        x2: 666.67,
+        yBase: NUMBER_LINE_ARC_VIEWBOX.baseY,
+        yPeak: NUMBER_LINE_ARC_VIEWBOX.peakY,
+        tone: 'muted',
+        dashed: true,
+      },
+      {
+        index: 2,
+        startPct: 66.6667,
+        endPct: 100,
+        x1: 666.67,
+        xm: 833.33,
+        x2: 1000,
+        yBase: NUMBER_LINE_ARC_VIEWBOX.baseY,
+        yPeak: NUMBER_LINE_ARC_VIEWBOX.peakY,
+        tone: 'muted',
+        dashed: true,
+      },
+    ],
+  };
+  const EX_TICK_CHOICES = [
+    { value: 'ticks', label: 'Count the 2 tick marks', selected: false },
+    { value: 'spaces', label: 'Count the 3 equal spaces', selected: true },
+  ] as const;
+
+  const EX_NL_STEP1: NumberLineGeometry = {
+    maxVal: 1,
+    endpoints: EX_TICK_MISTAKE_ENDPOINTS,
+    pinPct: null,
+    attempt1Landmark: null,
+    proofTicks: [],
+    hopArcs: [],
+    targetPct: null,
+    wholePillLabel: null,
+  };
+  const EX_NL_STEP2: NumberLineGeometry = {
+    maxVal: 1,
+    endpoints: EX_TICK_MISTAKE_ENDPOINTS,
+    pinPct: 33.3333,
+    attempt1Landmark: null,
+    proofTicks: [
+      { value: 1 / 3, pct: 33.3333, label: null, kind: 'proof' },
+      { value: 2 / 3, pct: 66.6667, label: null, kind: 'proof' },
+    ],
+    hopArcs: [
+      {
+        index: 0,
+        startPct: 0,
+        endPct: 33.3333,
+        x1: 0,
+        xm: 166.67,
+        x2: 333.33,
+        yBase: NUMBER_LINE_ARC_VIEWBOX.baseY,
+        yPeak: NUMBER_LINE_ARC_VIEWBOX.peakY,
+        tone: 'leaf',
+        dashed: false,
+      },
+      {
+        index: 1,
+        startPct: 33.3333,
+        endPct: 66.6667,
+        x1: 333.33,
+        xm: 500,
+        x2: 666.67,
+        yBase: NUMBER_LINE_ARC_VIEWBOX.baseY,
+        yPeak: NUMBER_LINE_ARC_VIEWBOX.peakY,
+        tone: 'sky',
+        dashed: true,
+      },
+      {
+        index: 2,
+        startPct: 66.6667,
+        endPct: 100,
+        x1: 666.67,
+        xm: 833.33,
+        x2: 1000,
+        yBase: NUMBER_LINE_ARC_VIEWBOX.baseY,
+        yPeak: NUMBER_LINE_ARC_VIEWBOX.peakY,
+        tone: 'sky',
+        dashed: true,
+      },
+    ],
+    targetPct: 33.3333,
+    wholePillLabel: null,
+  };
+
+  const EX_EQUIV_REF_STEP1 = computeEqualBarGeometry({ cuts: 2, shaded: 1, tone: 'leaf' });
+  const EX_EQUIV_REF_STEP2 = computeEqualBarGeometry({
+    cuts: 2,
+    shaded: 1,
+    tone: 'leaf',
+    overlayFractions: computeRefSplitOverlayFractions(2, 4),
   });
+  const EX_EQUIV_USER_STEP1 = computeEqualBarGeometry({ cuts: 4, shaded: 0, tone: 'sky' });
+  const EX_EQUIV_USER_STEP2 = computeEqualBarGeometry({ cuts: 4, shaded: 2, tone: 'sky' });
+
+  const EX_MS_OPTIONS = [
+    {
+      id: '2/6',
+      isMatch: true,
+      bar: computeEqualBarGeometry({ cuts: 6, shaded: 2, tone: 'leaf' }),
+      shortfallRangePct: null,
+    },
+    {
+      id: '2/5',
+      isMatch: false,
+      bar: computeEqualBarGeometry({ cuts: 5, shaded: 2, tone: 'sky' }),
+      shortfallRangePct: [33.3333, 40] as const,
+    },
+    {
+      id: '3/9',
+      isMatch: true,
+      bar: computeEqualBarGeometry({ cuts: 9, shaded: 3, tone: 'leaf' }),
+      shortfallRangePct: null,
+    },
+  ] as const;
+
+  const EX_DUEL_LEFT_BAR = computeEqualBarGeometry({ cuts: 3, shaded: 1, tone: 'leaf' });
+  const EX_DUEL_RIGHT_BAR = computeEqualBarGeometry({ cuts: 4, shaded: 3, tone: 'sky' });
+  const EX_DUEL_CHOICES = [
+    { value: '1/3', label: '1/3 is bigger', selected: false },
+    { value: '3/4', label: '3/4 is bigger', selected: true },
+    { value: 'equal', label: 'They are equal', selected: false },
+  ] as const;
+
+  const EX_ORDER_TILES = [
+    { id: '1/6', tone: 'leaf' as const, fillPct: 16.6667 },
+    { id: '1/4', tone: 'sky' as const, fillPct: 25 },
+    { id: '1/2', tone: 'amber' as const, fillPct: 50 },
+  ] as const;
+  const EX_ORDER_RULER_TICKS = [
+    { label: '0', pct: 0 },
+    { label: '1/2', pct: 50 },
+    { label: '1', pct: 100 },
+  ] as const;
 
   function sanitizeDomToken(value: string): string {
     return value.replace(/[^a-zA-Z0-9_-]/g, '-');
@@ -142,6 +328,8 @@
 
   const currentPuzzle = $derived(getCurrentFractionsPuzzle(lessonState));
   const visualState = $derived(getFractionsVisualState(lessonState));
+  const exampleCopy = $derived(getFractionsExampleCopy(currentPuzzle.kind));
+  const isExample = $derived(lessonState.phase === 'example');
   const isComplete = $derived(lessonState.phase === 'complete');
   const isFeedback = $derived(lessonState.phase === 'feedback' && lessonState.feedback !== null);
   const isCorrectFeedback = $derived(isFeedback && lessonState.feedback?.outcome === 'correct');
@@ -149,6 +337,41 @@
   const isRevealMissFeedback = $derived(
     isFeedback && lessonState.feedback?.outcome === 'reveal-miss',
   );
+  const examplePrimaryLabel = $derived(
+    lessonState.exampleStep === 1
+      ? exampleCopy.step1CtaLabel
+      : lessonState.exampleOrigin === 'mid-puzzle'
+        ? 'Resume Practice'
+        : 'Start Practice',
+  );
+  const unifiedPrompt = $derived.by<PracticeUnifiedPromptState | null>(() => {
+    if (isComplete) {
+      return null;
+    }
+    if (isExample) {
+      return {
+        text: lessonState.exampleStep === 1 ? exampleCopy.step1Caption : exampleCopy.step2Caption,
+        headingId: `${safePrefix}-prompt-heading`,
+        isExample: true,
+        exampleBadgeLabel: 'Example',
+        actionLabel:
+          lessonState.exampleOrigin === 'mid-puzzle' ? 'Back to Practice' : 'Skip Example',
+        actionId: `${safePrefix}-prompt-action`,
+        actionIcon: 'none',
+        actionHidden: lessonState.exampleOrigin === 'first-visit' && lessonState.exampleStep === 2,
+        onAction: handleSkipOrCloseExample,
+      };
+    }
+    return {
+      text: currentPuzzle.prompt,
+      headingId: `${safePrefix}-prompt-heading`,
+      isExample: false,
+      actionLabel: 'See Example',
+      actionId: `${safePrefix}-prompt-action`,
+      actionIcon: 'book',
+      onAction: handleOpenExample,
+    };
+  });
   const canSubmit = $derived(canSubmitFractionsAnswer(lessonState));
   const defaultCuts = $derived(getDefaultCutsForPuzzle(currentPuzzle));
   const canResetBar = $derived(
@@ -245,9 +468,16 @@
     ) {
       selectedOrderTileId = null;
       dragOverSlotIndex = null;
+    } else if (msg.type === 'OpenExample') {
+      dragOverSlotIndex = null;
     }
 
-    if (msg.type === 'SubmitAnswer') {
+    if (
+      msg.type === 'SubmitAnswer' ||
+      msg.type === 'AdvanceExampleStep' ||
+      msg.type === 'StepBackExample' ||
+      msg.type === 'OpenExample'
+    ) {
       commitAnimKey += 1;
     }
 
@@ -383,6 +613,26 @@
 
   function handleRestart() {
     dispatch({ type: 'RestartLesson' });
+  }
+
+  function handleOpenExample() {
+    dispatch({ type: 'OpenExample' });
+  }
+
+  function handleSkipOrCloseExample() {
+    dispatch(
+      lessonState.exampleOrigin === 'mid-puzzle'
+        ? { type: 'CloseExample' }
+        : { type: 'SkipExample' },
+    );
+  }
+
+  function handleAdvanceExampleStep() {
+    dispatch({ type: 'AdvanceExampleStep' });
+  }
+
+  function handleStepBackExample() {
+    dispatch({ type: 'StepBackExample' });
   }
 
   function getFirstUnplacedTileId(slots: readonly (string | null)[]): string | null {
@@ -558,6 +808,24 @@
       return;
     }
 
+    if (lessonState.phase === 'example') {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        handleSkipOrCloseExample();
+        return;
+      }
+      if (event.key === 'Enter') {
+        const activeControl = target?.closest(
+          'a[href], button:not(:disabled), [role="button"], [role="slider"]',
+        ) as HTMLElement | null;
+        if (!activeControl) {
+          event.preventDefault();
+          handleAdvanceExampleStep();
+        }
+      }
+      return;
+    }
+
     if (
       lessonState.phase === 'active' &&
       (currentPuzzle.kind === 'veiled-compare' ||
@@ -665,22 +933,42 @@
     {#each choices as choice, idx (choice.value)}
       {@const isSelected = lessonState.selectedChoice === choice.value}
       {@const isMissChoice = isSelected && isFeedback && !isCorrectFeedback}
-      <button
-        type="button"
+      <Button
+        variant={isMissChoice ? 'miss' : isSelected ? 'selected' : 'outline'}
+        size="lg"
         id="{safePrefix}-choice-{idx}"
-        class="kc-btn choice-btn {isMissChoice
-          ? 'kc-btn--miss'
-          : isSelected
-            ? 'kc-btn--selected'
-            : 'kc-btn--outline'}"
+        class="choice-btn"
         role="radio"
         aria-checked={isSelected}
         disabled={lessonState.phase !== 'active'}
         onclick={() => handleSelectChoice(choice.value)}
-        onkeydown={(event) => handleChoiceKeydown(event, idx, choices)}
+        onkeydown={(event: KeyboardEvent) => handleChoiceKeydown(event, idx, choices)}
       >
         {choice.label}
-      </button>
+      </Button>
+    {/each}
+  </div>
+{/snippet}
+
+{#snippet exampleChoiceControls(
+  choices: readonly {
+    readonly value: string;
+    readonly label: string;
+    readonly selected: boolean;
+  }[],
+)}
+  <div class="choices-grid choices-grid--{choices.length}" aria-hidden="true">
+    {#each choices as choice (choice.value)}
+      <Button
+        variant={choice.selected ? 'selected' : 'outline'}
+        size="lg"
+        class="choice-btn"
+        tabindex={-1}
+        disabled={true}
+        data-example-highlighted={choice.selected ? 'true' : undefined}
+      >
+        {choice.label}
+      </Button>
     {/each}
   </div>
 {/snippet}
@@ -702,20 +990,647 @@
     {courseHref}
     {courseTitle}
     {nextLesson}
+    {unifiedPrompt}
     completion={chromeCompletion}
     class="fractions-lesson"
   >
-    {#snippet promptBar()}
-      <h2 class="prompt-heading">{currentPuzzle.prompt}</h2>
-    {/snippet}
-
     {#snippet stage()}
       <div
         class="stage-shell"
+        class:stage-shell--example={isExample}
         data-puzzle-id={currentPuzzle.id}
         data-puzzle-kind={currentPuzzle.kind}
+        data-example-stage={isExample ? currentPuzzle.kind : undefined}
+        data-example-step={isExample ? lessonState.exampleStep : undefined}
       >
-        {#if currentPuzzle.kind === 'veiled-compare' && visualState.kind === 'veiled-compare'}
+        {#if isExample}
+          {#if currentPuzzle.kind === 'veiled-compare'}
+            {@const isStep2 = lessonState.exampleStep === 2}
+            <div class="stage-visual">
+              <div class="bars-stage">
+                <div class="callout-lane">
+                  {#if isStep2}
+                    {#key commitAnimKey}
+                      <div class="proof-pill proof-pill--leaf proof-pill--fade" style:left="50%">
+                        1/2 is wider than 1/6
+                      </div>
+                    {/key}
+                  {/if}
+                </div>
+
+                <div class="bars-body">
+                  <div class="bars-guides-layer">
+                    {#if isStep2}
+                      {#key commitAnimKey}
+                        <div
+                          class="guide-vline guide-vline--leaf guide-vline--grow"
+                          style:left="50%"
+                        ></div>
+                      {/key}
+                    {/if}
+                  </div>
+
+                  <div class="bar-row">
+                    <FractionBarSvg
+                      tone="leaf"
+                      veiled={!isStep2}
+                      geometry={isStep2 ? EX_VEILED_TOP_BAR : null}
+                      animateShutterReveal={isStep2}
+                      shutterDelayMs={0}
+                    />
+                    <div class="bar-badge bar-badge--leaf">
+                      <FractionExpression exprKey="1/2" {renderedMathMap} size="md" />
+                    </div>
+                  </div>
+
+                  <div class="bar-row">
+                    <FractionBarSvg
+                      tone="sky"
+                      veiled={!isStep2}
+                      geometry={isStep2 ? EX_VEILED_BOT_BAR : null}
+                      animateShutterReveal={isStep2}
+                      shutterDelayMs={40}
+                    />
+                    <div class="bar-badge bar-badge--sky">
+                      <FractionExpression exprKey="1/6" {renderedMathMap} size="md" />
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="stage-controls">
+              {@render exampleChoiceControls(EX_VEILED_CHOICES)}
+            </div>
+          {:else if currentPuzzle.kind === 'broken-claim'}
+            {@const isStep2 = lessonState.exampleStep === 2}
+            <div class="stage-visual">
+              <div class="claim-wrap">
+                <p class="claim-context">Sam shaded 1 of 3 pieces and called it 1/3.</p>
+
+                <div class="a2-arena-wrap">
+                  <div class="a2-callout-lane">
+                    {#if isStep2}
+                      <span class="a2-section-label a2-reveal-fade">Equal thirds</span>
+                    {/if}
+                  </div>
+
+                  <div class="a2-arena">
+                    <div class="a2-whole-frame" class:is-faded={isStep2} aria-hidden="true"></div>
+
+                    {#if isStep2}
+                      <div
+                        class="a2-ref-bar a2-ref-bar--thirds a2-reveal-fade"
+                        aria-label="Reference whole bar split into 3 equal thirds"
+                      >
+                        {#each EX_BROKEN_THIRDS as thirdIdx (thirdIdx)}
+                          <div class="a2-ref-cell {thirdIdx === 0 ? 'a2-ref-cell--first' : ''}">
+                            1/3
+                          </div>
+                        {/each}
+                      </div>
+
+                      <div class="a2-stack-label a2-reveal-fade">Sam's 3 pieces</div>
+                    {/if}
+
+                    {#each EX_BROKEN_PIECES as piece (piece.index)}
+                      <div
+                        class="a2-piece {piece.isShaded ? 'a2-piece--shaded' : 'a2-piece--plain'}"
+                        class:is-stacked={isStep2}
+                        style:--start-left="{piece.initialLeftPct}%"
+                        style:--piece-width="calc({piece.widthPct}% - 2px)"
+                        style:--piece-idx={piece.stackedRowIndex}
+                      ></div>
+                    {/each}
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="stage-controls">
+              {@render exampleChoiceControls(EX_BROKEN_CHOICES)}
+            </div>
+          {:else if currentPuzzle.kind === 'mystery-bar'}
+            {@const isStep2 = lessonState.exampleStep === 2}
+            <div class="stage-visual">
+              <div class="bars-stage">
+                <div class="callout-lane">
+                  {#if isStep2}
+                    {#key commitAnimKey}
+                      <div class="proof-pill proof-pill--leaf proof-pill--fade" style:left="50%">
+                        2/4 = 1/2
+                      </div>
+                    {/key}
+                  {/if}
+                </div>
+
+                <div class="bars-body">
+                  <div class="bars-guides-layer" class:is-slid={isStep2}>
+                    {#if isStep2}
+                      {#key commitAnimKey}
+                        <div
+                          class="guide-vline guide-vline--leaf guide-vline--fade"
+                          style:left="50%"
+                        ></div>
+                      {/key}
+                    {/if}
+                  </div>
+
+                  <div class="bar-row">
+                    <FractionBarSvg
+                      variant="mystery"
+                      mysteryTargetPct={50}
+                      mysteryCuts={2}
+                      showMysteryCuts={isStep2}
+                    />
+                    <div class="bar-badge {isStep2 ? 'bar-badge--leaf' : 'bar-badge--amber'}">
+                      {#if isStep2}
+                        <FractionExpression exprKey="1/2" {renderedMathMap} size="md" />
+                      {:else}
+                        ?
+                      {/if}
+                    </div>
+                  </div>
+
+                  <div class="bar-row bar-row--user" class:is-slid-row={isStep2}>
+                    <FractionBarSvg
+                      interactive={false}
+                      geometry={isStep2 ? EX_MYSTERY_USER_STEP2 : EX_MYSTERY_USER_STEP1}
+                    />
+                    <div class="bar-badge {isStep2 ? 'bar-badge--sky' : 'bar-badge--muted'}">
+                      <FractionExpression
+                        exprKey={isStep2 ? '2/4' : '0/4'}
+                        {renderedMathMap}
+                        size="md"
+                      />
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="stage-controls" aria-hidden="true">
+              <FractionCutPicker
+                cutOptions={[2, 3, 4, 6]}
+                lockedCuts={[]}
+                selectedCuts={4}
+                disabled={true}
+                canReset={false}
+                onSelectCut={NOOP_CUT}
+                onStartOver={NOOP}
+              />
+            </div>
+          {:else if currentPuzzle.kind === 'open-constraint'}
+            {@const isStep2 = lessonState.exampleStep === 2}
+            <div class="stage-visual">
+              <div class="bars-stage">
+                <div class="callout-lane">
+                  {#if isStep2}
+                    {#key commitAnimKey}
+                      <div class="proof-pill proof-pill--leaf proof-pill--left proof-pill--fade">
+                        1/5 &lt; 1/3 &lt; 1/2
+                      </div>
+                    {/key}
+                  {/if}
+                </div>
+
+                <div class="bars-body bars-body--compact">
+                  <div class="bars-guides-layer">
+                    {#if isStep2}
+                      <div class="guide-vline guide-vline--subtle" style:left="20%"></div>
+                      <div
+                        class="guide-vline guide-vline--leaf guide-vline--fade"
+                        style:left="33.3333%"
+                      ></div>
+                      <div class="guide-vline guide-vline--subtle" style:left="50%"></div>
+                    {/if}
+                  </div>
+
+                  <div class="bar-row">
+                    <FractionBarSvg tone="leaf" geometry={EX_OPEN_UPPER_BAR} />
+                    <div class="bar-badge bar-badge--leaf">
+                      <FractionExpression exprKey="1/2" {renderedMathMap} size="md" />
+                    </div>
+                  </div>
+
+                  <div class="bar-row">
+                    <FractionBarSvg
+                      interactive={false}
+                      geometry={isStep2 ? EX_OPEN_USER_STEP2 : EX_OPEN_USER_STEP1}
+                    />
+                    <div class="bar-badge {isStep2 ? 'bar-badge--sky' : 'bar-badge--muted'}">
+                      <FractionExpression
+                        exprKey={isStep2 ? '1/3' : '0/3'}
+                        {renderedMathMap}
+                        size="md"
+                      />
+                    </div>
+                  </div>
+
+                  <div class="bar-row bar-row--lower" class:is-hidden-lane={!isStep2}>
+                    {#if isStep2}
+                      <FractionBarSvg tone="leaf" geometry={EX_OPEN_LOWER_BAR} />
+                      <div class="bar-badge bar-badge--leaf">
+                        <FractionExpression exprKey="1/5" {renderedMathMap} size="md" />
+                      </div>
+                    {:else}
+                      <div class="bar-lane-placeholder"></div>
+                      <div class="bar-badge-placeholder"></div>
+                    {/if}
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="stage-controls" aria-hidden="true">
+              <FractionCutPicker
+                cutOptions={[2, 3, 4, 5, 6]}
+                lockedCuts={[]}
+                selectedCuts={3}
+                disabled={true}
+                canReset={false}
+                onSelectCut={NOOP_CUT}
+                onStartOver={NOOP}
+              />
+            </div>
+          {:else if currentPuzzle.kind === 'tick-mistake'}
+            {@const isStep2 = lessonState.exampleStep === 2}
+            <div class="stage-visual">
+              <div class="claim-wrap">
+                <p class="claim-context">2 interior tick marks divide 0 to 1 into equal spaces.</p>
+                <FractionNumberLineSvg
+                  variant="tick-mistake"
+                  tickMistakeGeometry={isStep2 ? EX_TICK_MISTAKE_STEP2 : EX_TICK_MISTAKE_STEP1}
+                  pinFraction={[1, 3]}
+                  trueFraction={[1, 3]}
+                  showProofArcs={isStep2}
+                  {commitAnimKey}
+                  {renderedMathMap}
+                />
+              </div>
+            </div>
+
+            <div class="stage-controls">
+              {@render exampleChoiceControls(EX_TICK_CHOICES)}
+            </div>
+          {:else if currentPuzzle.kind === 'number-line'}
+            {@const isStep2 = lessonState.exampleStep === 2}
+            <div class="stage-visual">
+              <FractionNumberLineSvg
+                variant="number-line"
+                numberLineGeometry={isStep2 ? EX_NL_STEP2 : EX_NL_STEP1}
+                targetNum={1}
+                targetDen={3}
+                pinPlaced={isStep2}
+                pinValue={1 / 3}
+                interactive={false}
+                isCorrect={isStep2}
+                showProofArcs={isStep2}
+                {commitAnimKey}
+                {renderedMathMap}
+              />
+            </div>
+
+            <div class="stage-controls">
+              <span class="nl-caption">
+                {isStep2 ? 'First jump lands on 1/3.' : 'Example: place 1/3 on the 0 to 1 line.'}
+              </span>
+            </div>
+          {:else if currentPuzzle.kind === 'equiv-bar'}
+            {@const isStep2 = lessonState.exampleStep === 2}
+            <div class="stage-visual">
+              <div class="bars-stage">
+                <div class="callout-lane">
+                  {#if isStep2}
+                    {#key commitAnimKey}
+                      <div class="proof-pill proof-pill--leaf proof-pill--fade" style:left="50%">
+                        1/2 = 2/4
+                      </div>
+                    {/key}
+                  {/if}
+                </div>
+
+                <div class="bars-body">
+                  <div class="bars-guides-layer" class:is-slid={isStep2}>
+                    {#if isStep2}
+                      {#key commitAnimKey}
+                        <div
+                          class="guide-vline guide-vline--leaf guide-vline--grow"
+                          style:left="50%"
+                        ></div>
+                      {/key}
+                    {/if}
+                  </div>
+
+                  <div class="bar-row">
+                    <FractionBarSvg
+                      tone="leaf"
+                      geometry={isStep2 ? EX_EQUIV_REF_STEP2 : EX_EQUIV_REF_STEP1}
+                      animateOverlay={isStep2}
+                    />
+                    <div class="bar-badge bar-badge--leaf">
+                      <FractionExpression exprKey="1/2" {renderedMathMap} size="md" />
+                    </div>
+                  </div>
+
+                  <div class="bar-row bar-row--user" class:is-slid-row={isStep2}>
+                    <FractionBarSvg
+                      interactive={false}
+                      geometry={isStep2 ? EX_EQUIV_USER_STEP2 : EX_EQUIV_USER_STEP1}
+                    />
+                    <div class="bar-badge {isStep2 ? 'bar-badge--sky' : 'bar-badge--muted'}">
+                      <FractionExpression
+                        exprKey={isStep2 ? '2/4' : '0/4'}
+                        {renderedMathMap}
+                        size="md"
+                      />
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="stage-controls" aria-hidden="true">
+              <FractionCutPicker
+                cutOptions={[2, 3, 4, 6]}
+                lockedCuts={[]}
+                selectedCuts={4}
+                disabled={true}
+                canReset={false}
+                onSelectCut={NOOP_CUT}
+                onStartOver={NOOP}
+              />
+            </div>
+          {:else if currentPuzzle.kind === 'multi-select-equiv'}
+            {@const isStep2 = lessonState.exampleStep === 2}
+            {#if !isStep2}
+              <div class="stage-visual">
+                <div class="ms-grid ms-grid--three" aria-hidden="true">
+                  {#each EX_MS_OPTIONS as opt (opt.id)}
+                    <button
+                      type="button"
+                      class="ms-card"
+                      class:is-selected={opt.isMatch}
+                      tabindex={-1}
+                      disabled={true}
+                      data-example-highlighted={opt.isMatch ? 'true' : undefined}
+                    >
+                      <span class="ms-check" aria-hidden="true">
+                        {#if opt.isMatch}
+                          <Check size={14} strokeWidth={3} />
+                        {/if}
+                      </span>
+                      <FractionExpression exprKey={opt.id} {renderedMathMap} size="lg" />
+                    </button>
+                  {/each}
+                </div>
+              </div>
+
+              <div class="stage-controls">
+                <span class="nl-caption">Example target: fractions equal to 1/3.</span>
+              </div>
+            {:else}
+              <div class="stage-visual">
+                <div class="bars-stage">
+                  <div class="ms-ruler-header" aria-label="Example fraction ruler from 0 to 1">
+                    <span class="ms-ruler-label ms-ruler-label--left">
+                      <FractionExpression exprKey="0" {renderedMathMap} size="sm" />
+                    </span>
+                    <span class="ms-ruler-label ms-ruler-label--half" style:left="33.3333%">
+                      <FractionExpression exprKey="1/3" {renderedMathMap} size="sm" />
+                    </span>
+                    <span class="ms-ruler-label ms-ruler-label--right">
+                      <FractionExpression exprKey="1" {renderedMathMap} size="sm" />
+                    </span>
+                  </div>
+
+                  <div class="bars-body bars-body--quad">
+                    <div class="bars-guides-layer">
+                      {#key commitAnimKey}
+                        <div
+                          class="guide-vline guide-vline--leaf guide-vline--grow"
+                          style:left="33.3333%"
+                        ></div>
+                      {/key}
+                    </div>
+
+                    {#each EX_MS_OPTIONS as opt, rowIdx (opt.id)}
+                      <div class="bar-row">
+                        <FractionBarSvg
+                          tone={opt.bar.tone}
+                          geometry={opt.bar}
+                          compactQuad={true}
+                          revealFillRace={true}
+                          animateRace={true}
+                          raceDelayMs={120 + rowIdx * 70}
+                          shortfallRangePct={opt.shortfallRangePct}
+                          animateShortfall={opt.shortfallRangePct !== null}
+                        />
+                        <div
+                          class="bar-badge bar-badge--quad {opt.isMatch
+                            ? 'bar-badge--leaf'
+                            : 'bar-badge--amber'}"
+                        >
+                          <FractionExpression exprKey={opt.id} {renderedMathMap} size="sm" />
+                        </div>
+                      </div>
+                    {/each}
+                  </div>
+                </div>
+              </div>
+
+              <div class="stage-controls">
+                <span class="nl-caption">2/6 and 3/9 match the 1/3 guide line.</span>
+              </div>
+            {/if}
+          {:else if currentPuzzle.kind === 'duel-compare'}
+            {@const isStep2 = lessonState.exampleStep === 2}
+            {#if !isStep2}
+              <div class="stage-visual">
+                <div class="duel-grid">
+                  <div class="duel-card">
+                    <div class="duel-card-stripe duel-card-stripe--leaf" aria-hidden="true"></div>
+                    <FractionExpression exprKey="1/3" {renderedMathMap} size="lg" />
+                  </div>
+
+                  <span class="duel-vs">vs</span>
+
+                  <div class="duel-card">
+                    <div class="duel-card-stripe duel-card-stripe--sky" aria-hidden="true">
+                      {@render skyStripeHatchSvg(`${safePrefix}-ex-duel-right-3-4`)}
+                    </div>
+                    <FractionExpression exprKey="3/4" {renderedMathMap} size="lg" />
+                  </div>
+                </div>
+              </div>
+            {:else}
+              <div class="stage-visual">
+                <div class="bars-stage">
+                  <div class="callout-lane">
+                    {#key commitAnimKey}
+                      <div
+                        class="proof-pill proof-pill--amber proof-pill--fade-fast"
+                        style:left="50%"
+                      >
+                        1/3 &lt; 1/2 &lt; 3/4
+                      </div>
+                    {/key}
+                  </div>
+
+                  <div class="duel-ruler-header" aria-label="Example fraction ruler from 0 to 1">
+                    <span class="duel-ruler-label duel-ruler-label--left">
+                      <FractionExpression exprKey="0" {renderedMathMap} size="sm" />
+                    </span>
+                    <span class="duel-ruler-label duel-ruler-label--half-amber" style:left="50%">
+                      <FractionExpression exprKey="1/2" {renderedMathMap} size="sm" />
+                    </span>
+                    <span class="duel-ruler-label duel-ruler-label--right">
+                      <FractionExpression exprKey="1" {renderedMathMap} size="sm" />
+                    </span>
+                  </div>
+
+                  <div class="bars-body">
+                    <div class="bars-guides-layer">
+                      {#key commitAnimKey}
+                        <div class="guide-vline guide-vline--grow-immediate" style:left="50%"></div>
+                      {/key}
+                    </div>
+
+                    <div class="bar-row">
+                      <FractionBarSvg
+                        tone="leaf"
+                        geometry={EX_DUEL_LEFT_BAR}
+                        revealFillRace={true}
+                        animateRace={true}
+                        raceDelayMs={180}
+                      />
+                      <div class="bar-badge bar-badge--leaf">
+                        <FractionExpression exprKey="1/3" {renderedMathMap} size="md" />
+                      </div>
+                    </div>
+
+                    <div class="bar-row">
+                      <FractionBarSvg
+                        tone="sky"
+                        geometry={EX_DUEL_RIGHT_BAR}
+                        revealFillRace={true}
+                        animateRace={true}
+                        raceDelayMs={240}
+                      />
+                      <div class="bar-badge bar-badge--sky">
+                        <FractionExpression exprKey="3/4" {renderedMathMap} size="md" />
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            {/if}
+
+            <div class="stage-controls">
+              {@render exampleChoiceControls(EX_DUEL_CHOICES)}
+            </div>
+          {:else if currentPuzzle.kind === 'order-three'}
+            {@const isStep2 = lessonState.exampleStep === 2}
+            <div class="stage-visual">
+              <div class="order-slots-row" aria-hidden="true">
+                {#each EX_ORDER_TILES as tile, slotIdx (tile.id)}
+                  {@const isPlaced = isStep2 || slotIdx < 2}
+                  <div class="order-slot-col">
+                    <button
+                      type="button"
+                      class="order-slot"
+                      class:is-filled={isPlaced}
+                      class:is-drop-ready={!isPlaced}
+                      tabindex={-1}
+                      disabled={true}
+                    >
+                      {#if isPlaced}
+                        <span class="order-tile-face">
+                          <span
+                            class="order-tile-stripe order-tile-stripe--{tile.tone}"
+                            aria-hidden="true"
+                          >
+                            {#if tile.tone === 'sky'}
+                              {@render skyStripeHatchSvg(
+                                `${safePrefix}-ex-order-slot-${slotIdx}-${sanitizeDomToken(tile.id)}`,
+                              )}
+                            {/if}
+                          </span>
+                          <FractionExpression exprKey={tile.id} {renderedMathMap} size="md" />
+                        </span>
+                      {/if}
+                    </button>
+                    <span class="order-slot-label">{ORDER_SLOT_LABELS[slotIdx]}</span>
+                  </div>
+                {/each}
+              </div>
+
+              {#if isStep2}
+                <div class="race-wrap">
+                  <div class="race-ruler-header">
+                    {#each EX_ORDER_RULER_TICKS as tickMark (tickMark.label)}
+                      <span
+                        class="race-ruler-label {tickMark.pct === 0
+                          ? 'race-ruler-label--left'
+                          : tickMark.pct === 100
+                            ? 'race-ruler-label--right'
+                            : ''}"
+                        style:left={tickMark.pct > 0 && tickMark.pct < 100
+                          ? `${tickMark.pct}%`
+                          : undefined}
+                      >
+                        <FractionExpression exprKey={tickMark.label} {renderedMathMap} size="sm" />
+                      </span>
+                    {/each}
+                  </div>
+
+                  <div class="race-bars">
+                    <div class="bars-guides-layer bars-guides-layer--race">
+                      <div class="guide-vline" style:left="50%"></div>
+                      <div class="guide-vline guide-vline--subtle" style:left="100%"></div>
+                    </div>
+
+                    {#each EX_ORDER_TILES as tile, rowIdx (tile.id)}
+                      <div class="race-row">
+                        <FractionBarSvg
+                          variant="race"
+                          tone={tile.tone}
+                          raceFillPct={tile.fillPct}
+                          animateRace={true}
+                          raceDelayMs={rowIdx * 95}
+                        />
+                        <div class="race-badge">
+                          <FractionExpression exprKey={tile.id} {renderedMathMap} size="sm" />
+                        </div>
+                      </div>
+                    {/each}
+                  </div>
+                </div>
+              {/if}
+            </div>
+
+            <div class="stage-controls">
+              {#if !isStep2}
+                <div class="order-tray" aria-hidden="true">
+                  <button
+                    type="button"
+                    class="order-tile is-selected"
+                    tabindex={-1}
+                    disabled={true}
+                    data-example-highlighted="true"
+                  >
+                    <span class="order-tile-stripe order-tile-stripe--amber" aria-hidden="true"
+                    ></span>
+                    <FractionExpression exprKey="1/2" {renderedMathMap} size="md" />
+                  </button>
+                </div>
+                <span class="order-caption">Tap a tile to place it into the next open slot.</span>
+              {:else}
+                <span class="order-caption">Bars line up from smallest to largest.</span>
+              {/if}
+            </div>
+          {/if}
+        {:else if currentPuzzle.kind === 'veiled-compare' && visualState.kind === 'veiled-compare'}
           {@const topExpr = `${currentPuzzle.top.num}/${currentPuzzle.top.den}`}
           {@const botExpr = `${currentPuzzle.bot.num}/${currentPuzzle.bot.den}`}
           {@const isDoubleEighth = currentPuzzle.proofMode === 'slide-double-eighth'}
@@ -1089,14 +2004,15 @@
               >
                 Tap or drag along the line
               </span>
-              <button
-                type="button"
-                class="kc-btn kc-btn--outline kc-btn--quiet"
+              <Button
+                variant="outline"
+                size="md"
+                class="quiet-reset-btn"
                 disabled={!canResetNumberLine}
                 onclick={handleStartOver}
               >
                 Start Over
-              </button>
+              </Button>
             </div>
           </div>
         {:else if currentPuzzle.kind === 'tick-mistake' && visualState.kind === 'tick-mistake'}
@@ -1260,14 +2176,15 @@
                 >
                   Select all fractions that equal 1/2
                 </span>
-                <button
-                  type="button"
-                  class="kc-btn kc-btn--outline kc-btn--quiet"
+                <Button
+                  variant="outline"
+                  size="md"
+                  class="quiet-reset-btn"
                   disabled={!canResetMultiSelect}
                   onclick={handleStartOver}
                 >
                   Start Over
-                </button>
+                </Button>
               </div>
             </div>
           {:else}
@@ -1679,14 +2596,15 @@
                 {/if}
               </div>
 
-              <button
-                type="button"
-                class="kc-btn kc-btn--outline kc-btn--quiet"
+              <Button
+                variant="outline"
+                size="md"
+                class="quiet-reset-btn"
                 disabled={!canResetOrder}
                 onclick={handleStartOver}
               >
                 Start Over
-              </button>
+              </Button>
             {:else if visualState.showProofBars}
               <span class="order-caption">
                 {isCorrectFeedback
@@ -1706,108 +2624,31 @@
     {/snippet}
 
     {#snippet footerDock()}
-      <div
-        class="action-dock"
-        class:is-correct={isCorrectFeedback}
-        class:is-miss={isFeedback && !isCorrectFeedback}
-      >
-        <div class="action-dock__inner">
-          {#if lessonState.phase === 'active'}
-            <button
-              type="button"
-              id="{safePrefix}-dock-check"
-              class="kc-btn kc-btn--primary dock-check-btn"
-              disabled={!canSubmit}
-              onclick={handleSubmit}
-            >
-              Check
-            </button>
-          {:else if isFeedback && lessonState.feedback}
-            <div class="dock-feedback" role="status" aria-live="polite">
-              <div class="dock-feedback-copy">
-                <div
-                  class="dock-icon {isCorrectFeedback ? 'dock-icon--correct' : 'dock-icon--miss'}"
-                  aria-hidden="true"
-                >
-                  {#if isCorrectFeedback}
-                    <Check size={20} strokeWidth={3} />
-                    {#if burstTriggerKey > 0}
-                      {#key burstTriggerKey}
-                        <span class="dock-vfx-anchor" aria-hidden="true">
-                          <span class="dock-vfx-ring"></span>
-                          {#each TIGHT_BURST_PIPS as pip, i (i)}
-                            <span
-                              class="dock-vfx-pip"
-                              style:--tx="{pip.tx}px"
-                              style:--ty="{pip.ty}px"
-                              style:--rot="{pip.rot}deg"
-                              style:background-color={pip.color}
-                            ></span>
-                          {/each}
-                        </span>
-                      {/key}
-                    {/if}
-                  {:else}
-                    <Info size={20} strokeWidth={2.4} />
-                  {/if}
-                </div>
-
-                <div class="dock-text">
-                  <div
-                    class="dock-title {isCorrectFeedback
-                      ? 'dock-title--correct'
-                      : 'dock-title--miss'}"
-                  >
-                    {lessonState.feedback.title}
-                  </div>
-                  <div class="dock-body">{lessonState.feedback.body}</div>
-                </div>
-              </div>
-
-              <div class="dock-actions">
-                {#if isCorrectFeedback}
-                  <button
-                    type="button"
-                    id="{safePrefix}-dock-continue"
-                    class="kc-btn kc-btn--primary"
-                    onclick={handleAdvance}
-                  >
-                    <span>Continue</span>
-                    <ArrowRight size={16} strokeWidth={2.3} aria-hidden="true" />
-                  </button>
-                {:else if isRetryFeedback}
-                  <button
-                    type="button"
-                    id="{safePrefix}-dock-retry"
-                    class="kc-btn kc-btn--primary"
-                    onclick={handleRetry}
-                  >
-                    Try Again
-                  </button>
-                {:else}
-                  <button
-                    type="button"
-                    id="{safePrefix}-dock-retry"
-                    class="kc-btn kc-btn--outline kc-btn--quiet dock-retry-secondary"
-                    onclick={handleRetry}
-                  >
-                    Try Again
-                  </button>
-                  <button
-                    type="button"
-                    id="{safePrefix}-dock-continue"
-                    class="kc-btn kc-btn--primary"
-                    onclick={handleAdvance}
-                  >
-                    <span>Continue</span>
-                    <ArrowRight size={16} strokeWidth={2.3} aria-hidden="true" />
-                  </button>
-                {/if}
-              </div>
-            </div>
-          {/if}
-        </div>
-      </div>
+      <LessonFeedbackCard
+        variant="dock"
+        dockMode={isExample ? 'example' : isFeedback ? 'feedback' : 'active'}
+        exampleStep={lessonState.exampleStep}
+        exampleTotalSteps={2}
+        {examplePrimaryLabel}
+        examplePrimaryId="{safePrefix}-dock-example-cta"
+        onExampleNext={handleAdvanceExampleStep}
+        onExampleBack={handleStepBackExample}
+        {canSubmit}
+        submitLabel="Check"
+        submitId="{safePrefix}-dock-check"
+        onSubmit={handleSubmit}
+        tone={isCorrectFeedback ? 'success' : 'miss'}
+        title={lessonState.feedback?.title ?? ''}
+        subtitle={lessonState.feedback?.body}
+        nextLabel={isRetryFeedback ? 'Try Again' : 'Continue'}
+        nextId={isRetryFeedback ? `${safePrefix}-dock-retry` : `${safePrefix}-dock-continue`}
+        isRetry={isRetryFeedback}
+        secondaryLabel={isRevealMissFeedback ? 'Try Again' : undefined}
+        secondaryId={isRevealMissFeedback ? `${safePrefix}-dock-retry` : undefined}
+        burstTriggerKey={isCorrectFeedback ? burstTriggerKey : 0}
+        onNext={isRetryFeedback ? handleRetry : handleAdvance}
+        onSecondary={isRevealMissFeedback ? handleRetry : undefined}
+      />
     {/snippet}
   </PracticeSessionChrome>
 {/key}
@@ -1840,15 +2681,9 @@
     }
   }
 
-  .prompt-heading {
-    font-family: var(--font-display);
-    font-size: 22px;
-    font-weight: 700;
-    line-height: 1.24;
-    color: var(--color-text);
-    text-align: center;
-    max-width: 56ch;
-    margin: 0;
+  :global(.fractions-lesson .prompt-bar .unified-example-pill),
+  :global(.fractions-lesson .prompt-bar .unified-prompt-actions .unified-prompt-action-btn) {
+    font-size: 14px;
   }
 
   .stage-shell {
@@ -1864,6 +2699,12 @@
     flex-direction: column;
     justify-content: space-between;
     flex-shrink: 0;
+    transition: border-color 180ms ease;
+  }
+
+  .stage-shell--example {
+    border-color: var(--av-sage-bd);
+    box-shadow: inset 0 0 0 1px var(--av-sage-bd);
   }
 
   .stage-visual {
@@ -1895,112 +2736,42 @@
     width: 100%;
   }
 
-  /* Matte Keycap Button System */
-  .kc-btn {
-    position: relative;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 8px;
+  :global(.fractions-lesson .choice-btn) {
     font-family: var(--font-display);
     font-weight: 700;
-    font-size: 17px;
-    line-height: 1.15;
-    border: 1px solid transparent;
-    border-radius: 12px;
-    padding: 0 20px 2px;
-    min-height: 48px;
-    white-space: nowrap;
-    cursor: pointer;
-    transition:
-      transform 80ms cubic-bezier(0.2, 0, 0, 1),
-      box-shadow 80ms ease,
-      background-color 120ms ease,
-      border-color 120ms ease,
-      opacity 120ms ease;
-  }
-
-  .kc-btn:focus-visible {
-    outline: 2.5px solid var(--color-brand);
-    outline-offset: 2px;
-  }
-
-  .kc-btn:disabled {
-    opacity: 0.45;
-    cursor: not-allowed;
-    pointer-events: none;
-  }
-
-  .kc-btn--primary {
+    font-size: 16px;
+    line-height: 1.2;
     min-height: 52px;
-    background-color: var(--color-brand);
-    color: var(--color-brand-fg);
-    border-color: var(--color-btn-primary-border);
-    box-shadow:
-      inset 0 1px 0 var(--color-btn-primary-sheen),
-      inset 0 -2.5px 0 var(--color-btn-primary-lip),
-      var(--color-btn-primary-shadow);
+    height: auto;
+    padding: 10px 14px 12px;
+    border-radius: 12px;
+    white-space: normal;
+    text-align: center;
   }
 
-  .kc-btn--primary:hover:not(:disabled) {
-    background-color: var(--color-brand-hover);
-  }
-
-  .kc-btn--outline {
-    background-color: var(--color-btn-outline-bg);
-    color: var(--color-text);
-    border-color: var(--color-btn-outline-border);
-    box-shadow:
-      inset 0 1px 0 var(--color-btn-sheen),
-      inset 0 -2.5px 0 var(--color-btn-outline-lip),
-      var(--color-btn-outline-shadow);
-  }
-
-  .kc-btn--outline:hover:not(:disabled) {
-    background-color: var(--color-btn-outline-hover);
-  }
-
-  .kc-btn--selected {
-    background-color: var(--color-btn-selected-bg);
-    color: var(--color-btn-selected-fg);
-    border-color: var(--color-btn-selected-border);
-    box-shadow:
-      inset 0 1px 0 var(--color-btn-selected-sheen),
-      inset 0 -2.5px 0 var(--color-btn-selected-lip),
-      var(--color-btn-selected-shadow);
-  }
-
-  .kc-btn--selected:hover:not(:disabled) {
-    background-color: var(--color-btn-selected-hover);
-  }
-
-  .kc-btn--miss {
-    background-color: var(--color-miss-bg);
-    color: var(--color-miss-fg);
-    border-color: var(--color-miss-border);
-    box-shadow:
-      inset 0 1px 0 var(--color-btn-sheen),
-      inset 0 -2.5px 0 var(--color-miss-lip),
-      var(--color-btn-outline-shadow);
-  }
-
-  .choice-btn.kc-btn--miss:disabled,
-  .choice-btn.kc-btn--selected:disabled {
+  :global(.fractions-lesson .choice-btn.btn--miss:disabled),
+  :global(.fractions-lesson .choice-btn.btn--selected:disabled) {
     opacity: 1;
   }
 
-  .kc-btn:active:not(:disabled) {
-    transform: translateY(1.5px);
-    box-shadow: inset 0 1.5px 2px rgba(0, 0, 0, 0.22);
-  }
-
-  .kc-btn--quiet {
+  :global(.fractions-lesson .quiet-reset-btn) {
     min-height: 44px;
+    height: 44px;
     padding: 0 14px 2px;
     font-family: var(--font-sans);
     font-size: 14px;
     font-weight: 600;
     border-radius: 10px;
+  }
+
+  /* Keep worked-example highlighted demo controls crisp while remaining non-interactive. */
+  :global(.fractions-lesson .stage-shell--example .choice-btn.btn--outline:disabled),
+  :global(.fractions-lesson .stage-shell--example .cut-key.kc-btn--outline:disabled) {
+    opacity: 0.82;
+  }
+
+  :global(.fractions-lesson .stage-shell--example .cut-key.kc-btn--selected:disabled) {
+    opacity: 1;
   }
 
   /* Bar Stack Stage */
@@ -2385,6 +3156,11 @@
     margin: 0 auto;
   }
 
+  .ms-grid--three {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    max-width: 460px;
+  }
+
   .ms-card {
     position: relative;
     min-height: 86px;
@@ -2626,6 +3402,10 @@
     z-index: var(--z-bar);
   }
 
+  .a2-ref-bar--thirds {
+    grid-template-columns: repeat(3, 1fr);
+  }
+
   .a2-ref-cell {
     display: flex;
     align-items: center;
@@ -2694,14 +3474,6 @@
   .choices-grid--2 {
     grid-template-columns: repeat(2, 1fr);
     max-width: 540px;
-  }
-
-  .choice-btn {
-    min-height: 52px;
-    padding: 0 14px 2px;
-    font-size: 16px;
-    white-space: normal;
-    text-align: center;
   }
 
   /* 3-Fraction Ordering Slots, Tiles & Parallel Bar Race */
@@ -2963,194 +3735,8 @@
     color: var(--color-text);
   }
 
-  /* Bottom Action & Feedback Dock (Fixed Height, 0px CLS) */
-  .action-dock {
-    position: relative;
-    z-index: var(--z-feedback);
-    width: 100%;
-    height: 108px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 0 24px;
-    background-color: var(--color-surface);
-    border-top: 1.5px solid var(--color-border-subtle);
-    transition:
-      background-color 180ms ease,
-      border-color 180ms ease;
-  }
-
-  .action-dock.is-correct {
-    background-color: var(--color-success-subtle);
-    border-top-color: var(--color-success-border);
-  }
-
-  .action-dock.is-miss {
-    background-color: var(--color-miss-bg);
-    border-top-color: var(--color-miss-border);
-  }
-
-  .action-dock__inner {
-    width: 100%;
-    max-width: 760px;
-    margin: 0 auto;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-  }
-
-  .dock-check-btn {
-    width: 100%;
-    max-width: 280px;
-    min-height: 52px;
-  }
-
-  .dock-feedback {
-    width: 100%;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 18px;
-  }
-
-  /* 22px desktop / 20px mobile gutter ensures the 30px Botanical Burst never touches copy. */
-  .dock-feedback-copy {
-    display: flex;
-    align-items: flex-start;
-    gap: 22px;
-    min-width: 0;
-    flex: 1 1 auto;
-  }
-
-  .dock-icon {
-    position: relative;
-    width: 34px;
-    height: 34px;
-    border-radius: 50%;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    flex-shrink: 0;
-    margin-top: 2px;
-  }
-
-  .dock-icon--correct {
-    background-color: var(--color-brand);
-    color: var(--color-brand-fg);
-  }
-
-  .dock-icon--miss {
-    background-color: var(--color-warning-subtle);
-    border: 1.5px solid var(--color-miss-border);
-    color: var(--color-miss-icon);
-  }
-
-  .dock-text {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    min-width: 0;
-  }
-
-  .dock-title {
-    font-family: var(--font-display);
-    font-size: 18px;
-    font-weight: 700;
-    line-height: 1.2;
-  }
-
-  .dock-title--correct {
-    color: var(--color-success-fg);
-  }
-
-  .dock-title--miss {
-    color: var(--color-miss-fg);
-  }
-
-  .dock-body {
-    font-family: var(--font-sans);
-    font-size: 15px;
-    font-weight: 500;
-    line-height: 1.36;
-    color: var(--color-text);
-  }
-
-  .dock-actions {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    flex-shrink: 0;
-  }
-
-  /* Tight 30px Botanical Burst VFX */
-  .dock-vfx-anchor {
-    position: absolute;
-    left: 50%;
-    top: 50%;
-    width: 0;
-    height: 0;
-    pointer-events: none;
-    overflow: visible;
-    z-index: var(--z-feedback);
-  }
-
-  .dock-vfx-ring {
-    position: absolute;
-    left: -15px;
-    top: -15px;
-    width: 30px;
-    height: 30px;
-    border-radius: 50%;
-    border: 2.5px solid var(--color-brand);
-    will-change: transform, opacity;
-    animation: dock-ring-burst 440ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
-  }
-
-  @keyframes dock-ring-burst {
-    0% {
-      transform: scale(0.85);
-      opacity: 0.9;
-    }
-    100% {
-      transform: scale(1.4);
-      opacity: 0;
-    }
-  }
-
-  .dock-vfx-pip {
-    position: absolute;
-    left: -3px;
-    top: -3px;
-    width: 6px;
-    height: 6px;
-    border-radius: 2.5px;
-    will-change: transform, opacity;
-    animation: dock-pip-burst 480ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
-  }
-
-  @keyframes dock-pip-burst {
-    0% {
-      transform: translate(0, 0) scale(0.35) rotate(0deg);
-      opacity: 1;
-    }
-    65% {
-      transform: translate(var(--tx), var(--ty)) scale(0.95) rotate(var(--rot));
-      opacity: 0.95;
-    }
-    100% {
-      transform: translate(calc(var(--tx) * 1.1), calc(var(--ty) * 1.1)) scale(0.4)
-        rotate(calc(var(--rot) + 35deg));
-      opacity: 0;
-    }
-  }
-
   /* Mobile Portrait (390x844) */
   @media (max-width: 640px) {
-    .prompt-heading {
-      font-size: 19px;
-      line-height: 1.22;
-    }
-
     .stage-shell {
       flex: 1 1 auto;
       min-height: 0;
@@ -3228,52 +3814,10 @@
       grid-template-columns: 1fr 54px;
       gap: 10px;
     }
-
-    .action-dock {
-      height: 144px;
-      padding: 10px 14px 12px;
-    }
-
-    .dock-check-btn {
-      max-width: 100%;
-    }
-
-    .dock-feedback {
-      flex-direction: column;
-      align-items: stretch;
-      gap: 10px;
-    }
-
-    .dock-feedback-copy {
-      gap: 20px;
-    }
-
-    .dock-title {
-      font-size: 16px;
-    }
-
-    .dock-body {
-      font-size: 14px;
-      line-height: 1.3;
-    }
-
-    .dock-actions {
-      width: 100%;
-    }
-
-    .dock-actions .kc-btn--primary {
-      flex: 1 1 auto;
-    }
   }
 
   /* Mobile Landscape 2-Column Split (844x390) */
   @media (max-height: 480px) and (min-width: 560px) {
-    .prompt-heading {
-      font-size: 18px;
-      line-height: 1.18;
-      text-align: left;
-    }
-
     .stage-shell {
       display: contents;
     }
@@ -3287,6 +3831,10 @@
       border: 1px solid var(--color-border);
       border-radius: 16px;
       overflow: hidden;
+    }
+
+    .stage-shell--example .stage-visual {
+      border-color: var(--av-sage-bd);
     }
 
     .stage-controls {
@@ -3433,9 +3981,14 @@
       gap: 8px;
     }
 
-    .choice-btn {
+    :global(.fractions-lesson .choice-btn) {
       min-height: 44px;
+      padding: 6px 12px 8px;
       font-size: 15px;
+    }
+
+    :global(.fractions-lesson .action-dock .dock-icon) {
+      display: none;
     }
 
     .order-slot {
@@ -3487,97 +4040,20 @@
     .race-badge {
       min-height: 32px;
     }
-
-    .action-dock {
-      height: 134px;
-      padding: 6px 10px;
-      border: 1.5px solid var(--color-border);
-      border-radius: 14px;
-      overflow: hidden;
-    }
-
-    .action-dock.is-correct {
-      border-color: var(--color-success-border);
-    }
-
-    .action-dock.is-miss {
-      border-color: var(--color-miss-border);
-    }
-
-    .action-dock__inner {
-      height: 100%;
-      max-width: none;
-    }
-
-    .dock-check-btn {
-      max-width: 100%;
-    }
-
-    .dock-feedback {
-      flex-direction: column;
-      align-items: stretch;
-      justify-content: space-between;
-      height: 100%;
-      min-height: 0;
-      gap: 4px;
-    }
-
-    .dock-feedback-copy {
-      flex: 1 1 0;
-      min-height: 0;
-      overflow-y: auto;
-    }
-
-    .dock-icon {
-      display: none;
-    }
-
-    .dock-text {
-      gap: 1px;
-    }
-
-    .dock-title {
-      font-size: 14.5px;
-      line-height: 1.15;
-    }
-
-    .dock-body {
-      font-size: 14px;
-      line-height: 1.18;
-      letter-spacing: -0.01em;
-    }
-
-    .dock-actions {
-      width: 100%;
-      flex-shrink: 0;
-    }
-
-    .dock-actions .kc-btn {
-      flex: 1 1 auto;
-      min-height: 44px;
-      padding: 0 12px 2px;
-      font-size: 15px;
-    }
-
-    .dock-retry-secondary {
-      display: none;
-    }
   }
 
   /* Reduced Motion Parity */
   @media (prefers-reduced-motion: reduce) {
-    .kc-btn,
+    .stage-shell,
     .ms-card,
     .bar-row,
     .a2-whole-frame,
     .a2-piece,
     .order-slot,
-    .order-tile,
-    .action-dock {
+    .order-tile {
       transition: none;
     }
 
-    .kc-btn:active:not(:disabled),
     .ms-card:active:not(:disabled),
     .order-tile.is-selected {
       transform: none;
@@ -3592,15 +4068,6 @@
     .guide-vline--fade,
     .gap-bracket,
     .a2-reveal-fade {
-      animation: none;
-    }
-
-    .dock-vfx-anchor {
-      display: none;
-    }
-
-    .dock-vfx-ring,
-    .dock-vfx-pip {
       animation: none;
     }
   }

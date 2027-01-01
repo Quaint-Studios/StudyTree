@@ -662,6 +662,18 @@ async function answerSubitizingKeypadRound(
 }
 
 /**
+ * Skips a first-visit in-stage worked example when present so automated
+ * press-kit captures proceed straight to the target active puzzle.
+ */
+async function dismissLessonExampleIfOpen(page: Page): Promise<void> {
+  const skipBtn = page.getByRole('button', { name: 'Skip Example' });
+  if (await skipBtn.isVisible().catch(() => false)) {
+    await skipBtn.click();
+    await skipBtn.waitFor({ state: 'hidden', timeout: 3_000 }).catch(() => {});
+  }
+}
+
+/**
  * Solves a Stage 2 Fractions radio-choice puzzle, waits for Continue and any
  * expected proof marker, and optionally advances to the next puzzle.
  */
@@ -678,6 +690,7 @@ async function solveFractionsChoicePuzzle(
     readonly waitForSelectors?: readonly string[];
   } = {},
 ): Promise<void> {
+  await dismissLessonExampleIfOpen(page);
   if (options.pauseBeforeSelectMs) {
     await page.waitForTimeout(options.pauseBeforeSelectMs);
   }
@@ -734,6 +747,7 @@ async function clickFractionsNumberLineAtRatio(
   ratio: number,
   contextLabel: string,
 ): Promise<void> {
+  await dismissLessonExampleIfOpen(page);
   const rail = await requireVisibleLocator(
     page.locator('[role="slider"]').first(),
     `${contextLabel}: bare number line rail`,
@@ -762,6 +776,7 @@ async function setFractionsBarCutsAndShade(
   contextLabel: string,
   options: { readonly pauseAfterCutsMs?: number; readonly stepDelayMs?: number } = {},
 ): Promise<void> {
+  await dismissLessonExampleIfOpen(page);
   const cutBtn = await requireVisibleLocator(
     page.getByRole('button', { name: `${cuts} equal pieces` }),
     `${contextLabel}: ${cuts} equal pieces button`,

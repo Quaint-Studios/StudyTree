@@ -701,21 +701,28 @@ test.describe('Stage 2 Fractions 4-lesson E2E, anti-spoiler, responsive, and pri
     await expect(page.getByText('Stage 2 | Unit 1 | Lesson 1')).toBeVisible();
     await expect(page.getByText('1 of 6')).toBeVisible();
 
+    await page.getByRole('button', { name: 'Skip Example' }).click();
     await solveChoicePuzzle(page, '1/4 is bigger', 'You got it.');
+    await page.getByRole('button', { name: 'Skip Example' }).click();
     await solveChoicePuzzle(page, 'No, it is not 1/4', 'Good catch.');
 
+    await page.getByRole('button', { name: 'Skip Example' }).click();
     await setBarCutsAndShade(page, 3, 1);
     await page.getByRole('button', { name: 'Check' }).click();
     await expect(page.getByRole('status').getByText('Exact match.')).toBeVisible();
     await page.getByRole('button', { name: 'Continue' }).click();
 
+    await page.getByRole('button', { name: 'Skip Example' }).click();
     await setBarCutsAndShade(page, 4, 1);
     await page.getByRole('button', { name: 'Check' }).click();
     await expect(page.getByRole('status').getByText('Nice fit.')).toBeVisible();
     await page.getByRole('button', { name: 'Continue' }).click();
 
+    // L1-P5 repeats veiled-compare -> auto-skips example directly to active practice.
+    await expect(page.getByText('Example', { exact: true })).toHaveCount(0);
     await solveChoicePuzzle(page, '1/5 is bigger', 'Sharp eye.');
 
+    await page.getByRole('button', { name: 'Skip Example' }).click();
     await page.locator('[data-tile-id="1/3"]').focus();
     await page.keyboard.press('3');
     await page.keyboard.press('1');
@@ -741,6 +748,7 @@ test.describe('Stage 2 Fractions 4-lesson E2E, anti-spoiler, responsive, and pri
     ).toBeVisible();
     await expect(page.getByText('Stage 2 | Unit 1 | Lesson 2')).toBeVisible();
     await expect(page.getByText('1 of 6')).toBeVisible();
+    await page.getByRole('button', { name: 'Skip Example' }).click();
     await expect(page.getByText('Place 1/2 on the number line.')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Check' })).toBeDisabled();
 
@@ -749,8 +757,11 @@ test.describe('Stage 2 Fractions 4-lesson E2E, anti-spoiler, responsive, and pri
     await expect(page.getByRole('status').getByText('Dead center.')).toBeVisible();
     await page.getByRole('button', { name: 'Continue' }).click();
 
+    await page.getByRole('button', { name: 'Skip Example' }).click();
     await solveChoicePuzzle(page, 'No, count equal spaces not ticks', 'Great catch.');
 
+    // L2-P3..P6 repeat number-line -> auto-skip example.
+    await expect(page.getByText('Example', { exact: true })).toHaveCount(0);
     await clickNumberLineAtRatio(page, 0.75);
     await page.getByRole('button', { name: 'Check' }).click();
     await expect(page.getByRole('status').getByText('Right on target.')).toBeVisible();
@@ -787,6 +798,7 @@ test.describe('Stage 2 Fractions 4-lesson E2E, anti-spoiler, responsive, and pri
     ).toBeVisible();
     await expect(page.getByText('Stage 2 | Unit 2 | Lesson 1')).toBeVisible();
     await expect(page.getByText('1 of 6')).toBeVisible();
+    await page.getByRole('button', { name: 'Skip Example' }).click();
     await expect(page.getByRole('button', { name: 'Check' })).toBeDisabled();
 
     await setBarCutsAndShade(page, 4, 2);
@@ -814,6 +826,7 @@ test.describe('Stage 2 Fractions 4-lesson E2E, anti-spoiler, responsive, and pri
     await expect(page.getByRole('status').getByText('Clean simplification.')).toBeVisible();
     await page.getByRole('button', { name: 'Continue' }).click();
 
+    await page.getByRole('button', { name: 'Skip Example' }).click();
     await page.locator('[data-ms-option="2/4"]').click();
     await page.locator('[data-ms-option="4/8"]').click();
     await page.locator('[data-ms-option="3/6"]').click();
@@ -837,14 +850,17 @@ test.describe('Stage 2 Fractions 4-lesson E2E, anti-spoiler, responsive, and pri
     ).toBeVisible();
     await expect(page.getByText('Stage 2 | Unit 2 | Lesson 2')).toBeVisible();
     await expect(page.getByText('1 of 6')).toBeVisible();
+    await page.getByRole('button', { name: 'Skip Example' }).click();
     await expect(page.getByRole('button', { name: 'Check' })).toBeDisabled();
 
     await solveChoicePuzzle(page, '4/6 is bigger', 'Smart landmark check.');
     await solveChoicePuzzle(page, '5/8 is bigger', 'Clean split.');
+    await page.getByRole('button', { name: 'Skip Example' }).click();
     await solveChoicePuzzle(page, '3/5 is bigger', 'Same count, bigger pieces.');
     await solveChoicePuzzle(page, '7/8 is bigger', 'Sharp reasoning.');
     await solveChoicePuzzle(page, 'They are equal', 'Spotted the tie.');
 
+    await page.getByRole('button', { name: 'Skip Example' }).click();
     await page.locator('[data-tile-id="7/8"]').focus();
     await page.keyboard.press('3');
     await page.keyboard.press('1');
@@ -887,7 +903,8 @@ test.describe('Stage 2 Fractions 4-lesson E2E, anti-spoiler, responsive, and pri
     await page.goto(L1_PRACTICE_PATH);
     await waitForStableRender(page);
 
-    // L1-P1: Veiled shutter omits segments/cuts pre-commit and on Attempt-1 miss.
+    // L1-P1: Skip first-visit example, then veiled shutter omits segments/cuts pre-commit and on Attempt-1 miss.
+    await page.getByRole('button', { name: 'Skip Example' }).click();
     await expect(page.locator('[data-veiled="true"]')).toHaveCount(2);
     await expect(page.locator('.bar-seg')).toHaveCount(0);
     await expect(page.locator('.cut-seam')).toHaveCount(0);
@@ -896,8 +913,8 @@ test.describe('Stage 2 Fractions 4-lesson E2E, anti-spoiler, responsive, and pri
     const wrongP1Choice = page.getByRole('radio', { name: '1/8 is bigger' });
     await wrongP1Choice.click();
     await page.getByRole('button', { name: 'Check' }).click();
-    await expect(wrongP1Choice).toHaveClass(/kc-btn--miss/);
-    await expect(wrongP1Choice).not.toHaveClass(/kc-btn--selected/);
+    await expect(wrongP1Choice).toHaveClass(/btn--miss/);
+    await expect(wrongP1Choice).not.toHaveClass(/btn--selected/);
     await expect(page.getByRole('status').getByText('Picture the cuts first.')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Try Again' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Continue' })).toHaveCount(0);
@@ -918,6 +935,7 @@ test.describe('Stage 2 Fractions 4-lesson E2E, anti-spoiler, responsive, and pri
     await page.getByRole('button', { name: 'Continue' }).click();
 
     // L1-P2: Equal fourths (4 equal 1/4 cells) + Maya's 4 pieces without True 1/4 pill or dashed guide.
+    await page.getByRole('button', { name: 'Skip Example' }).click();
     await expect(page.getByText('Equal fourths')).toHaveCount(0);
     await expect(page.getByText("Maya's 4 pieces")).toHaveCount(0);
     await page.getByRole('radio', { name: 'No, it is not 1/4' }).click();
@@ -931,6 +949,7 @@ test.describe('Stage 2 Fractions 4-lesson E2E, anti-spoiler, responsive, and pri
     await page.getByRole('button', { name: 'Continue' }).click();
 
     // L1-P3: Attempt-1 miss keeps mystery target hidden while showing submitted 1/4, then Attempt-2 solve advances.
+    await page.getByRole('button', { name: 'Skip Example' }).click();
     await setBarCutsAndShade(page, 4, 1);
     await page.getByRole('button', { name: 'Check' }).click();
     await expect(page.getByRole('status').getByText('A bit too short.')).toBeVisible();
@@ -947,6 +966,7 @@ test.describe('Stage 2 Fractions 4-lesson E2E, anti-spoiler, responsive, and pri
     await page.getByRole('button', { name: 'Continue' }).click();
 
     // L1-P4: Attempt-1 miss keeps lower bound hidden, then Attempt-2 solve advances.
+    await page.getByRole('button', { name: 'Skip Example' }).click();
     await setBarCutsAndShade(page, 3, 1);
     await page.getByRole('button', { name: 'Check' }).click();
     await expect(page.getByRole('status').getByText('Too big.')).toBeVisible();
@@ -958,8 +978,9 @@ test.describe('Stage 2 Fractions 4-lesson E2E, anti-spoiler, responsive, and pri
     await expect(page.getByRole('status').getByText('Nice fit.')).toBeVisible();
     await page.getByRole('button', { name: 'Continue' }).click();
 
-    // L1-P5 & L1-P6 first-try solves -> 3/6 first-try = Growing tier
+    // L1-P5 (auto-skipped) & L1-P6 first-try solves -> 3/6 first-try = Growing tier
     await solveChoicePuzzle(page, '1/5 is bigger', 'Sharp eye.');
+    await page.getByRole('button', { name: 'Skip Example' }).click();
     await page.locator('[data-tile-id="1/3"]').focus();
     await page.keyboard.press('3');
     await page.keyboard.press('1');
@@ -979,9 +1000,10 @@ test.describe('Stage 2 Fractions 4-lesson E2E, anti-spoiler, responsive, and pri
     await expect(growingNextLesson).toBeVisible();
     await expect(growingNextLesson).not.toHaveClass(/complete-actions__primary/);
 
-    // Restart L1 and miss Attempt-1 on all 6 puzzles to verify Tricky omits Next Lesson.
+    // Restart L1 (repeat session auto-skips all examples) and miss Attempt-1 on all 6 puzzles to verify Tricky omits Next Lesson.
     await growingPracticeAgain.click();
     await expect(page.getByText('1 of 6')).toBeVisible();
+    await expect(page.getByText('Example', { exact: true })).toHaveCount(0);
 
     await page.getByRole('radio', { name: '1/8 is bigger' }).click();
     await page.getByRole('button', { name: 'Check' }).click();
@@ -1035,9 +1057,10 @@ test.describe('Stage 2 Fractions 4-lesson E2E, anti-spoiler, responsive, and pri
     );
     await expect(page.getByRole('link', { name: /Next Lesson/ })).toHaveCount(0);
 
-    // L2-P1: Bare rail has 0 ghost pins/ticks pre-commit; ArrowRight starts at 0 retaining focus; Attempt-1 leaks 0 hop arcs/target ticks.
+    // L2-P1: Skip first-visit example; bare rail has 0 ghost pins/ticks pre-commit; ArrowRight starts at 0 retaining focus.
     await page.goto(L2_PRACTICE_PATH);
     await waitForStableRender(page);
+    await page.getByRole('button', { name: 'Skip Example' }).click();
     await expect(page.locator('[data-nl-pin]')).toHaveCount(0);
     await expect(page.locator('[data-nl-tick="major"]')).toHaveCount(2);
     await expect(
@@ -1072,6 +1095,7 @@ test.describe('Stage 2 Fractions 4-lesson E2E, anti-spoiler, responsive, and pri
     // L3-P6 omits proof bars pre-commit & Attempt-1 retry and applies non-spoiling amber state on wrong pick.
     await page.goto(L3_PRACTICE_PATH);
     await waitForStableRender(page);
+    await page.getByRole('button', { name: 'Skip Example' }).click();
     await expect(page.locator('[data-lock-line="true"]')).toHaveCount(0);
     await expect(page.locator('[data-overlay-seam="true"]')).toHaveCount(0);
     await expect(page.locator('.gap-bracket')).toHaveCount(0);
@@ -1124,6 +1148,7 @@ test.describe('Stage 2 Fractions 4-lesson E2E, anti-spoiler, responsive, and pri
 
     // L3-P6 pre-commit and Attempt-1 retry render 0 proof bars and turn selected cards amber on wrong pick.
     await expect(page.getByText('6 of 6')).toBeVisible();
+    await page.getByRole('button', { name: 'Skip Example' }).click();
     await expect(page.locator('[data-ms-proof="true"]')).toHaveCount(0);
     await expect(page.locator('[data-ms-proof-row]')).toHaveCount(0);
     await page.locator('[data-ms-option="2/4"]').click();
@@ -1142,6 +1167,7 @@ test.describe('Stage 2 Fractions 4-lesson E2E, anti-spoiler, responsive, and pri
     // L4-P1 renders 0 proof bars pre-commit and on Attempt-1 retry.
     await page.goto(L4_PRACTICE_PATH);
     await waitForStableRender(page);
+    await page.getByRole('button', { name: 'Skip Example' }).click();
     await expect(page.locator('[data-duel-cards="true"]')).toHaveCount(1);
     await expect(page.locator('[data-duel-proof]')).toHaveCount(0);
     await expect(page.locator('.bar-track')).toHaveCount(0);
@@ -1183,6 +1209,14 @@ test.describe('Stage 2 Fractions 4-lesson E2E, anti-spoiler, responsive, and pri
     await assertTypographyAndTouchTargets(page);
     await assertZeroDuplicateSvgAndDomIds(page);
 
+    // Step through first-visit example on Desktop Light and assert 0.0px CLS.
+    await expect(page.getByText('Example', { exact: true })).toBeVisible();
+    await expect(page.locator('[role="dialog"]')).toHaveCount(0);
+    await page.getByRole('button', { name: 'Reveal Both Bars' }).click();
+    await expect(page.getByText('Step 2 of 2')).toBeVisible();
+    await page.getByRole('button', { name: 'Start Practice' }).click();
+    expect(await readCls(page)).toBeLessThan(CLS_TOLERANCE);
+
     await page.getByRole('radio', { name: '1/4 is bigger' }).click();
     await page.getByRole('button', { name: 'Check' }).click();
     await expect(page.getByRole('status').getByText('You got it.')).toBeVisible();
@@ -1204,6 +1238,7 @@ test.describe('Stage 2 Fractions 4-lesson E2E, anti-spoiler, responsive, and pri
     await page.goto(L4_PRACTICE_PATH);
     await waitForStableRender(page);
     await installClsObserver(page);
+    await page.getByRole('button', { name: 'Skip Example' }).click();
     await page.getByRole('radio', { name: '4/6 is bigger' }).click();
     await page.getByRole('button', { name: 'Check' }).click();
     await assertDuelRulerAndCalloutClean(page);
@@ -1211,6 +1246,7 @@ test.describe('Stage 2 Fractions 4-lesson E2E, anti-spoiler, responsive, and pri
     await page.getByRole('button', { name: 'Continue' }).click();
 
     await solveChoicePuzzle(page, '5/8 is bigger', 'Clean split.');
+    await page.getByRole('button', { name: 'Skip Example' }).click();
     await solveChoicePuzzle(page, '3/5 is bigger', 'Same count, bigger pieces.');
 
     await page.getByRole('radio', { name: '7/8 is bigger' }).click();
@@ -1221,6 +1257,7 @@ test.describe('Stage 2 Fractions 4-lesson E2E, anti-spoiler, responsive, and pri
     await page.getByRole('button', { name: 'Continue' }).click();
 
     await solveChoicePuzzle(page, 'They are equal', 'Spotted the tie.');
+    await page.getByRole('button', { name: 'Skip Example' }).click();
     await page.locator('[data-tile-id="7/8"]').focus();
     await page.keyboard.press('3');
     await page.keyboard.press('1');
@@ -1240,6 +1277,7 @@ test.describe('Stage 2 Fractions 4-lesson E2E, anti-spoiler, responsive, and pri
     await assertUntimedPracticeHeader(page);
     await assertNoHorizontalOverflow(page);
     await assertTypographyAndTouchTargets(page);
+    await page.getByRole('button', { name: 'Skip Example' }).click();
 
     await setBarCutsAndShade(page, 4, 2);
     await page.getByRole('button', { name: 'Check' }).click();
@@ -1262,6 +1300,7 @@ test.describe('Stage 2 Fractions 4-lesson E2E, anti-spoiler, responsive, and pri
     await page.getByRole('button', { name: 'Check' }).click();
     await page.getByRole('button', { name: 'Continue' }).click();
 
+    await page.getByRole('button', { name: 'Skip Example' }).click();
     const msOptions = page.locator('[data-ms-option]');
     await expect(msOptions).toHaveCount(4);
     for (let i = 0; i < 4; i += 1) {
@@ -1289,6 +1328,7 @@ test.describe('Stage 2 Fractions 4-lesson E2E, anti-spoiler, responsive, and pri
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
     await assertNoHorizontalOverflow(page);
     await assertTypographyAndTouchTargets(page);
+    await page.getByRole('button', { name: 'Skip Example' }).click();
 
     await page.getByRole('radio', { name: '4/6 is bigger' }).click();
     await page.getByRole('button', { name: 'Check' }).click();
@@ -1296,6 +1336,7 @@ test.describe('Stage 2 Fractions 4-lesson E2E, anti-spoiler, responsive, and pri
     await page.getByRole('button', { name: 'Continue' }).click();
 
     await solveChoicePuzzle(page, '5/8 is bigger', 'Clean split.');
+    await page.getByRole('button', { name: 'Skip Example' }).click();
     await solveChoicePuzzle(page, '3/5 is bigger', 'Same count, bigger pieces.');
 
     await page.getByRole('radio', { name: '7/8 is bigger' }).click();
@@ -1313,6 +1354,9 @@ test.describe('Stage 2 Fractions 4-lesson E2E, anti-spoiler, responsive, and pri
     await installClsObserver(page);
     await assertUntimedPracticeHeader(page);
     await assertNoHorizontalOverflow(page);
+    await assertTypographyAndTouchTargets(page);
+    await assertDockButtonsContained(page);
+    await page.getByRole('button', { name: 'Skip Example' }).click();
 
     const headerBox = await requireBox(page.locator('.lesson-header'));
     const visualBox = await requireBox(page.locator('.stage-visual'));
@@ -1326,6 +1370,7 @@ test.describe('Stage 2 Fractions 4-lesson E2E, anti-spoiler, responsive, and pri
     await assertDockButtonsContained(page);
     await page.getByRole('button', { name: 'Continue' }).click();
 
+    await page.getByRole('button', { name: 'Skip Example' }).click();
     await page.getByRole('radio', { name: 'No, it is not 1/4' }).click();
     await page.getByRole('button', { name: 'Check' }).click();
     await expect(page.getByRole('status').getByText('Good catch.')).toBeVisible();
@@ -1338,8 +1383,10 @@ test.describe('Stage 2 Fractions 4-lesson E2E, anti-spoiler, responsive, and pri
     await page.goto(L4_PRACTICE_PATH);
     await waitForStableRender(page);
     await installClsObserver(page);
+    await page.getByRole('button', { name: 'Skip Example' }).click();
     await solveChoicePuzzle(page, '4/6 is bigger', 'Smart landmark check.');
     await solveChoicePuzzle(page, '5/8 is bigger', 'Clean split.');
+    await page.getByRole('button', { name: 'Skip Example' }).click();
     await solveChoicePuzzle(page, '3/5 is bigger', 'Same count, bigger pieces.');
     await page.getByRole('radio', { name: '7/8 is bigger' }).click();
     await page.getByRole('button', { name: 'Check' }).click();
@@ -1355,6 +1402,7 @@ test.describe('Stage 2 Fractions 4-lesson E2E, anti-spoiler, responsive, and pri
     await page.goto(L3_PRACTICE_PATH);
     await waitForStableRender(page);
     await installClsObserver(page);
+    await page.getByRole('button', { name: 'Skip Example' }).click();
     await setBarCutsAndShade(page, 4, 2);
     await page.getByRole('button', { name: 'Check' }).click();
     await page.getByRole('button', { name: 'Continue' }).click();
@@ -1400,6 +1448,7 @@ test.describe('Stage 2 Fractions 4-lesson E2E, anti-spoiler, responsive, and pri
     await page.goto(L2_PRACTICE_PATH);
     await waitForStableRender(page);
     await installClsObserver(page);
+    await page.getByRole('button', { name: 'Skip Example' }).click();
     await clickNumberLineAtRatio(page, 0.5);
     await page.getByRole('button', { name: 'Check' }).click();
     await expect(page.getByRole('status').getByText('Dead center.')).toBeVisible();
@@ -1421,6 +1470,7 @@ test.describe('Stage 2 Fractions 4-lesson E2E, anti-spoiler, responsive, and pri
     }
 
     await page.getByRole('button', { name: 'Continue' }).click();
+    await page.getByRole('button', { name: 'Skip Example' }).click();
     await page.getByRole('radio', { name: 'No, count equal spaces not ticks' }).click();
     await page.getByRole('button', { name: 'Check' }).click();
     await expect(page.getByRole('status').getByText('Great catch.')).toBeVisible();
@@ -1471,6 +1521,7 @@ test.describe('Stage 2 Fractions 4-lesson E2E, anti-spoiler, responsive, and pri
       {
         path: L1_PRACTICE_PATH,
         interact: async () => {
+          await page.getByRole('button', { name: 'Skip Example' }).click();
           await page.getByRole('radio', { name: '1/4 is bigger' }).click();
           await page.getByRole('button', { name: 'Check' }).click();
           await expect(page.getByRole('status').getByText('You got it.')).toBeVisible();
@@ -1479,6 +1530,7 @@ test.describe('Stage 2 Fractions 4-lesson E2E, anti-spoiler, responsive, and pri
       {
         path: L2_PRACTICE_PATH,
         interact: async () => {
+          await page.getByRole('button', { name: 'Skip Example' }).click();
           await clickNumberLineAtRatio(page, 0.5);
           await page.getByRole('button', { name: 'Check' }).click();
           await expect(page.getByRole('status').getByText('Dead center.')).toBeVisible();
@@ -1487,6 +1539,7 @@ test.describe('Stage 2 Fractions 4-lesson E2E, anti-spoiler, responsive, and pri
       {
         path: L3_PRACTICE_PATH,
         interact: async () => {
+          await page.getByRole('button', { name: 'Skip Example' }).click();
           await setBarCutsAndShade(page, 4, 2);
           await page.getByRole('button', { name: 'Check' }).click();
           await expect(page.getByRole('status').getByText('Same length.')).toBeVisible();
@@ -1495,6 +1548,7 @@ test.describe('Stage 2 Fractions 4-lesson E2E, anti-spoiler, responsive, and pri
       {
         path: L4_PRACTICE_PATH,
         interact: async () => {
+          await page.getByRole('button', { name: 'Skip Example' }).click();
           await page.getByRole('radio', { name: '4/6 is bigger' }).click();
           await page.getByRole('button', { name: 'Check' }).click();
           await expect(page.getByRole('status').getByText('Smart landmark check.')).toBeVisible();
@@ -1517,6 +1571,83 @@ test.describe('Stage 2 Fractions 4-lesson E2E, anti-spoiler, responsive, and pri
       monitor.jsUrlsChecked.size,
       'Expected Playwright network monitor to inspect loaded client JS bundles',
     ).toBeGreaterThan(0);
+    await monitor.assertClean();
+  });
+
+  test('verifies full-size 2-step in-stage worked examples, Step Back, See Example input preservation, zero modals, 0.0px CLS, and >=44px touch targets across viewports', async ({
+    page,
+  }) => {
+    test.setTimeout(90_000);
+    const monitor = attachRuntimeMonitor(page);
+
+    // Desktop (1440x900): first-visit 2-step flow, Step Back, zero modals, 0.0px CLS, mid-puzzle input preservation.
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(L3_PRACTICE_PATH);
+    await waitForStableRender(page);
+    await installClsObserver(page);
+
+    await expect(page.locator('[role="dialog"]')).toHaveCount(0);
+    await expect(page.getByText('Example', { exact: true })).toBeVisible();
+    await expect(page.getByText('Pick a cut size below to split the bar into 4ths.')).toBeVisible();
+    await expect(page.getByText('Step 1 of 2')).toBeVisible();
+    await expect(page.locator('.fraction-expr__fallback')).toHaveCount(0);
+    await assertTypographyAndTouchTargets(page);
+    await assertDockButtonsContained(page);
+    await assertZeroDuplicateSvgAndDomIds(page);
+
+    await page.getByRole('button', { name: 'Shade 2 Fourths' }).click();
+    await expect(page.getByText('2 fourths reach the exact same edge as 1/2.')).toBeVisible();
+    await expect(page.getByText('Step 2 of 2')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Step Back' })).toBeVisible();
+    await page.getByRole('button', { name: 'Step Back' }).click();
+    await expect(page.getByText('Step 1 of 2')).toBeVisible();
+
+    await page.getByRole('button', { name: 'Shade 2 Fourths' }).click();
+    await page.getByRole('button', { name: 'Start Practice' }).click();
+    await expect(page.getByText('Example', { exact: true })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'See Example' })).toBeVisible();
+
+    // Set cuts=6, shaded=3 mid-puzzle, open See Example, close via Back to Practice, verify exact inputs preserved.
+    await setBarCutsAndShade(page, 6, 3);
+    await page.getByRole('button', { name: 'See Example' }).click();
+    await expect(page.getByText('Example', { exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Back to Practice' })).toBeVisible();
+    await page.getByRole('button', { name: 'Back to Practice' }).click();
+    await expect(page.locator('[data-cut-value="6"]')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('[role="slider"]')).toHaveAttribute('aria-valuenow', '3');
+    expect(await readCls(page)).toBeLessThan(CLS_TOLERANCE);
+
+    // Mobile Portrait (390x844): worked example touch targets, typography, zero overflow, 0.0px CLS.
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(L1_PRACTICE_PATH);
+    await waitForStableRender(page);
+    await installClsObserver(page);
+    await expect(page.getByText('Example', { exact: true })).toBeVisible();
+    await assertTypographyAndTouchTargets(page);
+    await assertDockButtonsContained(page);
+    await assertNoHorizontalOverflow(page);
+    await page.getByRole('button', { name: 'Reveal Both Bars' }).click();
+    await assertTypographyAndTouchTargets(page);
+    await assertDockButtonsContained(page);
+    await page.getByRole('button', { name: 'Start Practice' }).click();
+    expect(await readCls(page)).toBeLessThan(CLS_TOLERANCE);
+
+    // Mobile Landscape (844x390): worked example touch targets, dock containment, zero overflow, 0.0px CLS.
+    await page.setViewportSize({ width: 844, height: 390 });
+    await page.goto(L2_PRACTICE_PATH);
+    await waitForStableRender(page);
+    await installClsObserver(page);
+    await expect(page.getByText('Example', { exact: true })).toBeVisible();
+    await assertTypographyAndTouchTargets(page);
+    await assertDockButtonsContained(page);
+    await assertNoHorizontalOverflow(page);
+    await page.getByRole('button', { name: 'Place 1/3 on the Line' }).click();
+    await assertTypographyAndTouchTargets(page);
+    await assertDockButtonsContained(page);
+    await page.keyboard.press('Escape');
+    await expect(page.getByText('Example', { exact: true })).toHaveCount(0);
+    expect(await readCls(page)).toBeLessThan(CLS_TOLERANCE);
+
     await monitor.assertClean();
   });
 });

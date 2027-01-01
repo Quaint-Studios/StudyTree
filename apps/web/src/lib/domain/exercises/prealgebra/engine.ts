@@ -3,9 +3,10 @@
  *
  * - Strictly zero Svelte, DOM, Worker, Node, or notation runtime imports.
  * - Exhaustive discriminated unions with compile-time `assertNever` verification.
- * - Supports pre-lesson visual intro cards with automatic skip on repeat runs,
- *   worked-example modals that close cleanly on phase/puzzle transitions,
- *   finite-DAG multi-step equation solving with multiple valid paths,
+ * - Supports full-size 2-step in-stage worked examples that auto-open on first
+ *   encounter per example format, auto-skip on repeat formats and repeat sessions,
+ *   and return cleanly from mid-puzzle viewing without mutating active inputs.
+ * - Supports finite-DAG multi-step equation solving with multiple valid paths,
  *   Attempt-1 non-spoiling retry vs Attempt-2 canonical visual proof auto-reveal,
  *   binary immediate counterexamples, and strict anti-spoiler view selection.
  */
@@ -36,6 +37,9 @@ import type {
   PanLayoutInput,
   PreAlgebraAttemptRecord,
   PreAlgebraEffect,
+  PreAlgebraExampleCopy,
+  PreAlgebraExampleFormat,
+  PreAlgebraExampleKey,
   PreAlgebraExampleSpec,
   PreAlgebraFeedback,
   PreAlgebraLessonSpec,
@@ -74,6 +78,149 @@ export function isChoicePuzzle(puzzle: PreAlgebraPuzzleSpec): boolean {
 
 export function getCurrentPreAlgebraPuzzle(state: PreAlgebraState): PreAlgebraPuzzleSpec {
   return state.spec.puzzles[state.puzzleIndex];
+}
+
+export function resolvePreAlgebraExampleKey(puzzle: PreAlgebraPuzzleSpec): PreAlgebraExampleKey {
+  const format = puzzle.exampleSpec?.format ?? resolveDefaultExampleFormat(puzzle);
+  if (
+    format === 'tile-builder' &&
+    (puzzle.kind === 'tile-canvas-build' || puzzle.exampleSpec?.showZeroPairNote === true)
+  ) {
+    return 'tile-builder:zero-pair';
+  }
+  return format;
+}
+
+export function getPreAlgebraExampleCopy(puzzle: PreAlgebraPuzzleSpec): PreAlgebraExampleCopy {
+  const format: PreAlgebraExampleFormat =
+    puzzle.exampleSpec?.format ?? resolveDefaultExampleFormat(puzzle);
+  const exampleKey = resolvePreAlgebraExampleKey(puzzle);
+  const showZeroPairNote = exampleKey === 'tile-builder:zero-pair';
+
+  switch (format) {
+    case 'rule-machine':
+      return {
+        format,
+        exampleKey,
+        showZeroPairNote: false,
+        step1Caption: 'Substitute x = 5 into 2x + 3 and multiply before adding.',
+        step1CtaLabel: 'Run Input x = 5',
+        step2Caption: '2(5) + 3 equals 13.',
+      };
+    case 'broken-claim':
+      return {
+        format,
+        exampleKey,
+        showZeroPairNote: false,
+        step1Caption: 'Test more than one value of x to check an always claim.',
+        step1CtaLabel: 'Test x = 1 and x = 2',
+        step2Caption: 'At x = 2, 2 + 2 = 4 is even, so one counterexample disproves it.',
+      };
+    case 'tile-builder':
+      return showZeroPairNote
+        ? {
+            format,
+            exampleKey,
+            showZeroPairNote: true,
+            step1Caption: 'First cancel matching +x and -x tiles to 0, then build what stays.',
+            step1CtaLabel: 'Cancel Pair and Build',
+            step2Caption: 'After cancelling +x and -x, 2x + 1 remains.',
+          }
+        : {
+            format,
+            exampleKey,
+            showZeroPairNote: false,
+            step1Caption: 'Place x-bars in the green lane and 1-tiles in the blue lane.',
+            step1CtaLabel: 'Build 2x + 1',
+            step2Caption: '2 green x-bars and 1 blue 1-tile model 2x + 1.',
+          };
+    case 'constraint-builder':
+      return {
+        format,
+        exampleKey,
+        showZeroPairNote: false,
+        step1Caption: 'Pick x groups and extra ones that hit the target output at x = 3.',
+        step1CtaLabel: 'Test 2x + 5',
+        step2Caption: 'At x = 3, 2(3) + 5 equals 11.',
+      };
+    case 'multi-select-equiv':
+      return {
+        format,
+        exampleKey,
+        showZeroPairNote: false,
+        step1Caption: 'Select every card that matches 2x for any value of x.',
+        step1CtaLabel: 'Check Both at x = 3',
+        step2Caption: 'x + x equals 6 like 2x, while 2 + x equals 5.',
+      };
+    case 'tile-simplify-choice':
+      return {
+        format,
+        exampleKey,
+        showZeroPairNote: false,
+        step1Caption: 'Group matching x-bars together and keep plain 1-tiles separate.',
+        step1CtaLabel: 'Group Matching Tiles',
+        step2Caption: 'Two x-bars and two 1-tiles simplify to 2x + 2.',
+      };
+    case 'area-distribute':
+      return {
+        format,
+        exampleKey,
+        showZeroPairNote: false,
+        step1Caption: 'Tap each area box and multiply the outer factor by its top label.',
+        step1CtaLabel: 'Multiply Both Boxes',
+        step2Caption: '2 times x is 2x and 2 times 1 is +2, giving 2x + 2.',
+      };
+    case 'balance-predict':
+      return {
+        format,
+        exampleKey,
+        showZeroPairNote: false,
+        step1Caption: 'Both pans must hold the exact same total to stay level.',
+        step1CtaLabel: 'Balance Both Pans',
+        step2Caption: 'Left pan totals 7, so 6 + 1 = 7 keeps the scale level.',
+      };
+    case 'stepper-pan':
+      return {
+        format,
+        exampleKey,
+        showZeroPairNote: false,
+        step1Caption: 'x + 2 = 6: apply the same move to both pans to stay level.',
+        step1CtaLabel: 'Remove 2 From Both Pans',
+        step2Caption: 'Both pans stay level, leaving x balanced with 4.',
+      };
+    case 'stepper-signed':
+      return {
+        format,
+        exampleKey,
+        showZeroPairNote: false,
+        step1Caption: 'x - 2 = 4: add 2 to both sides to cancel -2 with a zero pair.',
+        step1CtaLabel: 'Add 2 to Both Sides',
+        step2Caption: 'Adding 2 leaves x = 6, and 6 - 2 = 4 checks out.',
+      };
+    default:
+      return assertNever(format, 'example format');
+  }
+}
+
+function recordSeenExampleFormat(
+  seen: readonly PreAlgebraExampleKey[],
+  key: PreAlgebraExampleKey,
+): readonly PreAlgebraExampleKey[] {
+  if (seen.includes(key)) {
+    return seen;
+  }
+  return [...seen, key];
+}
+
+function collectAllSpecExampleKeys(spec: PreAlgebraLessonSpec): readonly PreAlgebraExampleKey[] {
+  const keys: PreAlgebraExampleKey[] = [];
+  for (const puzzle of spec.puzzles) {
+    const key = resolvePreAlgebraExampleKey(puzzle);
+    if (!keys.includes(key)) {
+      keys.push(key);
+    }
+  }
+  return keys;
 }
 
 export function resolvePuzzleExampleSpec(puzzle: PreAlgebraPuzzleSpec): PreAlgebraExampleSpec {
@@ -307,8 +454,9 @@ export function canSubmitPreAlgebraAnswer(state: PreAlgebraState): boolean {
 
 /**
  * Initializes the pure Pre-Algebra lesson state machine.
- * Opens on `phase: 'intro'` when `sessionNumber === 1 && spec.intro !== undefined`,
- * and automatically skips straight to `phase: 'active'` on repeat sessions (`sessionNumber > 1`).
+ * Starts on Puzzle 1 (`puzzleIndex: 0`, progress 1 of N) in `phase: 'example'`
+ * on session 1, and auto-skips all examples straight to `phase: 'active'` on
+ * repeat sessions (`sessionNumber > 1`).
  */
 export function initPreAlgebra(
   spec: PreAlgebraLessonSpec,
@@ -322,16 +470,17 @@ export function initPreAlgebra(
       ? Math.max(1, options.sessionNumber)
       : 1;
   const firstPuzzle = spec.puzzles[0];
-  const openIntro = sessionNumber === 1 && spec.intro !== undefined;
+  const isFirstSession = sessionNumber === 1;
 
   return {
     spec,
     sessionNumber,
     puzzleIndex: 0,
     puzzleAttempt: 1,
-    phase: openIntro ? 'intro' : 'active',
-    introDemoActive: false,
-    exampleOpen: false,
+    phase: isFirstSession ? 'example' : 'active',
+    seenExampleFormats: isFirstSession ? [] : collectAllSpecExampleKeys(spec),
+    exampleOrigin: 'first-visit',
+    exampleStep: 1,
     ...getWorkspaceDefaultsForPuzzle(firstPuzzle),
     feedback: null,
     attempts: [],
@@ -736,65 +885,88 @@ function evaluateNonStepperSubmission(
  */
 export function updatePreAlgebra(state: PreAlgebraState, msg: PreAlgebraMsg): PreAlgebraTransition {
   switch (msg.type) {
-    case 'StartPractice': {
-      if (state.phase !== 'intro') {
+    case 'AdvanceExampleStep': {
+      if (state.phase !== 'example') {
         return [state, EMPTY_EFFECTS];
       }
+      const puzzle = getCurrentPreAlgebraPuzzle(state);
+      const copy = getPreAlgebraExampleCopy(puzzle);
+      if (state.exampleStep === 1) {
+        const effects: readonly PreAlgebraEffect[] =
+          copy.format === 'stepper-pan'
+            ? [
+                {
+                  type: 'TriggerScaleAction',
+                  action: {
+                    kind: 'lift-off',
+                    ghost: { type: 'remove-ones', count: 2, side: 'both' },
+                    rebound: true,
+                  },
+                },
+              ]
+            : copy.format === 'balance-predict'
+              ? [{ type: 'TriggerScaleAction', action: { kind: 'level-lock' } }]
+              : copy.showZeroPairNote
+                ? [{ type: 'TriggerScaleAction', action: { kind: 'zero-pair-cancel', count: 1 } }]
+                : copy.format === 'stepper-signed'
+                  ? [{ type: 'TriggerScaleAction', action: { kind: 'zero-pair-cancel', count: 2 } }]
+                  : EMPTY_EFFECTS;
+        return [{ ...state, exampleStep: 2 }, effects];
+      }
+
+      const nextPhase = state.feedback !== null ? 'feedback' : 'active';
+      const nextSeen = recordSeenExampleFormat(state.seenExampleFormats, copy.exampleKey);
       return [
         {
           ...state,
-          phase: 'active',
-          introDemoActive: false,
-          exampleOpen: false,
+          phase: nextPhase,
+          seenExampleFormats: nextSeen,
+          exampleStep: 1,
         },
         EMPTY_EFFECTS,
       ];
     }
 
-    case 'ToggleIntroDemo': {
-      if (state.phase !== 'intro' || !state.spec.intro) {
+    case 'StepBackExample': {
+      if (state.phase !== 'example' || state.exampleStep !== 2) {
         return [state, EMPTY_EFFECTS];
       }
-      const intro = state.spec.intro;
-      if (intro.variant !== 'rule-machine' && intro.variant !== 'balance-scale') {
-        return [state, EMPTY_EFFECTS];
-      }
-      const nextActive = !state.introDemoActive;
-      const effects: readonly PreAlgebraEffect[] =
-        intro.variant === 'balance-scale'
-          ? [
-              {
-                type: 'TriggerScaleAction',
-                action: nextActive
-                  ? {
-                      kind: 'lift-off',
-                      ghost: {
-                        type: 'remove-ones',
-                        count: Math.max(1, intro.startLeft.ones - intro.afterLeft.ones),
-                        side: 'both',
-                      },
-                      rebound: true,
-                    }
-                  : { kind: 'level-lock' },
-              },
-            ]
-          : EMPTY_EFFECTS;
+      return [{ ...state, exampleStep: 1 }, EMPTY_EFFECTS];
+    }
 
-      return [{ ...state, introDemoActive: nextActive }, effects];
+    case 'SkipExample':
+    case 'CloseExample': {
+      if (state.phase !== 'example') {
+        return [state, EMPTY_EFFECTS];
+      }
+      const puzzle = getCurrentPreAlgebraPuzzle(state);
+      const exampleKey = resolvePreAlgebraExampleKey(puzzle);
+      const nextPhase = state.feedback !== null ? 'feedback' : 'active';
+      const nextSeen = recordSeenExampleFormat(state.seenExampleFormats, exampleKey);
+      return [
+        {
+          ...state,
+          phase: nextPhase,
+          seenExampleFormats: nextSeen,
+          exampleStep: 1,
+        },
+        EMPTY_EFFECTS,
+      ];
     }
 
     case 'OpenExample': {
-      if ((state.phase !== 'active' && state.phase !== 'feedback') || state.exampleOpen) {
+      if (state.phase !== 'active' && state.phase !== 'feedback') {
         return [state, EMPTY_EFFECTS];
       }
-      return [{ ...state, exampleOpen: true }, EMPTY_EFFECTS];
-    }
-
-    case 'CloseExample': {
-      if (!state.exampleOpen) {
-        return [state, EMPTY_EFFECTS];
-      }
-      return [{ ...state, exampleOpen: false }, EMPTY_EFFECTS];
+      return [
+        {
+          ...state,
+          phase: 'example',
+          exampleOrigin: 'mid-puzzle',
+          exampleStep: 1,
+        },
+        EMPTY_EFFECTS,
+      ];
     }
 
     case 'SelectChoice': {
@@ -1104,7 +1276,6 @@ export function updatePreAlgebra(state: PreAlgebraState, msg: PreAlgebraMsg): Pr
             {
               ...state,
               phase: 'feedback',
-              exampleOpen: false,
               currentStepNodeId: nextNodeId,
               selectedStepActionId: null,
               stepHistory: nextHistory,
@@ -1122,7 +1293,6 @@ export function updatePreAlgebra(state: PreAlgebraState, msg: PreAlgebraMsg): Pr
         return [
           {
             ...state,
-            exampleOpen: false,
             currentStepNodeId: nextNodeId,
             selectedStepActionId: null,
             stepHistory: nextHistory,
@@ -1161,7 +1331,6 @@ export function updatePreAlgebra(state: PreAlgebraState, msg: PreAlgebraMsg): Pr
           {
             ...state,
             phase: 'feedback',
-            exampleOpen: false,
             lastScaleGhost: null,
             feedback: retryFeedback,
             currentPuzzleFirstTryCorrect: firstTryCorrect,
@@ -1197,7 +1366,6 @@ export function updatePreAlgebra(state: PreAlgebraState, msg: PreAlgebraMsg): Pr
         {
           ...state,
           phase: 'feedback',
-          exampleOpen: false,
           currentStepNodeId: puzzle.targetNodeId,
           selectedStepActionId: null,
           stepHistory: canonicalHistory,
@@ -1281,7 +1449,6 @@ export function updatePreAlgebra(state: PreAlgebraState, msg: PreAlgebraMsg): Pr
           {
             ...state,
             phase: 'feedback',
-            exampleOpen: false,
             feedback: retryFeedback,
             currentPuzzleFirstTryCorrect: firstTryCorrect,
             currentPuzzleFirstDiagnostic: firstDiagnostic,
@@ -1338,7 +1505,6 @@ export function updatePreAlgebra(state: PreAlgebraState, msg: PreAlgebraMsg): Pr
             ...state,
             ...evaluation.statePatch,
             phase: 'feedback',
-            exampleOpen: false,
             feedback,
             attempts: nextAttempts,
             currentPuzzleFirstTryCorrect: firstTryCorrect,
@@ -1355,7 +1521,6 @@ export function updatePreAlgebra(state: PreAlgebraState, msg: PreAlgebraMsg): Pr
           ...state,
           ...evaluation.statePatch,
           phase: 'feedback',
-          exampleOpen: false,
           feedback,
           attempts: nextAttempts,
           currentPuzzleFirstTryCorrect: firstTryCorrect,
@@ -1382,7 +1547,6 @@ export function updatePreAlgebra(state: PreAlgebraState, msg: PreAlgebraMsg): Pr
             ...state,
             phase: 'active',
             puzzleAttempt: state.puzzleAttempt + 1,
-            exampleOpen: false,
             ...getWorkspaceDefaultsForPuzzle(puzzle),
             feedback: null,
           },
@@ -1395,7 +1559,6 @@ export function updatePreAlgebra(state: PreAlgebraState, msg: PreAlgebraMsg): Pr
           ...state,
           phase: 'active',
           puzzleAttempt: state.puzzleAttempt + 1,
-          exampleOpen: false,
           selectedChoice: isChoicePuzzle(puzzle) ? null : state.selectedChoice,
           selectedStepActionId:
             puzzle.kind === 'equation-stepper' ? null : state.selectedStepActionId,
@@ -1411,6 +1574,8 @@ export function updatePreAlgebra(state: PreAlgebraState, msg: PreAlgebraMsg): Pr
       if (state.phase !== 'feedback' || state.feedback === null || state.feedback.isRetry) {
         return [state, EMPTY_EFFECTS];
       }
+      const currentKey = resolvePreAlgebraExampleKey(getCurrentPreAlgebraPuzzle(state));
+      const nextSeen = recordSeenExampleFormat(state.seenExampleFormats, currentKey);
       const nextIndex = state.puzzleIndex + 1;
       if (nextIndex >= state.spec.puzzles.length) {
         const tier = computePreAlgebraCompletionTier(state.attempts, state.spec.puzzles.length);
@@ -1429,7 +1594,7 @@ export function updatePreAlgebra(state: PreAlgebraState, msg: PreAlgebraMsg): Pr
           {
             ...state,
             phase: 'complete',
-            exampleOpen: false,
+            seenExampleFormats: nextSeen,
             feedback: null,
             vfxTriggerCount: nextVfxCount,
             completionTier: tier,
@@ -1439,13 +1604,17 @@ export function updatePreAlgebra(state: PreAlgebraState, msg: PreAlgebraMsg): Pr
       }
 
       const nextPuzzle = state.spec.puzzles[nextIndex];
+      const nextKey = resolvePreAlgebraExampleKey(nextPuzzle);
+      const shouldOpenExample = state.sessionNumber === 1 && !nextSeen.includes(nextKey);
       return [
         {
           ...state,
           puzzleIndex: nextIndex,
           puzzleAttempt: 1,
-          phase: 'active',
-          exampleOpen: false,
+          phase: shouldOpenExample ? 'example' : 'active',
+          seenExampleFormats: nextSeen,
+          exampleOrigin: 'first-visit',
+          exampleStep: 1,
           ...getWorkspaceDefaultsForPuzzle(nextPuzzle),
           feedback: null,
           currentPuzzleFirstTryCorrect: null,
@@ -1474,82 +1643,78 @@ export function updatePreAlgebra(state: PreAlgebraState, msg: PreAlgebraMsg): Pr
  * evaluated constraint totals, individual area errors, or individual multi-select errors.
  */
 export function getPreAlgebraVisualState(state: PreAlgebraState): PreAlgebraVisualState {
-  if (state.phase === 'intro' && state.spec.intro) {
-    const intro = state.spec.intro;
-    switch (intro.variant) {
-      case 'rule-machine': {
-        const activeInputValue = state.introDemoActive
-          ? intro.toggleInputs[1]
-          : intro.toggleInputs[0];
-        const activeOutputValue = intro.dummyCoeff * activeInputValue + intro.dummyConstant;
-        return {
-          kind: 'intro',
-          intro,
-          demoActive: state.introDemoActive,
-          activeInputValue,
-          activeOutputValue,
-          kinematics: null,
-          leftPanLayout: null,
-          rightPanLayout: null,
-          activeExample: null,
-          hideActiveHelperCaption: false,
-        };
-      }
+  const puzzle = getCurrentPreAlgebraPuzzle(state);
 
-      case 'balance-scale': {
-        const kinematics = computeRobervalKinematics(0, { clamped: false });
-        const leftLoad = state.introDemoActive ? intro.afterLeft : intro.startLeft;
-        const rightLoad = state.introDemoActive ? intro.afterRight : intro.startRight;
-        return {
-          kind: 'intro',
-          intro,
-          demoActive: state.introDemoActive,
-          activeInputValue: null,
-          activeOutputValue: null,
-          kinematics,
-          leftPanLayout: computePanTokenLayout({
-            kind: 'terms',
-            x: leftLoad.x,
-            ones: leftLoad.ones,
-            panCenter: kinematics.leftPanCenter,
-          }),
-          rightPanLayout: computePanTokenLayout({
-            kind: 'terms',
-            x: rightLoad.x,
-            ones: rightLoad.ones,
-            panCenter: kinematics.rightPanCenter,
-          }),
-          activeExample: null,
-          hideActiveHelperCaption: false,
-        };
-      }
+  if (state.phase === 'example') {
+    const copy = getPreAlgebraExampleCopy(puzzle);
+    const step = state.exampleStep;
+    let kinematics = null;
+    let leftPanLayout = null;
+    let rightPanLayout = null;
+    let signedZeroPairGeometry = null;
 
-      case 'tiles-and-area':
-      case 'two-step-undoing':
-        return {
-          kind: 'intro',
-          intro,
-          demoActive: false,
-          activeInputValue: null,
-          activeOutputValue: null,
-          kinematics: null,
-          leftPanLayout: null,
-          rightPanLayout: null,
-          activeExample: null,
-          hideActiveHelperCaption: false,
-        };
-
-      default:
-        return assertNever(intro, 'intro variant');
+    if (copy.format === 'balance-predict') {
+      kinematics = computeRobervalKinematics(0, { clamped: step === 1 });
+      leftPanLayout = computePanTokenLayout({
+        kind: 'blocks',
+        items: [4, 3],
+        panCenter: kinematics.leftPanCenter,
+      });
+      rightPanLayout = computePanTokenLayout({
+        kind: 'blocks',
+        items: step === 1 ? ['?', 1] : [6, 1],
+        panCenter: kinematics.rightPanCenter,
+      });
+    } else if (copy.format === 'stepper-pan') {
+      kinematics = computeRobervalKinematics(0, { clamped: false });
+      leftPanLayout = computePanTokenLayout({
+        kind: 'terms',
+        x: 1,
+        ones: step === 1 ? 2 : 0,
+        panCenter: kinematics.leftPanCenter,
+      });
+      rightPanLayout = computePanTokenLayout({
+        kind: 'terms',
+        x: 0,
+        ones: step === 1 ? 6 : 4,
+        panCenter: kinematics.rightPanCenter,
+      });
+    } else if (copy.format === 'stepper-signed') {
+      signedZeroPairGeometry = computeSignedZeroPairGeometry({
+        leftXPos: 1,
+        leftOnes: step === 1 ? -2 : 0,
+        rightOnes: step === 1 ? 4 : 6,
+        cancelledOnePairs: step === 2 ? 2 : 0,
+      });
+    } else if (copy.showZeroPairNote) {
+      signedZeroPairGeometry = computeSignedZeroPairGeometry({
+        leftXPos: 3,
+        leftXNeg: 1,
+        leftOnes: 1,
+        cancelledXPairs: step === 2 ? 1 : 0,
+      });
     }
+
+    return {
+      kind: 'example',
+      format: copy.format,
+      exampleKey: copy.exampleKey,
+      origin: state.exampleOrigin,
+      step,
+      copy,
+      showZeroPairNote: copy.showZeroPairNote,
+      kinematics,
+      leftPanLayout,
+      rightPanLayout,
+      signedZeroPairGeometry,
+      hideActiveHelperCaption: false,
+    };
   }
 
-  const puzzle = getCurrentPreAlgebraPuzzle(state);
   const isCommitted = state.phase === 'feedback';
   const isCorrect = isCommitted && state.feedback?.outcome === 'correct';
   const isRetryMiss = isCommitted && state.feedback?.isRetry === true;
   const revealProof = isCommitted && state.feedback?.revealProof === true;
-  const activeExample = state.exampleOpen ? resolvePuzzleExampleSpec(puzzle) : null;
   const hideActiveHelperCaption = isCommitted;
 
   switch (puzzle.kind) {
@@ -1569,7 +1734,6 @@ export function getPreAlgebraVisualState(state: PreAlgebraState): PreAlgebraVisu
         proofBars,
         proofPill: revealProof ? puzzle.proofPill : null,
         proofKey: revealProof ? puzzle.proofKey : null,
-        activeExample,
         hideActiveHelperCaption,
       };
     }
@@ -1609,7 +1773,6 @@ export function getPreAlgebraVisualState(state: PreAlgebraState): PreAlgebraVisu
         kinematics,
         leftPanLayout,
         rightPanLayout,
-        activeExample,
         hideActiveHelperCaption,
       };
     }
@@ -1634,7 +1797,6 @@ export function getPreAlgebraVisualState(state: PreAlgebraState): PreAlgebraVisu
         testedInputs: state.testedProbeInputs,
         nextUntestedInput: isCommitted ? null : nextUntested,
         visibleLogRows,
-        activeExample,
         hideActiveHelperCaption,
       };
     }
@@ -1651,7 +1813,6 @@ export function getPreAlgebraVisualState(state: PreAlgebraState): PreAlgebraVisu
           oneCount: state.oneTileCount,
           compact: false,
         }),
-        activeExample,
         hideActiveHelperCaption,
       };
     }
@@ -1694,7 +1855,6 @@ export function getPreAlgebraVisualState(state: PreAlgebraState): PreAlgebraVisu
         evaluatedTotal,
         builtExprKey,
         substitutionCheckKey,
-        activeExample,
         hideActiveHelperCaption,
       };
     }
@@ -1707,7 +1867,6 @@ export function getPreAlgebraVisualState(state: PreAlgebraState): PreAlgebraVisu
         selectedIds: state.selectedMultiIds,
         amberCardIds: isRetryMiss ? state.selectedMultiIds : [],
         proofRows: revealProof ? puzzle.options : [],
-        activeExample,
         hideActiveHelperCaption,
       };
     }
@@ -1725,7 +1884,6 @@ export function getPreAlgebraVisualState(state: PreAlgebraState): PreAlgebraVisu
               compact: false,
             })
           : null,
-        activeExample,
         hideActiveHelperCaption,
       };
     }
@@ -1751,7 +1909,6 @@ export function getPreAlgebraVisualState(state: PreAlgebraState): PreAlgebraVisu
           rows: puzzle.isNegativeFactor ? undefined : puzzle.rows,
           onesPerRow: puzzle.isNegativeFactor ? undefined : puzzle.onesPerRow,
         }),
-        activeExample,
         hideActiveHelperCaption,
       };
     }
@@ -1775,7 +1932,6 @@ export function getPreAlgebraVisualState(state: PreAlgebraState): PreAlgebraVisu
           oneCount: state.oneTileCount,
           compact: true,
         }),
-        activeExample,
         hideActiveHelperCaption,
       };
     }
@@ -1814,7 +1970,6 @@ export function getPreAlgebraVisualState(state: PreAlgebraState): PreAlgebraVisu
             items: rightItems,
             panCenter: kinematics.rightPanCenter,
           }),
-          activeExample,
           hideActiveHelperCaption,
         };
       }
@@ -1845,7 +2000,6 @@ export function getPreAlgebraVisualState(state: PreAlgebraState): PreAlgebraVisu
           ones: rightLoad.ones,
           panCenter: kinematics.rightPanCenter,
         }),
-        activeExample,
         hideActiveHelperCaption,
       };
     }
@@ -1957,7 +2111,6 @@ export function getPreAlgebraVisualState(state: PreAlgebraState): PreAlgebraVisu
         leftPanLayout,
         rightPanLayout,
         signedZeroPairGeometry,
-        activeExample,
         hideActiveHelperCaption: isCommitted || isSolvedNode,
       };
     }

@@ -12,6 +12,7 @@
     poolIndex?: number;
     triggerKey?: number;
     ringOnly?: boolean;
+    compact?: boolean;
     class?: string;
   };
 
@@ -23,6 +24,7 @@
     poolIndex = 0,
     triggerKey = 0,
     ringOnly = false,
+    compact = false,
     class: className = '',
   }: Props = $props();
 
@@ -42,7 +44,7 @@
   );
 </script>
 
-<span class="vfx-anchor {className}" aria-hidden="true">
+<span class="vfx-anchor {compact ? 'vfx-anchor--compact' : ''} {className}" aria-hidden="true">
   {#key renderKey}
     <span class="vfx-ring"></span>
     {#each burstPips as pip, i (i)}
@@ -154,6 +156,52 @@
     }
     100% {
       transform: translate(var(--tx), var(--ty)) scale(var(--sc, 1.05)) rotate(var(--rot, 95deg));
+      opacity: 0;
+    }
+  }
+
+  .vfx-anchor--compact .vfx-ring {
+    width: 30px;
+    height: 30px;
+    margin-left: -15px;
+    margin-top: -15px;
+    border-radius: 50%;
+    animation: vfx-ring-out-compact 440ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  }
+
+  @keyframes vfx-ring-out-compact {
+    0% {
+      transform: scale(0.85);
+      opacity: 0.9;
+    }
+    100% {
+      transform: scale(1.4);
+      opacity: 0;
+    }
+  }
+
+  .vfx-anchor--compact .vfx-pip {
+    left: -3px;
+    top: -3px;
+    width: 6px;
+    height: 6px;
+    border-radius: 2.5px;
+    animation: vfx-pip-fly-compact 480ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  }
+
+  @keyframes vfx-pip-fly-compact {
+    0% {
+      transform: translate(0, 0) scale(0.35) rotate(0deg);
+      opacity: 1;
+    }
+    65% {
+      transform: translate(calc(var(--tx) * 0.45), calc(var(--ty) * 0.45)) scale(0.95)
+        rotate(var(--rot));
+      opacity: 0.95;
+    }
+    100% {
+      transform: translate(calc(var(--tx) * 0.5), calc(var(--ty) * 0.5)) scale(0.4)
+        rotate(calc(var(--rot) + 35deg));
       opacity: 0;
     }
   }

@@ -1851,7 +1851,8 @@ describe('site-wide SSR SEO, privacy, manifest, and structured data contracts', 
     expect(subitizingLessonRender.body).toContain('href="/learn/math/subitizing"');
     expect(subitizingLessonRender.body).not.toContain('plausible.quaintstudios.com');
 
-    expect(subitizingPracticeRender.body).toContain('See it first');
+    expect(subitizingPracticeRender.body).toContain('data-example-pill="true"');
+    expect(subitizingPracticeRender.body).toContain('Skip Example');
     expect(subitizingPracticeRender.body).toContain('First, 3 green counters.');
     expect(subitizingPracticeRender.body).toContain('Show Next');
     expect(subitizingPracticeRender.body).toContain(

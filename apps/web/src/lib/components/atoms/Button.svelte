@@ -3,7 +3,7 @@
   import type { HTMLAnchorAttributes, HTMLButtonAttributes } from 'svelte/elements';
 
   type BaseProps = {
-    variant?: 'primary' | 'outline' | 'selected' | 'ghost' | 'danger-outline';
+    variant?: 'primary' | 'outline' | 'selected' | 'miss' | 'ghost' | 'danger-outline';
     size?: 'xs' | 'sm' | 'md' | 'lg' | 'icon';
     fullWidth?: boolean;
     children?: Snippet;
@@ -132,6 +132,7 @@
   .btn--primary,
   .btn--outline,
   .btn--selected,
+  .btn--miss,
   .btn--danger-outline {
     padding-bottom: 2px;
   }
@@ -178,6 +179,16 @@
     background-color: var(--color-btn-selected-hover);
   }
 
+  .btn--miss {
+    background-color: var(--color-miss-bg);
+    color: var(--color-miss-fg);
+    border-color: var(--color-miss-border);
+    box-shadow:
+      inset 0 1px 0 var(--color-btn-sheen),
+      inset 0 -2.5px 0 var(--color-miss-lip),
+      var(--color-btn-outline-shadow);
+  }
+
   .btn--danger-outline {
     background-color: var(--color-btn-danger-bg);
     color: var(--color-btn-danger-fg);
@@ -195,6 +206,7 @@
   .btn--primary:active:not(:disabled),
   .btn--outline:active:not(:disabled),
   .btn--selected:active:not(:disabled),
+  .btn--miss:active:not(:disabled),
   .btn--danger-outline:active:not(:disabled) {
     transform: translateY(1px);
     box-shadow: inset 0 1.5px 2px rgba(0, 0, 0, 0.22);

@@ -35,6 +35,7 @@ import {
   loadPreAlgebraLessonSpec,
   parsePreAlgebraLessonSpec,
   PIN_DRIFT_EPSILON_PX,
+  resolvePreAlgebraExampleKey,
   summarizePreAlgebraCompletion,
   updatePreAlgebra,
   verifyPreAlgebraGeometry,
@@ -1691,29 +1692,55 @@ describe('Pre-Algebra 100-seed deterministic MVU walk and fuzz Eval', () => {
       const persona = seed % 5; // 0: perfect, 1: attempt-1 recovery, 2: struggler reveal, 3: reveal-retry, 4: mixed fuzz
 
       let state = initPreAlgebra(spec, { sessionNumber: 1 });
-      expect(state.phase).toBe('intro');
+      expect(state.phase).toBe('example');
+      expect(state.puzzleIndex).toBe(0);
+      expect(state.exampleOrigin).toBe('first-visit');
+      expect(state.exampleStep).toBe(1);
 
-      if (rng() > 0.4) {
-        [state] = updatePreAlgebra(state, { type: 'ToggleIntroDemo' });
-      }
-      [state] = updatePreAlgebra(state, { type: 'StartPractice' });
-      expect(state.phase).toBe('active');
+      const expectedSeenKeys = new Set<string>();
 
       for (let pIdx = 0; pIdx < spec.puzzles.length; pIdx += 1) {
         expect(state.puzzleIndex).toBe(pIdx);
-        assertAntiSpoilerOnActiveOrRetry(state);
+        const puzzle = getCurrentPreAlgebraPuzzle(state);
+        const exampleKey = resolvePreAlgebraExampleKey(puzzle);
 
-        // Interleave example modal open/close to verify clean auto-dismissal.
-        if (rng() > 0.5) {
-          [state] = updatePreAlgebra(state, { type: 'OpenExample' });
-          expect(state.exampleOpen).toBe(true);
-          if (rng() > 0.5) {
-            [state] = updatePreAlgebra(state, { type: 'CloseExample' });
-            expect(state.exampleOpen).toBe(false);
+        if (!expectedSeenKeys.has(exampleKey)) {
+          expect(state.phase).toBe('example');
+          expect(state.exampleOrigin).toBe('first-visit');
+          if (rng() < 0.4) {
+            [state] = updatePreAlgebra(state, { type: 'SkipExample' });
+          } else {
+            [state] = updatePreAlgebra(state, { type: 'AdvanceExampleStep' });
+            expect(state.exampleStep).toBe(2);
+            if (rng() < 0.3) {
+              [state] = updatePreAlgebra(state, { type: 'StepBackExample' });
+              expect(state.exampleStep).toBe(1);
+              [state] = updatePreAlgebra(state, { type: 'AdvanceExampleStep' });
+            }
+            [state] = updatePreAlgebra(state, { type: 'AdvanceExampleStep' });
           }
+          expectedSeenKeys.add(exampleKey);
+        } else {
+          expect(state.phase).toBe('active');
         }
 
-        const puzzle = getCurrentPreAlgebraPuzzle(state);
+        expect(state.phase).toBe('active');
+        assertAntiSpoilerOnActiveOrRetry(state);
+
+        // Interleave mid-puzzle OpenExample -> CloseExample / AdvanceExampleStep verifying clean return.
+        if (rng() > 0.5) {
+          [state] = updatePreAlgebra(state, { type: 'OpenExample' });
+          expect(state.phase).toBe('example');
+          expect(state.exampleOrigin).toBe('mid-puzzle');
+          if (rng() > 0.5) {
+            [state] = updatePreAlgebra(state, { type: 'CloseExample' });
+          } else {
+            [state] = updatePreAlgebra(state, { type: 'AdvanceExampleStep' });
+            [state] = updatePreAlgebra(state, { type: 'AdvanceExampleStep' });
+          }
+          expect(state.phase).toBe('active');
+        }
+
         const binary = isBinaryCounterexamplePuzzle(puzzle);
 
         if (persona === 0) {
@@ -1721,7 +1748,7 @@ describe('Pre-Algebra 100-seed deterministic MVU walk and fuzz Eval', () => {
           expect(state.feedback?.outcome).toBe('correct');
         } else if (persona === 1) {
           state = submitWrongOnCurrentPuzzle(state, rng);
-          expect(state.exampleOpen).toBe(false);
+          expect(state.phase).toBe('feedback');
           if (binary) {
             expect(state.feedback?.outcome).toBe('reveal-miss');
           } else {
@@ -1768,7 +1795,7 @@ describe('Pre-Algebra 100-seed deterministic MVU walk and fuzz Eval', () => {
           }
         }
 
-        expect(state.exampleOpen).toBe(false);
+        expect(state.phase).toBe('feedback');
         [state] = updatePreAlgebra(state, { type: 'AdvancePuzzle' });
       }
 
@@ -1786,7 +1813,7 @@ describe('Pre-Algebra 100-seed deterministic MVU walk and fuzz Eval', () => {
         }
       }
 
-      // RestartLesson auto-skips intro on repeat session.
+      // RestartLesson auto-skips all examples on repeat session.
       const [restarted] = updatePreAlgebra(state, { type: 'RestartLesson' });
       expect(restarted.sessionNumber).toBe(2);
       expect(restarted.phase).toBe('active');
@@ -1967,9 +1994,11 @@ describe('Pre-Algebra adversarial schema and real server KaTeX compilation Eval'
 
     const rng = createSeededRng(20261231);
     let state = initPreAlgebra(bySlug);
-    expect(state.phase).toBe('intro');
-    [state] = updatePreAlgebra(state, { type: 'StartPractice' });
+    expect(state.phase).toBe('example');
     for (let idx = 0; idx < bySlug.puzzles.length; idx += 1) {
+      if (state.phase === 'example') {
+        [state] = updatePreAlgebra(state, { type: 'SkipExample' });
+      }
       assertAntiSpoilerOnActiveOrRetry(state);
       state = solveCurrentPuzzleRandomValidPath(state, rng);
       expect(state.feedback?.outcome).toBe('correct');
@@ -2006,9 +2035,11 @@ describe('Pre-Algebra adversarial schema and real server KaTeX compilation Eval'
 
     const rng = createSeededRng(20261232);
     let state = initPreAlgebra(bySlug);
-    expect(state.phase).toBe('intro');
-    [state] = updatePreAlgebra(state, { type: 'StartPractice' });
+    expect(state.phase).toBe('example');
     for (let idx = 0; idx < bySlug.puzzles.length; idx += 1) {
+      if (state.phase === 'example') {
+        [state] = updatePreAlgebra(state, { type: 'SkipExample' });
+      }
       assertAntiSpoilerOnActiveOrRetry(state);
       state = solveCurrentPuzzleRandomValidPath(state, rng);
       expect(state.feedback?.outcome).toBe('correct');
@@ -2048,22 +2079,34 @@ describe('Pre-Algebra adversarial schema and real server KaTeX compilation Eval'
     for (let run = 0; run < 20; run += 1) {
       let state = initPreAlgebra(bySlug, { sessionNumber: run === 0 ? 1 : 2 });
       if (run === 0) {
-        expect(state.phase).toBe('intro');
-        const introVis = getPreAlgebraVisualState(state);
-        expect(introVis.kind).toBe('intro');
-        if (introVis.kind === 'intro' && introVis.kinematics) {
-          const check = verifyPreAlgebraGeometry({
-            kinematics: introVis.kinematics,
-            leftPanLayout: introVis.leftPanLayout ?? undefined,
-            rightPanLayout: introVis.rightPanLayout ?? undefined,
-          });
-          expect(check.errors).toEqual([]);
-        }
-        [state] = updatePreAlgebra(state, { type: 'ToggleIntroDemo' });
-        [state] = updatePreAlgebra(state, { type: 'StartPractice' });
+        expect(state.phase).toBe('example');
+      } else {
+        expect(state.phase).toBe('active');
       }
-      expect(state.phase).toBe('active');
       for (let idx = 0; idx < bySlug.puzzles.length; idx += 1) {
+        if (state.phase === 'example') {
+          const exStep1 = getPreAlgebraVisualState(state);
+          expect(exStep1.kind).toBe('example');
+          if (exStep1.kind === 'example' && exStep1.kinematics) {
+            const check1 = verifyPreAlgebraGeometry({
+              kinematics: exStep1.kinematics,
+              leftPanLayout: exStep1.leftPanLayout ?? undefined,
+              rightPanLayout: exStep1.rightPanLayout ?? undefined,
+            });
+            expect(check1.errors).toEqual([]);
+          }
+          [state] = updatePreAlgebra(state, { type: 'AdvanceExampleStep' });
+          const exStep2 = getPreAlgebraVisualState(state);
+          if (exStep2.kind === 'example' && exStep2.kinematics) {
+            const check2 = verifyPreAlgebraGeometry({
+              kinematics: exStep2.kinematics,
+              leftPanLayout: exStep2.leftPanLayout ?? undefined,
+              rightPanLayout: exStep2.rightPanLayout ?? undefined,
+            });
+            expect(check2.errors).toEqual([]);
+          }
+          [state] = updatePreAlgebra(state, { type: 'AdvanceExampleStep' });
+        }
         assertAntiSpoilerOnActiveOrRetry(state);
         state = solveCurrentPuzzleRandomValidPath(state, rng);
         expect(state.feedback?.outcome).toBe('correct');
@@ -2158,13 +2201,26 @@ describe('Pre-Algebra adversarial schema and real server KaTeX compilation Eval'
     for (let run = 0; run < 20; run += 1) {
       let state = initPreAlgebra(bySlug, { sessionNumber: run === 0 ? 1 : 2 });
       if (run === 0) {
-        expect(state.phase).toBe('intro');
-        const introVis = getPreAlgebraVisualState(state);
-        expect(introVis.kind).toBe('intro');
-        [state] = updatePreAlgebra(state, { type: 'StartPractice' });
+        expect(state.phase).toBe('example');
+      } else {
+        expect(state.phase).toBe('active');
       }
-      expect(state.phase).toBe('active');
       for (let idx = 0; idx < bySlug.puzzles.length; idx += 1) {
+        if (state.phase === 'example') {
+          const exStep1 = getPreAlgebraVisualState(state);
+          expect(exStep1.kind).toBe('example');
+          if (exStep1.kind === 'example') {
+            const check1 = verifyPreAlgebraGeometry({
+              kinematics: exStep1.kinematics ?? undefined,
+              leftPanLayout: exStep1.leftPanLayout ?? undefined,
+              rightPanLayout: exStep1.rightPanLayout ?? undefined,
+              signedZeroPair: exStep1.signedZeroPairGeometry ?? undefined,
+            });
+            expect(check1.errors).toEqual([]);
+          }
+          [state] = updatePreAlgebra(state, { type: 'AdvanceExampleStep' });
+          [state] = updatePreAlgebra(state, { type: 'AdvanceExampleStep' });
+        }
         assertAntiSpoilerOnActiveOrRetry(state);
         state = solveCurrentPuzzleRandomValidPath(state, rng);
         expect(state.feedback?.outcome).toBe('correct');

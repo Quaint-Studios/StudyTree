@@ -19,7 +19,17 @@ export type FractionsDiagnosticCode =
 
 export type FractionsReviewStatus = 'in-review' | 'human-reviewed' | 'released';
 
-export type FractionsPhase = 'active' | 'feedback' | 'complete';
+export type FractionsPhase = 'example' | 'active' | 'feedback' | 'complete';
+
+export type FractionsExampleOrigin = 'first-visit' | 'mid-puzzle';
+
+export type FractionsExampleStep = 1 | 2;
+
+export interface FractionsExampleCopy {
+  readonly step1Caption: string;
+  readonly step1CtaLabel: string;
+  readonly step2Caption: string;
+}
 
 export type FractionsCompletionTier = 'strong' | 'growing' | 'tricky';
 
@@ -396,6 +406,9 @@ export interface FractionsState {
   readonly puzzleIndex: number;
   readonly puzzleAttempt: number;
   readonly phase: FractionsPhase;
+  readonly seenExampleKinds: readonly FractionsPuzzleKind[];
+  readonly exampleOrigin: FractionsExampleOrigin;
+  readonly exampleStep: FractionsExampleStep;
   readonly selectedChoice: string | null;
   readonly cuts: number;
   readonly shaded: number;
@@ -436,7 +449,12 @@ export type FractionsMsg =
   | { readonly type: 'SubmitAnswer' }
   | { readonly type: 'RetryPuzzle' }
   | { readonly type: 'AdvancePuzzle' }
-  | { readonly type: 'RestartLesson' };
+  | { readonly type: 'RestartLesson' }
+  | { readonly type: 'AdvanceExampleStep' }
+  | { readonly type: 'StepBackExample' }
+  | { readonly type: 'SkipExample' }
+  | { readonly type: 'OpenExample' }
+  | { readonly type: 'CloseExample' };
 
 export type FractionsEffect =
   | { readonly type: 'TriggerBurstVfx'; readonly triggerCount: number }

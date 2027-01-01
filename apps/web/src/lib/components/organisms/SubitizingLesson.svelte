@@ -1,6 +1,6 @@
 <script lang="ts">
   import { untrack } from 'svelte';
-  import { RotateCcw, X } from '@lucide/svelte';
+  import { ArrowLeft, ArrowRight, RotateCcw, X } from '@lucide/svelte';
   import {
     SUBITIZING_COURSE_HREF,
     SUBITIZING_OVERVIEW_HREF,
@@ -32,6 +32,7 @@
     type PracticeCompletionState,
     type PracticeFeedbackState,
     type PracticeNextLessonLink,
+    type PracticeUnifiedPromptState,
   } from '#lib/components/organisms/PracticeSessionChrome.svelte';
 
   type Props = {
@@ -390,6 +391,32 @@
       : null,
   );
 
+  const chromeUnifiedPrompt = $derived<PracticeUnifiedPromptState | null>(
+    isComplete
+      ? null
+      : isTeach
+        ? {
+            headingId: `${safePrefix}-prompt-heading`,
+            isExample: true,
+            exampleBadgeLabel: 'Example',
+            text: promptText,
+            actionLabel: isMidRoundTeach ? 'Back to Practice' : 'Skip Example',
+            actionId: `${safePrefix}-prompt-action`,
+            actionIcon: 'none',
+            actionHidden: !isMidRoundTeach && lessonState.teachStep === 2,
+            onAction: handleSkipTeach,
+          }
+        : {
+            headingId: `${safePrefix}-prompt-heading`,
+            isExample: false,
+            text: promptText,
+            actionLabel: showSeeExampleButton ? 'See Example' : undefined,
+            actionId: showSeeExampleButton ? `${safePrefix}-see-example-btn` : undefined,
+            actionIcon: 'book',
+            onAction: showSeeExampleButton ? handleOpenTeach : undefined,
+          },
+  );
+
   const completionView = $derived.by(() => {
     const tier = lessonState.completionTier ?? 'tricky';
     const copy = lessonState.spec.completion;
@@ -536,6 +563,14 @@
     dispatch({ type: 'AdvanceTeach' });
   }
 
+  function handleStepBackTeach() {
+    dispatch({ type: 'StepBackTeach' });
+  }
+
+  function handleSkipTeach() {
+    dispatch({ type: 'SkipTeach' });
+  }
+
   function handleStartPractice() {
     dispatch({ type: 'StartPractice' });
   }
@@ -642,6 +677,12 @@
         target.tagName === 'SELECT' ||
         target.isContentEditable)
     ) {
+      return;
+    }
+
+    if (event.key === 'Escape' && lessonState.phase === 'teach') {
+      event.preventDefault();
+      handleSkipTeach();
       return;
     }
 
@@ -866,30 +907,16 @@
   onToggleSteady={handleToggleSteady}
   feedback={chromeFeedback}
   completion={chromeCompletion}
+  unifiedPrompt={chromeUnifiedPrompt}
   class="subitizing-lesson"
 >
-  {#snippet promptBar()}
-    <div class="prompt-left">
-      {#if isTeach && activeTeach}
-        <span class="teach-pill">{activeTeach.badge}</span>
-      {/if}
-      <p class="prompt-text" class:prompt-text--teach={isTeach} aria-live="polite">
-        {promptText}
-      </p>
-    </div>
-    <div class="prompt-bar__action">
-      {#if showSeeExampleButton}
-        <Button variant="outline" size="sm" class="see-example-btn" onclick={handleOpenTeach}>
-          <span>See Example</span>
-        </Button>
-      {/if}
-      {#if showPeekButton}
-        <Button variant="outline" size="sm" class="peek-again-btn" onclick={handlePeekAgain}>
-          <RotateCcw size={14} strokeWidth={2} aria-hidden="true" />
-          <span>Peek Again</span>
-        </Button>
-      {/if}
-    </div>
+  {#snippet promptExtraAction()}
+    {#if showPeekButton}
+      <Button variant="outline" size="md" class="peek-again-btn" onclick={handlePeekAgain}>
+        <RotateCcw size={15} strokeWidth={2.1} aria-hidden="true" />
+        <span>Peek Again</span>
+      </Button>
+    {/if}
   {/snippet}
 
   {#snippet stage()}
@@ -920,25 +947,56 @@
   {#snippet answerZone()}
     {#if isTeach && activeTeach}
       <div class="teach-answer-zone">
-        {#if lessonState.teachStep === 1}
-          <Button
-            variant="primary"
-            size="lg"
-            class="teach-primary-btn"
-            onclick={handleAdvanceTeach}
-          >
-            {activeTeach.step1ButtonLabel}
-          </Button>
-        {:else}
-          <Button
-            variant="primary"
-            size="lg"
-            class="teach-primary-btn"
-            onclick={handleStartPractice}
-          >
-            {teachCtaLabel}
-          </Button>
-        {/if}
+        <div class="teach-steps" aria-label="Step {lessonState.teachStep} of 2">
+          <span
+            class="teach-step-dot"
+            class:is-active={lessonState.teachStep === 1}
+            class:is-done={lessonState.teachStep > 1}
+            aria-hidden="true"
+          ></span>
+          <span
+            class="teach-step-dot"
+            class:is-active={lessonState.teachStep === 2}
+            aria-hidden="true"
+          ></span>
+          <span class="teach-step-label">Step {lessonState.teachStep} of 2</span>
+        </div>
+
+        <div class="teach-actions">
+          {#if lessonState.teachStep === 2}
+            <Button
+              variant="outline"
+              size="md"
+              class="teach-back-btn"
+              onclick={handleStepBackTeach}
+            >
+              <ArrowLeft size={15} strokeWidth={2.2} aria-hidden="true" />
+              <span>Step Back</span>
+            </Button>
+          {/if}
+
+          {#if lessonState.teachStep === 1}
+            <Button
+              variant="primary"
+              size="lg"
+              class="teach-primary-btn"
+              onclick={handleAdvanceTeach}
+            >
+              <span>{activeTeach.step1ButtonLabel}</span>
+              <ArrowRight size={16} strokeWidth={2.3} aria-hidden="true" />
+            </Button>
+          {:else}
+            <Button
+              variant="primary"
+              size="lg"
+              class="teach-primary-btn"
+              onclick={handleStartPractice}
+            >
+              <span>{teachCtaLabel}</span>
+              <ArrowRight size={16} strokeWidth={2.3} aria-hidden="true" />
+            </Button>
+          {/if}
+        </div>
       </div>
     {:else if isVisualMatch && matchChoices}
       <div
@@ -1107,58 +1165,30 @@
     white-space: nowrap;
   }
 
-  .prompt-left {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    min-width: 0;
-    flex: 1 1 auto;
+  :global(.practice-session-chrome.subitizing-lesson .prompt-bar) {
+    height: 50px;
   }
 
-  .teach-pill {
-    display: inline-flex;
-    align-items: center;
-    padding: 3px 10px;
-    border-radius: var(--radius-full);
-    font-size: 12px;
-    font-weight: 600;
-    line-height: 1.25;
-    background-color: var(--av-sage-bg);
-    border: 1px solid var(--av-sage-bd);
-    color: var(--av-sage-fg);
-    white-space: nowrap;
-    flex-shrink: 0;
+  :global(.practice-session-chrome.subitizing-lesson .unified-prompt-heading) {
+    font-size: 19.5px;
+    line-height: 1.18;
   }
 
-  .prompt-text {
-    font-family: var(--font-display);
-    font-size: 21px;
-    font-weight: 700;
-    line-height: 1.2;
-    letter-spacing: -0.02em;
-    color: var(--color-text);
+  :global(.practice-session-chrome.subitizing-lesson .unified-prompt-heading--example) {
+    font-size: 15.5px;
+    line-height: 1.22;
   }
 
-  .prompt-text--teach {
-    font-size: 16px;
-    font-weight: 600;
-    line-height: 1.25;
-    letter-spacing: -0.01em;
-  }
-
-  .prompt-bar__action {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    flex-shrink: 0;
-  }
-
-  .prompt-bar__action :global(.peek-again-btn),
-  .prompt-bar__action :global(.see-example-btn) {
+  :global(
+    .practice-session-chrome.subitizing-lesson .unified-prompt-actions .unified-prompt-action-btn
+  ),
+  :global(.practice-session-chrome.subitizing-lesson .unified-prompt-actions .peek-again-btn) {
     min-height: 44px;
     min-width: 44px;
     height: 44px;
     padding: 0 12px 2px;
+    font-size: 14px;
+    font-weight: 600;
   }
 
   .teach-answer-zone {
@@ -1166,20 +1196,76 @@
     height: 126px;
     flex-shrink: 0;
     display: flex;
+    flex-direction: column;
     align-items: center;
     justify-content: center;
+    gap: 12px;
+  }
+
+  .teach-steps {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+  }
+
+  .teach-step-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background-color: var(--color-border);
+    transition:
+      background-color 160ms ease,
+      width 160ms ease;
+  }
+
+  .teach-step-dot.is-active {
+    width: 22px;
+    border-radius: var(--radius-full);
+    background-color: var(--color-brand);
+  }
+
+  .teach-step-dot.is-done {
+    background-color: var(--color-brand-border);
+  }
+
+  .teach-step-label {
+    font-size: 14px;
+    font-weight: 600;
+    line-height: 1.25;
+    color: var(--color-text-secondary);
+    margin-left: 4px;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  .teach-actions {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    max-width: 100%;
+  }
+
+  .teach-answer-zone :global(.teach-back-btn) {
+    min-height: 44px;
+    min-width: 44px;
+    height: 44px;
+    padding: 0 16px 2px;
+    font-size: 14px;
+    font-weight: 600;
   }
 
   .teach-answer-zone :global(.teach-primary-btn) {
     min-height: 52px;
     height: 52px;
     min-width: 196px;
-    padding: 0 26px 2px;
+    padding: 0 24px 2px;
     border-radius: 14px;
     font-family: var(--font-display);
     font-size: 16.5px;
     font-weight: 700;
     letter-spacing: -0.01em;
+    gap: 8px;
   }
 
   .builder-answer-zone {
@@ -1444,30 +1530,60 @@
   }
 
   @media (max-width: 640px) {
-    .prompt-text {
+    :global(.practice-session-chrome.subitizing-lesson .prompt-bar) {
+      height: 82px;
+      margin-bottom: 8px;
+      gap: 6px;
+    }
+
+    :global(.practice-session-chrome.subitizing-lesson .unified-prompt-left) {
+      gap: 4px 6px;
+    }
+
+    :global(.practice-session-chrome.subitizing-lesson .unified-prompt-heading) {
       font-size: 15.5px;
       line-height: 1.18;
     }
 
-    .prompt-text--teach {
+    :global(.practice-session-chrome.subitizing-lesson .unified-prompt-heading--example) {
       font-size: 14px;
       line-height: 1.2;
     }
 
-    .prompt-bar__action {
+    :global(.practice-session-chrome.subitizing-lesson .unified-prompt-actions) {
       gap: 6px;
     }
 
-    .prompt-bar__action :global(.peek-again-btn),
-    .prompt-bar__action :global(.see-example-btn) {
+    :global(
+      .practice-session-chrome.subitizing-lesson .unified-prompt-actions .unified-prompt-action-btn
+    ),
+    :global(.practice-session-chrome.subitizing-lesson .unified-prompt-actions .peek-again-btn) {
       padding: 0 10px 2px;
-      font-size: 12.5px;
+      font-size: 13.5px;
     }
 
     .teach-answer-zone,
     .builder-answer-zone,
     .match-answer-zone {
       height: 120px;
+    }
+
+    .teach-answer-zone {
+      gap: 10px;
+    }
+
+    .teach-actions {
+      gap: 8px;
+    }
+
+    .teach-answer-zone :global(.teach-back-btn) {
+      padding: 0 12px 2px;
+    }
+
+    .teach-answer-zone :global(.teach-primary-btn) {
+      min-width: 168px;
+      padding: 0 18px 2px;
+      font-size: 15.5px;
     }
 
     .match-cards-grid {
@@ -1505,18 +1621,53 @@
   }
 
   @media (max-height: 480px) and (min-width: 560px) {
-    .prompt-text {
-      font-size: 16px;
+    :global(.practice-session-chrome.subitizing-lesson .prompt-bar) {
+      height: 44px;
+      margin-bottom: 0;
     }
 
-    .prompt-text--teach {
-      font-size: 15px;
+    :global(.practice-session-chrome.subitizing-lesson .unified-prompt-left) {
+      flex-wrap: nowrap;
+      gap: 8px;
+    }
+
+    :global(.practice-session-chrome.subitizing-lesson .unified-prompt-heading) {
+      font-size: 16.5px;
+      line-height: 1.18;
+    }
+
+    :global(.practice-session-chrome.subitizing-lesson .unified-prompt-heading--example) {
+      font-size: 14.5px;
+      line-height: 1.18;
+    }
+
+    :global(
+      .practice-session-chrome.subitizing-lesson .unified-prompt-actions .unified-prompt-action-btn
+    ),
+    :global(.practice-session-chrome.subitizing-lesson .unified-prompt-actions .peek-again-btn) {
+      min-height: 44px;
+      height: 44px;
+      padding: 0 12px 2px;
+      font-size: 13.5px;
     }
 
     .teach-answer-zone,
     .builder-answer-zone,
     .match-answer-zone {
       height: 100%;
+    }
+
+    .teach-actions {
+      flex-direction: column;
+      width: 100%;
+      max-width: 220px;
+      gap: 10px;
+    }
+
+    .teach-answer-zone :global(.teach-back-btn),
+    .teach-answer-zone :global(.teach-primary-btn) {
+      width: 100%;
+      min-width: 0;
     }
 
     .match-cards-grid {
@@ -1537,7 +1688,8 @@
 
   @media (prefers-reduced-motion: reduce) {
     .nudge-dismiss,
-    .match-card-btn {
+    .match-card-btn,
+    .teach-step-dot {
       transition: none;
     }
 

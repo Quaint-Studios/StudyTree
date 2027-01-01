@@ -747,59 +747,82 @@ function evaluateSubmittedAnswer(
   };
 }
 
+function exitTeachToPractice(state: SubitizingState): SubitizingTransition {
+  if (state.phase !== 'teach') {
+    return { state, effects: [] };
+  }
+  if (state.feedback !== null) {
+    return {
+      state: { ...state, phase: 'feedback', hasStartedPractice: true },
+      effects: [],
+    };
+  }
+  const round = getCurrentRound(state);
+  const preserveMidRound = hasStartedPractice(state);
+  const initialResetFields = preserveMidRound
+    ? {}
+    : {
+        roundAttempt: 1 as const,
+        firstAttemptDiagnostic: null,
+        placedWellIndices: [] as readonly number[],
+        selectedChoiceId: null,
+      };
+
+  if (state.steadyMode || isSteadyTaskRound(round)) {
+    return {
+      state: {
+        ...state,
+        ...initialResetFields,
+        phase: 'awaiting-answer',
+        hasStartedPractice: true,
+      },
+      effects: [],
+    };
+  }
+  return {
+    state: {
+      ...state,
+      ...initialResetFields,
+      phase: 'flashing',
+      hasStartedPractice: true,
+    },
+    effects: [{ type: 'ScheduleFlashTimer', durationMs: round.flashMs }],
+  };
+}
+
 export function updateSubitizing(state: SubitizingState, msg: SubitizingMsg): SubitizingTransition {
   switch (msg.type) {
     case 'AdvanceTeach': {
       if (state.phase !== 'teach' || state.teachStep === 2) {
         return { state, effects: [] };
       }
+      const isInitialTeach = !hasStartedPractice(state);
       return {
         state: {
           ...state,
           teachStep: 2,
-          ...(state.feedback === null
-            ? { roundAttempt: 1 as const, firstAttemptDiagnostic: null }
-            : {}),
+          ...(isInitialTeach ? { roundAttempt: 1 as const, firstAttemptDiagnostic: null } : {}),
         },
         effects: [],
       };
     }
 
-    case 'StartPractice': {
-      if (state.phase !== 'teach') {
+    case 'StepBackTeach': {
+      if (state.phase !== 'teach' || state.teachStep !== 2) {
         return { state, effects: [] };
-      }
-      if (state.feedback !== null) {
-        return {
-          state: { ...state, phase: 'feedback', hasStartedPractice: true },
-          effects: [],
-        };
-      }
-      const round = getCurrentRound(state);
-      if (state.steadyMode || isSteadyTaskRound(round)) {
-        return {
-          state: {
-            ...state,
-            phase: 'awaiting-answer',
-            hasStartedPractice: true,
-            roundAttempt: 1,
-            firstAttemptDiagnostic: null,
-            placedWellIndices: [],
-            selectedChoiceId: null,
-          },
-          effects: [],
-        };
       }
       return {
         state: {
           ...state,
-          phase: 'flashing',
-          hasStartedPractice: true,
-          roundAttempt: 1,
-          firstAttemptDiagnostic: null,
+          teachStep: 1,
         },
-        effects: [{ type: 'ScheduleFlashTimer', durationMs: round.flashMs }],
+        effects: [],
       };
+    }
+
+    case 'StartPractice':
+    case 'SkipTeach': {
+      return exitTeachToPractice(state);
     }
 
     case 'OpenTeach': {

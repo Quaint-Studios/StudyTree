@@ -57,8 +57,14 @@ describe('SubitizingLesson organism', () => {
     await page.viewport(1280, 800);
     render(SubitizingLesson, { spec: TWO_ROUND_SPEC, initialSeed: 42, isGuest: true });
 
-    await expect.element(page.getByText('See it first')).toBeVisible();
+    await expect.element(page.getByText('Example', { exact: true })).toBeVisible();
+    expect(document.querySelector('[data-example-pill="true"]')?.textContent?.trim()).toBe(
+      'Example',
+    );
     await expect.element(page.getByText('First, 3 green counters.')).toBeVisible();
+    await expect.element(page.getByText('Step 1 of 2')).toBeVisible();
+    await expect.element(page.getByRole('button', { name: 'Skip Example' })).toBeVisible();
+    await expect.element(page.getByRole('button', { name: 'Step Back' })).not.toBeInTheDocument();
     await expect.element(page.getByText('1 of 2')).toBeVisible();
     await expect.element(page.getByText('In Review')).not.toBeInTheDocument();
 
@@ -66,10 +72,24 @@ describe('SubitizingLesson organism', () => {
     await expect
       .element(page.getByText('Spot small groups at a glance. Look: 3 and 2 make 5.'))
       .toBeVisible();
+    await expect.element(page.getByText('Step 2 of 2')).toBeVisible();
+    await expect.element(page.getByRole('button', { name: 'Step Back' })).toBeVisible();
+    await expect
+      .element(page.getByRole('button', { name: 'Skip Example' }))
+      .not.toBeInTheDocument();
 
+    await page.getByRole('button', { name: 'Step Back' }).click();
+    await expect.element(page.getByText('Step 1 of 2')).toBeVisible();
+    await expect.element(page.getByText('First, 3 green counters.')).toBeVisible();
+    await expect.element(page.getByRole('button', { name: 'Skip Example' })).toBeVisible();
+
+    await page.getByRole('button', { name: 'Show Next' }).click();
     await page.getByRole('button', { name: 'Start Practice' }).click();
 
     await expect.element(page.getByText('How many counters did you see?')).toBeVisible();
+    const seeExampleBtn = page.getByRole('button', { name: 'See Example' });
+    await expect.element(seeExampleBtn).toBeVisible();
+    expect((await seeExampleBtn.element()).querySelector('svg')).not.toBeNull();
     await expect.element(page.getByRole('button', { name: 'Peek Again' })).toBeVisible();
 
     const keyTwo = page.getByRole('button', { name: 'Choose 2' });
@@ -239,16 +259,180 @@ describe('SubitizingLesson organism', () => {
     await expect.element(page.getByRole('button', { name: 'Start Practice' })).toBeVisible();
     await page.getByRole('button', { name: 'Start Practice' }).click();
 
-    await expect.element(page.getByRole('button', { name: 'See Example' })).toBeVisible();
-    await page.getByRole('button', { name: 'See Example' }).click();
+    const seeExampleBtn = page.getByRole('button', { name: 'See Example' });
+    await expect.element(seeExampleBtn).toBeVisible();
+    expect((await seeExampleBtn.element()).querySelector('svg')).not.toBeNull();
+    await seeExampleBtn.click();
 
+    await expect.element(page.getByText('Example', { exact: true })).toBeVisible();
+    await expect.element(page.getByText('Step 1 of 2')).toBeVisible();
     await expect.element(page.getByText('First, 3 green counters.')).toBeVisible();
-    await page.getByRole('button', { name: 'Show Next' }).click();
-    await expect.element(page.getByText("3 and 1 leave 1 open spot. That's 4!")).toBeVisible();
     await expect.element(page.getByRole('button', { name: 'Back to Practice' })).toBeVisible();
+    await page.getByRole('button', { name: 'Show Next' }).click();
+    await expect.element(page.getByText('Step 2 of 2')).toBeVisible();
+    await expect.element(page.getByText("3 and 1 leave 1 open spot. That's 4!")).toBeVisible();
+    await expect.element(page.getByRole('button', { name: 'Step Back' })).toBeVisible();
+    const primaryBackBtn = document.querySelector('.teach-primary-btn') as HTMLElement | null;
+    const topBackBtn = document.querySelector('.unified-prompt-action-btn') as HTMLElement | null;
+    expect(primaryBackBtn?.textContent?.trim()).toBe('Back to Practice');
+    expect(topBackBtn?.textContent?.trim()).toBe('Back to Practice');
     await expect
       .element(page.getByRole('button', { name: 'Start Practice' }))
       .not.toBeInTheDocument();
+  });
+
+  it('supports Skip Example, Escape exit, and mid-round See Example preserving placed constructive counters and >=44px targets', async () => {
+    const fillWithTeachSpec = makeFastSpec([
+      {
+        id: 'r1-fill-5-from-3',
+        layout: 'five-frame',
+        taskMode: 'fill-to-target',
+        wholeCount: 5,
+        givenPart: 3,
+        targetCount: 2,
+        parts: [3, 2],
+        maxKeys: 5,
+        shape: 'cushion',
+        flashMs: 0,
+        band: 'conceptual',
+        prompt: 'How many more to fill 5?',
+        correctFeedback: '3 and 2 fill all 5 spots.',
+        missTitle: 'You needed 2 more.',
+        missFeedback: '3 are already in the tray. 2 more fill all 5 spots.',
+      },
+    ]);
+
+    // 1. Escape on initial teach skips straight to active practice.
+    await page.viewport(1280, 800);
+    const firstView = await render(SubitizingLesson, {
+      spec: fillWithTeachSpec,
+      initialSeed: 12,
+      isGuest: true,
+    });
+
+    await expect.element(page.getByText('Example', { exact: true })).toBeVisible();
+    const skipBtn = page.getByRole('button', { name: 'Skip Example' });
+    await expect.element(skipBtn).toBeVisible();
+    const skipRect = (await skipBtn.element()).getBoundingClientRect();
+    expect(skipRect.height).toBeGreaterThanOrEqual(44 - 0.5);
+    expect(skipRect.width).toBeGreaterThanOrEqual(44 - 0.5);
+
+    await userEvent.keyboard('{Escape}');
+    await expect.element(page.getByText('How many more to fill 5?')).toBeVisible();
+
+    // Place 1 blue counter, open See Example, verify BookOpen icon, step through, and return via Back to Practice.
+    const well3 = document.querySelector('[data-well-index="3"]') as HTMLElement | null;
+    expect(well3).not.toBeNull();
+    well3?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    await expect.element(page.getByText('1 blue counter added')).toBeVisible();
+
+    const seeExampleBtn = page.getByRole('button', { name: 'See Example' });
+    await expect.element(seeExampleBtn).toBeVisible();
+    const seeExampleEl = await seeExampleBtn.element();
+    expect(seeExampleEl.querySelector('svg')).not.toBeNull();
+    expect(seeExampleEl.getBoundingClientRect().height).toBeGreaterThanOrEqual(44 - 0.5);
+    await seeExampleBtn.click();
+
+    await expect.element(page.getByText('Example', { exact: true })).toBeVisible();
+    const backTopBtn = page.getByRole('button', { name: 'Back to Practice' });
+    await expect.element(backTopBtn).toBeVisible();
+    expect((await backTopBtn.element()).getBoundingClientRect().height).toBeGreaterThanOrEqual(
+      44 - 0.5,
+    );
+
+    await page.getByRole('button', { name: 'Show Next' }).click();
+    const stepBackBtn = page.getByRole('button', { name: 'Step Back' });
+    await expect.element(stepBackBtn).toBeVisible();
+    expect((await stepBackBtn.element()).getBoundingClientRect().height).toBeGreaterThanOrEqual(
+      44 - 0.5,
+    );
+    const stepLabel = document.querySelector('.teach-step-label') as HTMLElement | null;
+    expect(stepLabel).not.toBeNull();
+    expect(Number.parseFloat(getComputedStyle(stepLabel!).fontSize)).toBeGreaterThanOrEqual(14);
+
+    await stepBackBtn.click();
+    await expect.element(page.getByText('Step 1 of 2')).toBeVisible();
+    await backTopBtn.click();
+
+    // Placed counter is strictly preserved after returning from mid-round See Example.
+    await expect.element(page.getByText('1 blue counter added')).toBeVisible();
+    expect(document.querySelector('[data-well-index="3"]')?.getAttribute('aria-pressed')).toBe(
+      'true',
+    );
+    await expect.element(page.getByRole('button', { name: 'Check' })).toBeEnabled();
+
+    // Escape during mid-round See Example also returns cleanly with placed counter intact.
+    await seeExampleBtn.click();
+    await expect.element(page.getByText('Example', { exact: true })).toBeVisible();
+    await userEvent.keyboard('{Escape}');
+    await expect.element(page.getByText('1 blue counter added')).toBeVisible();
+
+    await firstView.unmount();
+
+    // 2. Skip Example button click works cleanly and preserves zero vertical frame shift and zero prompt overlap across Desktop, Mobile Portrait, and Mobile Landscape (including longest 60-char Example caption).
+    const longCaptionSpec: SubitizingLessonSpec = {
+      ...TWO_ROUND_SPEC,
+      teach: {
+        ...TWO_ROUND_SPEC.teach!,
+        caption: 'Different parts, same total: 2 and 2 is 4, and 3 and 1 is 4.',
+      },
+    };
+    for (const vp of [
+      { width: 1280, height: 800 },
+      { width: 390, height: 844 },
+      { width: 844, height: 390 },
+    ]) {
+      await page.viewport(vp.width, vp.height);
+      const view = await render(SubitizingLesson, {
+        spec: longCaptionSpec,
+        initialSeed: 42,
+        isGuest: true,
+      });
+
+      const frameBefore = document.querySelector('.study-frame')!.getBoundingClientRect();
+      const headerRect = document.querySelector('.lesson-header')!.getBoundingClientRect();
+      const headingBefore = document
+        .querySelector('.unified-prompt-heading')!
+        .getBoundingClientRect();
+      expect(headingBefore.top).toBeGreaterThanOrEqual(headerRect.bottom - 1);
+      expect(headingBefore.bottom).toBeLessThanOrEqual(frameBefore.top + 1);
+
+      await page.getByRole('button', { name: 'Show Next' }).click();
+      const frameStep2 = document.querySelector('.study-frame')!.getBoundingClientRect();
+      expect(Math.abs(frameStep2.top - frameBefore.top)).toBeLessThanOrEqual(0.5);
+      const headingStep2 = document
+        .querySelector('.unified-prompt-heading')!
+        .getBoundingClientRect();
+      expect(headingStep2.top).toBeGreaterThanOrEqual(headerRect.bottom - 1);
+      expect(headingStep2.bottom).toBeLessThanOrEqual(frameStep2.top + 1);
+
+      const backBtnRect = (
+        await page.getByRole('button', { name: 'Step Back' }).element()
+      ).getBoundingClientRect();
+      expect(backBtnRect.height).toBeGreaterThanOrEqual(44 - 0.5);
+      await page.getByRole('button', { name: 'Step Back' }).click();
+
+      await page.getByRole('button', { name: 'Skip Example' }).click();
+      await expect.element(page.getByText('How many counters did you see?')).toBeVisible();
+      const frameAsk = document.querySelector('.study-frame')!.getBoundingClientRect();
+      expect(Math.abs(frameAsk.top - frameBefore.top)).toBeLessThanOrEqual(0.5);
+
+      const headingAsk = document.querySelector('.unified-prompt-heading')!.getBoundingClientRect();
+      expect(headingAsk.top).toBeGreaterThanOrEqual(headerRect.bottom - 1);
+      expect(headingAsk.bottom).toBeLessThanOrEqual(frameAsk.top + 1);
+
+      const seeBtnRect = (
+        await page.getByRole('button', { name: 'See Example' }).element()
+      ).getBoundingClientRect();
+      const peekBtnRect = (
+        await page.getByRole('button', { name: 'Peek Again' }).element()
+      ).getBoundingClientRect();
+      expect(seeBtnRect.height).toBeGreaterThanOrEqual(44 - 0.5);
+      expect(peekBtnRect.height).toBeGreaterThanOrEqual(44 - 0.5);
+      expect(headingAsk.right).toBeLessThanOrEqual(seeBtnRect.left + 1);
+
+      await view.unmount();
+    }
   });
 
   it('syncs builder pill on Attempt-2 auto-fill, shows too-many retry, celebrates target whole, and shows Steady round header pill', async () => {

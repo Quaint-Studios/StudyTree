@@ -336,11 +336,26 @@ async function assertUntimedPracticeHeader(page: Page): Promise<void> {
   await expect(page.locator('.mobile-mode-btn')).toHaveCount(0);
 }
 
-async function assertTypographyAndTouchTargets(
-  page: Page,
-  minSeeExampleHeightPx = 44,
-): Promise<void> {
-  const issues = await page.evaluate((minPillHeight) => {
+async function assertFlatStageSurface(page: Page): Promise<void> {
+  await expect(page.locator('[role="dialog"]')).toHaveCount(0);
+  await expect(page.locator('.stage-top-bar')).toHaveCount(0);
+  await expect(page.locator('.see-example-pill')).toHaveCount(0);
+  const bgImages = await page.evaluate(() => {
+    const shell = document.querySelector('.stage-shell');
+    const visual = document.querySelector('.stage-visual');
+    return {
+      shellBg: shell ? getComputedStyle(shell).backgroundImage : 'none',
+      visualBg: visual ? getComputedStyle(visual).backgroundImage : 'none',
+    };
+  });
+  expect(bgImages.shellBg, 'Expected flat stage-shell surface with no drafting grid').toBe('none');
+  expect(bgImages.visualBg, 'Expected flat stage-visual surface with no drafting grid').toBe(
+    'none',
+  );
+}
+
+async function assertTypographyAndTouchTargets(page: Page): Promise<void> {
+  const issues = await page.evaluate(() => {
     const root = document.querySelector('.practice-session-chrome');
     if (!root) {
       return ['Missing .practice-session-chrome container'];
@@ -396,20 +411,19 @@ async function assertTypographyAndTouchTargets(
         el.getAttribute('role') === 'slider' ||
         el.getAttribute('role') === 'radio';
       if (isInteractive && !(el instanceof HTMLButtonElement && el.disabled)) {
-        const minH = el.classList.contains('see-example-pill') ? minPillHeight : 44;
-        if (rect.height < minH - 0.5 || rect.width < 44 - 0.5) {
+        if (rect.height < 44 - 0.5 || rect.width < 44 - 0.5) {
           const label = (el.getAttribute('aria-label') ?? el.textContent ?? el.className).trim();
           violations.push(
-            `Interactive "${label}" size=${rect.width.toFixed(1)}x${rect.height.toFixed(1)}px < 44x${minH}px`,
+            `Interactive "${label}" size=${rect.width.toFixed(1)}x${rect.height.toFixed(1)}px < 44x44px`,
           );
         }
       }
     }
 
     return violations;
-  }, minSeeExampleHeightPx);
+  });
 
-  expect(issues, 'Typography floor (>=14px) and touch targets must hold').toEqual([]);
+  expect(issues, 'Typography floor (>=14px) and touch targets (>=44px) must hold').toEqual([]);
 }
 
 async function assertBalanceSvgFontFloor(page: Page): Promise<void> {
@@ -545,14 +559,28 @@ async function applyEquationStep(page: Page, actionId: string): Promise<void> {
   await page.getByRole('button', { name: 'Apply Step' }).click();
 }
 
+async function skipExampleIfOpen(page: Page): Promise<void> {
+  const phase = await page.locator('.stage-shell').getAttribute('data-phase');
+  if (phase === 'example') {
+    await page.getByRole('button', { name: 'Skip Example' }).click();
+    await expect(page.locator('.stage-shell')).toHaveAttribute('data-phase', 'active');
+  }
+}
+
 async function solveAllL1Puzzles(page: Page): Promise<void> {
+  await skipExampleIfOpen(page);
   await selectChoiceAndContinue(page, '12', 'Exact reading.');
+
+  await skipExampleIfOpen(page);
   await selectChoiceAndContinue(page, 'no', 'Solid counterexample.');
 
+  // P3 repeats rule-machine format and auto-skips example
+  await expect(page.locator('.stage-shell')).toHaveAttribute('data-phase', 'active');
   await page.getByRole('button', { name: 'Test x = 5' }).click();
   await page.getByRole('button', { name: 'Test x = 10' }).click();
   await selectChoiceAndContinue(page, '2x+1', 'Rule deduced.');
 
+  await skipExampleIfOpen(page);
   for (let i = 0; i < 3; i += 1) {
     await page.getByRole('button', { name: 'Add one x-bar' }).click();
   }
@@ -563,12 +591,14 @@ async function solveAllL1Puzzles(page: Page): Promise<void> {
   await expect(page.getByRole('status').getByText('Clean structure.')).toBeVisible();
   await page.getByRole('button', { name: 'Continue' }).click();
 
+  await skipExampleIfOpen(page);
   await page.getByRole('button', { name: '3 x groups' }).click();
   await page.getByRole('button', { name: 'Extra ones +2' }).click();
   await page.getByRole('button', { name: 'Check' }).click();
   await expect(page.getByRole('status').getByText('Valid rule.')).toBeVisible();
   await page.getByRole('button', { name: 'Continue' }).click();
 
+  await skipExampleIfOpen(page);
   await page.locator('[data-ms-option="x+x+x"]').click();
   await page.locator('[data-ms-option="x+2x"]').click();
   await page.getByRole('button', { name: 'Check' }).click();
@@ -706,8 +736,10 @@ test.describe('Stage 3 Pre-Algebra 4-lesson E2E, anti-spoiler, responsive, and p
       page.getByRole('link', { name: 'Lesson curriculum note is in review on GitHub' }),
     ).toHaveCount(0);
     await assertUntimedPracticeHeader(page);
-    await expect(page.getByText('See it first')).toBeVisible();
-    await expect(page.getByText('0 of 6')).toBeVisible();
+    await expect(page.getByText('Example', { exact: true })).toBeVisible();
+    await expect(page.getByText('1 of 6')).toBeVisible();
+    await expect(page.getByText('0 of 6')).toHaveCount(0);
+    await assertFlatStageSurface(page);
 
     // Upcoming Unit 2, Unit 3, and Unit 6 practice routes fail closed with HTTP 404
     for (const upcomingPath of [
@@ -722,7 +754,7 @@ test.describe('Stage 3 Pre-Algebra 4-lesson E2E, anti-spoiler, responsive, and p
     await monitor.assertClean();
   });
 
-  test('completes full 4-lesson 24-puzzle chain via See it first intros, Next Lesson handoffs, fail-closed guest finale, and Practice Again intro skip', async ({
+  test('completes full 4-lesson 24-puzzle chain via in-stage worked examples, Next Lesson handoffs, fail-closed guest finale, and Practice Again auto-skip', async ({
     page,
   }) => {
     test.setTimeout(150_000);
@@ -732,20 +764,26 @@ test.describe('Stage 3 Pre-Algebra 4-lesson E2E, anti-spoiler, responsive, and p
     await page.goto(L1_PRACTICE_PATH);
     await waitForStableRender(page);
 
-    // Lesson 1: What a Variable Really Means (intro + 6 puzzles)
+    // Lesson 1: What a Variable Really Means (starts at 1 of 6 in 2-step in-stage example)
     await assertUntimedPracticeHeader(page);
+    await assertFlatStageSurface(page);
     await expect(
       page.getByText('What a Variable Really Means', { exact: true }).first(),
     ).toBeVisible();
     await expect(page.getByText('Stage 3 | Unit 1 | Lesson 1')).toBeVisible();
-    await expect(page.getByText('0 of 6')).toBeVisible();
-    await expect(page.getByText('See it first')).toBeVisible();
-    await expect(page.getByRole('heading', { name: 'How the Rule Machine works' })).toBeVisible();
-    await expect(page.locator('[data-intro-output]')).toHaveText('13');
-    await page.getByRole('button', { name: 'Try x = 3' }).click();
-    await expect(page.locator('[data-intro-output]')).toHaveText('9');
-    await page.getByRole('button', { name: 'Try x = 5' }).click();
-    await expect(page.locator('[data-intro-output]')).toHaveText('13');
+    await expect(page.getByText('1 of 6')).toBeVisible();
+    await expect(page.getByText('0 of 6')).toHaveCount(0);
+    await expect(page.getByText('Example', { exact: true })).toBeVisible();
+    await expect(
+      page.getByText('Substitute x = 5 into 2x + 3 and multiply before adding.'),
+    ).toBeVisible();
+    await expect(page.locator('[data-example-output]')).toHaveText('?');
+    await page.getByRole('button', { name: 'Run Input x = 5' }).click();
+    await expect(page.getByText('2(5) + 3 equals 13.')).toBeVisible();
+    await expect(page.locator('[data-example-output]')).toHaveText('13');
+    await page.getByRole('button', { name: 'Step Back' }).click();
+    await expect(page.getByText('Step 1 of 2')).toBeVisible();
+    await page.getByRole('button', { name: 'Run Input x = 5' }).click();
 
     await page.getByRole('button', { name: 'Start Practice' }).click();
     await expect(page.getByText('1 of 6')).toBeVisible();
@@ -762,39 +800,51 @@ test.describe('Stage 3 Pre-Algebra 4-lesson E2E, anti-spoiler, responsive, and p
     expect((await requireBox(l1NextLink)).height).toBeGreaterThanOrEqual(52 - 0.5);
     await l1NextLink.click();
 
-    // Clean remount onto Lesson 2: Combining Like Terms & Distributing (intro + 6 puzzles)
+    // Clean remount onto Lesson 2: Combining Like Terms & Distributing
     await page.waitForURL(new RegExp(`${L2_PRACTICE_PATH}$`));
     await waitForStableRender(page);
+    await assertFlatStageSurface(page);
     await expect(
       page.getByText('Combining Like Terms & Distributing', { exact: true }).first(),
     ).toBeVisible();
     await expect(page.getByText('Stage 3 | Unit 4 | Lesson 1')).toBeVisible();
-    await expect(page.getByText('0 of 6')).toBeVisible();
-    await expect(page.getByText('See it first')).toBeVisible();
+    await expect(page.getByText('1 of 6')).toBeVisible();
+    await expect(page.getByText('Example', { exact: true })).toBeVisible();
     await expect(
-      page.getByRole('heading', { name: 'How Tiles and Area Models work' }),
+      page.getByText('Group matching x-bars together and keep plain 1-tiles separate.'),
     ).toBeVisible();
-    await expect(page.locator('[data-intro-variant="tiles-and-area"]')).toBeVisible();
-    await expect(page.getByText('Opposite tiles cancel to 0')).toBeVisible();
-
+    await page.getByRole('button', { name: 'Group Matching Tiles' }).click();
+    await expect(page.getByText('Two x-bars and two 1-tiles simplify to 2x + 2.')).toBeVisible();
     await page.getByRole('button', { name: 'Start Practice' }).click();
     await expect(page.getByText('1 of 6')).toBeVisible();
     await expect(page.getByText('Simplify 2x + 3 + x.')).toBeVisible();
 
     await selectChoiceAndContinue(page, '3x+3', 'Grouped cleanly.');
+    await skipExampleIfOpen(page);
     await selectChoiceAndContinue(page, 'no', 'Good catch.');
 
+    await skipExampleIfOpen(page);
     await page.locator('[data-area-option="3x"]').click();
     await page.locator('[data-area-option="+6"]').click();
     await page.getByRole('button', { name: 'Check' }).click();
     await expect(page.getByRole('status').getByText('Full distribution.')).toBeVisible();
     await page.getByRole('button', { name: 'Continue' }).click();
 
+    // L2-P4 repeats area-distribute format and auto-skips example
+    await expect(page.locator('.stage-shell')).toHaveAttribute('data-phase', 'active');
     await page.locator('[data-area-option="-2x"]').click();
     await page.locator('[data-area-option="+10"]').click();
     await page.getByRole('button', { name: 'Check' }).click();
     await expect(page.getByRole('status').getByText('Sign flip caught.')).toBeVisible();
     await page.getByRole('button', { name: 'Continue' }).click();
+
+    // L2-P5 opens zero-pair tile-builder example
+    await expect(
+      page.getByText('First cancel matching +x and -x tiles to 0, then build what stays.'),
+    ).toBeVisible();
+    await page.getByRole('button', { name: 'Cancel Pair and Build' }).click();
+    await expect(page.getByText('After cancelling +x and -x, 2x + 1 remains.')).toBeVisible();
+    await page.getByRole('button', { name: 'Start Practice' }).click();
 
     await page.getByRole('button', { name: 'Cancel +x / -x pair' }).click();
     for (let i = 0; i < 3; i += 1) {
@@ -807,6 +857,7 @@ test.describe('Stage 3 Pre-Algebra 4-lesson E2E, anti-spoiler, responsive, and p
     await expect(page.getByRole('status').getByText('Clean cancellation.')).toBeVisible();
     await page.getByRole('button', { name: 'Continue' }).click();
 
+    await skipExampleIfOpen(page);
     await page.locator('[data-ms-option="3x+6"]').click();
     await page.locator('[data-ms-option="3(x+2)"]').click();
     await page.locator('[data-ms-option="2x+6+x"]').click();
@@ -824,53 +875,55 @@ test.describe('Stage 3 Pre-Algebra 4-lesson E2E, anti-spoiler, responsive, and p
     await expect(l2NextLink).toHaveClass(/complete-actions__primary/);
     await l2NextLink.click();
 
-    // Clean remount onto Lesson 3: Equations as Balanced Scales (intro + 6 puzzles)
+    // Clean remount onto Lesson 3: Equations as Balanced Scales
     await page.waitForURL(new RegExp(`${L3_PRACTICE_PATH}$`));
     await waitForStableRender(page);
+    await assertFlatStageSurface(page);
     await expect(
       page.getByText('Equations as Balanced Scales', { exact: true }).first(),
     ).toBeVisible();
     await expect(page.getByText('Stage 3 | Unit 5 | Lesson 1')).toBeVisible();
-    await expect(page.getByText('0 of 6')).toBeVisible();
-    await expect(page.getByText('See it first')).toBeVisible();
-    await expect(page.getByRole('heading', { name: 'How the Balance Scale works' })).toBeVisible();
-    await expect(page.locator('[data-pan-side="left"] [data-pan-token="one-tile"]')).toHaveCount(2);
-    await expect(page.locator('[data-pan-side="right"] [data-pan-token="five-bar"]')).toHaveCount(
-      1,
-    );
-
-    // Interactive balance preview: -2 both pans -> x = 4, then Reset
-    await page.getByRole('button', { name: 'Preview: -2 both pans' }).click();
-    await expect(page.locator('[data-pan-side="left"] [data-pan-token="one-tile"]')).toHaveCount(0);
-    await expect(page.locator('[data-pan-side="right"] [data-pan-token="one-tile"]')).toHaveCount(
-      4,
-    );
-    await expect(page.locator('[data-intro-balance-eq="true"] .math-expr')).toHaveAttribute(
-      'aria-label',
-      'x equals 4',
-    );
-    await page.getByRole('button', { name: 'Reset' }).click();
-    await expect(page.getByRole('button', { name: 'Preview: -2 both pans' })).toBeVisible();
-
+    await expect(page.getByText('1 of 6')).toBeVisible();
+    await expect(page.getByText('Example', { exact: true })).toBeVisible();
+    await expect(
+      page.getByText('Both pans must hold the exact same total to stay level.'),
+    ).toBeVisible();
+    await page.getByRole('button', { name: 'Balance Both Pans' }).click();
+    await expect(
+      page.getByText('Left pan totals 7, so 6 + 1 = 7 keeps the scale level.'),
+    ).toBeVisible();
     await page.getByRole('button', { name: 'Start Practice' }).click();
     await expect(page.getByText('1 of 6')).toBeVisible();
 
     await selectChoiceAndContinue(page, '9', 'Dead level.');
+    await skipExampleIfOpen(page);
     await selectChoiceAndContinue(page, 'no', 'Balance broken.');
+
+    // L3-P3 opens stepper-pan example
+    await expect(
+      page.getByText('x + 2 = 6: apply the same move to both pans to stay level.'),
+    ).toBeVisible();
+    await page.getByRole('button', { name: 'Remove 2 From Both Pans' }).click();
+    await expect(page.getByText('Both pans stay level, leaving x balanced with 4.')).toBeVisible();
+    await page.getByRole('button', { name: 'Start Practice' }).click();
 
     await applyEquationStep(page, 'sub4');
     await expect(page.getByRole('status').getByText('Balanced cleanly.')).toBeVisible();
     await page.getByRole('button', { name: 'Continue' }).click();
 
+    // L3-P4, L3-P5, L3-P6 auto-skip examples
+    await expect(page.locator('.stage-shell')).toHaveAttribute('data-phase', 'active');
     await applyEquationStep(page, 'div3');
     await expect(page.getByRole('status').getByText('Clean equal split.')).toBeVisible();
     await page.getByRole('button', { name: 'Continue' }).click();
 
+    await expect(page.locator('.stage-shell')).toHaveAttribute('data-phase', 'active');
     await applyEquationStep(page, 'subX');
     await applyEquationStep(page, 'sub3');
     await expect(page.getByRole('status').getByText('Both sides matched.')).toBeVisible();
     await page.getByRole('button', { name: 'Continue' }).click();
 
+    await expect(page.locator('.stage-shell')).toHaveAttribute('data-phase', 'active');
     await selectChoiceAndContinue(page, '4', 'Checked by substitution.');
 
     await expect(page.getByRole('heading', { name: 'Nice work!' })).toBeVisible();
@@ -881,22 +934,17 @@ test.describe('Stage 3 Pre-Algebra 4-lesson E2E, anti-spoiler, responsive, and p
     await expect(l3NextLink).toHaveClass(/complete-actions__primary/);
     await l3NextLink.click();
 
-    // Clean remount onto Lesson 4: Two-Step Equations & Undoing Order (intro + 6 puzzles)
+    // Clean remount onto Lesson 4: Two-Step Equations & Undoing Order
     await page.waitForURL(new RegExp(`${L4_PRACTICE_PATH}$`));
     await waitForStableRender(page);
+    await assertFlatStageSurface(page);
     await expect(
       page.getByText('Two-Step Equations & Undoing Order', { exact: true }).first(),
     ).toBeVisible();
     await expect(page.getByText('Stage 3 | Unit 5 | Lesson 2')).toBeVisible();
-    await expect(page.getByText('0 of 6')).toBeVisible();
-    await expect(page.getByText('See it first')).toBeVisible();
-    await expect(
-      page.getByRole('heading', { name: 'Undoing two steps and checking your root' }),
-    ).toBeVisible();
-    await expect(page.locator('[data-intro-eq-tape="true"] [data-eq-row-variant]')).toHaveCount(3);
-    await expect(page.locator('[data-intro-check="true"]')).toBeVisible();
-
-    await page.getByRole('button', { name: 'Start Practice' }).click();
+    await expect(page.getByText('1 of 6')).toBeVisible();
+    await expect(page.getByText('Example', { exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Skip Example' }).click();
     await expect(page.getByText('1 of 6')).toBeVisible();
 
     // L4-P1: 2x + 3 = 11
@@ -906,9 +954,11 @@ test.describe('Stage 3 Pre-Algebra 4-lesson E2E, anti-spoiler, responsive, and p
     await page.getByRole('button', { name: 'Continue' }).click();
 
     // L4-P2: Priya partial-division broken claim
+    await skipExampleIfOpen(page);
     await selectChoiceAndContinue(page, 'no', 'Sharp catch.');
 
-    // L4-P3: 3(x + 2) = 15 dual-path verification (distribute branch -> Start Over -> divide-first solve)
+    // L4-P3: auto-skips stepper-pan example; dual-path verification
+    await expect(page.locator('.stage-shell')).toHaveAttribute('data-phase', 'active');
     await applyEquationStep(page, 'dist3');
     await expect(page.locator('[data-stepper-node]')).toHaveAttribute(
       'data-stepper-node',
@@ -921,20 +971,28 @@ test.describe('Stage 3 Pre-Algebra 4-lesson E2E, anti-spoiler, responsive, and p
     await expect(page.getByRole('status').getByText('Flexible strategy.')).toBeVisible();
     await page.getByRole('button', { name: 'Continue' }).click();
 
-    // L4-P4: 2x - 5 = 9 signed zero-pair rail
+    // L4-P4: opens stepper-signed example -> Step 2 -> Start Practice -> signed zero-pair rail
+    await expect(
+      page.getByText('x - 2 = 4: add 2 to both sides to cancel -2 with a zero pair.'),
+    ).toBeVisible();
+    await page.getByRole('button', { name: 'Add 2 to Both Sides' }).click();
+    await expect(page.getByText('Adding 2 leaves x = 6, and 6 - 2 = 4 checks out.')).toBeVisible();
+    await page.getByRole('button', { name: 'Start Practice' }).click();
+
     await applyEquationStep(page, 'add5');
     await expect(page.locator('[data-signed-zp-chip="true"]')).toHaveText('5 zero-pairs cancelled');
     await applyEquationStep(page, 'div2');
     await expect(page.getByRole('status').getByText('Beyond physical weights.')).toBeVisible();
     await page.getByRole('button', { name: 'Continue' }).click();
 
-    // L4-P5: -3x + 4 = 13 negative root
+    // L4-P5 & L4-P6: auto-skip stepper-signed example
+    await expect(page.locator('.stage-shell')).toHaveAttribute('data-phase', 'active');
     await applyEquationStep(page, 'sub4');
     await applyEquationStep(page, 'divNeg3');
     await expect(page.getByRole('status').getByText('Negative sign mastered.')).toBeVisible();
     await page.getByRole('button', { name: 'Continue' }).click();
 
-    // L4-P6: 5x - 7 = 2x + 8 symbolic two-sided
+    await expect(page.locator('.stage-shell')).toHaveAttribute('data-phase', 'active');
     await applyEquationStep(page, 'sub2x');
     await applyEquationStep(page, 'add7');
     await applyEquationStep(page, 'div3');
@@ -955,17 +1013,17 @@ test.describe('Stage 3 Pre-Algebra 4-lesson E2E, anti-spoiler, responsive, and p
     ).toHaveAttribute('href', PRE_ALGEBRA_COURSE_PATH);
     await assertZeroCookiesStorageAndInlineHandlers(page);
 
-    // Practice Again auto-skips See it first intro straight to Puzzle 1
+    // Practice Again auto-skips examples straight to Puzzle 1 active
     await page.getByRole('button', { name: 'Practice Again' }).click();
     await expect(page.getByText('1 of 6')).toBeVisible();
-    await expect(page.getByText('See it first')).toHaveCount(0);
+    await expect(page.getByText('Example', { exact: true })).toHaveCount(0);
     await expect(page.locator('.stage-shell')).toHaveAttribute('data-phase', 'active');
     await expect(page.locator('.stage-shell')).toHaveAttribute('data-session-number', '2');
 
     await monitor.assertClean();
   });
 
-  test('enforces anti-spoiler invariants, See Example modals, Roberval tilt, area amber lock, and 3-tier completion gating', async ({
+  test('enforces anti-spoiler invariants, in-stage See Example with input preservation, Roberval tilt, area amber lock, and 3-tier completion gating', async ({
     page,
   }) => {
     test.setTimeout(150_000);
@@ -974,7 +1032,7 @@ test.describe('Stage 3 Pre-Algebra 4-lesson E2E, anti-spoiler, responsive, and p
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto(L1_PRACTICE_PATH);
     await waitForStableRender(page);
-    await page.getByRole('button', { name: 'Start Practice' }).click();
+    await page.getByRole('button', { name: 'Skip Example' }).click();
 
     // L1-P1: veiled shutter omits proof bars/output pre-commit
     await expect(page.locator('[data-output-shutter="closed"]')).toHaveCount(1);
@@ -983,8 +1041,8 @@ test.describe('Stage 3 Pre-Algebra 4-lesson E2E, anti-spoiler, responsive, and p
     await expect(page.locator('[data-output-revealed]')).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Check' })).toBeDisabled();
 
-    // Permanent >=44px labeled See Example pill (0 bare ? buttons) with focus restore on Escape & Back to Practice
-    const seeExampleBtn = page.locator('.see-example-pill');
+    // Permanent >=44px labeled See Example button in unifiedPrompt (0 bare ? buttons, 0 modals, preserves input)
+    const seeExampleBtn = page.locator('[id$="-prompt-action-btn"]');
     await expect(seeExampleBtn).toBeVisible();
     await expect(seeExampleBtn).toHaveText('See Example');
     expect((await requireBox(seeExampleBtn)).height).toBeGreaterThanOrEqual(44 - 0.5);
@@ -995,26 +1053,32 @@ test.describe('Stage 3 Pre-Algebra 4-lesson E2E, anti-spoiler, responsive, and p
         ).length,
     );
     expect(bareQuestionCount, 'Expected zero bare ? buttons').toBe(0);
+    await assertFlatStageSurface(page);
 
-    await page.getByRole('button', { name: 'See example for this puzzle' }).click();
-    const exampleDialog = page.getByRole('dialog');
-    await expect(exampleDialog).toBeVisible();
-    await expect(exampleDialog).toHaveAttribute('aria-modal', 'true');
-    await expect(exampleDialog).toHaveAttribute('data-example-format', 'rule-machine');
-    await expect(page.getByRole('heading', { name: 'Evaluating a Rule Machine' })).toBeVisible();
+    // Select 34, open in-stage See Example, verify zero modals, dismiss via Escape & Back to Practice preserving 34
+    await page.locator('[data-choice-value="34"]').click();
+    await page.getByRole('button', { name: 'See Example' }).click();
+    await expect(page.locator('[role="dialog"]')).toHaveCount(0);
+    await expect(page.locator('.stage-shell')).toHaveAttribute('data-phase', 'example');
+    await expect(page.locator('.stage-shell')).toHaveAttribute('data-example-origin', 'mid-puzzle');
+    await expect(page.locator('.stage-shell')).toHaveAttribute(
+      'data-example-format',
+      'rule-machine',
+    );
 
     await page.keyboard.press('Escape');
-    await expect(exampleDialog).toHaveCount(0);
+    await expect(page.locator('.stage-shell')).toHaveAttribute('data-phase', 'active');
     await expect(seeExampleBtn).toBeFocused();
+    await expect(page.locator('[data-choice-value="34"]')).toHaveAttribute('aria-checked', 'true');
 
-    await page.getByRole('button', { name: 'See example for this puzzle' }).click();
-    await expect(exampleDialog).toBeVisible();
+    await page.getByRole('button', { name: 'See Example' }).click();
+    await expect(page.locator('.stage-shell')).toHaveAttribute('data-phase', 'example');
     await page.getByRole('button', { name: 'Back to Practice' }).click();
-    await expect(exampleDialog).toHaveCount(0);
+    await expect(page.locator('.stage-shell')).toHaveAttribute('data-phase', 'active');
     await expect(seeExampleBtn).toBeFocused();
+    await expect(page.locator('[data-choice-value="34"]')).toHaveAttribute('aria-checked', 'true');
 
     // L1-P1 Attempt-1 miss triggers non-spoiling Try Again with shutter still sealed
-    await page.locator('[data-choice-value="34"]').click();
     await page.getByRole('button', { name: 'Check' }).click();
     await expect(page.getByRole('status').getByText('Watch out for place value.')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Try Again' })).toBeVisible();
@@ -1036,6 +1100,7 @@ test.describe('Stage 3 Pre-Algebra 4-lesson E2E, anti-spoiler, responsive, and p
     await page.getByRole('button', { name: 'Continue' }).click();
 
     // Miss L1-P2 and L1-P3 once so L1 finishes 3/6 first-try (Growing tier)
+    await skipExampleIfOpen(page);
     await page.locator('[data-choice-value="yes"]').click();
     await page.getByRole('button', { name: 'Check' }).click();
     await page.getByRole('button', { name: 'Continue' }).click();
@@ -1047,6 +1112,7 @@ test.describe('Stage 3 Pre-Algebra 4-lesson E2E, anti-spoiler, responsive, and p
     await selectChoiceAndContinue(page, '2x+1', 'Rule deduced.');
 
     // L1-P4 first-try solve
+    await skipExampleIfOpen(page);
     for (let i = 0; i < 3; i += 1) {
       await page.getByRole('button', { name: 'Add one x-bar' }).click();
     }
@@ -1057,6 +1123,7 @@ test.describe('Stage 3 Pre-Algebra 4-lesson E2E, anti-spoiler, responsive, and p
     await page.getByRole('button', { name: 'Continue' }).click();
 
     // L1-P5: plain-English labels, locked 0 keycap, zero pre-commit eval, alternate solution 2x + 6
+    await skipExampleIfOpen(page);
     await expect(page.getByText('x groups', { exact: true })).toBeVisible();
     await expect(page.getByText('Extra ones', { exact: true })).toBeVisible();
     const l1p5Text = await page.locator('.practice-session-chrome').innerText();
@@ -1080,6 +1147,7 @@ test.describe('Stage 3 Pre-Algebra 4-lesson E2E, anti-spoiler, responsive, and p
     await page.getByRole('button', { name: 'Continue' }).click();
 
     // L1-P6 first-try solve -> 3/6 first-try = Growing completion tier
+    await skipExampleIfOpen(page);
     await page.locator('[data-ms-option="x+x+x"]').click();
     await page.locator('[data-ms-option="x+2x"]').click();
     await page.getByRole('button', { name: 'Check' }).click();
@@ -1096,7 +1164,7 @@ test.describe('Stage 3 Pre-Algebra 4-lesson E2E, anti-spoiler, responsive, and p
     await expect(growingNextLesson).toBeVisible();
     await expect(growingNextLesson).not.toHaveClass(/complete-actions__primary/);
 
-    // Restart and miss Attempt-1 on all 6 puzzles to verify Tricky tier omits Next Lesson
+    // Restart (auto-skips all examples in session 2!) and miss Attempt-1 on all 6 puzzles to verify Tricky tier omits Next Lesson
     await growingPracticeAgain.click();
     await expect(page.getByText('1 of 6')).toBeVisible();
 
@@ -1162,11 +1230,13 @@ test.describe('Stage 3 Pre-Algebra 4-lesson E2E, anti-spoiler, responsive, and p
     // L2-P3, L2-P4, L2-P5 invariants
     await page.goto(L2_PRACTICE_PATH);
     await waitForStableRender(page);
-    await page.getByRole('button', { name: 'Start Practice' }).click();
+    await skipExampleIfOpen(page);
     await selectChoiceAndContinue(page, '3x+3', 'Grouped cleanly.');
+    await skipExampleIfOpen(page);
     await selectChoiceAndContinue(page, 'no', 'Good catch.');
 
     // L2-P3: Attempt-1 highlights BOTH area cells neutral amber (0 red/green spoilers) & 0-CLS picker header lock
+    await skipExampleIfOpen(page);
     const pickerHead = page.locator('[data-area-picker-head]');
     const pickerKeys = page.locator('.picker-keys');
     const leftCell = page.locator('[data-area-cell="left"]');
@@ -1225,6 +1295,7 @@ test.describe('Stage 3 Pre-Algebra 4-lesson E2E, anti-spoiler, responsive, and p
     await page.getByRole('button', { name: 'Continue' }).click();
 
     // L2-P5: strictly ONE unified .tile-board with single-board zero-pair cancellation
+    await skipExampleIfOpen(page);
     await expect(page.locator('.tile-board')).toHaveCount(1);
     await page.getByRole('button', { name: 'Cancel +x / -x pair' }).click();
     await expect(page.locator('[data-zero-pair-action="cancel"]')).toHaveText(
@@ -1236,7 +1307,7 @@ test.describe('Stage 3 Pre-Algebra 4-lesson E2E, anti-spoiler, responsive, and p
     // L3-P1 (clamped -> Attempt-1 clamped -> Attempt-2 +6.6deg tilt) & L3-P3 (5-bar bundling + armed chip)
     await page.goto(L3_PRACTICE_PATH);
     await waitForStableRender(page);
-    await page.getByRole('button', { name: 'Start Practice' }).click();
+    await skipExampleIfOpen(page);
 
     const scale = page.locator('[data-pan-balance="true"]');
     await expect(scale).toHaveAttribute('data-scale-clamped', 'true');
@@ -1267,9 +1338,11 @@ test.describe('Stage 3 Pre-Algebra 4-lesson E2E, anti-spoiler, responsive, and p
     );
     await page.getByRole('button', { name: 'Continue' }).click();
 
+    await skipExampleIfOpen(page);
     await selectChoiceAndContinue(page, 'no', 'Balance broken.');
 
     // L3-P3: 11 bundles into two 5-bars + one 1-tile; armed preview chip reveals with 0.0px CLS
+    await skipExampleIfOpen(page);
     await expect(page.locator('[data-pan-side="right"] [data-pan-token="five-bar"]')).toHaveCount(
       2,
     );
@@ -1292,18 +1365,20 @@ test.describe('Stage 3 Pre-Algebra 4-lesson E2E, anti-spoiler, responsive, and p
     // L4-P4: Signed tiles replace pans for negatives transition badge
     await page.goto(L4_PRACTICE_PATH);
     await waitForStableRender(page);
-    await page.getByRole('button', { name: 'Start Practice' }).click();
+    await skipExampleIfOpen(page);
 
     await applyEquationStep(page, 'sub3');
     await applyEquationStep(page, 'div2');
     await page.getByRole('button', { name: 'Continue' }).click();
 
+    await skipExampleIfOpen(page);
     await selectChoiceAndContinue(page, 'no', 'Sharp catch.');
 
     await applyEquationStep(page, 'div3');
     await applyEquationStep(page, 'sub2');
     await page.getByRole('button', { name: 'Continue' }).click();
 
+    await skipExampleIfOpen(page);
     await expect(page.locator('[data-stepper-mode="signed-zero-pair"]')).toHaveCount(1);
     await expect(page.locator('[data-transition-badge="true"]')).toHaveText(
       'Signed tiles replace pans for negatives',
@@ -1324,6 +1399,7 @@ test.describe('Stage 3 Pre-Algebra 4-lesson E2E, anti-spoiler, responsive, and p
     await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'no-preference' });
     await page.goto(L3_PRACTICE_PATH);
     await waitForStableRender(page);
+    await page.getByRole('button', { name: 'Balance Both Pans' }).click();
 
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
     expect(
@@ -1337,12 +1413,12 @@ test.describe('Stage 3 Pre-Algebra 4-lesson E2E, anti-spoiler, responsive, and p
       'rgb(29, 80, 14)',
     );
     await assertUntimedPracticeHeader(page);
+    await assertFlatStageSurface(page);
     await assertNoHorizontalOverflow(page);
     await assertBalanceSvgFontFloor(page);
     await assertZeroRobervalPinDrift(page);
-    await assertTypographyAndTouchTargets(page, 44);
+    await assertTypographyAndTouchTargets(page);
     await assertZeroDuplicateSvgAndDomIds(page);
-    await assertCanonicalXBarCopy(page, true);
 
     await page.emulateMedia({ colorScheme: 'dark' });
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
@@ -1361,32 +1437,38 @@ test.describe('Stage 3 Pre-Algebra 4-lesson E2E, anti-spoiler, responsive, and p
     await page.getByRole('button', { name: 'Start Practice' }).click();
     await installClsObserver(page);
     await selectChoiceAndContinue(page, '9', 'Dead level.');
+    await skipExampleIfOpen(page);
     await selectChoiceAndContinue(page, 'no', 'Balance broken.');
     expect(await readCls(page)).toBeLessThan(CLS_TOLERANCE);
 
-    // Mobile Portrait (390x844) Light & Dark: L3-P3 + open See Example modal mounting 2 PanBalanceSvg scales with 0 duplicate IDs
+    // Mobile Portrait (390x844) Light & Dark: L3-P3 + in-stage See Example with 0 modals & 0 duplicate IDs
     await page.setViewportSize({ width: 390, height: 844 });
     await page.emulateMedia({ colorScheme: 'light' });
     await page.goto(L3_PRACTICE_PATH);
     await waitForStableRender(page);
-    await page.getByRole('button', { name: 'Start Practice' }).click();
+    await skipExampleIfOpen(page);
     await selectChoiceAndContinue(page, '9', 'Dead level.');
+    await skipExampleIfOpen(page);
     await selectChoiceAndContinue(page, 'no', 'Balance broken.');
+    await skipExampleIfOpen(page);
     await installClsObserver(page);
 
+    await assertFlatStageSurface(page);
     await assertNoHorizontalOverflow(page);
     await assertBalanceSvgFontFloor(page);
-    await assertTypographyAndTouchTargets(page, 44);
+    await assertTypographyAndTouchTargets(page);
     await assertZeroDuplicateSvgAndDomIds(page);
     await assertCanonicalXBarCopy(page, true);
 
-    await page.getByRole('button', { name: 'See example for this puzzle' }).click();
-    await expect(page.getByRole('dialog')).toBeVisible();
-    await expect(page.locator('[data-pan-balance="true"]')).toHaveCount(2);
+    await page.getByRole('button', { name: 'See Example' }).click();
+    await expect(page.locator('[role="dialog"]')).toHaveCount(0);
+    await expect(page.locator('.stage-shell')).toHaveAttribute('data-phase', 'example');
+    await expect(page.locator('[data-pan-balance="true"]')).toHaveCount(1);
     await assertZeroDuplicateSvgAndDomIds(page);
     await assertBalanceSvgFontFloor(page);
+    await assertTypographyAndTouchTargets(page);
     await page.getByRole('button', { name: 'Back to Practice' }).click();
-    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(page.locator('.stage-shell')).toHaveAttribute('data-phase', 'active');
 
     await page.emulateMedia({ colorScheme: 'dark' });
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
@@ -1394,9 +1476,10 @@ test.describe('Stage 3 Pre-Algebra 4-lesson E2E, anti-spoiler, responsive, and p
       'fill',
       'rgb(156, 230, 122)',
     );
+    await assertFlatStageSurface(page);
     await assertNoHorizontalOverflow(page);
     await assertBalanceSvgFontFloor(page);
-    await assertTypographyAndTouchTargets(page, 44);
+    await assertTypographyAndTouchTargets(page);
     await assertZeroDuplicateSvgAndDomIds(page);
 
     await applyEquationStep(page, 'sub4');
@@ -1404,16 +1487,19 @@ test.describe('Stage 3 Pre-Algebra 4-lesson E2E, anti-spoiler, responsive, and p
     await page.getByRole('button', { name: 'Continue' }).click();
     expect(await readCls(page)).toBeLessThan(CLS_TOLERANCE);
 
-    // Mobile Landscape (844x390): 0px overflow & side-by-side [Try Again | Continue] on L1-P2 and L3-P2 reveal-miss
+    // Mobile Landscape (844x390): 0px overflow, >=44px touch targets & side-by-side [Try Again | Continue]
     await page.setViewportSize({ width: 844, height: 390 });
     await page.emulateMedia({ colorScheme: 'light' });
 
     await page.goto(L1_PRACTICE_PATH);
     await waitForStableRender(page);
-    await page.getByRole('button', { name: 'Start Practice' }).click();
+    await assertFlatStageSurface(page);
+    await assertTypographyAndTouchTargets(page);
+    await skipExampleIfOpen(page);
     await installClsObserver(page);
     await selectChoiceAndContinue(page, '12', 'Exact reading.');
 
+    await skipExampleIfOpen(page);
     await page.locator('[data-choice-value="yes"]').click();
     await page.getByRole('button', { name: 'Check' }).click();
     await expect(
@@ -1421,16 +1507,17 @@ test.describe('Stage 3 Pre-Algebra 4-lesson E2E, anti-spoiler, responsive, and p
     ).toBeVisible();
     await assertLandscapeSideBySideRevealDock(page);
     await assertNoHorizontalOverflow(page);
-    await assertTypographyAndTouchTargets(page, 40);
+    await assertTypographyAndTouchTargets(page);
     await assertZeroDuplicateSvgAndDomIds(page);
     expect(await readCls(page)).toBeLessThan(CLS_TOLERANCE);
 
     await page.goto(L3_PRACTICE_PATH);
     await waitForStableRender(page);
-    await page.getByRole('button', { name: 'Start Practice' }).click();
+    await skipExampleIfOpen(page);
     await installClsObserver(page);
     await selectChoiceAndContinue(page, '9', 'Dead level.');
 
+    await skipExampleIfOpen(page);
     await page.locator('[data-choice-value="yes"]').click();
     await page.getByRole('button', { name: 'Check' }).click();
     await expect(
@@ -1439,7 +1526,7 @@ test.describe('Stage 3 Pre-Algebra 4-lesson E2E, anti-spoiler, responsive, and p
     await assertLandscapeSideBySideRevealDock(page);
     await assertNoHorizontalOverflow(page);
     await assertBalanceSvgFontFloor(page);
-    await assertTypographyAndTouchTargets(page, 40);
+    await assertTypographyAndTouchTargets(page);
     await assertZeroDuplicateSvgAndDomIds(page);
     expect(await readCls(page)).toBeLessThan(CLS_TOLERANCE);
 
@@ -1449,9 +1536,11 @@ test.describe('Stage 3 Pre-Algebra 4-lesson E2E, anti-spoiler, responsive, and p
 
     await page.goto(L2_PRACTICE_PATH);
     await waitForStableRender(page);
-    await page.getByRole('button', { name: 'Start Practice' }).click();
+    await skipExampleIfOpen(page);
     await selectChoiceAndContinue(page, '3x+3', 'Grouped cleanly.');
+    await skipExampleIfOpen(page);
     await selectChoiceAndContinue(page, 'no', 'Good catch.');
+    await skipExampleIfOpen(page);
     await page.locator('[data-area-option="3x"]').click();
     await page.locator('[data-area-option="+6"]').click();
     await page.getByRole('button', { name: 'Check' }).click();
@@ -1460,6 +1549,7 @@ test.describe('Stage 3 Pre-Algebra 4-lesson E2E, anti-spoiler, responsive, and p
     await page.locator('[data-area-option="+10"]').click();
     await page.getByRole('button', { name: 'Check' }).click();
     await page.getByRole('button', { name: 'Continue' }).click();
+    await skipExampleIfOpen(page);
 
     await installClsObserver(page);
     await assertCanonicalXBarCopy(page, true);
@@ -1471,7 +1561,7 @@ test.describe('Stage 3 Pre-Algebra 4-lesson E2E, anti-spoiler, responsive, and p
     // Reduced motion Roberval scale snaps cleanly with 0s transition and 0 pin drift
     await page.goto(L3_PRACTICE_PATH);
     await waitForStableRender(page);
-    await page.getByRole('button', { name: 'Start Practice' }).click();
+    await skipExampleIfOpen(page);
     await expect(page.locator('.roberval-svg')).toHaveCSS('transition-duration', '0s');
     await page.locator('[data-choice-value="12"]').click();
     await page.getByRole('button', { name: 'Check' }).click();
@@ -1487,14 +1577,16 @@ test.describe('Stage 3 Pre-Algebra 4-lesson E2E, anti-spoiler, responsive, and p
     // Reduced motion L4-P4 cancelled signed zero-pair tiles stay opacity: 0 with 0x0 void box
     await page.goto(L4_PRACTICE_PATH);
     await waitForStableRender(page);
-    await page.getByRole('button', { name: 'Start Practice' }).click();
+    await skipExampleIfOpen(page);
     await applyEquationStep(page, 'sub3');
     await applyEquationStep(page, 'div2');
     await page.getByRole('button', { name: 'Continue' }).click();
+    await skipExampleIfOpen(page);
     await selectChoiceAndContinue(page, 'no', 'Sharp catch.');
     await applyEquationStep(page, 'div3');
     await applyEquationStep(page, 'sub2');
     await page.getByRole('button', { name: 'Continue' }).click();
+    await skipExampleIfOpen(page);
 
     await installClsObserver(page);
     await applyEquationStep(page, 'add5');
@@ -1567,7 +1659,7 @@ test.describe('Stage 3 Pre-Algebra 4-lesson E2E, anti-spoiler, responsive, and p
       {
         path: L1_PRACTICE_PATH,
         interact: async () => {
-          await page.getByRole('button', { name: 'Start Practice' }).click();
+          await page.getByRole('button', { name: 'Skip Example' }).click();
           await page.locator('[data-choice-value="12"]').click();
           await page.getByRole('button', { name: 'Check' }).click();
           await expect(page.getByRole('status').getByText('Exact reading.')).toBeVisible();
@@ -1576,7 +1668,7 @@ test.describe('Stage 3 Pre-Algebra 4-lesson E2E, anti-spoiler, responsive, and p
       {
         path: L2_PRACTICE_PATH,
         interact: async () => {
-          await page.getByRole('button', { name: 'Start Practice' }).click();
+          await page.getByRole('button', { name: 'Skip Example' }).click();
           await page.locator('[data-choice-value="3x+3"]').click();
           await page.getByRole('button', { name: 'Check' }).click();
           await expect(page.getByRole('status').getByText('Grouped cleanly.')).toBeVisible();
@@ -1585,7 +1677,7 @@ test.describe('Stage 3 Pre-Algebra 4-lesson E2E, anti-spoiler, responsive, and p
       {
         path: L3_PRACTICE_PATH,
         interact: async () => {
-          await page.getByRole('button', { name: 'Start Practice' }).click();
+          await page.getByRole('button', { name: 'Skip Example' }).click();
           await page.locator('[data-choice-value="9"]').click();
           await page.getByRole('button', { name: 'Check' }).click();
           await expect(page.getByRole('status').getByText('Dead level.')).toBeVisible();
@@ -1594,7 +1686,7 @@ test.describe('Stage 3 Pre-Algebra 4-lesson E2E, anti-spoiler, responsive, and p
       {
         path: L4_PRACTICE_PATH,
         interact: async () => {
-          await page.getByRole('button', { name: 'Start Practice' }).click();
+          await page.getByRole('button', { name: 'Skip Example' }).click();
           await applyEquationStep(page, 'sub3');
           await applyEquationStep(page, 'div2');
           await expect(page.getByRole('status').getByText('Clean two-step solve.')).toBeVisible();

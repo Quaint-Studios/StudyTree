@@ -1,6 +1,6 @@
 <script lang="ts">
   import { tick, untrack } from 'svelte';
-  import { ArrowRight, BookOpen, Check, Info, X } from '@lucide/svelte';
+  import { ArrowRight, Check, Info, X } from '@lucide/svelte';
   import { formatAlgebraSpokenLabel } from '#lib/domain/math/spoken-expression.ts';
   import {
     canSubmitPreAlgebraAnswer,
@@ -18,17 +18,20 @@
     type PreAlgebraState,
     type ScaleGhostSpec,
   } from '#lib/domain/exercises/prealgebra/index.ts';
+  import Button from '#lib/components/atoms/Button.svelte';
   import MathExpression from '#lib/components/atoms/MathExpression.svelte';
   import AlgebraTileCanvas, {
     type AlgebraTileDisplayItem,
   } from '#lib/components/molecules/AlgebraTileCanvas.svelte';
   import AreaDistributeStage from '#lib/components/molecules/AreaDistributeStage.svelte';
   import EquationStepperStage from '#lib/components/molecules/EquationStepperStage.svelte';
+  import LessonFeedbackCard from '#lib/components/molecules/LessonFeedbackCard.svelte';
   import PanBalanceSvg from '#lib/components/molecules/PanBalanceSvg.svelte';
   import RuleMachineStage from '#lib/components/molecules/RuleMachineStage.svelte';
   import PracticeSessionChrome, {
     type PracticeCompletionState,
     type PracticeNextLessonLink,
+    type PracticeUnifiedPromptState,
   } from '#lib/components/organisms/PracticeSessionChrome.svelte';
 
   type Props = {
@@ -46,34 +49,7 @@
     courseTitle?: string | null;
   };
 
-  interface TightBurstPip {
-    readonly tx: number;
-    readonly ty: number;
-    readonly rot: number;
-    readonly color: string;
-  }
-
-  const BURST_COLORS = [
-    '#7ecf58',
-    '#38c2ff',
-    '#ffc436',
-    '#7ecf58',
-    '#38c2ff',
-    '#ffc436',
-    '#7ecf58',
-    '#38c2ff',
-  ] as const;
-
-  const TIGHT_BURST_PIPS: readonly TightBurstPip[] = Array.from({ length: 8 }, (_, index) => {
-    const angle = (index * Math.PI * 2) / 8;
-    const dist = index % 2 === 0 ? 18 : 14;
-    return {
-      tx: Math.round(Math.cos(angle) * dist),
-      ty: Math.round(Math.sin(angle) * dist),
-      rot: index * 45,
-      color: BURST_COLORS[index],
-    };
-  });
+  type ButtonVariant = 'primary' | 'outline' | 'selected' | 'miss' | 'ghost' | 'danger-outline';
 
   function safeSpokenAlgebra(exprKey: string): string {
     try {
@@ -100,11 +76,6 @@
       }
     }
     return items;
-  }
-
-  function formatIntroEvalKey(coeff: number, inputVal: number, constant: number): string {
-    const tail = constant > 0 ? `+${constant}` : constant < 0 ? `-${Math.abs(constant)}` : '';
-    return `${coeff}(${inputVal})${tail}`;
   }
 
   const FORBIDDEN_MATH_KEYS: ReadonlySet<string> = new Set([
@@ -163,7 +134,7 @@
   let completionStarPoolIndex = $state(0);
   let commitAnimKey = $state(0);
   let probePulseKey = $state(0);
-  let introPulseKey = $state(0);
+  let examplePulseKey = $state(0);
   let activeScaleGhost = $state<ScaleGhostSpec | null>(null);
   let scaleGhostKey = $state(0);
   let stepAnimKey = $state(0);
@@ -185,7 +156,7 @@
 
   const currentPuzzle = $derived(getCurrentPreAlgebraPuzzle(lessonState));
   const visualState = $derived(getPreAlgebraVisualState(lessonState));
-  const isIntro = $derived(lessonState.phase === 'intro' && visualState.kind === 'intro');
+  const isExample = $derived(lessonState.phase === 'example' && visualState.kind === 'example');
   const isComplete = $derived(lessonState.phase === 'complete');
   const isFeedback = $derived(lessonState.phase === 'feedback' && lessonState.feedback !== null);
   const isCorrectFeedback = $derived(isFeedback && lessonState.feedback?.outcome === 'correct');
@@ -202,10 +173,8 @@
       currentPuzzle.kind === 'rule-machine-constrain',
   );
 
-  const activeExample = $derived(visualState.kind === 'intro' ? null : visualState.activeExample);
-
   const progressCurrent = $derived(
-    isComplete ? lessonState.spec.puzzles.length : isIntro ? 0 : lessonState.puzzleIndex + 1,
+    isComplete ? lessonState.spec.puzzles.length : lessonState.puzzleIndex + 1,
   );
   const progressTotal = $derived(lessonState.spec.puzzles.length);
   const progressAnimateSheen = $derived(
@@ -215,6 +184,51 @@
   const effectiveNextLesson = $derived(
     lessonState.spec.isCourseFinale === true ? null : nextLesson,
   );
+
+  const chromeUnifiedPrompt = $derived.by<PracticeUnifiedPromptState | null>(() => {
+    if (isComplete) {
+      return null;
+    }
+    if (isExample && visualState.kind === 'example') {
+      const isMidPuzzle = visualState.origin === 'mid-puzzle';
+      const caption =
+        visualState.step === 1 ? visualState.copy.step1Caption : visualState.copy.step2Caption;
+      return {
+        text: caption,
+        headingId: `${safePrefix}-prompt-heading`,
+        isExample: true,
+        exampleBadgeLabel: 'Example',
+        actionLabel: isMidPuzzle ? 'Back to Practice' : 'Skip Example',
+        actionId: `${safePrefix}-prompt-action-btn`,
+        actionIcon: 'none',
+        actionHidden: !isMidPuzzle && visualState.step === 2,
+        onAction: isMidPuzzle ? handleCloseExample : handleSkipExample,
+      };
+    }
+    return {
+      text: currentPuzzle.prompt,
+      headingId: `${safePrefix}-prompt-heading`,
+      isExample: false,
+      actionLabel: 'See Example',
+      actionId: `${safePrefix}-prompt-action-btn`,
+      actionIcon: 'book',
+      onAction: handleOpenExample,
+    };
+  });
+
+  const dockMode = $derived<'example' | 'active' | 'feedback'>(
+    isExample ? 'example' : lessonState.phase === 'active' ? 'active' : 'feedback',
+  );
+
+  const examplePrimaryLabel = $derived.by(() => {
+    if (visualState.kind !== 'example') {
+      return 'Start Practice';
+    }
+    if (visualState.step === 1) {
+      return visualState.copy.step1CtaLabel;
+    }
+    return visualState.origin === 'mid-puzzle' ? 'Back to Practice' : 'Start Practice';
+  });
 
   const chromeCompletion = $derived.by<PracticeCompletionState | null>(() => {
     if (!isComplete) {
@@ -249,7 +263,10 @@
     lessonState = nextState;
 
     if (
-      msg.type === 'StartPractice' ||
+      msg.type === 'SkipExample' ||
+      msg.type === 'CloseExample' ||
+      msg.type === 'StepBackExample' ||
+      msg.type === 'OpenExample' ||
       msg.type === 'RetryPuzzle' ||
       msg.type === 'AdvancePuzzle' ||
       msg.type === 'ResetPuzzle' ||
@@ -260,7 +277,14 @@
       stepAnimKey = 0;
     }
 
-    if (msg.type === 'SubmitAnswer' || msg.type === 'ApplyEquationStep') {
+    if (msg.type === 'AdvanceExampleStep') {
+      if (nextState.phase === 'example' && nextState.exampleStep === 2) {
+        examplePulseKey += 1;
+      } else {
+        activeScaleGhost = null;
+        scaleGhostKey = 0;
+      }
+    } else if (msg.type === 'SubmitAnswer' || msg.type === 'ApplyEquationStep') {
       commitAnimKey += 1;
       if (msg.type === 'ApplyEquationStep') {
         if (nextState.currentStepNodeId !== prevState.currentStepNodeId) {
@@ -272,8 +296,6 @@
       }
     } else if (msg.type === 'ProbeInput') {
       probePulseKey += 1;
-    } else if (msg.type === 'ToggleIntroDemo') {
-      introPulseKey += 1;
     }
 
     for (const effect of effects) {
@@ -317,28 +339,40 @@
     return true;
   }
 
-  async function handleStartPractice() {
-    if (!dispatch({ type: 'StartPractice' })) {
+  async function handleAdvanceExampleStep() {
+    const wasStep2 = lessonState.phase === 'example' && lessonState.exampleStep === 2;
+    const origin = lessonState.exampleOrigin;
+    if (!dispatch({ type: 'AdvanceExampleStep' })) {
+      return;
+    }
+    await tick();
+    if (wasStep2) {
+      if (origin === 'mid-puzzle') {
+        focusElementById(`${safePrefix}-prompt-action-btn`);
+      } else {
+        focusElementById(`${safePrefix}-prompt-heading`);
+      }
+    }
+  }
+
+  function handleStepBackExample() {
+    dispatch({ type: 'StepBackExample' });
+  }
+
+  async function handleSkipExample() {
+    if (!dispatch({ type: 'SkipExample' })) {
       return;
     }
     await tick();
     focusElementById(`${safePrefix}-prompt-heading`);
   }
 
-  function handleToggleIntroDemo() {
-    dispatch({ type: 'ToggleIntroDemo' });
-  }
-
   async function handleOpenExample() {
-    if (lessonState.exampleOpen) {
-      await handleCloseExample();
-      return;
-    }
     if (!dispatch({ type: 'OpenExample' })) {
       return;
     }
     await tick();
-    focusElementById(`${safePrefix}-example-back-btn`);
+    focusElementById(`${safePrefix}-prompt-heading`);
   }
 
   async function handleCloseExample() {
@@ -346,7 +380,7 @@
       return;
     }
     await tick();
-    focusElementById(`${safePrefix}-see-example-btn`);
+    focusElementById(`${safePrefix}-prompt-action-btn`);
   }
 
   function handleSelectChoice(value: string) {
@@ -423,7 +457,7 @@
       return;
     }
     await tick();
-    if (lessonState.phase === 'active') {
+    if (lessonState.phase === 'active' || lessonState.phase === 'example') {
       focusElementById(`${safePrefix}-prompt-heading`);
     }
   }
@@ -433,30 +467,32 @@
       return;
     }
     await tick();
-    if (lessonState.phase === 'active') {
+    if (lessonState.phase === 'active' || lessonState.phase === 'example') {
       focusElementById(`${safePrefix}-prompt-heading`);
     }
   }
 
-  function getChoiceVariantClass(
+  function getChoiceButtonVariant(choice: PreAlgebraChoiceOption): ButtonVariant {
+    const isSel = lessonState.selectedChoice === choice.value;
+    if (lessonState.phase !== 'active') {
+      if (!isCorrectFeedback && isSel) {
+        return 'miss';
+      }
+      return 'outline';
+    }
+    return isSel ? 'selected' : 'outline';
+  }
+
+  function isChoiceCorrectLocked(
     choice: PreAlgebraChoiceOption,
     correctValue: string,
     revealProof: boolean,
-  ): string {
-    const isSel = lessonState.selectedChoice === choice.value;
-    if (lessonState.phase !== 'active') {
-      if (isCorrectFeedback && isSel) {
-        return 'kc-btn--correct-lock';
-      }
-      if (!isCorrectFeedback && isSel) {
-        return 'kc-btn--miss';
-      }
-      if (revealProof && choice.value === correctValue) {
-        return 'kc-btn--correct-lock';
-      }
-      return 'kc-btn--outline';
+  ): boolean {
+    if (lessonState.phase === 'active') {
+      return false;
     }
-    return isSel ? 'kc-btn--selected' : 'kc-btn--outline';
+    const isSel = lessonState.selectedChoice === choice.value;
+    return (isCorrectFeedback && isSel) || (revealProof && choice.value === correctValue);
   }
 
   function handleChoiceKeydown(
@@ -518,41 +554,8 @@
     }
   }
 
-  function handleModalKeydown(event: KeyboardEvent) {
-    if (!lessonState.exampleOpen) {
-      return;
-    }
-    if (event.key === 'Escape') {
-      event.preventDefault();
-      event.stopPropagation();
-      void handleCloseExample();
-      return;
-    }
-    if (event.key === 'Tab') {
-      const closeBtn = document.getElementById(`${safePrefix}-example-close-btn`);
-      const backBtn = document.getElementById(`${safePrefix}-example-back-btn`);
-      if (closeBtn && backBtn) {
-        if (event.shiftKey && document.activeElement === closeBtn) {
-          event.preventDefault();
-          backBtn.focus();
-        } else if (!event.shiftKey && document.activeElement === backBtn) {
-          event.preventDefault();
-          closeBtn.focus();
-        }
-      }
-    }
-  }
-
   async function handleWindowKeydown(event: KeyboardEvent) {
     if (event.ctrlKey || event.metaKey || event.altKey || isComplete) {
-      return;
-    }
-
-    if (lessonState.exampleOpen) {
-      if (event.key === 'Escape') {
-        event.preventDefault();
-        await handleCloseExample();
-      }
       return;
     }
 
@@ -567,14 +570,23 @@
       return;
     }
 
-    if (isIntro) {
+    if (isExample && visualState.kind === 'example') {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        if (visualState.origin === 'mid-puzzle') {
+          await handleCloseExample();
+        } else {
+          await handleSkipExample();
+        }
+        return;
+      }
       if (event.key === 'Enter') {
         const activeControl = target?.closest(
           'a[href], button:not(:disabled)',
         ) as HTMLElement | null;
         if (!activeControl) {
           event.preventDefault();
-          await handleStartPractice();
+          await handleAdvanceExampleStep();
         }
       }
       return;
@@ -708,33 +720,12 @@
   </svg>
 {/snippet}
 
-{#snippet stageTopBar()}
-  <div class="stage-top-bar">
-    {#if currentPuzzle.kind === 'equation-stepper' && currentPuzzle.transitionBadge}
-      <span class="stage-transition-badge" data-transition-badge="true">
-        {currentPuzzle.transitionBadge}
-      </span>
-    {/if}
-    <button
-      type="button"
-      id="{safePrefix}-see-example-btn"
-      class="see-example-pill"
-      aria-label="See example for this puzzle"
-      aria-expanded={lessonState.exampleOpen}
-      aria-controls="{safePrefix}-example-modal"
-      onclick={handleOpenExample}
-    >
-      <BookOpen size={16} strokeWidth={2.1} aria-hidden="true" />
-      <span>See Example</span>
-    </button>
-  </div>
-{/snippet}
-
 {#snippet eqTapeRow(
   equationKey: string,
   opTag: string | null,
-  rowVariant: 'past' | 'solved',
+  rowVariant: 'past' | 'active' | 'solved',
   sizeVariant: 'sm' | 'md' | 'lg',
+  armedTag: string | null = null,
 )}
   {@const sides = splitEquationSides(equationKey)}
   {@const hasSplitMath =
@@ -756,6 +747,8 @@
         <MathExpression exprKey={sides.rhs} {renderedMathMap} size={sizeVariant} />
         {#if opTag}
           <span class="eq-op-tag">{opTag}</span>
+        {:else if armedTag}
+          <span class="eq-armed-tag">{armedTag}</span>
         {/if}
       </div>
     {:else}
@@ -766,6 +759,8 @@
       <div class="eq-whole-aside">
         {#if opTag}
           <span class="eq-op-tag">{opTag}</span>
+        {:else if armedTag}
+          <span class="eq-armed-tag">{armedTag}</span>
         {/if}
       </div>
     {/if}
@@ -789,254 +784,478 @@
     {courseHref}
     {courseTitle}
     nextLesson={effectiveNextLesson}
+    unifiedPrompt={chromeUnifiedPrompt}
     completion={chromeCompletion}
     class="prealgebra-lesson"
   >
-    {#snippet promptBar()}
-      {#if isIntro && visualState.kind === 'intro'}
-        <div class="prompt-zone prompt-zone--intro" data-phase="intro">
-          <span class="intro-pill">{visualState.intro.pillLabel}</span>
-          <h2 id="{safePrefix}-prompt-heading" class="prompt-heading" tabindex="-1">
-            {visualState.intro.heading}
-          </h2>
-        </div>
-      {:else}
-        <div class="prompt-zone" data-phase={lessonState.phase}>
-          <h2 id="{safePrefix}-prompt-heading" class="prompt-heading" tabindex="-1">
-            {currentPuzzle.prompt}
-          </h2>
-        </div>
-      {/if}
-    {/snippet}
-
     {#snippet stage()}
       <div
         class="stage-shell"
+        class:stage-shell--example={isExample}
         data-phase={lessonState.phase}
         data-session-number={lessonState.sessionNumber}
-        data-puzzle-id={isIntro ? 'intro' : currentPuzzle.id}
-        data-puzzle-kind={isIntro ? 'intro' : currentPuzzle.kind}
+        data-puzzle-id={currentPuzzle.id}
+        data-puzzle-kind={currentPuzzle.kind}
+        data-example-format={isExample && visualState.kind === 'example'
+          ? visualState.format
+          : undefined}
+        data-example-key={isExample && visualState.kind === 'example'
+          ? visualState.exampleKey
+          : undefined}
+        data-example-origin={isExample && visualState.kind === 'example'
+          ? visualState.origin
+          : undefined}
+        data-example-step={isExample && visualState.kind === 'example'
+          ? String(visualState.step)
+          : undefined}
       >
-        <div class="stage-visual" class:stage-visual--has-topbar={!isIntro}>
-          {#if !isIntro}
-            {@render stageTopBar()}
-          {/if}
-
+        <div class="stage-visual">
           <div class="stage-visual__body">
-            {#if isIntro && visualState.kind === 'intro'}
-              {@const intro = visualState.intro}
-              {#if intro.variant === 'rule-machine'}
-                {@const activeIn = visualState.activeInputValue ?? intro.toggleInputs[0]}
-                {@const activeOut =
-                  visualState.activeOutputValue ??
-                  intro.dummyCoeff * activeIn + intro.dummyConstant}
-                {@const evalKey = formatIntroEvalKey(
-                  intro.dummyCoeff,
-                  activeIn,
-                  intro.dummyConstant,
-                )}
-                {@const dummyTiles = buildTileItems(
-                  intro.dummyCoeff,
-                  Math.abs(intro.dummyConstant),
-                )}
-                <div class="intro-machine-stage" data-intro-variant="rule-machine">
-                  <div class="intro-chassis">
-                    <div class="intro-pipeline">
-                      <div class="intro-port">
-                        <span class="intro-port-label">Input</span>
-                        <MathExpression exprKey={`x=${activeIn}`} {renderedMathMap} size="md" />
+            {#if isExample && visualState.kind === 'example'}
+              {@const step = visualState.step}
+              {#if visualState.format === 'rule-machine'}
+                <div class="ex-machine-stage" data-example-stage="rule-machine">
+                  <div class="ex-chassis">
+                    <div class="ex-pipeline">
+                      <div class="ex-port">
+                        <span class="ex-port-label">Input</span>
+                        <MathExpression exprKey="x=5" {renderedMathMap} size="md" />
                       </div>
 
-                      <div class="intro-conduit" aria-hidden="true">
-                        {#if introPulseKey > 0}
-                          {#key introPulseKey}
-                            <span class="intro-pulse intro-pulse--left"></span>
+                      <div class="ex-conduit" aria-hidden="true">
+                        {#if step === 2 && examplePulseKey > 0}
+                          {#key examplePulseKey}
+                            <span class="ex-pulse ex-pulse--left"></span>
                           {/key}
                         {/if}
                       </div>
 
-                      <div class="intro-chamber">
-                        <span class="intro-port-label">
-                          Rule <MathExpression
-                            exprKey={intro.dummyRuleKey}
-                            {renderedMathMap}
-                            size="sm"
-                          />
+                      <div class="ex-chamber" class:ex-chamber--active={step === 2}>
+                        <span class="ex-port-label">
+                          Rule <MathExpression exprKey="2x+3" {renderedMathMap} size="sm" />
                         </span>
-                        <MathExpression exprKey={evalKey} {renderedMathMap} size="md" />
+                        <MathExpression
+                          exprKey={step === 1 ? '2(5)+3' : '2(5)+3=13'}
+                          {renderedMathMap}
+                          size="md"
+                        />
                       </div>
 
-                      <div class="intro-conduit" aria-hidden="true">
-                        {#if introPulseKey > 0}
-                          {#key introPulseKey}
-                            <span class="intro-pulse intro-pulse--right"></span>
+                      <div class="ex-conduit" aria-hidden="true">
+                        {#if step === 2 && examplePulseKey > 0}
+                          {#key examplePulseKey}
+                            <span class="ex-pulse ex-pulse--right"></span>
                           {/key}
                         {/if}
                       </div>
 
-                      <div class="intro-port intro-port--out">
-                        <span class="intro-port-label">Output</span>
-                        <span class="intro-port-val" data-intro-output={activeOut}>
-                          {activeOut}
+                      <div class="ex-port" class:ex-port--out={step === 2}>
+                        <span class="ex-port-label">Output</span>
+                        <span class="ex-port-val" data-example-output={step === 2 ? '13' : '?'}>
+                          {step === 2 ? '13' : '?'}
                         </span>
                       </div>
                     </div>
 
-                    <div class="intro-tile-strip">
-                      <AlgebraTileCanvas
-                        mode="rack"
-                        items={dummyTiles}
-                        compact={true}
-                        centered={true}
-                      />
-                      <span class="proof-pill proof-pill--leaf">
-                        <MathExpression exprKey={intro.dummyRuleKey} {renderedMathMap} size="sm" />
-                      </span>
+                    <div class="ex-tile-strip">
+                      {#if step === 1}
+                        <span class="proof-pill">Multiply 2 and 5, then add 3</span>
+                      {:else}
+                        <AlgebraTileCanvas
+                          mode="rack"
+                          items={[
+                            { kind: 'x-pos', label: 'x = 5', ariaLabel: 'x-bar equal to 5' },
+                            { kind: 'x-pos', label: 'x = 5', ariaLabel: 'x-bar equal to 5' },
+                            { kind: 'one-pos' },
+                            { kind: 'one-pos' },
+                            { kind: 'one-pos' },
+                          ]}
+                          compact={true}
+                          centered={true}
+                        />
+                        <span class="proof-pill proof-pill--leaf">
+                          <MathExpression exprKey="2(5)+3=13" {renderedMathMap} size="sm" />
+                        </span>
+                      {/if}
                     </div>
                   </div>
                 </div>
-              {:else if intro.variant === 'tiles-and-area'}
-                <div class="intro-l2-grid" data-intro-variant="tiles-and-area">
-                  <div class="intro-card-panel">
-                    <span class="intro-panel-label">Area distribution</span>
-                    <div class="intro-area-mini">
-                      <div class="intro-area-corner">
-                        <svg
-                          width="13"
-                          height="13"
-                          viewBox="0 0 16 16"
-                          fill="none"
-                          stroke="currentColor"
-                          stroke-width="2.2"
-                          stroke-linecap="round"
-                          role="img"
-                          aria-label="multiply"
-                        >
-                          <line x1="3" y1="3" x2="13" y2="13" />
-                          <line x1="13" y1="3" x2="3" y2="13" />
-                        </svg>
-                      </div>
-                      <div class="intro-area-head intro-area-head--leaf">
-                        <MathExpression
-                          exprKey={intro.dummyLeftHeaderKey}
-                          {renderedMathMap}
-                          size="sm"
-                        />
-                      </div>
-                      <div class="intro-area-head intro-area-head--sky">
-                        <MathExpression
-                          exprKey={intro.dummyRightHeaderKey}
-                          {renderedMathMap}
-                          size="sm"
-                        />
-                      </div>
-                      <div class="intro-area-head">
-                        <MathExpression
-                          exprKey={intro.dummyFactorKey}
-                          {renderedMathMap}
-                          size="md"
-                        />
-                      </div>
-                      <div class="intro-area-box intro-area-box--leaf">
-                        <MathExpression
-                          exprKey={intro.dummyLeftProductKey}
-                          {renderedMathMap}
-                          size="md"
-                        />
-                      </div>
-                      <div class="intro-area-box intro-area-box--sky">
-                        {@render skyCellHatchSvg(`${safePrefix}-intro-area-hatch`)}
-                        <span class="intro-area-val">
-                          <MathExpression
-                            exprKey={intro.dummyRightProductKey}
-                            {renderedMathMap}
-                            size="md"
-                          />
-                        </span>
-                      </div>
+              {:else if visualState.format === 'broken-claim'}
+                <div class="claim-wrap" data-example-stage="broken-claim">
+                  <p class="claim-context ex-claim-context">
+                    <span>Claim: Is</span>
+                    <MathExpression exprKey="x+2" {renderedMathMap} size="sm" />
+                    <span>always odd?</span>
+                  </p>
+                  <div class="compare-table">
+                    <div class="ex-claim-row">
+                      <MathExpression exprKey="x=1" {renderedMathMap} size="sm" />
+                      <MathExpression exprKey="1+2=3" {renderedMathMap} size="sm" />
+                      <span class="proof-pill proof-pill--leaf">Odd</span>
                     </div>
-                    <div class="proof-pill proof-pill--leaf">
-                      <MathExpression
-                        exprKey={intro.dummyAreaExprKey}
-                        {renderedMathMap}
-                        size="sm"
-                      />
-                    </div>
+                    {#if step === 1}
+                      <div class="ex-claim-row ex-claim-row--veiled">
+                        <MathExpression exprKey="x=2" {renderedMathMap} size="sm" />
+                        <span class="ex-veiled-q">?</span>
+                        <span class="proof-pill">Check another x</span>
+                      </div>
+                    {:else}
+                      <div class="ex-claim-row ex-claim-row--counter">
+                        <MathExpression exprKey="x=2" {renderedMathMap} size="sm" />
+                        <MathExpression exprKey="2+2=4" {renderedMathMap} size="sm" />
+                        <span class="proof-pill proof-pill--amber">Even (breaks claim)</span>
+                      </div>
+                    {/if}
                   </div>
-
-                  <div class="intro-card-panel">
-                    <span class="intro-panel-label">Zero-pair cancellation</span>
-                    <div class="intro-zp-badge">
+                </div>
+              {:else if visualState.format === 'tile-builder' && !visualState.showZeroPairNote}
+                <div class="ex-tile-stage" data-example-stage="tile-builder">
+                  <div class="ex-target-row">
+                    <span class="proof-pill">
+                      <span>Target:</span>
+                      <MathExpression exprKey="2x+1" {renderedMathMap} size="md" />
+                    </span>
+                  </div>
+                  <AlgebraTileCanvas
+                    mode="lanes"
+                    xCount={step === 2 ? 2 : 0}
+                    oneCount={step === 2 ? 1 : 0}
+                    xLaneLabel={step === 2 ? 'x-bars (2)' : 'x-bars (0)'}
+                    oneLaneLabel={step === 2 ? '1-tiles (1)' : '1-tiles (0)'}
+                  />
+                </div>
+              {:else if visualState.format === 'tile-builder' && visualState.showZeroPairNote}
+                <div class="ex-tile-stage" data-example-stage="tile-builder-zero-pair">
+                  <div class="ex-zp-strip" class:ex-zp-strip--done={step === 2}>
+                    <MathExpression exprKey="3x-x+1" {renderedMathMap} size="md" />
+                    <div class="ex-zp-pair">
                       <AlgebraTileCanvas
                         mode="rack"
-                        items={[{ kind: 'x-pos' }, { kind: 'x-neg' }]}
+                        items={[
+                          { kind: 'x-pos', cancelled: step === 2 },
+                          { kind: 'x-neg', cancelled: step === 2 },
+                        ]}
                         compact={true}
                         centered={true}
                       />
                       <ArrowRight size={15} aria-hidden="true" />
-                      <span class="intro-zp-zero">0</span>
+                      <span class="ex-zp-zero">0</span>
                     </div>
-                    <div class="proof-pill">{intro.dummyZeroPairLabel}</div>
+                    <span
+                      class="proof-pill {step === 2 ? 'proof-pill--leaf' : 'proof-pill--amber'}"
+                    >
+                      {step === 2 ? '+x and -x cancelled to 0' : '+x and -x cancel to 0'}
+                    </span>
+                  </div>
+                  <AlgebraTileCanvas
+                    mode="lanes"
+                    xCount={step === 2 ? 2 : 0}
+                    oneCount={step === 2 ? 1 : 0}
+                    xLaneLabel={step === 2 ? 'x-bars (2)' : 'x-bars (0)'}
+                    oneLaneLabel={step === 2 ? '1-tiles (1)' : '1-tiles (0)'}
+                    compact={true}
+                  />
+                </div>
+              {:else if visualState.format === 'constraint-builder'}
+                <div class="ex-machine-stage" data-example-stage="constraint-builder">
+                  <div class="ex-chassis">
+                    <div class="ex-pipeline">
+                      <div class="ex-port">
+                        <span class="ex-port-label">Input</span>
+                        <MathExpression exprKey="x=3" {renderedMathMap} size="md" />
+                      </div>
+
+                      <div class="ex-conduit" aria-hidden="true"></div>
+
+                      <div class="ex-chamber" class:ex-chamber--active={step === 2}>
+                        <span class="ex-port-label">Rule Plate</span>
+                        {#if step === 1}
+                          <span class="ex-plate-slots">[ ? ] x + [ ? ]</span>
+                        {:else}
+                          <MathExpression exprKey="2x+5" {renderedMathMap} size="md" />
+                        {/if}
+                      </div>
+
+                      <div class="ex-conduit" aria-hidden="true"></div>
+
+                      <div class="ex-port" class:ex-port--out={step === 2}>
+                        <span class="ex-port-label">Target</span>
+                        <span class="ex-port-val">11</span>
+                      </div>
+                    </div>
+
+                    <div class="ex-tile-strip">
+                      {#if step === 1}
+                        <span class="proof-pill">Pick x groups and extra ones to hit 11</span>
+                      {:else}
+                        <span class="proof-pill proof-pill--leaf">
+                          <MathExpression exprKey="2(3)+5=11" {renderedMathMap} size="sm" />
+                        </span>
+                      {/if}
+                    </div>
                   </div>
                 </div>
-              {:else if intro.variant === 'balance-scale'}
-                {@const applied = visualState.demoActive}
-                {@const leftLoad = applied ? intro.afterLeft : intro.startLeft}
-                {@const rightLoad = applied ? intro.afterRight : intro.startRight}
-                <div class="balance-stage" data-intro-variant="balance-scale">
+              {:else if visualState.format === 'multi-select-equiv'}
+                <div class="ex-ms-stage" data-example-stage="multi-select-equiv">
+                  <span class="proof-pill">
+                    <span>Match</span>
+                    <MathExpression exprKey="2x" {renderedMathMap} size="sm" />
+                  </span>
+                  {#if step === 1}
+                    <div class="ms-grid">
+                      <div
+                        class="ex-ms-card ex-ms-card--selected"
+                        data-example-choice-highlight="true"
+                      >
+                        <MathExpression exprKey="x+x" {renderedMathMap} size="lg" />
+                        <span class="ex-ms-check ex-ms-check--checked" aria-hidden="true">
+                          <Check size={14} strokeWidth={3} />
+                        </span>
+                      </div>
+                      <div class="ex-ms-card">
+                        <MathExpression exprKey="2+x" {renderedMathMap} size="lg" />
+                        <span class="ex-ms-check" aria-hidden="true"></span>
+                      </div>
+                    </div>
+                  {:else}
+                    <div class="ms-proof-list">
+                      <div class="ms-proof-row ms-proof-row--match">
+                        <div class="ms-proof-expr">
+                          <span class="ms-proof-badge ms-proof-badge--match" aria-hidden="true">
+                            <Check size={13} strokeWidth={3} />
+                          </span>
+                          <MathExpression exprKey="x+x" {renderedMathMap} size="sm" />
+                        </div>
+                        <AlgebraTileCanvas
+                          mode="rack"
+                          items={[{ kind: 'x-pos' }, { kind: 'x-pos' }]}
+                          compact={true}
+                        />
+                        <span class="ms-proof-val">at x=3: 6</span>
+                      </div>
+                      <div class="ms-proof-row ms-proof-row--nonmatch">
+                        <div class="ms-proof-expr">
+                          <span class="ms-proof-badge" aria-hidden="true">
+                            <X size={13} strokeWidth={2.8} />
+                          </span>
+                          <MathExpression exprKey="2+x" {renderedMathMap} size="sm" />
+                        </div>
+                        <AlgebraTileCanvas
+                          mode="rack"
+                          items={[{ kind: 'x-pos' }, { kind: 'one-pos' }, { kind: 'one-pos' }]}
+                          compact={true}
+                        />
+                        <span class="ms-proof-val">at x=3: 5</span>
+                      </div>
+                    </div>
+                  {/if}
+                </div>
+              {:else if visualState.format === 'tile-simplify-choice'}
+                <div class="tile-workspace" data-example-stage="tile-simplify-choice">
+                  <AlgebraTileCanvas
+                    mode="scattered-choice"
+                    boardTitle="Algebra tile canvas"
+                    sourceExprKey="x+2+x"
+                    groupedExprKey="2x+2"
+                    scatteredGroups={[
+                      { kind: 'x-pos', count: 1 },
+                      { kind: 'one-pos', count: 2 },
+                      { kind: 'x-pos', count: 1 },
+                    ]}
+                    groupedX={2}
+                    groupedOnes={2}
+                    showGroupedLanes={step === 2}
+                    {renderedMathMap}
+                    commitAnimKey={step === 2 ? examplePulseKey : 0}
+                  />
+                </div>
+              {:else if visualState.format === 'area-distribute'}
+                <div class="ex-area-stage" data-example-stage="area-distribute">
+                  <div class="proof-pill" class:proof-pill--leaf={step === 2}>
+                    <MathExpression
+                      exprKey={step === 1 ? '2(x+1)' : '2(x+1)=2x+2'}
+                      {renderedMathMap}
+                      size="md"
+                    />
+                  </div>
+                  <div class="ex-area-grid">
+                    <div class="ex-area-corner">
+                      <svg
+                        width="14"
+                        height="14"
+                        viewBox="0 0 16 16"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2.2"
+                        stroke-linecap="round"
+                        role="img"
+                        aria-label="multiply"
+                      >
+                        <line x1="3" y1="3" x2="13" y2="13" />
+                        <line x1="13" y1="3" x2="3" y2="13" />
+                      </svg>
+                    </div>
+                    <div class="ex-area-head ex-area-head--leaf">
+                      <MathExpression exprKey="x" {renderedMathMap} size="md" />
+                    </div>
+                    <div class="ex-area-head ex-area-head--sky">
+                      <MathExpression exprKey="+1" {renderedMathMap} size="md" />
+                    </div>
+                    <div class="ex-area-head">
+                      <MathExpression exprKey="2" {renderedMathMap} size="md" />
+                    </div>
+                    <div
+                      class="ex-area-box"
+                      class:ex-area-box--active={step === 1}
+                      class:ex-area-box--leaf={step === 2}
+                    >
+                      {#if step === 1}
+                        <span class="ex-area-q">?</span>
+                      {:else}
+                        <MathExpression exprKey="2x" {renderedMathMap} size="lg" />
+                      {/if}
+                    </div>
+                    <div
+                      class="ex-area-box"
+                      class:ex-area-box--idle={step === 1}
+                      class:ex-area-box--sky={step === 2}
+                    >
+                      {#if step === 2}
+                        {@render skyCellHatchSvg(`${safePrefix}-ex-area-hatch`)}
+                        <span class="ex-area-val">
+                          <MathExpression exprKey="+2" {renderedMathMap} size="lg" />
+                        </span>
+                      {:else}
+                        <span class="ex-area-q">?</span>
+                      {/if}
+                    </div>
+                  </div>
+                </div>
+              {:else if visualState.format === 'balance-predict'}
+                <div class="balance-stage" data-example-stage="balance-predict">
                   <div class="balance-svg-wrap">
                     <PanBalanceSvg
                       kinematics={visualState.kinematics ?? undefined}
                       leftPanLayout={visualState.leftPanLayout ?? undefined}
                       rightPanLayout={visualState.rightPanLayout ?? undefined}
-                      ghost={applied ? activeScaleGhost : null}
-                      animKey={applied ? scaleGhostKey : 0}
                     />
                   </div>
                   <div class="balance-pan-labels">
-                    <div class="pan-readout" class:pan-readout--leaf={applied}>
-                      <MathExpression
-                        exprKey={formatLinearExprKey(leftLoad.x, leftLoad.ones)}
-                        {renderedMathMap}
-                        size="md"
-                      />
+                    <div class="pan-readout" class:pan-readout--leaf={step === 2}>
+                      {#if step === 1}
+                        4 + 3
+                      {:else}
+                        <MathExpression exprKey="4+3=7" {renderedMathMap} size="sm" />
+                      {/if}
                     </div>
-                    <div class="proof-pill proof-pill--leaf" data-intro-balance-eq="true">
+                    <div class="proof-pill" class:proof-pill--leaf={step === 2}>
                       <MathExpression
-                        exprKey={applied ? intro.dummyResolvedKey : intro.dummyEquationKey}
+                        exprKey={step === 1 ? '4+3=?+1' : '4+3=6+1'}
                         {renderedMathMap}
                         size="sm"
                       />
                     </div>
-                    <div class="pan-readout" class:pan-readout--leaf={applied}>
-                      <MathExpression
-                        exprKey={formatLinearExprKey(rightLoad.x, rightLoad.ones)}
-                        {renderedMathMap}
-                        size="md"
-                      />
+                    <div class="pan-readout" class:pan-readout--leaf={step === 2}>
+                      {#if step === 1}
+                        ? + 1
+                      {:else}
+                        <MathExpression exprKey="6+1=7" {renderedMathMap} size="sm" />
+                      {/if}
                     </div>
                   </div>
                 </div>
-              {:else if intro.variant === 'two-step-undoing'}
-                <div class="intro-l4-wrap" data-intro-variant="two-step-undoing">
-                  <span class="stage-transition-badge" data-transition-badge="true">
-                    {intro.transitionBadge}
-                  </span>
-                  <div class="eq-tape" aria-label="Sample equation steps" data-intro-eq-tape="true">
-                    {#each intro.steps as step, idx (step.equationKey)}
-                      {@const isLast = idx === intro.steps.length - 1}
-                      {@render eqTapeRow(
-                        step.equationKey,
-                        step.opTag,
-                        isLast ? 'solved' : 'past',
-                        isLast ? 'lg' : 'sm',
-                      )}
-                    {/each}
+              {:else if visualState.format === 'stepper-pan'}
+                <div class="balance-stage" data-example-stage="stepper-pan">
+                  <div class="balance-svg-wrap">
+                    <PanBalanceSvg
+                      kinematics={visualState.kinematics ?? undefined}
+                      leftPanLayout={visualState.leftPanLayout ?? undefined}
+                      rightPanLayout={visualState.rightPanLayout ?? undefined}
+                      ghost={step === 2 ? activeScaleGhost : null}
+                      animKey={step === 2 ? scaleGhostKey : 0}
+                    />
                   </div>
-                  <div class="sub-check-bar" data-intro-check="true">
-                    <span>LHS = RHS check:</span>
-                    <MathExpression exprKey={intro.dummyCheckKey} {renderedMathMap} size="sm" />
+                  <div
+                    class="eq-tape"
+                    aria-label="Example equation steps"
+                    data-example-eq-tape="true"
+                  >
+                    {#if step === 1}
+                      {@render eqTapeRow('x+2=6', null, 'active', 'lg', 'Selected: - 2 both pans')}
+                    {:else}
+                      {@render eqTapeRow('x+2=6', '- 2 both pans', 'past', 'sm')}
+                      {@render eqTapeRow('x=4', null, 'solved', 'lg')}
+                    {/if}
                   </div>
+                  {#if step === 2}
+                    <div class="sub-check-bar" data-example-check="true">
+                      <span>Check:</span>
+                      <MathExpression exprKey="4+2=6" {renderedMathMap} size="sm" />
+                    </div>
+                  {/if}
+                </div>
+              {:else}
+                <div class="ex-signed-stage" data-example-stage="stepper-signed">
+                  <div
+                    class="ex-signed-rail"
+                    role="region"
+                    aria-label={step === 1
+                      ? 'Example signed tiles: left side holds 1 positive x-bar and 2 negative 1-tiles, equals right side holding 4 positive 1-tiles'
+                      : 'Example signed tiles: left side holds 1 positive x-bar with 2 zero-pairs cancelled, equals right side holding 6 positive 1-tiles'}
+                    data-example-signed-preview="true"
+                  >
+                    <div class="ex-signed-side">
+                      <span class="ex-signed-title">Left side</span>
+                      <div class="ex-signed-rack">
+                        {#if step === 1}
+                          <AlgebraTileCanvas
+                            mode="rack"
+                            items={[{ kind: 'x-pos' }, { kind: 'one-neg' }, { kind: 'one-neg' }]}
+                            compact={true}
+                            centered={true}
+                          />
+                        {:else}
+                          <AlgebraTileCanvas
+                            mode="rack"
+                            items={[{ kind: 'x-pos' }]}
+                            compact={true}
+                            centered={true}
+                          />
+                          <span class="proof-pill proof-pill--leaf">2 zero-pairs cancelled</span>
+                        {/if}
+                      </div>
+                    </div>
+                    <span class="ex-signed-eq" aria-hidden="true">=</span>
+                    <div class="ex-signed-side">
+                      <span class="ex-signed-title">Right side</span>
+                      <div class="ex-signed-rack">
+                        <AlgebraTileCanvas
+                          mode="rack"
+                          items={buildTileItems(0, step === 1 ? 4 : 6)}
+                          compact={true}
+                          centered={true}
+                        />
+                      </div>
+                    </div>
+                  </div>
+                  <div
+                    class="eq-tape"
+                    aria-label="Example equation steps"
+                    data-example-eq-tape="true"
+                  >
+                    {#if step === 1}
+                      {@render eqTapeRow('x-2=4', null, 'active', 'lg', 'Selected: + 2 both sides')}
+                    {:else}
+                      {@render eqTapeRow('x-2=4', '+ 2 both sides', 'past', 'sm')}
+                      {@render eqTapeRow('x=6', null, 'solved', 'lg')}
+                    {/if}
+                  </div>
+                  {#if step === 2}
+                    <div class="sub-check-bar" data-example-check="true">
+                      <span>Check:</span>
+                      <MathExpression exprKey="6-2=4" {renderedMathMap} size="sm" />
+                    </div>
+                  {/if}
                 </div>
               {/if}
             {:else if isRuleMachinePuzzle && (visualState.kind === 'rule-machine-eval' || visualState.kind === 'rule-machine-probe' || visualState.kind === 'rule-machine-build' || visualState.kind === 'rule-machine-constrain')}
@@ -1622,7 +1841,7 @@
                 activeGhost={activeScaleGhost}
                 {scaleGhostKey}
                 {stepAnimKey}
-                showTransitionBadge={false}
+                showTransitionBadge={true}
                 onSelectAction={handleSelectEquationStep}
                 onResetPuzzle={handleResetPuzzle}
                 onApplyStep={handleSubmit}
@@ -1638,34 +1857,145 @@
         </div>
 
         <div class="stage-controls">
-          {#if isIntro && visualState.kind === 'intro'}
-            {@const intro = visualState.intro}
-            {#if intro.variant === 'rule-machine'}
-              <button
-                type="button"
-                id="{safePrefix}-intro-demo-btn"
-                class="kc-btn kc-btn--quiet {visualState.demoActive
-                  ? 'kc-btn--selected'
-                  : 'kc-btn--outline'}"
-                aria-pressed={visualState.demoActive}
-                onclick={handleToggleIntroDemo}
-              >
-                {visualState.demoActive ? intro.toggleLabels[1] : intro.toggleLabels[0]}
-              </button>
-            {:else if intro.variant === 'balance-scale'}
-              <button
-                type="button"
-                id="{safePrefix}-intro-demo-btn"
-                class="kc-btn kc-btn--quiet {visualState.demoActive
-                  ? 'kc-btn--selected'
-                  : 'kc-btn--outline'}"
-                aria-pressed={visualState.demoActive}
-                onclick={handleToggleIntroDemo}
-              >
-                {visualState.demoActive ? intro.resetLabel : intro.previewLabel}
-              </button>
+          {#if isExample && visualState.kind === 'example'}
+            {@const step = visualState.step}
+            {#if visualState.format === 'rule-machine'}
+              <div class="ex-choice-row ex-choice-row--3" aria-hidden="true">
+                <span class="ex-choice-chip">25</span>
+                <span
+                  class="ex-choice-chip"
+                  class:ex-choice-chip--highlight={step === 2}
+                  data-example-choice-highlight={step === 2 ? 'true' : undefined}
+                >
+                  13
+                </span>
+                <span class="ex-choice-chip">10</span>
+              </div>
+            {:else if visualState.format === 'broken-claim'}
+              <div class="ex-choice-row ex-choice-row--2" aria-hidden="true">
+                <span class="ex-choice-chip">Yes, always odd</span>
+                <span
+                  class="ex-choice-chip"
+                  class:ex-choice-chip--highlight={step === 2}
+                  data-example-choice-highlight={step === 2 ? 'true' : undefined}
+                >
+                  No, x = 2 breaks it
+                </span>
+              </div>
+            {:else if visualState.format === 'tile-builder'}
+              <div class="ex-readout-row">
+                <span
+                  class="ex-choice-chip"
+                  class:ex-choice-chip--highlight={step === 2}
+                  data-example-choice-highlight={step === 2 ? 'true' : undefined}
+                >
+                  <MathExpression exprKey={step === 1 ? '0' : '2x+1'} {renderedMathMap} size="md" />
+                </span>
+              </div>
+            {:else if visualState.format === 'constraint-builder'}
+              <div class="ex-constrain-controls" aria-hidden="true">
+                <div class="ex-constrain-group">
+                  <span class="ex-constrain-label">x groups</span>
+                  <span class="ex-mini-chip">1</span>
+                  <span
+                    class="ex-mini-chip"
+                    class:ex-choice-chip--highlight={step === 2}
+                    data-example-choice-highlight={step === 2 ? 'true' : undefined}
+                  >
+                    2
+                  </span>
+                  <span class="ex-mini-chip">3</span>
+                </div>
+                <div class="ex-constrain-group">
+                  <span class="ex-constrain-label">Extra ones</span>
+                  <span class="ex-mini-chip">+2</span>
+                  <span
+                    class="ex-mini-chip"
+                    class:ex-choice-chip--highlight={step === 2}
+                    data-example-choice-highlight={step === 2 ? 'true' : undefined}
+                  >
+                    +5
+                  </span>
+                  <span class="ex-mini-chip">+8</span>
+                </div>
+              </div>
+            {:else if visualState.format === 'multi-select-equiv'}
+              {#if step === 1}
+                <p class="helper-caption">Test a quick value like x = 3 to compare each card.</p>
+              {:else}
+                <div class="proof-pill proof-pill--leaf">
+                  <MathExpression exprKey="2x" {renderedMathMap} size="sm" />
+                  <span>at</span>
+                  <MathExpression exprKey="x=3" {renderedMathMap} size="sm" />
+                  <span>equals 6</span>
+                </div>
+              {/if}
+            {:else if visualState.format === 'tile-simplify-choice'}
+              <div class="ex-choice-row ex-choice-row--3" aria-hidden="true">
+                <span
+                  class="ex-choice-chip"
+                  class:ex-choice-chip--highlight={step === 2}
+                  data-example-choice-highlight={step === 2 ? 'true' : undefined}
+                >
+                  <MathExpression exprKey="2x+2" {renderedMathMap} size="md" />
+                </span>
+                <span class="ex-choice-chip">
+                  <MathExpression exprKey="4x" {renderedMathMap} size="md" />
+                </span>
+                <span class="ex-choice-chip">
+                  <MathExpression exprKey="x+3" {renderedMathMap} size="md" />
+                </span>
+              </div>
+            {:else if visualState.format === 'area-distribute'}
+              {#if step === 1}
+                <p class="helper-caption">Outer factor 2 multiplies x and also multiplies +1.</p>
+              {:else}
+                <div class="ex-choice-row ex-choice-row--2" aria-hidden="true">
+                  <span
+                    class="ex-choice-chip ex-choice-chip--highlight"
+                    data-example-choice-highlight="true"
+                  >
+                    <MathExpression exprKey="2x" {renderedMathMap} size="md" />
+                  </span>
+                  <span
+                    class="ex-choice-chip ex-choice-chip--sky"
+                    data-example-choice-highlight="true"
+                  >
+                    <MathExpression exprKey="+2" {renderedMathMap} size="md" />
+                  </span>
+                </div>
+              {/if}
+            {:else if visualState.format === 'balance-predict'}
+              <div class="ex-choice-row ex-choice-row--3" aria-hidden="true">
+                <span class="ex-choice-chip">7</span>
+                <span
+                  class="ex-choice-chip"
+                  class:ex-choice-chip--highlight={step === 2}
+                  data-example-choice-highlight={step === 2 ? 'true' : undefined}
+                >
+                  6
+                </span>
+                <span class="ex-choice-chip">8</span>
+              </div>
+            {:else if visualState.format === 'stepper-pan'}
+              <div class="ex-readout-row" aria-hidden="true">
+                <span
+                  class="ex-choice-chip ex-choice-chip--highlight"
+                  data-example-choice-highlight="true"
+                >
+                  Remove 2 from both pans
+                </span>
+              </div>
+            {:else}
+              <div class="ex-readout-row" aria-hidden="true">
+                <span
+                  class="ex-choice-chip ex-choice-chip--highlight"
+                  data-example-choice-highlight="true"
+                >
+                  Add 2 to both sides
+                </span>
+              </div>
             {/if}
-            <p class="intro-caption">{intro.caption}</p>
           {:else if isRuleMachinePuzzle && (visualState.kind === 'rule-machine-eval' || visualState.kind === 'rule-machine-probe' || visualState.kind === 'rule-machine-build' || visualState.kind === 'rule-machine-constrain')}
             <RuleMachineStage
               section="controls"
@@ -1700,54 +2030,60 @@
             <div class="choices-grid choices-grid--2" role="radiogroup" aria-label="Answer choices">
               {#each currentPuzzle.choices as choice, idx (choice.value)}
                 {@const isSelected = lessonState.selectedChoice === choice.value}
-                <button
-                  type="button"
+                {@const lockedCorrect = isChoiceCorrectLocked(
+                  choice,
+                  currentPuzzle.correctValue,
+                  visualState.revealProof,
+                )}
+                <Button
+                  variant={getChoiceButtonVariant(choice)}
+                  size="lg"
                   id="{safePrefix}-choice-{idx}"
-                  class="kc-btn choice-btn {getChoiceVariantClass(
-                    choice,
-                    currentPuzzle.correctValue,
-                    visualState.revealProof,
-                  )}"
+                  class="choice-btn {lockedCorrect ? 'choice-btn--correct-lock' : ''}"
                   role="radio"
                   aria-checked={isSelected}
                   disabled={lessonState.phase !== 'active'}
                   data-choice-value={choice.value}
                   onclick={() => handleSelectChoice(choice.value)}
-                  onkeydown={(event) => handleChoiceKeydown(event, idx, currentPuzzle.choices)}
+                  onkeydown={(event: KeyboardEvent) =>
+                    handleChoiceKeydown(event, idx, currentPuzzle.choices)}
                 >
                   {#if choice.exprKey}
                     <MathExpression exprKey={choice.exprKey} {renderedMathMap} size="md" />
                   {:else}
                     {choice.label ?? choice.value}
                   {/if}
-                </button>
+                </Button>
               {/each}
             </div>
           {:else if currentPuzzle.kind === 'tile-canvas-choice' && visualState.kind === 'tile-canvas-choice'}
             <div class="choices-grid choices-grid--3" role="radiogroup" aria-label="Answer choices">
               {#each currentPuzzle.choices as choice, idx (choice.value)}
                 {@const isSelected = lessonState.selectedChoice === choice.value}
-                <button
-                  type="button"
+                {@const lockedCorrect = isChoiceCorrectLocked(
+                  choice,
+                  currentPuzzle.correctValue,
+                  visualState.revealProof,
+                )}
+                <Button
+                  variant={getChoiceButtonVariant(choice)}
+                  size="lg"
                   id="{safePrefix}-choice-{idx}"
-                  class="kc-btn choice-btn {getChoiceVariantClass(
-                    choice,
-                    currentPuzzle.correctValue,
-                    visualState.revealProof,
-                  )}"
+                  class="choice-btn {lockedCorrect ? 'choice-btn--correct-lock' : ''}"
                   role="radio"
                   aria-checked={isSelected}
                   disabled={lessonState.phase !== 'active'}
                   data-choice-value={choice.value}
                   onclick={() => handleSelectChoice(choice.value)}
-                  onkeydown={(event) => handleChoiceKeydown(event, idx, currentPuzzle.choices)}
+                  onkeydown={(event: KeyboardEvent) =>
+                    handleChoiceKeydown(event, idx, currentPuzzle.choices)}
                 >
                   {#if choice.exprKey}
                     <MathExpression exprKey={choice.exprKey} {renderedMathMap} size="md" />
                   {:else}
                     {choice.label ?? choice.value}
                   {/if}
-                </button>
+                </Button>
               {/each}
             </div>
           {:else if currentPuzzle.kind === 'area-canvas' && visualState.kind === 'area-canvas'}
@@ -1770,10 +2106,10 @@
               <div class="landscape-target-chip">
                 <MathExpression exprKey={currentPuzzle.sourceExprKey} {renderedMathMap} size="sm" />
               </div>
-              <button
-                type="button"
+              <Button
+                variant="outline"
+                size="md"
                 id="{safePrefix}-tile-reset"
-                class="kc-btn kc-btn--outline kc-btn--quiet"
                 disabled={lessonState.phase !== 'active' ||
                   (visualState.xCount === 0 &&
                     visualState.oneCount === 0 &&
@@ -1781,7 +2117,7 @@
                 onclick={handleResetPuzzle}
               >
                 Start Over
-              </button>
+              </Button>
             </div>
           {:else if currentPuzzle.kind === 'balance-predict' && visualState.kind === 'balance-predict'}
             {@const gridClass =
@@ -1793,27 +2129,30 @@
             <div class="choices-grid {gridClass}" role="radiogroup" aria-label="Answer choices">
               {#each currentPuzzle.choices as choice, idx (choice.value)}
                 {@const isSelected = lessonState.selectedChoice === choice.value}
-                <button
-                  type="button"
+                {@const lockedCorrect = isChoiceCorrectLocked(
+                  choice,
+                  currentPuzzle.correctValue,
+                  visualState.revealProof,
+                )}
+                <Button
+                  variant={getChoiceButtonVariant(choice)}
+                  size="lg"
                   id="{safePrefix}-choice-{idx}"
-                  class="kc-btn choice-btn {getChoiceVariantClass(
-                    choice,
-                    currentPuzzle.correctValue,
-                    visualState.revealProof,
-                  )}"
+                  class="choice-btn {lockedCorrect ? 'choice-btn--correct-lock' : ''}"
                   role="radio"
                   aria-checked={isSelected}
                   disabled={lessonState.phase !== 'active'}
                   data-choice-value={choice.value}
                   onclick={() => handleSelectChoice(choice.value)}
-                  onkeydown={(event) => handleChoiceKeydown(event, idx, currentPuzzle.choices)}
+                  onkeydown={(event: KeyboardEvent) =>
+                    handleChoiceKeydown(event, idx, currentPuzzle.choices)}
                 >
                   {#if choice.exprKey}
                     <MathExpression exprKey={choice.exprKey} {renderedMathMap} size="md" />
                   {:else}
                     {choice.label ?? choice.value}
                   {/if}
-                </button>
+                </Button>
               {/each}
             </div>
           {:else if currentPuzzle.kind === 'equation-stepper' && visualState.kind === 'equation-stepper'}
@@ -1842,537 +2181,70 @@
     {/snippet}
 
     {#snippet footerDock()}
-      <div
-        class="action-dock"
-        class:is-correct={isCorrectFeedback}
-        class:is-miss={isFeedback && !isCorrectFeedback}
-      >
-        <div class="action-dock__inner">
-          {#if isIntro && visualState.kind === 'intro'}
-            <button
-              type="button"
-              id="{safePrefix}-dock-start"
-              class="kc-btn kc-btn--primary dock-check-btn"
-              onclick={handleStartPractice}
-            >
-              <span>{visualState.intro.startCtaLabel}</span>
-              <ArrowRight size={16} strokeWidth={2.3} aria-hidden="true" />
-            </button>
-          {:else if lessonState.phase === 'active'}
-            <button
-              type="button"
-              id="{safePrefix}-dock-check"
-              class="kc-btn kc-btn--primary dock-check-btn"
-              class:kc-btn--armed={currentPuzzle.kind === 'equation-stepper' && canSubmit}
-              disabled={!canSubmit}
-              onclick={handleSubmit}
-            >
-              {currentPuzzle.kind === 'equation-stepper' ? 'Apply Step' : 'Check'}
-            </button>
-          {:else if isFeedback && lessonState.feedback}
-            <div class="dock-feedback" role="status" aria-live="polite">
-              <div class="dock-feedback-copy">
-                <div
-                  class="dock-icon {isCorrectFeedback ? 'dock-icon--correct' : 'dock-icon--miss'}"
-                  aria-hidden="true"
-                >
-                  {#if isCorrectFeedback}
-                    <Check size={20} strokeWidth={3} />
-                    {#if burstTriggerKey > 0}
-                      {#key burstTriggerKey}
-                        <span class="dock-vfx-anchor" aria-hidden="true">
-                          <span class="dock-vfx-ring"></span>
-                          {#each TIGHT_BURST_PIPS as pip, i (i)}
-                            <span
-                              class="dock-vfx-pip"
-                              style:--tx="{pip.tx}px"
-                              style:--ty="{pip.ty}px"
-                              style:--rot="{pip.rot}deg"
-                              style:background-color={pip.color}
-                            ></span>
-                          {/each}
-                        </span>
-                      {/key}
-                    {/if}
-                  {:else}
-                    <Info size={20} strokeWidth={2.4} />
-                  {/if}
-                </div>
-
-                <div class="dock-text">
-                  <div
-                    class="dock-title {isCorrectFeedback
-                      ? 'dock-title--correct'
-                      : 'dock-title--miss'}"
-                  >
-                    {lessonState.feedback.title}
-                  </div>
-                  <div class="dock-body">{lessonState.feedback.body}</div>
-                </div>
-              </div>
-
-              <div class="dock-actions">
-                {#if isCorrectFeedback}
-                  <button
-                    type="button"
-                    id="{safePrefix}-dock-continue"
-                    class="kc-btn kc-btn--primary"
-                    onclick={handleAdvance}
-                  >
-                    <span>Continue</span>
-                    <ArrowRight size={16} strokeWidth={2.3} aria-hidden="true" />
-                  </button>
-                {:else if isRetryFeedback}
-                  <button
-                    type="button"
-                    id="{safePrefix}-dock-retry"
-                    class="kc-btn kc-btn--primary"
-                    onclick={handleRetry}
-                  >
-                    Try Again
-                  </button>
-                {:else}
-                  <button
-                    type="button"
-                    id="{safePrefix}-dock-retry"
-                    class="kc-btn kc-btn--outline kc-btn--quiet"
-                    onclick={handleRetry}
-                  >
-                    Try Again
-                  </button>
-                  <button
-                    type="button"
-                    id="{safePrefix}-dock-continue"
-                    class="kc-btn kc-btn--primary"
-                    onclick={handleAdvance}
-                  >
-                    <span>Continue</span>
-                    <ArrowRight size={16} strokeWidth={2.3} aria-hidden="true" />
-                  </button>
-                {/if}
-              </div>
-            </div>
-          {/if}
-        </div>
-      </div>
-    {/snippet}
-
-    {#snippet overlay()}
-      {#if lessonState.exampleOpen && activeExample}
-        <div class="example-scrim" role="presentation" onclick={handleCloseExample}></div>
-        <div
-          id="{safePrefix}-example-modal"
-          class="example-modal"
-          data-surface="study"
-          data-example-format={activeExample.format}
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="{safePrefix}-example-modal-title"
-          tabindex="-1"
-          onkeydown={handleModalKeydown}
-        >
-          <div class="example-modal__head">
-            <div class="example-modal__title-wrap">
-              <span class="example-modal__badge">Example</span>
-              <h2 id="{safePrefix}-example-modal-title" class="example-modal__title">
-                {activeExample.title}
-              </h2>
-            </div>
-            <button
-              type="button"
-              id="{safePrefix}-example-close-btn"
-              class="example-modal__close"
-              aria-label="Close example"
-              onclick={handleCloseExample}
-            >
-              <X size={18} strokeWidth={2.4} aria-hidden="true" />
-            </button>
-          </div>
-
-          <div class="example-modal__demo">
-            {#if activeExample.format === 'rule-machine'}
-              <div class="example-demo-row">
-                <span class="example-demo-chip">
-                  <MathExpression exprKey="x=5" {renderedMathMap} size="sm" />
-                </span>
-                <ArrowRight size={15} aria-hidden="true" />
-                <span class="example-demo-chip example-demo-chip--leaf">
-                  <MathExpression exprKey="2x+3" {renderedMathMap} size="sm" />
-                </span>
-                <ArrowRight size={15} aria-hidden="true" />
-                <span class="example-demo-chip example-demo-chip--sky">13</span>
-              </div>
-              <div class="proof-pill proof-pill--leaf">
-                <MathExpression exprKey="2(5)+3=13" {renderedMathMap} size="sm" />
-              </div>
-            {:else if activeExample.format === 'broken-claim'}
-              <div class="example-demo-chip">Claim: Is x + 2 always odd?</div>
-              <div class="example-demo-compare">
-                <div class="example-demo-compare-row">
-                  <MathExpression exprKey="x=1" {renderedMathMap} size="sm" />
-                  <MathExpression exprKey="1+2=3" {renderedMathMap} size="sm" />
-                  <span class="example-demo-chip example-demo-chip--leaf">Odd</span>
-                </div>
-                <div class="example-demo-compare-row example-demo-compare-row--counter">
-                  <MathExpression exprKey="x=2" {renderedMathMap} size="sm" />
-                  <MathExpression exprKey="2+2=4" {renderedMathMap} size="sm" />
-                  <span class="example-demo-chip example-demo-chip--amber">
-                    Even (breaks claim)
-                  </span>
-                </div>
-              </div>
-            {:else if activeExample.format === 'tile-builder'}
-              <div class="example-demo-row">
-                <span class="example-demo-chip">
-                  <MathExpression exprKey="2x+1" {renderedMathMap} size="md" />
-                </span>
-                {#if activeExample.showZeroPairNote}
-                  <span class="example-demo-chip example-demo-chip--amber">
-                    +x and -x cancel to 0
-                  </span>
-                {/if}
-              </div>
-              <AlgebraTileCanvas
-                mode="lanes"
-                xCount={2}
-                oneCount={1}
-                xLaneLabel="x-bars (2)"
-                oneLaneLabel="1-tiles (1)"
-                compact={true}
-              />
-            {:else if activeExample.format === 'constraint-builder'}
-              <div class="example-demo-row">
-                <span class="example-demo-chip">
-                  <MathExpression exprKey="x=3" {renderedMathMap} size="sm" />
-                </span>
-                <ArrowRight size={15} aria-hidden="true" />
-                <span class="example-demo-chip example-demo-chip--leaf">
-                  <MathExpression exprKey="2x+5" {renderedMathMap} size="sm" />
-                </span>
-                <ArrowRight size={15} aria-hidden="true" />
-                <span class="example-demo-chip example-demo-chip--sky">Target 11</span>
-              </div>
-              <div class="proof-pill proof-pill--leaf">
-                <MathExpression exprKey="2(3)+5=11" {renderedMathMap} size="sm" />
-              </div>
-            {:else if activeExample.format === 'multi-select-equiv'}
-              <div class="example-demo-chip">
-                <span>Pick all equal to</span>
-                <MathExpression exprKey="2x" {renderedMathMap} size="sm" />
-              </div>
-              <div class="example-demo-ms-grid">
-                <div class="example-demo-ms-card example-demo-ms-card--checked">
-                  <MathExpression exprKey="x+x" {renderedMathMap} size="md" />
-                  <span class="example-demo-sub">at x = 3: 6</span>
-                  <span class="example-demo-ms-box" aria-hidden="true">
-                    <Check size={12} strokeWidth={3} />
-                  </span>
-                </div>
-                <div class="example-demo-ms-card">
-                  <MathExpression exprKey="2+x" {renderedMathMap} size="md" />
-                  <span class="example-demo-sub">at x = 3: 5</span>
-                  <span class="example-demo-ms-box" aria-hidden="true"></span>
-                </div>
-              </div>
-            {:else if activeExample.format === 'tile-simplify-choice'}
-              <div class="example-demo-row">
-                <AlgebraTileCanvas
-                  mode="rack"
-                  items={[{ kind: 'x-pos' }]}
-                  compact={true}
-                  centered={true}
-                />
-                <span class="example-demo-plus" aria-hidden="true">+</span>
-                <AlgebraTileCanvas
-                  mode="rack"
-                  items={[{ kind: 'one-pos' }, { kind: 'one-pos' }]}
-                  compact={true}
-                  centered={true}
-                />
-                <span class="example-demo-plus" aria-hidden="true">+</span>
-                <AlgebraTileCanvas
-                  mode="rack"
-                  items={[{ kind: 'x-pos' }]}
-                  compact={true}
-                  centered={true}
-                />
-              </div>
-              <div class="example-demo-row">
-                <span class="example-demo-chip example-demo-chip--leaf">
-                  <MathExpression exprKey="2x" {renderedMathMap} size="sm" />
-                </span>
-                <span class="example-demo-plus" aria-hidden="true">+</span>
-                <span class="example-demo-chip example-demo-chip--sky">
-                  <MathExpression exprKey="2" {renderedMathMap} size="sm" />
-                </span>
-                <span class="proof-pill proof-pill--leaf">
-                  <MathExpression exprKey="x+2+x=2x+2" {renderedMathMap} size="sm" />
-                </span>
-              </div>
-            {:else if activeExample.format === 'area-distribute'}
-              <div class="example-demo-area">
-                <div class="example-demo-area-cell">
-                  <svg
-                    width="12"
-                    height="12"
-                    viewBox="0 0 16 16"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="2.2"
-                    stroke-linecap="round"
-                    role="img"
-                    aria-label="multiply"
-                  >
-                    <line x1="3" y1="3" x2="13" y2="13" />
-                    <line x1="13" y1="3" x2="3" y2="13" />
-                  </svg>
-                </div>
-                <div class="example-demo-area-cell example-demo-area-cell--leaf">
-                  <MathExpression exprKey="x" {renderedMathMap} size="sm" />
-                </div>
-                <div class="example-demo-area-cell example-demo-area-cell--sky">
-                  <MathExpression exprKey="+1" {renderedMathMap} size="sm" />
-                </div>
-                <div class="example-demo-area-cell">
-                  <MathExpression exprKey="2" {renderedMathMap} size="sm" />
-                </div>
-                <div class="example-demo-area-cell example-demo-area-cell--leaf">
-                  <MathExpression exprKey="2x" {renderedMathMap} size="sm" />
-                </div>
-                <div class="example-demo-area-cell example-demo-area-cell--sky">
-                  {@render skyCellHatchSvg(`${safePrefix}-example-area-hatch`)}
-                  <span class="intro-area-val">
-                    <MathExpression exprKey="+2" {renderedMathMap} size="sm" />
-                  </span>
-                </div>
-              </div>
-              <div class="proof-pill proof-pill--leaf">
-                <MathExpression exprKey="2(x+1)=2x+2" {renderedMathMap} size="sm" />
-              </div>
-            {:else if activeExample.format === 'balance-predict'}
-              <div class="example-modal__scale">
-                <PanBalanceSvg
-                  leftSpec={{ kind: 'blocks', items: [4, 3] }}
-                  rightSpec={{ kind: 'blocks', items: [6, 1] }}
-                  clamped={false}
-                  angleDeg={0}
-                  compact={true}
-                  instant={true}
-                  ariaLabel="Example balance scale balanced level: left pan holds 4 and 3, right pan holds 6 and 1"
-                />
-              </div>
-              <div class="example-demo-row">
-                <span class="example-demo-chip">
-                  <MathExpression exprKey="4+3=?+1" {renderedMathMap} size="sm" />
-                </span>
-                <span class="example-demo-chip">
-                  <MathExpression exprKey="4+3=7" {renderedMathMap} size="sm" />
-                </span>
-                <span class="example-demo-chip example-demo-chip--leaf">=</span>
-                <span class="example-demo-chip example-demo-chip--leaf">
-                  <MathExpression exprKey="6+1=7" {renderedMathMap} size="sm" />
-                </span>
-              </div>
-              <div class="proof-pill proof-pill--leaf">6 balances both sides at 7 = 7</div>
-            {:else if activeExample.format === 'stepper-pan'}
-              <div class="example-modal__scale">
-                <PanBalanceSvg
-                  leftSpec={{ kind: 'terms', x: 1, ones: 2 }}
-                  rightSpec={{ kind: 'terms', x: 0, ones: 6 }}
-                  clamped={false}
-                  angleDeg={0}
-                  compact={true}
-                  instant={true}
-                  ariaLabel="Example balance scale balanced level: left pan holds 1 x-bar and 2 ones, right pan holds 6 ones"
-                />
-              </div>
-              <div class="example-demo-steps">
-                <div class="example-demo-step-row">
-                  <MathExpression exprKey="x+2=6" {renderedMathMap} size="md" />
-                  <span class="eq-op-tag">- 2 both pans</span>
-                </div>
-                <div class="example-demo-step-row example-demo-step-row--solved">
-                  <MathExpression exprKey="x=4" {renderedMathMap} size="md" />
-                  <span class="proof-pill proof-pill--leaf">
-                    <span>Check:</span>
-                    <MathExpression exprKey="4+2=6" {renderedMathMap} size="sm" />
-                  </span>
-                </div>
-              </div>
-            {:else}
-              <div
-                class="example-signed-rail"
-                role="region"
-                aria-label="Example signed tiles: left side holds 1 positive x-bar and 2 negative 1-tiles, equals right side holding 4 positive 1-tiles"
-                data-example-signed-preview="true"
-              >
-                <div class="example-signed-side">
-                  <AlgebraTileCanvas
-                    mode="rack"
-                    items={[{ kind: 'x-pos' }, { kind: 'one-neg' }, { kind: 'one-neg' }]}
-                    compact={true}
-                    centered={true}
-                  />
-                </div>
-                <span class="example-signed-eq" aria-hidden="true">=</span>
-                <div class="example-signed-side">
-                  <AlgebraTileCanvas
-                    mode="rack"
-                    items={[
-                      { kind: 'one-pos' },
-                      { kind: 'one-pos' },
-                      { kind: 'one-pos' },
-                      { kind: 'one-pos' },
-                    ]}
-                    compact={true}
-                    centered={true}
-                  />
-                </div>
-              </div>
-              <div class="example-demo-row">
-                <AlgebraTileCanvas
-                  mode="rack"
-                  items={[{ kind: 'one-neg' }, { kind: 'one-pos' }]}
-                  compact={true}
-                  centered={true}
-                />
-                <ArrowRight size={14} aria-hidden="true" />
-                <span class="intro-zp-zero">0</span>
-              </div>
-              <div
-                class="eq-tape eq-tape--example"
-                aria-label="Example equation steps"
-                data-example-eq-tape="true"
-              >
-                {@render eqTapeRow('x-2=4', '+ 2 both sides', 'past', 'sm')}
-                {@render eqTapeRow('x=6', null, 'solved', 'md')}
-              </div>
-              <div class="proof-pill proof-pill--leaf">
-                <span>Check:</span>
-                <MathExpression exprKey="6-2=4" {renderedMathMap} size="sm" />
-              </div>
-            {/if}
-          </div>
-
-          <ul class="example-modal__bullets">
-            {#each activeExample.bullets as bullet (bullet)}
-              <li>
-                <span class="example-modal__dot" aria-hidden="true"></span>
-                <span>{bullet}</span>
-              </li>
-            {/each}
-          </ul>
-
-          <div class="example-modal__footer">
-            <button
-              type="button"
-              id="{safePrefix}-example-back-btn"
-              class="kc-btn kc-btn--primary example-modal__back-btn"
-              onclick={handleCloseExample}
-            >
-              Back to Practice
-            </button>
-          </div>
-        </div>
-      {/if}
+      <LessonFeedbackCard
+        variant="dock"
+        {dockMode}
+        exampleStep={visualState.kind === 'example' ? visualState.step : 1}
+        exampleTotalSteps={2}
+        {examplePrimaryLabel}
+        examplePrimaryId="{safePrefix}-dock-example-next"
+        onExampleNext={handleAdvanceExampleStep}
+        onExampleBack={handleStepBackExample}
+        {canSubmit}
+        submitLabel={currentPuzzle.kind === 'equation-stepper' ? 'Apply Step' : 'Check'}
+        submitId="{safePrefix}-dock-check"
+        submitArmed={currentPuzzle.kind === 'equation-stepper' && canSubmit}
+        onSubmit={handleSubmit}
+        tone={isCorrectFeedback ? 'success' : 'miss'}
+        title={lessonState.feedback?.title ?? ''}
+        subtitle={lessonState.feedback?.body}
+        burstTriggerKey={isCorrectFeedback ? burstTriggerKey : 0}
+        nextLabel={isRetryFeedback ? 'Try Again' : 'Continue'}
+        nextId={isRetryFeedback ? `${safePrefix}-dock-retry` : `${safePrefix}-dock-continue`}
+        isRetry={isRetryFeedback}
+        onNext={isRetryFeedback ? handleRetry : handleAdvance}
+        secondaryLabel={isRevealMissFeedback ? 'Try Again' : undefined}
+        secondaryId={isRevealMissFeedback ? `${safePrefix}-dock-retry` : undefined}
+        onSecondary={isRevealMissFeedback ? handleRetry : undefined}
+      />
     {/snippet}
   </PracticeSessionChrome>
 {/key}
 
 <style>
   :global(.prealgebra-lesson) {
-    --prealg-grid-hairline: rgba(23, 24, 28, 0.045);
-    --prealg-scrim-bg: rgba(18, 20, 26, 0.38);
-    --prealg-shadow-popover: 0 14px 36px rgba(18, 20, 26, 0.18), 0 2px 8px rgba(18, 20, 26, 0.08);
     --prealg-sky-cell-hatch: rgba(20, 138, 207, 0.24);
     --z-surface: 1;
     --z-manip: 10;
     --z-op: 20;
     --z-guide: 30;
     --z-badge: 40;
-    --z-feedback: 50;
-    --z-example-scrim: 95;
-    --z-example-modal: 100;
     user-select: none;
   }
 
   :global([data-theme='dark']) :global(.prealgebra-lesson) {
-    --prealg-grid-hairline: rgba(244, 244, 246, 0.045);
-    --prealg-scrim-bg: rgba(0, 0, 0, 0.56);
-    --prealg-shadow-popover: 0 18px 44px rgba(0, 0, 0, 0.58), 0 4px 12px rgba(0, 0, 0, 0.4);
     --prealg-sky-cell-hatch: rgba(100, 210, 255, 0.26);
   }
 
   @media (prefers-color-scheme: dark) {
     :global(:root:not([data-theme='light'])) :global(.prealgebra-lesson) {
-      --prealg-grid-hairline: rgba(244, 244, 246, 0.045);
-      --prealg-scrim-bg: rgba(0, 0, 0, 0.56);
-      --prealg-shadow-popover: 0 18px 44px rgba(0, 0, 0, 0.58), 0 4px 12px rgba(0, 0, 0, 0.4);
       --prealg-sky-cell-hatch: rgba(100, 210, 255, 0.26);
     }
   }
 
-  .prompt-zone {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    text-align: center;
-    gap: 6px;
-    width: 100%;
-  }
-
-  .prompt-heading {
-    font-family: var(--font-display);
-    font-size: 22px;
-    font-weight: 700;
-    line-height: 1.24;
-    color: var(--color-text);
-    text-align: center;
-    max-width: 58ch;
-    margin: 0;
-  }
-
-  .prompt-heading:focus {
-    outline: none;
-  }
-
-  .prompt-heading:focus-visible {
-    outline: 2.5px solid var(--color-brand);
-    outline-offset: 4px;
-    border-radius: 6px;
-  }
-
-  .intro-pill {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    min-height: 28px;
-    padding: 3px 12px;
-    border-radius: var(--radius-full);
-    background-color: var(--color-brand-subtle);
-    border: 1px solid var(--color-brand-subtle-border);
-    color: var(--color-brand-subtle-fg);
-    font-family: var(--font-sans);
+  /* Enforce youth 14px minimum floor and >=44px touch targets on shared prompt bar. */
+  :global(.practice-session-chrome.prealgebra-lesson) :global(.unified-example-pill) {
     font-size: 14px;
-    font-weight: 700;
-    line-height: 1.15;
-    white-space: nowrap;
-    flex-shrink: 0;
   }
 
-  .intro-caption {
-    font-family: var(--font-sans);
-    font-size: 15px;
-    font-weight: 600;
-    line-height: 1.38;
-    color: var(--color-text-secondary);
-    text-align: center;
-    max-width: 56ch;
-    margin: 0;
+  :global(.practice-session-chrome.prealgebra-lesson)
+    :global(.prompt-bar)
+    :global(.unified-prompt-actions)
+    :global(.unified-prompt-action-btn.btn) {
+    font-size: 14px;
   }
 
-  /* Drafting-Grid Stage Well (760px max-width host, 24px architectural grid) */
+  /* Clean Flat Stage Well (matches Stage 1 and Stage 2 surface) */
   .stage-shell {
     position: relative;
     isolation: isolate;
@@ -2380,16 +2252,16 @@
     min-height: 396px;
     padding: 20px 26px 18px;
     background-color: var(--color-surface-subtle);
-    background-image:
-      linear-gradient(to right, var(--prealg-grid-hairline) 1px, transparent 1px),
-      linear-gradient(to bottom, var(--prealg-grid-hairline) 1px, transparent 1px);
-    background-size: 24px 24px;
     border: 1px solid var(--color-border);
     border-radius: 20px;
     display: flex;
     flex-direction: column;
     justify-content: space-between;
     flex-shrink: 0;
+  }
+
+  .stage-shell--example {
+    border-color: var(--av-sage-bd);
   }
 
   .stage-visual {
@@ -2404,10 +2276,6 @@
     align-items: center;
     width: 100%;
     gap: 10px;
-  }
-
-  .stage-visual--has-topbar {
-    justify-content: flex-start;
   }
 
   .stage-visual__body {
@@ -2439,91 +2307,8 @@
     padding: 24px 12px;
   }
 
-  /* Stage Top Bar & Permanent Labeled See Example Pill */
-  .stage-top-bar {
-    width: 100%;
-    display: flex;
-    align-items: center;
-    justify-content: flex-end;
-    gap: 8px;
-    flex-wrap: wrap;
-    min-height: 44px;
-    flex-shrink: 0;
-    z-index: var(--z-badge);
-  }
-
-  .stage-transition-badge {
-    margin-right: auto;
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    min-height: 30px;
-    padding: 4px 12px;
-    border-radius: 999px;
-    background-color: var(--color-info-subtle);
-    border: 1px solid var(--color-info-border);
-    color: var(--color-info-fg);
-    font-size: 14px;
-    font-weight: 700;
-    line-height: 1.2;
-  }
-
-  .see-example-pill {
-    min-height: 44px;
-    min-width: 44px;
-    padding: 0 14px 2px;
-    border-radius: var(--radius-full);
-    flex-shrink: 0;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 7px;
-    font-family: var(--font-sans);
-    font-size: 14px;
-    font-weight: 700;
-    line-height: 1.15;
-    color: var(--color-text);
-    background-color: var(--color-btn-outline-bg);
-    border: 1.5px solid var(--color-btn-outline-border);
-    box-shadow:
-      inset 0 1px 0 var(--color-btn-sheen),
-      inset 0 -2px 0 var(--color-btn-outline-lip),
-      var(--color-btn-outline-shadow);
-    white-space: nowrap;
-    cursor: pointer;
-    transition:
-      transform 80ms ease,
-      background-color 120ms ease,
-      border-color 120ms ease,
-      color 120ms ease;
-  }
-
-  .see-example-pill:hover {
-    background-color: var(--color-btn-outline-hover);
-    border-color: var(--color-brand-border);
-  }
-
-  .see-example-pill[aria-expanded='true'] {
-    background-color: var(--color-btn-selected-bg);
-    color: var(--color-btn-selected-fg);
-    border-color: var(--color-btn-selected-border);
-    box-shadow:
-      inset 0 1px 0 var(--color-btn-selected-sheen),
-      inset 0 -2px 0 var(--color-btn-selected-lip),
-      var(--color-btn-selected-shadow);
-  }
-
-  .see-example-pill:active {
-    transform: translateY(1px);
-  }
-
-  .see-example-pill:focus-visible {
-    outline: 2.5px solid var(--color-brand);
-    outline-offset: 2px;
-  }
-
-  /* Visual Intro Card Layouts */
-  .intro-machine-stage {
+  /* Full-Size 2-Step In-Stage Worked Example Layouts */
+  .ex-machine-stage {
     width: 100%;
     max-width: 640px;
     display: flex;
@@ -2531,7 +2316,7 @@
     align-items: center;
   }
 
-  .intro-chassis {
+  .ex-chassis {
     width: 100%;
     display: flex;
     flex-direction: column;
@@ -2543,14 +2328,14 @@
     box-shadow: var(--color-track-shadow);
   }
 
-  .intro-pipeline {
+  .ex-pipeline {
     width: 100%;
     display: grid;
     grid-template-columns: 102px 1fr 164px 1fr 106px;
     align-items: center;
   }
 
-  .intro-port {
+  .ex-port {
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -2563,12 +2348,12 @@
     padding: 6px 4px;
   }
 
-  .intro-port--out {
+  .ex-port--out {
     background-color: var(--color-info-subtle);
     border-color: var(--color-info-border);
   }
 
-  .intro-port-label {
+  .ex-port-label {
     display: inline-flex;
     align-items: center;
     gap: 4px;
@@ -2578,7 +2363,7 @@
     line-height: 1.1;
   }
 
-  .intro-port-val {
+  .ex-port-val {
     font-family: var(--font-display);
     font-size: 21px;
     font-weight: 700;
@@ -2587,11 +2372,11 @@
     line-height: 1.1;
   }
 
-  .intro-chamber {
+  .ex-chamber {
     min-height: 76px;
     border-radius: 14px;
-    background-color: var(--color-success-subtle);
-    border: 2px solid var(--color-brand-border);
+    background-color: var(--color-surface-subtle);
+    border: 2px solid var(--color-border);
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -2600,13 +2385,25 @@
     padding: 6px 8px;
   }
 
-  .intro-conduit {
+  .ex-chamber--active {
+    background-color: var(--color-success-subtle);
+    border-color: var(--color-brand-border);
+  }
+
+  .ex-plate-slots {
+    font-family: var(--font-display);
+    font-size: 17px;
+    font-weight: 700;
+    color: var(--color-text-secondary);
+  }
+
+  .ex-conduit {
     position: relative;
     height: 6px;
     background-color: var(--color-border);
   }
 
-  .intro-pulse {
+  .ex-pulse {
     position: absolute;
     top: -4px;
     left: 0;
@@ -2619,15 +2416,15 @@
     pointer-events: none;
   }
 
-  .intro-pulse--left {
-    animation: intro-pulse-left 220ms ease-out forwards;
+  .ex-pulse--left {
+    animation: ex-pulse-left 220ms ease-out forwards;
   }
 
-  .intro-pulse--right {
-    animation: intro-pulse-right 340ms ease-out forwards;
+  .ex-pulse--right {
+    animation: ex-pulse-right 340ms ease-out forwards;
   }
 
-  @keyframes intro-pulse-left {
+  @keyframes ex-pulse-left {
     0% {
       transform: translateX(0%);
       opacity: 1;
@@ -2638,7 +2435,7 @@
     }
   }
 
-  @keyframes intro-pulse-right {
+  @keyframes ex-pulse-right {
     0%,
     42% {
       transform: translateX(0%);
@@ -2654,7 +2451,7 @@
     }
   }
 
-  .intro-tile-strip {
+  .ex-tile-strip {
     width: 100%;
     padding-top: 10px;
     border-top: 1px solid var(--color-border-subtle);
@@ -2665,54 +2462,181 @@
     flex-wrap: wrap;
   }
 
-  .intro-l2-grid {
-    width: 100%;
-    max-width: 620px;
-    display: grid;
-    grid-template-columns: 1.3fr 1fr;
-    gap: 12px;
-    align-items: stretch;
-  }
-
-  .intro-card-panel {
-    display: flex;
-    flex-direction: column;
+  .ex-claim-context {
+    display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 9px;
-    padding: 14px;
-    border-radius: 16px;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+
+  .ex-claim-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 9px 14px;
+    border-radius: 12px;
     background-color: var(--color-surface);
     border: 1.5px solid var(--color-border);
-    box-shadow: var(--color-track-shadow);
-    text-align: center;
-  }
-
-  .intro-panel-label {
-    font-size: 14px;
-    font-weight: 700;
-    color: var(--color-text-secondary);
-  }
-
-  .intro-area-mini {
-    display: grid;
-    grid-template-columns: 44px 1.25fr 1fr;
-    grid-template-rows: 34px minmax(74px, auto);
-    gap: 5px;
-    width: 100%;
-    max-width: 280px;
-  }
-
-  .intro-area-corner {
-    display: flex;
-    align-items: center;
-    justify-content: center;
     font-size: 15px;
+    font-weight: 700;
+  }
+
+  .ex-claim-row--veiled {
+    background-color: var(--color-surface-subtle);
+    border-style: dashed;
+  }
+
+  .ex-claim-row--counter {
+    background-color: var(--color-miss-bg);
+    border-color: var(--color-miss-border);
+    color: var(--color-miss-fg);
+  }
+
+  .ex-veiled-q {
+    font-family: var(--font-display);
+    font-size: 18px;
     font-weight: 700;
     color: var(--color-text-muted);
   }
 
-  .intro-area-head {
+  .ex-tile-stage {
+    width: 100%;
+    max-width: 620px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .ex-target-row {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .ex-zp-strip {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 10px;
+    padding: 10px 14px;
+    border-radius: 14px;
+    background-color: var(--color-surface);
+    border: 1.5px solid var(--color-border);
+  }
+
+  .ex-zp-strip--done {
+    border-color: var(--color-success-border);
+    background-color: var(--color-success-subtle);
+  }
+
+  .ex-zp-pair {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    padding: 4px 10px;
+    border-radius: 10px;
+    background-color: var(--color-warning-subtle);
+    border: 1.5px dashed var(--color-warning-dot);
+  }
+
+  .ex-zp-zero {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 28px;
+    height: 28px;
+    padding: 0 7px;
+    border-radius: 8px;
+    background-color: var(--color-success-subtle);
+    border: 1.5px solid var(--color-success-border);
+    color: var(--color-success-fg);
+    font-family: var(--font-display);
+    font-size: 16px;
+    font-weight: 700;
+  }
+
+  .ex-ms-stage {
+    width: 100%;
+    max-width: 620px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .ex-ms-card {
+    position: relative;
+    min-height: 76px;
+    padding: 12px 18px;
+    border-radius: 16px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background-color: var(--color-surface);
+    color: var(--color-text);
+    border: 1.5px solid var(--color-border);
+    opacity: 1;
+  }
+
+  .ex-ms-card--selected {
+    background-color: var(--color-btn-selected-bg);
+    color: var(--color-btn-selected-fg);
+    border-color: var(--color-btn-selected-border);
+    box-shadow: 0 0 0 2px var(--color-brand);
+    opacity: 1;
+  }
+
+  .ex-ms-check {
+    position: absolute;
+    top: 10px;
+    right: 10px;
+    width: 24px;
+    height: 24px;
+    border-radius: 6px;
+    border: 2px solid var(--color-btn-outline-border);
+    background-color: var(--color-surface);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--color-brand-fg);
+  }
+
+  .ex-ms-check--checked {
+    border-color: var(--color-brand-border);
+    background-color: var(--color-brand);
+  }
+
+  .ex-area-stage {
+    width: 100%;
+    max-width: 440px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .ex-area-grid {
+    display: grid;
+    grid-template-columns: 52px 1.25fr 1fr;
+    grid-template-rows: 40px minmax(88px, auto);
+    gap: 6px;
+    width: 100%;
+  }
+
+  .ex-area-corner {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--color-text-muted);
+  }
+
+  .ex-area-head {
     display: flex;
     align-items: center;
     justify-content: center;
@@ -2721,43 +2645,61 @@
     border: 1.5px solid var(--color-border);
   }
 
-  .intro-area-head--leaf {
+  .ex-area-head--leaf {
     background-color: var(--color-success-subtle);
     border-color: var(--color-success-border);
     color: var(--color-success-fg);
   }
 
-  .intro-area-head--sky {
+  .ex-area-head--sky {
     background-color: var(--color-info-subtle);
     border-color: var(--color-info-border);
     color: var(--color-info-fg);
   }
 
-  .intro-area-box {
+  .ex-area-box {
     position: relative;
     overflow: hidden;
-    border-radius: 10px;
-    padding: 6px;
+    border-radius: 12px;
+    padding: 8px;
     display: flex;
     align-items: center;
     justify-content: center;
+    background-color: var(--color-surface);
+    border: 1.5px solid var(--color-border);
   }
 
-  .intro-area-box--leaf {
+  .ex-area-box--active {
+    border: 2px solid var(--color-brand);
+    box-shadow: 0 0 0 2px var(--color-brand-subtle);
+  }
+
+  .ex-area-box--idle {
+    border-style: dashed;
+  }
+
+  .ex-area-box--leaf {
     background-color: var(--color-success-subtle);
     border: 1.5px solid var(--manip-a-rim);
     color: var(--color-success-fg);
   }
 
-  .intro-area-box--sky {
+  .ex-area-box--sky {
     background-color: var(--color-info-subtle);
     border: 1.5px solid var(--manip-b-rim);
     color: var(--color-info-fg);
   }
 
-  .intro-area-val {
+  .ex-area-val {
     position: relative;
     z-index: 2;
+  }
+
+  .ex-area-q {
+    font-family: var(--font-display);
+    font-size: 20px;
+    font-weight: 700;
+    color: var(--color-text-muted);
   }
 
   .cell-hatch-svg {
@@ -2770,41 +2712,160 @@
     z-index: 1;
   }
 
-  .intro-zp-badge {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 7px;
-    flex-wrap: wrap;
-    padding: 8px 10px;
-    border-radius: 12px;
-    background-color: var(--color-warning-subtle);
-    border: 1.5px dashed var(--color-warning-dot);
-  }
-
-  .intro-zp-zero {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    min-width: 30px;
-    height: 30px;
-    padding: 0 8px;
-    border-radius: 8px;
-    background-color: var(--color-success-subtle);
-    border: 1.5px solid var(--color-success-border);
-    color: var(--color-success-fg);
-    font-family: var(--font-display);
-    font-size: 16px;
-    font-weight: 700;
-  }
-
-  .intro-l4-wrap {
+  .ex-signed-stage {
     width: 100%;
-    max-width: 580px;
+    max-width: 600px;
     display: flex;
     flex-direction: column;
     align-items: center;
+    gap: 8px;
+  }
+
+  .ex-signed-rail {
+    width: 100%;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 36px minmax(0, 1fr);
+    align-items: center;
+    gap: 8px;
+    padding: 10px 14px;
+    border-radius: 14px;
+    background-color: var(--color-surface);
+    border: 1.5px solid var(--color-border);
+  }
+
+  .ex-signed-side {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 5px;
+    min-width: 0;
+  }
+
+  .ex-signed-title {
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--color-text-muted);
+    line-height: 1.2;
+  }
+
+  .ex-signed-rack {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .ex-signed-eq {
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    background-color: var(--color-success-subtle);
+    border: 1.5px solid var(--color-success-border);
+    color: var(--color-success-fg);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-family: var(--font-display);
+    font-size: 17px;
+    font-weight: 700;
+    margin: 0 auto;
+  }
+
+  /* Demo Controls Strip inside Example Stage (strictly opacity: 1) */
+  .ex-choice-row {
+    display: grid;
     gap: 10px;
+    width: 100%;
+  }
+
+  .ex-choice-row--2 {
+    grid-template-columns: repeat(2, 1fr);
+    max-width: 520px;
+  }
+
+  .ex-choice-row--3 {
+    grid-template-columns: repeat(3, 1fr);
+    max-width: 520px;
+  }
+
+  .ex-readout-row {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+  }
+
+  .ex-choice-chip {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-height: 46px;
+    padding: 6px 16px;
+    border-radius: 12px;
+    background-color: var(--color-surface);
+    color: var(--color-text);
+    border: 1.5px solid var(--color-border);
+    font-family: var(--font-display);
+    font-size: 16px;
+    font-weight: 700;
+    text-align: center;
+    opacity: 1;
+  }
+
+  .ex-choice-chip--highlight {
+    background-color: var(--color-success-subtle);
+    color: var(--color-success-fg);
+    border-color: var(--color-success-border);
+    box-shadow: 0 0 0 2px var(--color-brand);
+    opacity: 1;
+  }
+
+  .ex-choice-chip--sky {
+    background-color: var(--color-info-subtle);
+    color: var(--color-info-fg);
+    border-color: var(--color-info-border);
+    box-shadow: 0 0 0 2px var(--manip-b-rim);
+    opacity: 1;
+  }
+
+  .ex-constrain-controls {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 16px;
+    flex-wrap: wrap;
+  }
+
+  .ex-constrain-group {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .ex-constrain-label {
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--color-text-secondary);
+    margin-right: 2px;
+  }
+
+  .ex-mini-chip {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 38px;
+    min-height: 36px;
+    padding: 2px 10px;
+    border-radius: 10px;
+    background-color: var(--color-surface);
+    border: 1.5px solid var(--color-border);
+    color: var(--color-text);
+    font-family: var(--font-display);
+    font-size: 15px;
+    font-weight: 700;
+    opacity: 1;
   }
 
   /* Precision Pan Balance & Linked Equation Stepper */
@@ -2880,12 +2941,6 @@
     z-index: var(--z-guide);
   }
 
-  .eq-tape--example {
-    max-width: 400px;
-    padding: 7px 10px;
-    gap: 4px;
-  }
-
   .eq-row {
     display: grid;
     grid-template-columns: minmax(0, 1fr) 24px minmax(0, 1fr);
@@ -2902,6 +2957,12 @@
   .eq-row--past {
     opacity: 0.72;
     font-size: 15px;
+  }
+
+  .eq-row--active {
+    padding: 3px 6px;
+    border-radius: 8px;
+    background-color: var(--color-surface-subtle);
   }
 
   .eq-row--solved {
@@ -2951,6 +3012,30 @@
     min-width: 0;
   }
 
+  .eq-op-tag {
+    font-family: var(--font-sans);
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--color-info-fg);
+    background-color: var(--color-info-subtle);
+    border: 1px solid var(--color-info-border);
+    border-radius: 999px;
+    padding: 1px 9px;
+    white-space: nowrap;
+  }
+
+  .eq-armed-tag {
+    font-family: var(--font-sans);
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--color-brand-subtle-fg);
+    background-color: var(--color-brand-subtle);
+    border: 1px solid var(--color-brand-border);
+    border-radius: 999px;
+    padding: 1px 9px;
+    white-space: nowrap;
+  }
+
   .sub-check-bar {
     width: 100%;
     max-width: 560px;
@@ -2967,79 +3052,6 @@
     font-size: 15px;
     font-weight: 700;
     z-index: var(--z-badge);
-  }
-
-  .example-modal__scale {
-    width: 100%;
-    display: flex;
-    justify-content: center;
-  }
-
-  .example-signed-rail {
-    width: 100%;
-    max-width: 400px;
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) 30px minmax(0, 1fr);
-    align-items: center;
-    gap: 6px;
-    padding: 8px 10px;
-    border-radius: 12px;
-    background-color: var(--color-surface);
-    border: 1.5px solid var(--color-border);
-  }
-
-  .example-signed-side {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    min-width: 0;
-  }
-
-  .example-signed-side :global(.tile-rack) {
-    min-height: 0;
-    gap: 4px;
-  }
-
-  .example-signed-side :global(.alg-tile--x-pos),
-  .example-signed-side :global(.alg-tile--x-neg) {
-    width: 54px;
-    height: 24px;
-    font-size: 14px;
-  }
-
-  .example-signed-side :global(.alg-tile--one-pos),
-  .example-signed-side :global(.alg-tile--one-neg) {
-    width: 24px;
-    height: 24px;
-    font-size: 14px;
-  }
-
-  .example-signed-eq {
-    width: 28px;
-    height: 28px;
-    border-radius: 50%;
-    background-color: var(--color-success-subtle);
-    border: 1.5px solid var(--color-success-border);
-    color: var(--color-success-fg);
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    font-family: var(--font-display);
-    font-size: 16px;
-    font-weight: 700;
-    margin: 0 auto;
-  }
-
-  .eq-op-tag {
-    font-family: var(--font-sans);
-    font-size: 14px;
-    font-weight: 700;
-    color: var(--color-info-fg);
-    background-color: var(--color-info-subtle);
-    border: 1px solid var(--color-info-border);
-    border-radius: 999px;
-    padding: 1px 9px;
-    white-space: nowrap;
   }
 
   /* Proof Pill */
@@ -3211,7 +3223,7 @@
     color: var(--color-text-secondary);
   }
 
-  /* Multi-Select Equivalence Stage (Rounded Square Checkboxes, Non-Spoiling Amber) */
+  /* Multi-Select Equivalence Stage */
   .helper-caption {
     font-family: var(--font-sans);
     font-size: 14px;
@@ -3404,147 +3416,6 @@
     color: var(--color-success-fg);
   }
 
-  /* Matte Keycap Button System */
-  .kc-btn {
-    position: relative;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 8px;
-    font-family: var(--font-display);
-    font-weight: 700;
-    font-size: 16px;
-    line-height: 1.18;
-    border: 1.5px solid transparent;
-    border-radius: 12px;
-    padding: 0 18px 2px;
-    min-height: 48px;
-    min-width: 44px;
-    white-space: nowrap;
-    cursor: pointer;
-    transition:
-      transform 80ms cubic-bezier(0.2, 0, 0, 1),
-      box-shadow 80ms ease,
-      background-color 120ms ease,
-      border-color 120ms ease,
-      opacity 120ms ease;
-  }
-
-  .kc-btn:focus-visible {
-    outline: 2.5px solid var(--color-brand);
-    outline-offset: 2px;
-  }
-
-  .kc-btn:disabled {
-    opacity: 0.46;
-    cursor: not-allowed;
-    pointer-events: none;
-  }
-
-  .kc-btn--primary {
-    min-height: 52px;
-    background-color: var(--color-brand);
-    color: var(--color-brand-fg);
-    border-color: var(--color-btn-primary-border);
-    box-shadow:
-      inset 0 1px 0 var(--color-btn-primary-sheen),
-      inset 0 -2.5px 0 var(--color-btn-primary-lip),
-      var(--color-btn-primary-shadow);
-  }
-
-  .kc-btn--primary:hover:not(:disabled) {
-    background-color: var(--color-brand-hover);
-  }
-
-  .kc-btn--armed {
-    box-shadow:
-      inset 0 1px 0 var(--color-btn-primary-sheen),
-      inset 0 -2.5px 0 var(--color-btn-primary-lip),
-      0 0 0 3px var(--color-brand-subtle-border),
-      var(--color-btn-primary-shadow);
-    animation: dock-armed-ring 1.6s ease-in-out infinite;
-  }
-
-  @keyframes dock-armed-ring {
-    0%,
-    100% {
-      box-shadow:
-        inset 0 1px 0 var(--color-btn-primary-sheen),
-        inset 0 -2.5px 0 var(--color-btn-primary-lip),
-        0 0 0 2.5px var(--color-brand-subtle-border),
-        var(--color-btn-primary-shadow);
-    }
-    50% {
-      box-shadow:
-        inset 0 1px 0 var(--color-btn-primary-sheen),
-        inset 0 -2.5px 0 var(--color-btn-primary-lip),
-        0 0 0 4.5px var(--color-brand),
-        var(--color-btn-primary-shadow);
-    }
-  }
-
-  .kc-btn--outline {
-    background-color: var(--color-btn-outline-bg);
-    color: var(--color-text);
-    border-color: var(--color-btn-outline-border);
-    box-shadow:
-      inset 0 1px 0 var(--color-btn-sheen),
-      inset 0 -2.5px 0 var(--color-btn-outline-lip),
-      var(--color-btn-outline-shadow);
-  }
-
-  .kc-btn--outline:hover:not(:disabled) {
-    background-color: var(--color-btn-outline-hover);
-  }
-
-  .kc-btn--selected {
-    background-color: var(--color-btn-selected-bg);
-    color: var(--color-btn-selected-fg);
-    border-color: var(--color-btn-selected-border);
-    box-shadow:
-      inset 0 1px 0 var(--color-btn-selected-sheen),
-      inset 0 -2.5px 0 var(--color-btn-selected-lip),
-      var(--color-btn-selected-shadow);
-  }
-
-  .kc-btn--selected:hover:not(:disabled) {
-    background-color: var(--color-btn-selected-hover);
-  }
-
-  .kc-btn--miss,
-  .kc-btn--miss:disabled {
-    background-color: var(--color-miss-bg);
-    color: var(--color-miss-fg);
-    border-color: var(--color-miss-border);
-    box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.14),
-      inset 0 -2.5px 0 var(--color-miss-lip);
-    opacity: 1;
-  }
-
-  .kc-btn--correct-lock,
-  .kc-btn--correct-lock:disabled {
-    background-color: var(--color-success-subtle);
-    color: var(--color-success-fg);
-    border-color: var(--color-success-border);
-    box-shadow: inset 0 -2.5px 0 var(--color-brand-lip);
-    opacity: 1;
-  }
-
-  .kc-btn:active:not(:disabled) {
-    transform: translateY(1.5px);
-    box-shadow: inset 0 1.5px 2px rgba(0, 0, 0, 0.22);
-  }
-
-  .kc-btn--quiet {
-    min-height: 44px;
-    padding: 0 14px 2px;
-    font-family: var(--font-sans);
-    font-size: 14px;
-    font-weight: 600;
-    border-radius: 10px;
-  }
-
   .tile-workspace {
     width: 100%;
     max-width: 640px;
@@ -3594,542 +3465,48 @@
     max-width: 560px;
   }
 
-  .choice-btn {
+  .choices-grid :global(.choice-btn) {
     min-height: 52px;
+    height: auto;
     padding: 6px 14px 8px;
+    font-family: var(--font-display);
     font-size: 16px;
+    font-weight: 700;
+    line-height: 1.18;
     white-space: normal;
     text-align: center;
-  }
-
-  /* Bottom Action & Feedback Dock (Fixed Height, 0px CLS) */
-  .action-dock {
-    position: relative;
-    z-index: var(--z-feedback);
-    width: 100%;
-    height: 108px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 0 24px;
-    background-color: var(--color-surface);
-    border-top: 1.5px solid var(--color-border-subtle);
-    transition:
-      background-color 180ms ease,
-      border-color 180ms ease;
-  }
-
-  .action-dock.is-correct {
-    background-color: var(--color-success-subtle);
-    border-top-color: var(--color-success-border);
-  }
-
-  .action-dock.is-miss {
-    background-color: var(--color-miss-bg);
-    border-top-color: var(--color-miss-border);
-  }
-
-  .action-dock__inner {
-    width: 100%;
-    max-width: 760px;
-    margin: 0 auto;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-  }
-
-  .dock-check-btn {
-    width: 100%;
-    max-width: 280px;
-    min-height: 52px;
-  }
-
-  .dock-feedback {
-    width: 100%;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 18px;
-  }
-
-  /* 22px desktop / 20px mobile gutter ensures the 30px burst ring never touches copy. */
-  .dock-feedback-copy {
-    display: flex;
-    align-items: flex-start;
-    gap: 22px;
-    min-width: 0;
-    flex: 1 1 auto;
-  }
-
-  .dock-icon {
-    position: relative;
-    width: 34px;
-    height: 34px;
-    border-radius: 50%;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    flex-shrink: 0;
-    margin-top: 2px;
-  }
-
-  .dock-icon--correct {
-    background-color: var(--color-brand);
-    color: var(--color-brand-fg);
-  }
-
-  .dock-icon--miss {
-    background-color: var(--color-warning-subtle);
-    border: 1.5px solid var(--color-miss-border);
-    color: var(--color-miss-icon);
-  }
-
-  .dock-text {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    min-width: 0;
-  }
-
-  .dock-title {
-    font-family: var(--font-display);
-    font-size: 18px;
-    font-weight: 700;
-    line-height: 1.2;
-  }
-
-  .dock-title--correct {
-    color: var(--color-success-fg);
-  }
-
-  .dock-title--miss {
-    color: var(--color-miss-fg);
-  }
-
-  .dock-body {
-    font-family: var(--font-sans);
-    font-size: 15px;
-    font-weight: 500;
-    line-height: 1.34;
-    color: var(--color-text);
-  }
-
-  .dock-actions {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    flex-shrink: 0;
-  }
-
-  .dock-vfx-anchor {
-    position: absolute;
-    left: 50%;
-    top: 50%;
-    width: 0;
-    height: 0;
-    pointer-events: none;
-    overflow: visible;
-    z-index: var(--z-feedback);
-  }
-
-  .dock-vfx-ring {
-    position: absolute;
-    left: -15px;
-    top: -15px;
-    width: 30px;
-    height: 30px;
-    border-radius: 50%;
-    border: 2.5px solid var(--color-brand);
-    will-change: transform, opacity;
-    animation: dock-ring-burst 440ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
-  }
-
-  @keyframes dock-ring-burst {
-    0% {
-      transform: scale(0.85);
-      opacity: 0.9;
-    }
-    100% {
-      transform: scale(1.4);
-      opacity: 0;
-    }
-  }
-
-  .dock-vfx-pip {
-    position: absolute;
-    left: -3px;
-    top: -3px;
-    width: 6px;
-    height: 6px;
-    border-radius: 2.5px;
-    will-change: transform, opacity;
-    animation: dock-pip-burst 480ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
-  }
-
-  @keyframes dock-pip-burst {
-    0% {
-      transform: translate(0, 0) scale(0.35) rotate(0deg);
-      opacity: 1;
-    }
-    65% {
-      transform: translate(var(--tx), var(--ty)) scale(0.95) rotate(var(--rot));
-      opacity: 0.95;
-    }
-    100% {
-      transform: translate(calc(var(--tx) * 1.1), calc(var(--ty) * 1.1)) scale(0.4)
-        rotate(calc(var(--rot) + 35deg));
-      opacity: 0;
-    }
-  }
-
-  /* Worked Example Modal (Portal Overlay, 0px CLS) */
-  .example-scrim {
-    position: fixed;
-    inset: 0;
-    background-color: var(--prealg-scrim-bg);
-    z-index: var(--z-example-scrim);
-  }
-
-  .example-modal {
-    position: fixed;
-    top: 50%;
-    left: 50%;
-    transform: translate(-50%, -50%);
-    width: min(500px, calc(100vw - 24px));
-    max-height: calc(100dvh - 24px);
-    overflow-y: auto;
-    padding: 18px 20px;
-    border-radius: 20px;
-    background-color: var(--color-surface);
-    color: var(--color-text);
-    border: 1.5px solid var(--color-border);
-    box-shadow: var(--prealg-shadow-popover);
-    z-index: var(--z-example-modal);
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-    text-align: left;
-  }
-
-  .example-modal__head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-  }
-
-  .example-modal__title-wrap {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    flex-wrap: wrap;
-    min-width: 0;
-  }
-
-  .example-modal__badge {
-    display: inline-flex;
-    align-items: center;
-    padding: 2px 10px;
-    border-radius: var(--radius-full);
-    background-color: var(--color-brand-subtle);
-    border: 1px solid var(--color-brand-subtle-border);
-    color: var(--color-brand-subtle-fg);
-    font-family: var(--font-sans);
-    font-size: 14px;
-    font-weight: 700;
-    line-height: 1.2;
-  }
-
-  .example-modal__title {
-    font-family: var(--font-display);
-    font-size: 18px;
-    font-weight: 700;
-    color: var(--color-text);
-    line-height: 1.2;
-    margin: 0;
-  }
-
-  .example-modal__close {
-    width: 44px;
-    height: 44px;
-    margin: -6px -6px -6px 0;
-    border-radius: 10px;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    color: var(--color-text-secondary);
-    flex-shrink: 0;
-    cursor: pointer;
-  }
-
-  .example-modal__close:hover {
-    background-color: var(--color-surface-hover);
-    color: var(--color-text);
-  }
-
-  .example-modal__close:focus-visible {
-    outline: 2.5px solid var(--color-brand);
-    outline-offset: 2px;
-  }
-
-  .example-modal__demo {
-    padding: 12px 14px;
-    border-radius: 14px;
-    background-color: var(--color-surface-subtle);
-    border: 1px solid var(--color-border);
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 9px;
-  }
-
-  .example-demo-row {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 8px;
-    flex-wrap: wrap;
-    width: 100%;
-  }
-
-  .example-demo-plus {
-    font-family: var(--font-display);
-    font-size: 18px;
-    font-weight: 700;
-    color: var(--color-text-muted);
-  }
-
-  .example-demo-chip {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 6px;
-    padding: 5px 11px;
-    border-radius: 9px;
-    background-color: var(--color-surface);
-    border: 1.5px solid var(--color-border);
-    font-size: 14px;
-    font-weight: 700;
-    color: var(--color-text);
-  }
-
-  .example-demo-chip--leaf {
-    background-color: var(--color-success-subtle);
-    border-color: var(--color-success-border);
-    color: var(--color-success-fg);
-  }
-
-  .example-demo-chip--sky {
-    background-color: var(--color-info-subtle);
-    border-color: var(--color-info-border);
-    color: var(--color-info-fg);
-  }
-
-  .example-demo-chip--amber {
-    background-color: var(--color-miss-bg);
-    border-color: var(--color-miss-border);
-    color: var(--color-miss-fg);
-  }
-
-  .example-demo-compare {
-    width: 100%;
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-  }
-
-  .example-demo-compare-row {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    padding: 6px 10px;
-    border-radius: 10px;
-    background-color: var(--color-surface);
-    border: 1.5px solid var(--color-border);
-    font-size: 14px;
-    font-weight: 700;
-  }
-
-  .example-demo-compare-row--counter {
-    background-color: var(--color-miss-bg);
-    border-color: var(--color-miss-border);
-    color: var(--color-miss-fg);
-  }
-
-  .example-demo-ms-grid {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 8px;
-    width: 100%;
-    max-width: 340px;
-  }
-
-  .example-demo-ms-card {
-    position: relative;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 3px;
-    padding: 10px 12px;
     border-radius: 12px;
-    background-color: var(--color-surface);
-    border: 1.5px solid var(--color-border);
   }
 
-  .example-demo-ms-card--checked {
-    background-color: var(--color-btn-selected-bg);
-    border-color: var(--color-btn-selected-border);
-    color: var(--color-btn-selected-fg);
+  .choices-grid :global(.choice-btn.btn--miss:disabled) {
+    opacity: 1;
   }
 
-  .example-demo-ms-box {
-    position: absolute;
-    top: 7px;
-    right: 7px;
-    width: 20px;
-    height: 20px;
-    border-radius: 5px;
-    border: 2px solid var(--color-btn-outline-border);
-    background-color: var(--color-surface);
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    color: var(--color-brand-fg);
-  }
-
-  .example-demo-ms-card--checked .example-demo-ms-box {
-    border-color: var(--color-brand-border);
-    background-color: var(--color-brand);
-  }
-
-  .example-demo-sub {
-    font-size: 14px;
-    font-weight: 600;
-    color: var(--color-text-secondary);
-  }
-
-  .example-demo-area {
-    display: grid;
-    grid-template-columns: 38px 1.25fr 1fr;
-    gap: 5px;
-    width: 100%;
-    max-width: 280px;
-  }
-
-  .example-demo-area-cell {
-    position: relative;
-    overflow: hidden;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    min-height: 36px;
-    padding: 4px 8px;
-    border-radius: 8px;
-    background-color: var(--color-surface);
-    border: 1.5px solid var(--color-border);
-    font-size: 15px;
-    font-weight: 700;
-    color: var(--color-text);
-  }
-
-  .example-demo-area-cell--leaf {
+  .choices-grid :global(.choice-btn.choice-btn--correct-lock),
+  .choices-grid :global(.choice-btn.choice-btn--correct-lock:disabled) {
     background-color: var(--color-success-subtle);
-    border-color: var(--color-success-border);
     color: var(--color-success-fg);
-  }
-
-  .example-demo-area-cell--sky {
-    background-color: var(--color-info-subtle);
-    border-color: var(--color-info-border);
-    color: var(--color-info-fg);
-  }
-
-  .example-demo-steps {
-    width: 100%;
-    max-width: 360px;
-    display: flex;
-    flex-direction: column;
-    gap: 5px;
-  }
-
-  .example-demo-step-row {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    padding: 6px 10px;
-    border-radius: 10px;
-    background-color: var(--color-surface);
-    border: 1.5px solid var(--color-border);
-  }
-
-  .example-demo-step-row--solved {
-    background-color: var(--color-success-subtle);
     border-color: var(--color-success-border);
-    color: var(--color-success-fg);
-  }
-
-  .example-modal__bullets {
-    list-style: none;
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    font-size: 15px;
-    font-weight: 500;
-    line-height: 1.35;
-    color: var(--color-text-secondary);
-    margin: 0;
-    padding: 0;
-  }
-
-  .example-modal__bullets li {
-    display: flex;
-    align-items: flex-start;
-    gap: 8px;
-  }
-
-  .example-modal__dot {
-    width: 7px;
-    height: 7px;
-    border-radius: 50%;
-    background-color: var(--color-brand-dot);
-    margin-top: 7px;
-    flex-shrink: 0;
-  }
-
-  .example-modal__footer {
-    display: flex;
-    justify-content: flex-end;
-    padding-top: 2px;
-  }
-
-  .example-modal__back-btn {
-    min-height: 46px;
-    padding: 0 18px 2px;
-    font-size: 15px;
+    box-shadow: inset 0 -2.5px 0 var(--color-brand-lip);
+    opacity: 1;
   }
 
   /* Mobile Portrait (390x844) */
   @media (max-width: 640px) {
-    .example-modal {
-      width: min(500px, calc(100vw - 16px));
-      padding: 14px 10px;
-    }
-
-    .example-modal__demo {
-      padding: 10px 6px;
-    }
-
-    .prompt-heading {
-      font-size: 19px;
-      line-height: 1.22;
-    }
-
-    .intro-caption {
+    :global(.practice-session-chrome.prealgebra-lesson)
+      :global(.prompt-bar)
+      :global(.unified-prompt-actions)
+      :global(.unified-prompt-action-btn.btn) {
       font-size: 14px;
-      line-height: 1.28;
+    }
+
+    :global(.practice-session-chrome.prealgebra-lesson) :global(.dock-example-cta.btn) {
+      height: auto;
+      min-height: 52px;
+      padding: 6px 16px 8px;
+      white-space: normal;
+      text-align: center;
+      line-height: 1.18;
     }
 
     .stage-shell {
@@ -4144,23 +3521,48 @@
       gap: 8px;
     }
 
-    .intro-chassis {
+    .ex-chassis {
       padding: 10px;
       gap: 8px;
     }
 
-    .intro-pipeline {
+    .ex-pipeline {
       grid-template-columns: 74px 1fr 122px 1fr 76px;
     }
 
-    .intro-l2-grid {
-      grid-template-columns: 1fr;
-      gap: 8px;
+    .ex-claim-row {
+      padding: 7px 10px;
+      gap: 6px;
+      flex-wrap: wrap;
     }
 
-    .intro-card-panel {
-      padding: 10px 12px;
+    .ex-choice-row--2 {
+      grid-template-columns: 1fr;
+      max-width: 100%;
       gap: 7px;
+    }
+
+    .ex-choice-row--3 {
+      max-width: 100%;
+      gap: 7px;
+    }
+
+    .ex-choice-chip {
+      min-height: 44px;
+      padding: 5px 10px;
+      font-size: 15px;
+    }
+
+    .ex-signed-rail {
+      grid-template-columns: minmax(0, 1fr) 28px minmax(0, 1fr);
+      padding: 8px;
+      gap: 5px;
+    }
+
+    .ex-signed-eq {
+      width: 26px;
+      height: 26px;
+      font-size: 15px;
     }
 
     .claim-context {
@@ -4220,15 +3622,6 @@
       gap: 7px;
     }
 
-    .stage-top-bar .see-example-pill {
-      order: 0;
-    }
-
-    .stage-top-bar .stage-transition-badge {
-      order: 1;
-      margin: 0 auto;
-    }
-
     .balance-pan-labels {
       grid-template-columns: 1fr 1fr;
       gap: 6px;
@@ -4245,6 +3638,10 @@
       gap: 3px;
     }
 
+    .eq-armed-tag {
+      display: none;
+    }
+
     .ms-proof-list {
       gap: 5px;
     }
@@ -4254,72 +3651,47 @@
       gap: 4px 8px;
       padding: 6px 9px;
     }
-
-    .action-dock {
-      height: 144px;
-      padding: 10px 14px 12px;
-    }
-
-    .dock-check-btn {
-      max-width: 100%;
-    }
-
-    .dock-feedback {
-      flex-direction: column;
-      align-items: stretch;
-      gap: 8px;
-    }
-
-    .dock-feedback-copy {
-      gap: 20px;
-    }
-
-    .dock-title {
-      font-size: 16px;
-    }
-
-    .dock-body {
-      font-size: 14px;
-      line-height: 1.26;
-    }
-
-    .dock-actions {
-      width: 100%;
-    }
-
-    .dock-actions .kc-btn--primary {
-      flex: 1 1 auto;
-    }
   }
 
   /* Mobile Landscape 2-Column Split (844x390) */
   @media (max-height: 480px) and (min-width: 560px) {
-    .prompt-zone {
-      align-items: flex-start;
-      text-align: left;
+    :global(.practice-session-chrome.prealgebra-lesson) :global(.lesson-main.lesson-main--docked) {
+      grid-template-rows: minmax(44px, auto) minmax(0, 1fr) 134px;
     }
 
-    .prompt-zone--intro {
-      flex-direction: row;
-      align-items: center;
-      justify-content: flex-start;
-      gap: 8px;
+    :global(.practice-session-chrome.prealgebra-lesson)
+      :global(.lesson-main.lesson-main--docked)
+      :global(.prompt-bar.prompt-bar--docked) {
+      height: auto;
+      min-height: 44px;
     }
 
-    .prompt-heading {
-      font-size: 16.5px;
-      line-height: 1.15;
-      text-align: left;
-    }
-
-    .intro-caption {
+    :global(.practice-session-chrome.prealgebra-lesson)
+      :global(.lesson-main.lesson-main--docked)
+      :global(.unified-prompt-heading.unified-prompt-heading--example) {
       font-size: 14px;
-      line-height: 1.25;
+      line-height: 1.18;
+    }
+
+    :global(.practice-session-chrome.prealgebra-lesson)
+      :global(.lesson-main.lesson-main--docked)
+      :global(.unified-prompt-actions)
+      :global(.unified-prompt-action-btn.btn) {
+      font-size: 14px;
+    }
+
+    :global(.practice-session-chrome.prealgebra-lesson) :global(.dock-example-cta.btn) {
+      height: auto;
+      min-height: 48px;
+      padding: 6px 12px 8px;
+      font-size: 14.5px;
+      white-space: normal;
+      text-align: center;
+      line-height: 1.15;
     }
 
     .stage-shell {
       display: contents;
-      background-image: none;
       border: none;
     }
 
@@ -4329,14 +3701,14 @@
       min-height: 0;
       padding: 6px 10px;
       background-color: var(--color-surface-subtle);
-      background-image:
-        linear-gradient(to right, var(--prealg-grid-hairline) 1px, transparent 1px),
-        linear-gradient(to bottom, var(--prealg-grid-hairline) 1px, transparent 1px);
-      background-size: 24px 24px;
       border: 1px solid var(--color-border);
       border-radius: 16px;
       overflow: hidden;
       gap: 4px;
+    }
+
+    .stage-shell--example .stage-visual {
+      border-color: var(--av-sage-bd);
     }
 
     .stage-controls {
@@ -4348,66 +3720,99 @@
       gap: 5px;
     }
 
-    .stage-top-bar {
-      min-height: 40px;
-    }
-
-    .see-example-pill {
-      min-height: 40px;
-      padding: 0 12px 1px;
-    }
-
-    .intro-chassis {
+    .ex-chassis {
       padding: 8px 10px;
       gap: 6px;
     }
 
-    .intro-pipeline {
+    .ex-pipeline {
       grid-template-columns: 78px 1fr 142px 1fr 82px;
     }
 
-    .intro-port {
-      min-height: 58px;
+    .ex-port {
+      min-height: 56px;
       padding: 4px;
     }
 
-    .intro-chamber {
-      min-height: 64px;
+    .ex-chamber {
+      min-height: 60px;
       padding: 4px 6px;
     }
 
-    .intro-tile-strip {
+    .ex-tile-strip {
       padding-top: 6px;
       gap: 6px;
     }
 
-    .intro-l2-grid {
-      grid-template-columns: 1.12fr 1fr;
-      gap: 8px;
-    }
-
-    .intro-card-panel {
-      padding: 8px;
+    .ex-claim-row {
+      padding: 5px 10px;
       gap: 6px;
     }
 
-    .intro-area-mini {
-      grid-template-columns: 36px 1.25fr 1fr;
-      grid-template-rows: 30px minmax(64px, auto);
+    .ex-tile-stage {
+      gap: 5px;
+    }
+
+    .ex-zp-strip {
+      padding: 6px 8px;
+      gap: 6px;
+    }
+
+    .ex-area-stage {
+      gap: 6px;
+    }
+
+    .ex-area-grid {
+      grid-template-columns: 40px 1.25fr 1fr;
+      grid-template-rows: 32px minmax(64px, auto);
       gap: 4px;
     }
 
-    .intro-zp-badge {
-      flex-wrap: nowrap;
-      gap: 5px;
-      padding: 6px 8px;
+    .ex-signed-stage {
+      gap: 4px;
     }
 
-    .intro-zp-badge :global(.alg-tile--x-pos),
-    .intro-zp-badge :global(.alg-tile--x-neg) {
+    .ex-signed-rail {
+      padding: 5px 8px;
+      gap: 6px;
+    }
+
+    .ex-signed-side {
+      gap: 3px;
+    }
+
+    .ex-signed-rack :global(.alg-tile--x-pos),
+    .ex-signed-rack :global(.alg-tile--x-neg) {
       width: 52px;
-      height: 24px;
+      height: 22px;
       font-size: 14px;
+    }
+
+    .ex-signed-rack :global(.alg-tile--one-pos),
+    .ex-signed-rack :global(.alg-tile--one-neg) {
+      width: 22px;
+      height: 22px;
+      font-size: 14px;
+    }
+
+    .ex-choice-row--2 {
+      grid-template-columns: 1fr;
+      gap: 6px;
+    }
+
+    .ex-choice-row--3 {
+      gap: 6px;
+    }
+
+    .ex-choice-chip {
+      min-height: 40px;
+      padding: 4px 10px;
+      font-size: 14px;
+    }
+
+    .ex-constrain-controls {
+      flex-direction: column;
+      gap: 6px;
     }
 
     .tile-workspace {
@@ -4479,6 +3884,12 @@
       gap: 6px;
     }
 
+    .choices-grid :global(.choice-btn) {
+      min-height: 44px;
+      padding: 4px 10px 5px;
+      font-size: 15px;
+    }
+
     .balance-stage {
       gap: 4px;
     }
@@ -4486,10 +3897,6 @@
     /* Keep scale wide enough in landscape so 440x206 SVG labels stay >= 14px with zero overflow. */
     .balance-svg-wrap {
       max-width: 336px;
-    }
-
-    .intro-l4-wrap {
-      gap: 5px;
     }
 
     .balance-pan-labels {
@@ -4511,16 +3918,14 @@
       min-height: 23px;
     }
 
+    .eq-armed-tag {
+      display: none;
+    }
+
     .sub-check-bar {
       padding: 3px 10px;
       gap: 6px;
       font-size: 14px;
-    }
-
-    .choice-btn {
-      min-height: 44px;
-      padding: 4px 10px 5px;
-      font-size: 15px;
     }
 
     .ms-grid {
@@ -4542,109 +3947,20 @@
       gap: 5px;
       padding: 3px 8px;
     }
-
-    .action-dock {
-      height: 134px;
-      padding: 6px 10px;
-      border: 1.5px solid var(--color-border);
-      border-radius: 14px;
-      overflow: hidden;
-    }
-
-    .action-dock.is-correct {
-      border-color: var(--color-success-border);
-    }
-
-    .action-dock.is-miss {
-      border-color: var(--color-miss-border);
-    }
-
-    .action-dock__inner {
-      height: 100%;
-      max-width: none;
-    }
-
-    .dock-check-btn {
-      max-width: 100%;
-    }
-
-    .dock-feedback {
-      flex-direction: column;
-      align-items: stretch;
-      justify-content: space-between;
-      height: 100%;
-      min-height: 0;
-      gap: 4px;
-    }
-
-    .dock-feedback-copy {
-      flex: 1 1 0;
-      min-height: 0;
-      overflow-y: auto;
-    }
-
-    .dock-icon {
-      display: none;
-    }
-
-    .dock-title {
-      font-size: 15px;
-      line-height: 1.14;
-    }
-
-    .dock-body {
-      font-size: 14px;
-      line-height: 1.16;
-    }
-
-    .dock-actions {
-      width: 100%;
-      flex-shrink: 0;
-    }
-
-    .dock-actions .kc-btn {
-      flex: 1 1 0;
-      min-height: 44px;
-      padding: 0 10px 2px;
-      font-size: 15px;
-    }
-
-    .example-modal {
-      padding: 12px 16px;
-      gap: 8px;
-      border-radius: 16px;
-    }
-
-    .example-modal__demo {
-      padding: 8px 10px;
-      gap: 6px;
-    }
   }
 
   /* Reduced Motion Parity */
   @media (prefers-reduced-motion: reduce) {
-    .kc-btn,
-    .see-example-pill,
-    .ms-card,
-    .action-dock {
+    .ms-card {
       transition: none;
     }
 
-    .kc-btn:active:not(:disabled),
-    .see-example-pill:active,
     .ms-card:active:not(:disabled) {
       transform: none;
     }
 
-    .intro-pulse,
-    .dock-vfx-anchor,
-    .dock-vfx-ring,
-    .dock-vfx-pip {
+    .ex-pulse {
       display: none;
-      animation: none;
-    }
-
-    .kc-btn--armed {
       animation: none;
     }
   }

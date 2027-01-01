@@ -866,6 +866,52 @@ describe('Subitizing Curriculum Eval: 100-seed MVU reachability and determinism'
             round.targetCount,
           );
         }
+
+        // Verify StepBackTeach and mid-round SkipTeach / StartPractice state preservation on every round.
+        const initialTeach = initSubitizing({ spec, seed: 200 + roundIdx }).state;
+        const skippedInitial = updateSubitizing(initialTeach, { type: 'SkipTeach' });
+        const startedInitial = updateSubitizing(
+          updateSubitizing(initialTeach, { type: 'AdvanceTeach' }).state,
+          { type: 'StartPractice' },
+        );
+        expect(skippedInitial.state.phase, `${specId} ${round.id} initial skip phase`).toBe(
+          startedInitial.state.phase,
+        );
+        expect(skippedInitial.effects, `${specId} ${round.id} initial skip effects`).toEqual(
+          startedInitial.effects,
+        );
+
+        const placedSample =
+          isConstructiveRound(round) && round.givenPart !== undefined ? [round.givenPart] : [];
+        const midRoundSnapshot: typeof state = {
+          ...activeRoundState,
+          roundAttempt: 2,
+          firstAttemptDiagnostic: 'off-by-one-boundary-slip',
+          placedWellIndices: placedSample,
+          selectedChoiceId: isVisualMatchRound(round) ? 'match' : null,
+        };
+        const midOpen = updateSubitizing(midRoundSnapshot, { type: 'OpenTeach' }).state;
+        const midStep2 = updateSubitizing(midOpen, { type: 'AdvanceTeach' }).state;
+        expect(midStep2.teachStep, `${specId} ${round.id} mid step 2`).toBe(2);
+        const midBack = updateSubitizing(midStep2, { type: 'StepBackTeach' }).state;
+        expect(midBack.teachStep, `${specId} ${round.id} mid step back`).toBe(1);
+
+        for (const resumed of [
+          updateSubitizing(midBack, { type: 'SkipTeach' }).state,
+          updateSubitizing(midStep2, { type: 'StartPractice' }).state,
+        ]) {
+          expect(resumed.roundAttempt, `${specId} ${round.id} preserve roundAttempt`).toBe(2);
+          expect(
+            resumed.firstAttemptDiagnostic,
+            `${specId} ${round.id} preserve firstAttemptDiagnostic`,
+          ).toBe('off-by-one-boundary-slip');
+          expect(resumed.placedWellIndices, `${specId} ${round.id} preserve placed`).toEqual(
+            placedSample,
+          );
+          expect(resumed.selectedChoiceId, `${specId} ${round.id} preserve choice`).toBe(
+            midRoundSnapshot.selectedChoiceId,
+          );
+        }
       }
     }
   });

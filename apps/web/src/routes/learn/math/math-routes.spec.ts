@@ -1036,7 +1036,8 @@ describe('4-level Mathematics SSR contracts and bundle boundaries', () => {
     expect(body).toContain('aria-label="Lesson overview"');
     expect(body).not.toContain('In Review');
     expect(body).not.toContain(`href="${SUBITIZING_DEFAULT_SPEC.reviewUrl}"`);
-    expect(body).toContain('See it first');
+    expect(body).toContain('data-example-pill="true"');
+    expect(body).toContain('Skip Example');
     expect(body).toContain('First, 3 green counters.');
     expect(body).toContain('Show Next');
     expect(body).toContain(`1 of ${SUBITIZING_DEFAULT_SPEC.rounds.length}`);
@@ -1170,7 +1171,8 @@ describe('4-level Mathematics SSR contracts and bundle boundaries', () => {
         },
       },
     });
-    expect(childRender.body).toContain('See it first');
+    expect(childRender.body).toContain('data-example-pill="true"');
+    expect(childRender.body).toContain('Skip Example');
     expect(childRender.body).toContain('Show Next');
     expect(childRender.body).not.toContain('Child profile notice');
     expect(childRender.body).not.toContain('plausible.quaintstudios.com');
@@ -1854,7 +1856,10 @@ describe('4-level Mathematics SSR contracts and bundle boundaries', () => {
     }
 
     expect(SUBITIZING_LESSON_SOURCE).toMatch(
-      /\.peek-again-btn\),[\s\S]*?\.see-example-btn\)\s*\{[^}]*min-height:\s*44px;[^}]*min-width:\s*44px;/s,
+      /\.unified-prompt-action-btn[\s\S]*?\.peek-again-btn\)\s*\{[^}]*min-height:\s*44px;[^}]*min-width:\s*44px;/s,
+    );
+    expect(PRACTICE_SESSION_CHROME_SOURCE).toMatch(
+      /\.unified-prompt-action-btn\)\s*\{[^}]*min-height:\s*44px;[^}]*min-width:\s*44px;/s,
     );
     expect(SUBITIZING_LESSON_SOURCE).toMatch(/\.teach-primary-btn\)\s*\{[^}]*min-height:\s*52px;/s);
     expect(PRACTICE_SESSION_CHROME_SOURCE).toMatch(
@@ -1878,7 +1883,8 @@ describe('4-level Mathematics SSR contracts and bundle boundaries', () => {
         initialSeed: 7,
       },
     });
-    expect(initialTeachRender.body).toContain('See it first');
+    expect(initialTeachRender.body).toContain('data-example-pill="true"');
+    expect(initialTeachRender.body).toContain('Skip Example');
     expect(initialTeachRender.body).toContain('First, 3 green counters.');
     expect(initialTeachRender.body).toContain('Show Next');
     expect(initialTeachRender.body).not.toContain('Start Practice');
@@ -1898,7 +1904,8 @@ describe('4-level Mathematics SSR contracts and bundle boundaries', () => {
         initialState: step2State,
       },
     });
-    expect(step2Render.body).toContain('See it first');
+    expect(step2Render.body).toContain('data-example-pill="true"');
+    expect(step2Render.body).toContain('Step Back');
     expect(step2Render.body).toContain('Spot small groups at a glance. Look: 3 and 2 make 5.');
     expect(step2Render.body).toContain('Start Practice');
     expect(step2Render.body).toContain('data-part-group="A"');
@@ -2629,7 +2636,8 @@ describe('4-level Mathematics SSR contracts and bundle boundaries', () => {
     expect(practiceRender.head).not.toContain('application/ld+json');
     expect(practiceRender.head).not.toContain('plausible.quaintstudios.com');
     expect(practiceRender.body).not.toContain('plausible.quaintstudios.com');
-    expect(practiceRender.body).toContain('See it first');
+    expect(practiceRender.body).toContain('data-example-pill="true"');
+    expect(practiceRender.body).toContain('Skip Example');
     expect(practiceRender.body).toContain('First, 2 and 2 make 4.');
     expect(practiceRender.body).toContain('Show Next');
     expect(practiceRender.body).not.toMatch(/\son[a-z]+\s*=/i);
@@ -3487,7 +3495,12 @@ describe('4-level Mathematics SSR contracts and bundle boundaries', () => {
         nextLesson: l2PracticeData.nextLesson,
       },
     });
-    expect(l2PracticeShellSsr.body).toContain('Place 1/2 on the number line.');
+    expect(l2PracticeShellSsr.body).toContain('data-example-pill="true"');
+    expect(l2PracticeShellSsr.body).toContain('Skip Example');
+    expect(l2PracticeShellSsr.body).toContain(
+      'Tap or drag along the line to mark 1 of 3 equal jumps.',
+    );
+    expect(l2PracticeShellSsr.body).toContain('Place 1/3 on the Line');
     expect(l2PracticeShellSsr.body).toContain('<span class="katex">');
     expect(l2PracticeShellSsr.body).toContain('<math');
     expect(l2PracticeShellSsr.body).toContain('role="slider"');
@@ -3520,7 +3533,10 @@ describe('4-level Mathematics SSR contracts and bundle boundaries', () => {
     expect(l2PracticePageSsr.head).toContain(
       `name="twitter:image" content="${OG_IMAGES.fractions.url}"`,
     );
-    expect(l2PracticePageSsr.body).toContain('Place 1/2 on the number line.');
+    expect(l2PracticePageSsr.body).toContain('data-example-pill="true"');
+    expect(l2PracticePageSsr.body).toContain(
+      'Tap or drag along the line to mark 1 of 3 equal jumps.',
+    );
     expect(l2PracticePageSsr.body).toContain('<span class="katex">');
     expect(l2PracticePageSsr.body).not.toContain('data-nl-pin=');
     expect(l2PracticePageSsr.body).not.toContain('data-nl-tick="interior"');
@@ -3670,16 +3686,17 @@ describe('4-level Mathematics SSR contracts and bundle boundaries', () => {
         nextLesson: l3PracticeData.nextLesson,
       },
     });
-    expect(l3PracticeShellSsr.body).toContain(
-      'Cut the bottom bar into fourths and shade the same amount as 1/2.',
-    );
+    expect(l3PracticeShellSsr.body).toContain('data-example-pill="true"');
+    expect(l3PracticeShellSsr.body).toContain('Skip Example');
+    expect(l3PracticeShellSsr.body).toContain('Pick a cut size below to split the bar into 4ths.');
+    expect(l3PracticeShellSsr.body).toContain('Shade 2 Fourths');
     expect(l3PracticeShellSsr.body).toContain('data-puzzle-id="L3-P1"');
     expect(l3PracticeShellSsr.body).toContain('data-puzzle-kind="equiv-bar"');
+    expect(l3PracticeShellSsr.body).toContain('data-example-stage="equiv-bar"');
+    expect(l3PracticeShellSsr.body).toContain('data-example-step="1"');
     expect(l3PracticeShellSsr.body).toContain('<span class="katex">');
     expect(l3PracticeShellSsr.body).toContain('<math');
-    expect(l3PracticeShellSsr.body).toContain('role="slider"');
-    expect(l3PracticeShellSsr.body).toContain('data-equiv-ref-row="true"');
-    expect(l3PracticeShellSsr.body).toContain('data-equiv-user-row="true"');
+    expect(l3PracticeShellSsr.body).toContain('cut-picker-wrap');
     expect(l3PracticeShellSsr.body).not.toContain('data-lock-line="true"');
     expect(l3PracticeShellSsr.body).not.toContain('guide-vline--leaf');
     expect(l3PracticeShellSsr.body).not.toContain('cut-seam--overlay');
@@ -3709,9 +3726,8 @@ describe('4-level Mathematics SSR contracts and bundle boundaries', () => {
     expect(l3PracticePageSsr.head).toContain(
       `name="twitter:image" content="${OG_IMAGES.fractions.url}"`,
     );
-    expect(l3PracticePageSsr.body).toContain(
-      'Cut the bottom bar into fourths and shade the same amount as 1/2.',
-    );
+    expect(l3PracticePageSsr.body).toContain('data-example-pill="true"');
+    expect(l3PracticePageSsr.body).toContain('Pick a cut size below to split the bar into 4ths.');
     expect(l3PracticePageSsr.body).toContain('<span class="katex">');
     expect(l3PracticePageSsr.body).toContain('<math');
     expect(l3PracticePageSsr.body).not.toContain('data-lock-line="true"');
@@ -3936,13 +3952,17 @@ describe('4-level Mathematics SSR contracts and bundle boundaries', () => {
         nextLesson: l4PracticeData.nextLesson,
       },
     });
-    expect(l4PracticeShellSsr.body).toContain('Which fraction is bigger: 3/8 or 4/6?');
+    expect(l4PracticeShellSsr.body).toContain('data-example-pill="true"');
+    expect(l4PracticeShellSsr.body).toContain('Skip Example');
+    expect(l4PracticeShellSsr.body).toContain('Compare each fraction to the 1/2 landmark first.');
+    expect(l4PracticeShellSsr.body).toContain('Reveal Both Bars');
     expect(l4PracticeShellSsr.body).toContain('data-puzzle-id="L4-P1"');
     expect(l4PracticeShellSsr.body).toContain('data-puzzle-kind="duel-compare"');
-    expect(l4PracticeShellSsr.body).toContain('data-duel-cards="true"');
-    expect(l4PracticeShellSsr.body).toContain('data-duel-card="left"');
-    expect(l4PracticeShellSsr.body).toContain('data-duel-card="right"');
-    expect(l4PracticeShellSsr.body).toContain('data-duel-vs="true"');
+    expect(l4PracticeShellSsr.body).toContain('data-example-stage="duel-compare"');
+    expect(l4PracticeShellSsr.body).toContain('data-example-step="1"');
+    expect(l4PracticeShellSsr.body).toContain('duel-grid');
+    expect(l4PracticeShellSsr.body).toContain('duel-card');
+    expect(l4PracticeShellSsr.body).toContain('duel-vs');
     expect(l4PracticeShellSsr.body).toContain('<span class="katex">');
     expect(l4PracticeShellSsr.body).toContain('<math');
     expect(l4PracticeShellSsr.body).not.toContain('data-duel-proof=');
@@ -3968,10 +3988,11 @@ describe('4-level Mathematics SSR contracts and bundle boundaries', () => {
     expect(l4PracticePageSsr.head).toMatch(
       /<meta\s+name="robots"\s+content="noindex, follow"\s*\/?>/,
     );
-    expect(l4PracticePageSsr.body).toContain('Which fraction is bigger: 3/8 or 4/6?');
+    expect(l4PracticePageSsr.body).toContain('data-example-pill="true"');
+    expect(l4PracticePageSsr.body).toContain('Compare each fraction to the 1/2 landmark first.');
     expect(l4PracticePageSsr.body).toContain('data-puzzle-id="L4-P1"');
     expect(l4PracticePageSsr.body).toContain('data-puzzle-kind="duel-compare"');
-    expect(l4PracticePageSsr.body).toContain('data-duel-cards="true"');
+    expect(l4PracticePageSsr.body).toContain('duel-grid');
     expect(l4PracticePageSsr.body).toContain('<span class="katex">');
     expect(l4PracticePageSsr.body).toContain('<math');
     expect(l4PracticePageSsr.body).not.toContain('data-duel-proof=');
@@ -4063,7 +4084,10 @@ describe('4-level Mathematics SSR contracts and bundle boundaries', () => {
         nextLesson: practiceData.nextLesson,
       },
     });
-    expect(practiceShellSsr.body).toContain('Which piece is bigger: 1/4 or 1/8?');
+    expect(practiceShellSsr.body).toContain('data-example-pill="true"');
+    expect(practiceShellSsr.body).toContain('Skip Example');
+    expect(practiceShellSsr.body).toContain('1/2 vs 1/6: more cuts make each piece smaller.');
+    expect(practiceShellSsr.body).toContain('Reveal Both Bars');
     expect(practiceShellSsr.body).toContain('<span class="katex">');
     expect(practiceShellSsr.body).toContain('<math');
     expect(practiceShellSsr.body).toContain('bar-shutter');
@@ -4084,7 +4108,8 @@ describe('4-level Mathematics SSR contracts and bundle boundaries', () => {
         },
       },
     });
-    expect(practicePageSsr.body).toContain('Which piece is bigger: 1/4 or 1/8?');
+    expect(practicePageSsr.body).toContain('data-example-pill="true"');
+    expect(practicePageSsr.body).toContain('1/2 vs 1/6: more cuts make each piece smaller.');
     expect(practicePageSsr.body).toContain('<span class="katex">');
     expect(practicePageSsr.body).not.toContain('bar-seg');
     expect(practicePageSsr.body).not.toMatch(/<[a-z][^>]*\son[a-z]+\s*=/i);
